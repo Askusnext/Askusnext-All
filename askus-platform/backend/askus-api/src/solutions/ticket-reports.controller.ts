@@ -22,7 +22,8 @@ export class TicketReportsController {
     return this.reports.counters(user);
   }
 
-  /** Monthly volume, category breakdown and average time to resolve. */
+  /** Monthly volume, category breakdown and average time to resolve. Admins only. */
+  @Roles(Role.Admin)
   @Permissions('reports')
   @Get('analytics/ticket-volume')
   volume(@CurrentUser() user: AuthUser, @Query('months') months?: string) {

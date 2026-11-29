@@ -171,7 +171,7 @@ export class ActivityService {
   // ───────────────────────── staff and workload ─────────────────────────
 
   async staff(viewer: AuthUser) {
-    if (!isTeam(viewer)) throw new ForbiddenException();
+    if (!isTeam(viewer) && !viewer.roles.includes(Role.Agent)) throw new ForbiddenException();
     const list = await this.users
       .createQueryBuilder('u')
       .where(`u.roles ~ '(^|,)(SUPER_ADMIN|ADMIN|EMPLOYEE|AGENT)(,|$)'`)
@@ -214,6 +214,11 @@ export class ActivityService {
       return null;
     }
     if (!isAdmin(actor) && assigneeId !== actor.id) throw new ForbiddenException('You can assign work to yourself. Ask an admin to assign it to someone else.');
+    return this.staffMember(assigneeId);
+  }
+
+  /** An active staff account that can be given work. Who may give it is decided by the caller. */
+  async staffMember(assigneeId: string) {
     const u = await this.users.findOneBy({ id: assigneeId });
     const ok = u?.isActive && u.roles.some((r) => r === Role.SuperAdmin || r === Role.Admin || r === Role.Employee || r === Role.Agent);
     if (!u || !ok) throw new ForbiddenException('That person cannot be given work.');

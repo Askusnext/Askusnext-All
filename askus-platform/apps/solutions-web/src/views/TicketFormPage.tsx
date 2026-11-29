@@ -39,6 +39,8 @@ export default function TicketFormPage() {
   const requested = WORK_ITEM_TYPES.find((t) => t.value === params.get('type'))?.value ?? 'Insurance';
   const [ticketType, setTicketType] = useState<TicketType>(requested);
   const isInsurance = ticketType === 'Insurance';
+  // For new General and Support work, anyone creating it chooses who will do it (the API allows the same).
+  const showAssign = canAssign || (!isEdit && (ticketType === 'General' || ticketType === 'Support'));
   // Loans ask for the customer inside their own application page.
   const hasCustomer = isInsurance;
 
@@ -295,7 +297,7 @@ export default function TicketFormPage() {
       if (!isEdit) basePayload.payment = { amount: (vals.generalBudgetAmount as number) ?? 0, paymentStatus: 'Pending' };
     }
 
-    if (canAssign) {
+    if (canAssign || (!isEdit && (selectedType === 'General' || selectedType === 'Support'))) {
       const assignee = (vals.assignedToId as string | undefined) ?? null;
       if (isEdit || assignee) basePayload.assignedToId = assignee as string;
     }
@@ -588,8 +590,9 @@ export default function TicketFormPage() {
                     <Select.Option key={p} value={p}>{p}</Select.Option>)}
                 </Select>
               </Form.Item>
-              {canAssign && (
-              <Form.Item name="assignedToId" label="Assign To" style={{ marginBottom: 14 }}>
+              {showAssign && (
+              <Form.Item name="assignedToId" label="Assign To" style={{ marginBottom: 14 }}
+                extra={canAssign ? undefined : 'Leave empty to keep it yourself.'}>
                 <AssigneeSelect style={fw} />
               </Form.Item>
               )}

@@ -204,7 +204,7 @@ export default function App() {
                 </RoleRoute></ProtectedRoute>
               } />
               <Route path="analytics" element={
-                <ProtectedRoute><RoleRoute permission="reports">
+                <ProtectedRoute><RoleRoute adminOnly>
                   <AnalyticsPage />
                 </RoleRoute></ProtectedRoute>
               } />

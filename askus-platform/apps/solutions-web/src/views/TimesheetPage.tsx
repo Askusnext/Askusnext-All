@@ -223,7 +223,7 @@ function MyEntryTab({ userId, userName, allRows, setAllRows, isAdmin = false, on
   const absentCt  = dates.filter(d => row.days[fmtDate(d)]?.status === 'Absent').length;
 
   return (
-    <div style={{ padding: 20, background: '#fff', border: '1px solid #e8e8e8', borderTop: 'none', borderRadius: '0 0 8px 8px' }}>
+    <div style={{ padding: 20, background: '#fff', border: '1px solid #e8e8e8', borderTop: isAdmin ? 'none' : '1px solid #e8e8e8', borderRadius: isAdmin ? '0 0 8px 8px' : 8 }}>
 
       {/* Week header */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18, flexWrap: 'wrap', gap: 10 }}>
@@ -292,7 +292,7 @@ function MyEntryTab({ userId, userName, allRows, setAllRows, isAdmin = false, on
       </Row>
 
       {/* Day entry grid — Mon to Sun */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 10 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 10 }}>
         {dates.map((d, i) => {
           const isSun    = i === 6;
           const dateKey  = fmtDate(d);
@@ -465,7 +465,9 @@ export default function TimesheetPage() {
   const userId   = authUser?.id   ?? 'user-003';
   const userName = authUser?.name ?? '';
 
-  const [tab, setTab]             = useState(isAdminRole(userRole) ? 'all' : 'my');
+  // Employees and Agents get only their own week; the staff grid, filters and export are for admins.
+  const isAdmin = isAdminRole(userRole);
+  const [tab, setTab]             = useState(isAdmin ? 'all' : 'my');
   const [weekStart, setWeekStart] = useState(getWkStart(dayjs()));
   const [filterRole, setFilterRole] = useState<string>('All');
   const [showAdd, setShowAdd]     = useState(false);
@@ -678,7 +680,7 @@ export default function TimesheetPage() {
   ];
 
   const tabItems = [
-    ...(userRole !== 'Agent' ? [{
+    ...(isAdmin ? [{
       key: 'all',
       label: <span><TeamOutlined /> All Staff</span>,
       children: (
@@ -751,7 +753,7 @@ export default function TimesheetPage() {
           userName={userName}
           allRows={allRows}
           setAllRows={setAllRows}
-          isAdmin={isAdminRole(userRole)}
+          isAdmin={isAdmin}
           onEdit={queueSave}
           onSave={saveNow}
           onWeekChange={loadWeek}
@@ -770,11 +772,11 @@ export default function TimesheetPage() {
             Time Sheet
           </div>
           <div style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
-            Weekly attendance &amp; hours tracker
+            {isAdmin ? <>Weekly attendance &amp; hours tracker</> : 'Your attendance and hours for this week'}
           </div>
         </div>
         {/* Week navigation (admin view) */}
-        {userRole !== 'Agent' && tab === 'all' && (
+        {isAdmin && tab === 'all' && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Button size="small" icon={<span>‹</span>} onClick={() => setWeekStart(w => w.subtract(1, 'week'))} />
             <span style={{ fontSize: 13, fontWeight: 600, color: isCurrentWeek ? '#1e40af' : '#555' }}>
@@ -791,11 +793,15 @@ export default function TimesheetPage() {
       </div>
 
       <Card style={{ borderRadius: 10 }} styles={{ body: { padding: '0 16px 16px' } }}>
-        <Tabs
-          activeKey={tab}
-          onChange={setTab}
-          items={tabItems}
-        />
+        {isAdmin ? (
+          <Tabs
+            activeKey={tab}
+            onChange={setTab}
+            items={tabItems}
+          />
+        ) : (
+          <div style={{ paddingTop: 16 }}>{tabItems[0].children}</div>
+        )}
       </Card>
 
       <AddStaffModal

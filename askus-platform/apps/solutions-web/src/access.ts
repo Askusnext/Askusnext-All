@@ -12,7 +12,7 @@ export const NAV_ITEMS: { to: string; label: string; permission?: Permission; ad
   { to: '/dashboard', label: 'Dashboard', permission: 'reports' },
   { to: '/board', label: 'Board', permission: 'tickets' },
   { to: '/tickets', label: 'Work Items', permission: 'tickets' },
-  { to: '/analytics', label: 'Analytics', permission: 'reports' },
+  { to: '/analytics', label: 'Analytics', adminOnly: true },
   { to: '/calendar', label: 'Calendar' },
   { to: '/timesheet', label: 'Timesheet', permission: 'timesheet' },
   { to: '/attendance', label: 'Attendance', permission: 'timesheet' },

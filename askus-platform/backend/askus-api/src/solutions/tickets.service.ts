@@ -39,6 +39,8 @@ const EMPTY_POLICY = {
 const FILE_TYPES: Record<string, string> = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 
 const SELF_ASSIGNED_TYPES = ['DailyActivity', 'General', 'Support'];
+/** For these, whoever creates the work item may choose any staff member to do it. */
+const OPEN_ASSIGN_TYPES = ['General', 'Support'];
 
 /** Which status a ticket may move to from each status. Reopened is for a ticket closed or resolved in error. */
 export const STATUS_FLOW: Record<TicketStatus, TicketStatus[]> = {
@@ -234,11 +236,18 @@ export class TicketsService {
 
     const fields = pickWritable(body) as Record<string, any>;
     if (fields.status && !TICKET_STATUSES.includes(fields.status)) throw new BadRequestException('Unknown status');
-    // Only an Admin may hand a ticket to someone else while creating it.
+    // Only an Admin may hand a ticket to someone else while creating it, except General and Support work.
     if (!isAdminOrSuper(user)) {
+      const chosen = OPEN_ASSIGN_TYPES.includes(fields.ticketType) ? fields.assignedToId : undefined;
       delete fields.assignedToId; delete fields.assignedToName;
-      // Their own everyday work is recorded in their name, taken from the sign-in and never from the request.
-      if (SELF_ASSIGNED_TYPES.includes(fields.ticketType)) { fields.assignedToId = user.id; fields.assignedToName = user.name; }
+      if (chosen && chosen !== user.id) {
+        // The name comes from the staff account, never from the request.
+        const who = await this.activity.staffMember(String(chosen));
+        fields.assignedToId = who.id; fields.assignedToName = who.name;
+      } else if (SELF_ASSIGNED_TYPES.includes(fields.ticketType)) {
+        // Their own everyday work is recorded in their name, taken from the sign-in and never from the request.
+        fields.assignedToId = user.id; fields.assignedToName = user.name;
+      }
     }
     else await this.resolveAssignee(fields, user);
 
