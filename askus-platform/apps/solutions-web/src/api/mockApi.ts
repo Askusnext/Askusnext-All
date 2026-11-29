@@ -466,15 +466,15 @@ const mockImpl = {
     throw new Error('Invalid email or password');
   },
 
-  getKPIs: async (): Promise<DashboardKPIs> => { await delay(300); return buildKpis(); },
+  getKPIs: async (_userId?: string): Promise<DashboardKPIs> => { await delay(300); return buildKpis(); },
 
-  getExpiryAlerts: async (days = 30): Promise<Ticket[]> => {
+  getExpiryAlerts: async (days = 30, _userId?: string): Promise<Ticket[]> => {
     await delay(300);
     const cutoff = new Date(Date.now() + days * 86400000);
     return tickets.filter(t => new Date(t.policy.expiryDate) <= cutoff).slice(0, 8);
   },
 
-  getMonthlyData: async () => {
+  getMonthlyData: async (_userId?: string) => {
     await delay(300);
     const now = new Date();
     const months: { month: string; tickets: number }[] = [];
@@ -628,9 +628,9 @@ export const api: typeof mockImpl & {
         apiClient.verifyOtp(identifier, code, other),
 
       // Dashboard
-      getKPIs:         () => apiClient.getKPIs(),
-      getExpiryAlerts: (days = 30) => apiClient.getExpiryAlerts(days),
-      getMonthlyData:  () => apiClient.getMonthlyData(),
+      getKPIs:         (userId?: string) => apiClient.getKPIs(userId),
+      getExpiryAlerts: (days = 30, userId?: string) => apiClient.getExpiryAlerts(days, userId),
+      getMonthlyData:  (userId?: string) => apiClient.getMonthlyData(userId),
 
       // Tickets
       getTickets:          (params) => apiClient.getTickets(params),

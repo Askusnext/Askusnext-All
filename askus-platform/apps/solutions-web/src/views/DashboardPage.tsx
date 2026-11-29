@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Card, Row, Col, Table, Button, Alert, Skeleton, Tag, Tooltip } from 'antd';
+import React, { useEffect, useState } from 'react';
+import { Card, Row, Col, Table, Button, Alert, Skeleton, Tag, Tooltip, Select, Space, Typography } from 'antd';
 import {
   ArrowUpOutlined,
   WarningOutlined,
@@ -16,6 +16,9 @@ import {
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useKPIs, useExpiryAlerts, useMonthlyData } from '../hooks';
+import { apiClient } from '../api/api';
+import { useAppSelector } from '../store';
+import { isAdminRole } from '../access';
 import { ExpiryTag, StatusBadge, PriorityTag, AvatarInitials } from '../components/shared';
 import CountersPanel from '../components/CountersPanel';
 import type { Ticket } from '../types';
@@ -52,13 +55,26 @@ function KpiCard({ label, value, tone, icon, delta, up, loading, to }: {
 }
 
 export default function DashboardPage() {
-  const { data: kpis, loading: kloading } = useKPIs();
-  const { data: alerts } = useExpiryAlerts(60);
-  const { data: monthly } = useMonthlyData();
+  const me = useAppSelector((s) => s.auth.user);
+  const isAdmin = isAdminRole(me?.role);
+  // The dashboard is about one person: yourself, unless an Admin picks someone they manage.
+  const [picked, setPicked] = useState<string>();
+  const userId = picked ?? me?.id;
+  const [people, setPeople] = useState<{ id: string; name: string; role: string }[]>([]);
+  useEffect(() => {
+    if (isAdmin) apiClient.getDashboardUsers().then(setPeople).catch(() => setPeople([]));
+  }, [isAdmin]);
+
+  const { data: kpis, loading: kloading } = useKPIs(userId);
+  const { data: alerts } = useExpiryAlerts(60, userId);
+  const { data: monthly } = useMonthlyData(userId);
   const navigate = useNavigate();
   const [viewMode, setViewMode] = useState<'list' | 'card'>('list');
 
-  const maxTickets = Math.max(...(monthly?.map(m => m.tickets) ?? [1]));
+  const maxTickets = Math.max(1, ...(monthly?.map(m => m.tickets) ?? []));
+  const billed = (kpis?.premiumCollected ?? 0) + (kpis?.pendingPayments ?? 0);
+  const collectedShare = billed ? Math.round(((kpis?.premiumCollected ?? 0) / billed) * 100) : 0;
+  const rupees = (n?: number) => `₹${(n ?? 0).toLocaleString('en-IN')}`;
 
   // ── List view columns ──
   const expiryColumns = [
@@ -93,7 +109,7 @@ export default function DashboardPage() {
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
             <PhoneOutlined style={{ fontSize: 11, color: '#475569' }} />
-            <span style={{ fontSize: 11, color: '#666' }}>{(r as any).customerPhone ?? '—'}</span>
+            <span style={{ fontSize: 11, color: '#666' }}>{r.customerMobile || '—'}</span>
           </div>
         </div>
       ),
@@ -190,7 +206,7 @@ export default function DashboardPage() {
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <PhoneOutlined style={{ fontSize: 12, color: '#475569', width: 14 }} />
-              <span style={{ fontSize: 12, color: '#444' }}>{r.customerPhone ?? '—'}</span>
+              <span style={{ fontSize: 12, color: '#444' }}>{r.customerMobile || '—'}</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <SafetyOutlined style={{ fontSize: 12, color: '#1e40af', width: 14 }} />
@@ -223,12 +239,23 @@ export default function DashboardPage() {
   return (
     <div className="dash">
       {/* Header */}
-      <CountersPanel />
+      <Space wrap style={{ marginBottom: 14, justifyContent: 'space-between', width: '100%' }}>
+        <Typography.Text type="secondary">
+          Work items created by or assigned to {userId === me?.id ? 'you' : people.find((p) => p.id === userId)?.name ?? 'this person'}.
+        </Typography.Text>
+        {isAdmin && (
+          <Select
+            showSearch optionFilterProp="label" aria-label="Show the dashboard of" style={{ minWidth: 260 }} value={userId} onChange={setPicked}
+            options={people.map((p) => ({ value: p.id, label: p.id === me?.id ? `${p.name} (me)` : `${p.name} (${p.role})` }))}
+          />
+        )}
+      </Space>
+      <CountersPanel userId={userId} />
       {/* KPI cards */}
       <Row gutter={[14, 14]} style={{ marginBottom: 14 }}>
         {[
           { label: 'Insurance work items', value: kpis?.insuranceTickets, tone: 'blue', icon: <SafetyOutlined />, delta: 'Insurance queue', to: '/tickets?type=Insurance' },
-          { label: 'O2 taxi work items', value: kpis?.o2TaxiTickets, tone: 'green', icon: <CarOutlined />, delta: 'Taxi query queue', to: '/tickets?type=O2Taxi' },
+          { label: 'Loan work items', value: kpis?.loansTickets, tone: 'green', icon: <InboxOutlined />, delta: 'Loan applications', to: '/tickets?type=Loans' },
           { label: 'General work items', value: kpis?.generalTickets, tone: 'orange', icon: <AppstoreOutlined />, delta: 'General operations', to: '/tickets?type=General' },
           { label: 'Daily activity work items', value: kpis?.dailyActivityTickets, tone: 'purple', icon: <CalendarOutlined />, delta: 'Team tracking', to: '/tickets?type=DailyActivity' },
         ].map(k => (
@@ -244,7 +271,7 @@ export default function DashboardPage() {
       </Row>
       <Row gutter={[14, 14]} style={{ marginBottom: 22 }}>
         {[
-          { label: 'Total work items', value: kpis?.totalTickets, tone: 'teal', icon: <UnorderedListOutlined />, delta: '↑ 12 this week', up: true, to: '/tickets' },
+          { label: 'Total work items', value: kpis?.totalTickets, tone: 'teal', icon: <UnorderedListOutlined />, delta: `${kpis?.newThisWeek ?? 0} created in the last 7 days`, up: Boolean(kpis?.newThisWeek), to: '/tickets' },
           { label: 'Open', value: kpis?.openTickets, tone: 'sky', icon: <InboxOutlined />, delta: 'Awaiting action', to: '/tickets?status=Open' },
           { label: 'Expiring ≤ 30 days', value: kpis?.expiringIn30Days, tone: 'amber', icon: <ClockCircleOutlined />, delta: '⚠ Renewal needed', to: '/renewals' },
           { label: 'Expired policies', value: kpis?.expiredPolicies, tone: 'rose', icon: <WarningOutlined />, delta: 'Immediate action', to: '/renewals' },
@@ -268,7 +295,7 @@ export default function DashboardPage() {
                       width: '100%', borderRadius: '4px 4px 0 0',
                       background: i === monthly.length - 1 ? 'linear-gradient(180deg, #60a5fa, #2563eb)' : BAR_COLORS[i % BAR_COLORS.length],
                       height: `${Math.round((m.tickets / maxTickets) * 80)}px`,
-                      minHeight: 8, transition: 'height .4s',
+                      minHeight: m.tickets ? 8 : 2, transition: 'height .4s',
                     }} />
                     <div style={{ fontSize: 11, color: i === monthly.length - 1 ? INK : FAINT, fontWeight: i === monthly.length - 1 ? 600 : 400 }}>
                       {m.month}
@@ -285,22 +312,20 @@ export default function DashboardPage() {
           <Card title="Payment overview" style={CARD} styles={{ body: { padding: '12px 16px' } }}>
             <Row gutter={[12, 12]}>
               <Col xs={24} sm={12}>
-                <div className="dash-tile dash-tile--green is-link" role="link" tabIndex={0} aria-label="Collected this month. Open receipts" onClick={() => navigate('/accounts/receipts')} onKeyDown={(e) => { if (e.key === 'Enter') navigate('/accounts/receipts'); }}>
-                  <div className="dash-tile-label">Collected this month</div>
-                  <div style={{ fontSize: 24, fontWeight: 600, color: '#059669' }}>
-                    ₹{((kpis?.premiumCollected ?? 0) / 100000).toFixed(1)}L
-                  </div>
+                <div className="dash-tile dash-tile--green is-link" role="link" tabIndex={0} aria-label="Payments collected. Open insurance work items" onClick={() => navigate('/tickets?type=Insurance')} onKeyDown={(e) => { if (e.key === 'Enter') navigate('/tickets?type=Insurance'); }}>
+                  <div className="dash-tile-label">Payments collected</div>
+                  <div style={{ fontSize: 24, fontWeight: 600, color: '#059669' }}>{rupees(kpis?.premiumCollected)}</div>
                   <div style={{ background: '#d1fae5', borderRadius: 4, height: 6, marginTop: 10, overflow: 'hidden' }}>
-                    <div style={{ width: '78%', height: '100%', background: 'linear-gradient(90deg, #34d399, #059669)', borderRadius: 4 }} />
+                    <div style={{ width: `${collectedShare}%`, height: '100%', background: 'linear-gradient(90deg, #34d399, #059669)', borderRadius: 4 }} />
                   </div>
-                  <div style={{ fontSize: 11, color: '#059669', marginTop: 5 }}>78% collection rate</div>
+                  <div style={{ fontSize: 11, color: '#059669', marginTop: 5 }}>{billed ? `${collectedShare}% of ${rupees(billed)}` : 'No insurance payments yet'}</div>
                 </div>
               </Col>
               <Col xs={24} sm={12}>
                 <div className="dash-tile dash-tile--red is-link" role="link" tabIndex={0} aria-label="Pending collection. Open renewals" onClick={() => navigate('/renewals')} onKeyDown={(e) => { if (e.key === 'Enter') navigate('/renewals'); }}>
                   <div className="dash-tile-label">Pending collection</div>
                   <div style={{ fontSize: 24, fontWeight: 600, color: '#e11d48' }}>
-                    ₹{((kpis?.pendingPayments ?? 0) / 100000).toFixed(1)}L
+                    {rupees(kpis?.pendingPayments)}
                   </div>
                   <Button size="small" style={{ marginTop: 12, fontSize: 11 }} onClick={(e) => { e.stopPropagation(); navigate('/renewals'); }}>
                     View pending →

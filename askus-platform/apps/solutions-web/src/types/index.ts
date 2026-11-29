@@ -296,6 +296,9 @@ export interface Ticket {
 export interface DashboardKPIs {
   totalTickets: number;
   openTickets: number;
+  /** Work items created in the last 7 days. */
+  newThisWeek?: number;
+  loansTickets?: number;
   expiringIn30Days: number;
   expiredPolicies: number;
   premiumCollected: number;

@@ -58,6 +58,13 @@ export class TicketAccessService {
     }));
   }
 
+  /** One person's own items: the ones they created or are assigned to. Used on top of restrict(), never instead of it. */
+  ownedBy<T extends object>(qb: SelectQueryBuilder<T>, alias: string, userId: string): SelectQueryBuilder<T> {
+    return qb.andWhere(new Brackets((w) => {
+      w.where(`${alias}.createdById = :ownerId`, { ownerId: userId }).orWhere(`${alias}.assignedToId = :ownerIdText`, { ownerIdText: userId });
+    }));
+  }
+
   canAccess(t: Pick<Ticket, 'createdById' | 'assignedToId' | 'ticketType'>, scope: TicketScope): boolean {
     return scope.all || t.createdById === scope.userId || t.assignedToId === scope.userId || scope.categories.includes(t.ticketType);
   }

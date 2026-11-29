@@ -46,7 +46,7 @@ export interface Renewals {
 const call = <T,>(path: string, method = 'GET') => authFetch<T>(STAFF_KEYS, path, { method });
 
 export const ticketingApi = {
-  counters: () => call<Counters>('/dashboard/counters'),
+  counters: (userId?: string) => call<Counters>(`/dashboard/counters${userId ? `?userId=${userId}` : ''}`),
   volume: (months = 6) => call<TicketVolume>(`/analytics/ticket-volume?months=${months}`),
   renewals: (days = 30) => call<Renewals>(`/renewals/upcoming?days=${days}`),
   generateRenewals: () => call<{ created: number; tickets: string[] }>('/renewals/generate', 'POST'),

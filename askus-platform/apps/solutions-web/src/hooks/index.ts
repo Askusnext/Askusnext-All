@@ -26,16 +26,16 @@ function useAsync<T>(fn: () => Promise<T>, deps: unknown[] = []) {
 }
 
 // ── Dashboard ────────────────────────────────────────────────────────────────
-export function useKPIs() {
-  return useAsync<DashboardKPIs>(() => api.getKPIs(), []);
+export function useKPIs(userId?: string) {
+  return useAsync<DashboardKPIs>(() => api.getKPIs(userId), [userId]);
 }
 
-export function useExpiryAlerts(days = 30) {
-  return useAsync<Ticket[]>(() => api.getExpiryAlerts(days), [days]);
+export function useExpiryAlerts(days = 30, userId?: string) {
+  return useAsync<Ticket[]>(() => api.getExpiryAlerts(days, userId), [days, userId]);
 }
 
-export function useMonthlyData() {
-  return useAsync(() => api.getMonthlyData(), []);
+export function useMonthlyData(userId?: string) {
+  return useAsync(() => api.getMonthlyData(userId), [userId]);
 }
 
 // ── Tickets ──────────────────────────────────────────────────────────────────

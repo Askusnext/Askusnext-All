@@ -28,7 +28,7 @@ const windowDays = () => Math.min(120, Math.max(1, parseInt(process.env.RENEWAL_
  * only counts as a policy of its own once staff have entered the new expiry date. Counters, the Renewals list and the
  * auto-renewal job all use this one definition, so they always agree.
  */
-const LIVE_POLICY = `t.policy IS NOT NULL
+export const LIVE_POLICY = `t.policy IS NOT NULL
   AND (t.renewal_of_id IS NULL OR (t.policy ->> 'expiryDate') <> t.renewal_for)
   AND COALESCE(t.policy ->> 'expiryDate', '') <> '' AND COALESCE(t.policy ->> 'insuranceStatus', '') <> 'Cancelled'
   AND NOT EXISTS (SELECT 1 FROM solutions.tickets t2 WHERE t2.deleted_at IS NULL AND t2.id <> t.id AND t2.vehicle_reg_no = t.vehicle_reg_no
@@ -50,8 +50,10 @@ export class TicketReportsService implements OnModuleInit {
     setInterval(run, 6 * 60 * 60_000).unref();
   }
 
-  private async visible(user: AuthUser): Promise<SelectQueryBuilder<Ticket>> {
-    return this.access.restrict(this.tickets.createQueryBuilder('t'), 't', await this.access.scopeFor(user));
+  /** Always narrow further with andWhere: a plain where() would throw this restriction away. */
+  private async visible(user: AuthUser, ownerId?: string): Promise<SelectQueryBuilder<Ticket>> {
+    const qb = this.access.restrict(this.tickets.createQueryBuilder('t'), 't', await this.access.scopeFor(user));
+    return ownerId ? this.access.ownedBy(qb, 't', ownerId) : qb;
   }
 
   // ───────────────────────── dashboard counters ─────────────────────────
@@ -60,15 +62,15 @@ export class TicketReportsService implements OnModuleInit {
    * Per category: queue (open or reopened and not yet picked up), open (anything still in progress),
    * and, for insurance, policies expiring within 30 days and already expired.
    */
-  async counters(user: AuthUser) {
+  async counters(user: AuthUser, ownerId?: string) {
     const today = istDay();
     const in30 = plusDays(today, 30);
-    const base = () => this.visible(user);
+    const base = () => this.visible(user, ownerId);
     const [queue, open, expiring, expired] = await Promise.all([
-      (await base()).select('t.ticketType', 'type').addSelect('COUNT(*)', 'n').where(`t.status IN ('Open','Reopened') AND t.assignedToId IS NULL`).groupBy('t.ticketType').getRawMany<{ type: TicketType; n: string }>(),
-      (await base()).select('t.ticketType', 'type').addSelect('COUNT(*)', 'n').where('t.status IN (:...open)', { open: OPEN_STATES }).groupBy('t.ticketType').getRawMany<{ type: TicketType; n: string }>(),
-      (await base()).where(LIVE_POLICY).andWhere(`t.ticketType = 'Insurance' AND t.policy ->> 'expiryDate' >= :today AND t.policy ->> 'expiryDate' <= :in30`, { today, in30 }).getCount(),
-      (await base()).where(LIVE_POLICY).andWhere(`t.ticketType = 'Insurance' AND t.policy ->> 'expiryDate' < :today`, { today }).getCount(),
+      (await base()).select('t.ticketType', 'type').addSelect('COUNT(*)', 'n').andWhere(`t.status IN ('Open','Reopened') AND t.assignedToId IS NULL`).groupBy('t.ticketType').getRawMany<{ type: TicketType; n: string }>(),
+      (await base()).select('t.ticketType', 'type').addSelect('COUNT(*)', 'n').andWhere('t.status IN (:...open)', { open: OPEN_STATES }).groupBy('t.ticketType').getRawMany<{ type: TicketType; n: string }>(),
+      (await base()).andWhere(LIVE_POLICY).andWhere(`t.ticketType = 'Insurance' AND t.policy ->> 'expiryDate' >= :today AND t.policy ->> 'expiryDate' <= :in30`, { today, in30 }).getCount(),
+      (await base()).andWhere(LIVE_POLICY).andWhere(`t.ticketType = 'Insurance' AND t.policy ->> 'expiryDate' < :today`, { today }).getCount(),
     ]);
     const n = (rows: { type: TicketType; n: string }[], c: TicketType) => Number(rows.find((r) => r.type === c)?.n ?? 0);
     const categories = CATEGORIES.map((c) => ({
@@ -87,10 +89,10 @@ export class TicketReportsService implements OnModuleInit {
     const from = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (months - 1), 1));
     const [vol, res] = await Promise.all([
       (await this.visible(user)).select(`to_char(t.createdAt AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM')`, 'm').addSelect('t.ticketType', 'type').addSelect('COUNT(*)', 'n')
-        .where('t.createdAt >= :from', { from }).groupBy('m').addGroupBy('t.ticketType').getRawMany<{ m: string; type: TicketType; n: string }>(),
+        .andWhere('t.createdAt >= :from', { from }).groupBy('m').addGroupBy('t.ticketType').getRawMany<{ m: string; type: TicketType; n: string }>(),
       (await this.visible(user)).select('t.ticketType', 'type').addSelect('COUNT(*)', 'n')
         .addSelect('AVG(EXTRACT(EPOCH FROM (t.resolvedAt - t.createdAt)) / 3600)', 'hours')
-        .where('t.resolvedAt IS NOT NULL AND t.createdAt >= :from', { from }).groupBy('t.ticketType').getRawMany<{ type: TicketType; n: string; hours: string }>(),
+        .andWhere('t.resolvedAt IS NOT NULL AND t.createdAt >= :from', { from }).groupBy('t.ticketType').getRawMany<{ type: TicketType; n: string; hours: string }>(),
     ]);
     const keys = Array.from({ length: months }, (_, i) => new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() + i, 1)).toISOString().slice(0, 7));
     const label = (k: string) => new Intl.DateTimeFormat('en-IN', { timeZone: 'UTC', month: 'short', year: '2-digit' }).format(new Date(`${k}-01T00:00:00Z`));
@@ -119,7 +121,7 @@ export class TicketReportsService implements OnModuleInit {
     const today = istDay();
     const until = plusDays(today, Math.min(365, Math.max(1, days)));
     const rows = await (await this.visible(user))
-      .where(LIVE_POLICY).andWhere(`t.ticketType = 'Insurance' AND t.policy ->> 'expiryDate' <= :until`, { until })
+      .andWhere(LIVE_POLICY).andWhere(`t.ticketType = 'Insurance' AND t.policy ->> 'expiryDate' <= :until`, { until })
       .orderBy(`t.policy ->> 'expiryDate'`, 'ASC').limit(300).getMany();
     const reg = rows.map((r) => r.vehicleRegNo).filter((x): x is string => !!x);
     const renewals = reg.length ? await this.tickets.createQueryBuilder('r').where('r.renewalOfId IS NOT NULL AND r.vehicleRegNo IN (:...reg)', { reg }).getMany() : [];

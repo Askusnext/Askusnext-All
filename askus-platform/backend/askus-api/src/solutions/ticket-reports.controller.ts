@@ -1,7 +1,8 @@
-import { Controller, Get, HttpCode, Post, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, HttpCode, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AccessGuard, AuthUser, CurrentUser, JwtAuthGuard, Permissions, Roles } from '../common/access';
 import { Role } from '../common/roles';
+import { DashboardService } from './dashboard.service';
 import { TicketReportsService } from './ticket-reports.service';
 
 const int = (v: string | undefined, fallback: number) => parseInt(v ?? '', 10) || fallback;
@@ -13,13 +14,13 @@ const int = (v: string | undefined, fallback: number) => parseInt(v ?? '', 10) |
 @UseGuards(JwtAuthGuard, AccessGuard)
 @Roles(Role.Employee, Role.Agent)
 export class TicketReportsController {
-  constructor(private readonly reports: TicketReportsService) {}
+  constructor(private readonly reports: TicketReportsService, private readonly dashboard: DashboardService) {}
 
   /** Per-category queue / open / expiring ≤ 30 days / expired. */
   @Permissions('reports')
   @Get('dashboard/counters')
-  counters(@CurrentUser() user: AuthUser) {
-    return this.reports.counters(user);
+  async counters(@CurrentUser() user: AuthUser, @Query('userId', new ParseUUIDPipe({ optional: true })) userId?: string) {
+    return this.reports.counters(user, await this.dashboard.owner(user, userId));
   }
 
   /** Monthly volume, category breakdown and average time to resolve. Admins only. */

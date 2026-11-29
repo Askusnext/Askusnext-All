@@ -86,14 +86,18 @@ export const apiClient = {
 
 
   // ── Dashboard ──────────────────────────────────────────────────────────────
-  getKPIs: () =>
-    get<DashboardKPIs>('/dashboard/kpis'),
+  /** `userId` narrows the dashboard to one person's work items; the server checks who may ask for whom. */
+  getKPIs: (userId?: string) =>
+    get<DashboardKPIs>(`/dashboard/kpis${userId ? `?userId=${userId}` : ''}`),
 
-  getExpiryAlerts: (days = 60) =>
-    get<Ticket[]>(`/dashboard/expiry-alerts?days=${days}`),
+  getExpiryAlerts: (days = 60, userId?: string) =>
+    get<Ticket[]>(`/dashboard/expiry-alerts?days=${days}${userId ? `&userId=${userId}` : ''}`),
 
-  getMonthlyData: () =>
-    get<{ month: string; tickets: number; premium: number }[]>('/dashboard/monthly'),
+  getMonthlyData: (userId?: string) =>
+    get<{ month: string; tickets: number; premium: number }[]>(`/dashboard/monthly${userId ? `?userId=${userId}` : ''}`),
+
+  /** The people an Admin may choose on the dashboard. */
+  getDashboardUsers: () => get<{ id: string; name: string; role: string }[]>('/dashboard/users'),
 
   // ── Tickets ────────────────────────────────────────────────────────────────
   getTickets: (params: {

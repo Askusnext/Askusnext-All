@@ -14,16 +14,18 @@ const LOOK: Record<string, { icon: ReactNode; tone: string; type: string }> = {
 };
 
 /** Live per-category counters, straight from the ticket data the signed-in person may see. */
-export default function CountersPanel() {
+export default function CountersPanel({ userId }: { userId?: string }) {
   const [data, setData] = useState<Counters | null>(null);
   const [failed, setFailed] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
     let live = true;
-    ticketingApi.counters().then((d) => live && setData(d)).catch(() => live && setFailed(true));
+    setData(null);
+    setFailed(false);
+    ticketingApi.counters(userId).then((d) => live && setData(d)).catch(() => live && setFailed(true));
     return () => { live = false; };
-  }, []);
+  }, [userId]);
 
   if (failed) return null; // e.g. no "reports" permission: the other cards still show
   const rows = (data?.categories ?? []).filter((c) => c.queue || c.open || c.expiring || c.expired || c.category in LOOK);

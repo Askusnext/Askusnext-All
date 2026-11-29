@@ -1,43 +1,83 @@
-import { Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, SelectQueryBuilder } from 'typeorm';
+import { In, Repository, SelectQueryBuilder } from 'typeorm';
 import { AuthUser } from '../common/access';
+import { User } from '../identity/identity.entities';
+import { InsuranceDetails } from './insurance-details.entities';
 import { Ticket } from './solutions.entities';
+import { StaffHierarchyService } from './staff-hierarchy.service';
 import { TicketAccessService } from './ticket-access.service';
+import { LIVE_POLICY } from './ticket-reports.service';
+import { toTmsRole } from './users.service';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAY_MS = 86_400_000;
-const isoDate = (d: Date) => d.toISOString().split('T')[0];
+const istDay = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(d);
+const plusDays = (day: string, n: number) => new Date(new Date(`${day}T00:00:00Z`).getTime() + n * DAY_MS).toISOString().slice(0, 10);
 
 @Injectable()
 export class DashboardService {
   constructor(
     @InjectRepository(Ticket) private readonly tickets: Repository<Ticket>,
+    @InjectRepository(User) private readonly users: Repository<User>,
     private readonly access: TicketAccessService,
+    private readonly hierarchy: StaffHierarchyService,
   ) {}
 
-  /** Every figure below is computed from the tickets this person is allowed to see. */
-  private async visible(user: AuthUser): Promise<SelectQueryBuilder<Ticket>> {
-    return this.access.restrict(this.tickets.createQueryBuilder('t'), 't', await this.access.scopeFor(user));
+  /**
+   * Whose dashboard may be shown. Everyone may ask for their own; an Admin may pick someone in their team and a
+   * Super Admin anyone. Undefined means no particular person (everything the caller may see).
+   */
+  async owner(user: AuthUser, userId?: string): Promise<string | undefined> {
+    if (!userId || userId === user.id) return userId;
+    const scope = await this.hierarchy.staffScope(user);
+    if (!scope.all && !scope.ids.includes(userId)) throw new ForbiddenException('You cannot see that person\'s dashboard.');
+    return userId;
   }
 
-  async getKPIs(user: AuthUser) {
-    const now = new Date();
-    const today = isoDate(now);
-    const in30 = isoDate(new Date(now.getTime() + 30 * DAY_MS));
+  /** The people the caller may pick: an Admin's team and themselves, or everyone for a Super Admin. */
+  async people(user: AuthUser) {
+    const scope = await this.hierarchy.staffScope(user);
+    const qb = this.users
+      .createQueryBuilder('u')
+      .where(`u.roles ~ '(^|,)(SUPER_ADMIN|ADMIN|EMPLOYEE|AGENT)(,|$)'`)
+      .andWhere('u.isActive = true');
+    if (!scope.all) qb.andWhere('u.id IN (:...ids)', { ids: scope.ids.length ? scope.ids : [user.id] });
+    const list = await qb.orderBy('u.fullName', 'ASC', 'NULLS LAST').getMany();
+    return list.map((u) => ({ id: u.id, name: u.fullName ?? u.email ?? u.mobile ?? u.id, role: toTmsRole(u.roles) }));
+  }
 
+  /**
+   * Every figure below comes from the tickets the caller may see, narrowed to one person when asked.
+   * Always narrow further with andWhere: a plain where() would throw the restriction away.
+   */
+  private async visible(user: AuthUser, ownerId?: string): Promise<SelectQueryBuilder<Ticket>> {
+    const qb = this.access.restrict(this.tickets.createQueryBuilder('t'), 't', await this.access.scopeFor(user));
+    return ownerId ? this.access.ownedBy(qb, 't', ownerId) : qb;
+  }
+
+  async getKPIs(user: AuthUser, userId?: string) {
+    const ownerId = await this.owner(user, userId);
+    const base = () => this.visible(user, ownerId);
+    const today = istDay();
+    const in30 = plusDays(today, 30);
+    const weekAgo = new Date(Date.now() - 7 * DAY_MS);
+
+    // Only insurance work records a premium payment; the amount on other work is a budget, not money to collect.
     const sumPayments = async (statuses: string[]) =>
-      (await this.visible(user))
+      (await base())
         .select(`COALESCE(SUM((t.payment ->> 'amount')::numeric), 0)`, 'total')
-        .where(`t.payment ->> 'paymentStatus' IN (:...statuses)`, { statuses })
+        .andWhere(`t.ticketType = 'Insurance' AND t.payment ->> 'paymentStatus' IN (:...statuses)`, { statuses })
         .getRawOne<{ total: string }>();
+    const policies = async () => (await base()).andWhere(LIVE_POLICY).andWhere(`t.ticketType = 'Insurance'`);
 
-    const [total, open, expiring, expired, byType, paid, pending] = await Promise.all([
-      (await this.visible(user)).getCount(),
-      (await this.visible(user)).where('t.status IN (:...s)', { s: ['Open', 'InProgress', 'AwaitingResponse', 'Reopened'] }).getCount(),
-      (await this.visible(user)).where(`t.policy ->> 'expiryDate' >= :today AND t.policy ->> 'expiryDate' <= :in30`, { today, in30 }).getCount(),
-      (await this.visible(user)).where(`t.policy ->> 'insuranceStatus' = 'Expired'`).getCount(),
-      (await this.visible(user)).select('t.ticketType', 'type').addSelect('COUNT(*)', 'count').groupBy('t.ticketType').getRawMany<{ type: string; count: string }>(),
+    const [total, open, newThisWeek, expiring, expired, byType, paid, pending] = await Promise.all([
+      (await base()).getCount(),
+      (await base()).andWhere('t.status IN (:...s)', { s: ['Open', 'InProgress', 'AwaitingResponse', 'Reopened'] }).getCount(),
+      (await base()).andWhere('t.createdAt >= :weekAgo', { weekAgo }).getCount(),
+      (await policies()).andWhere(`t.policy ->> 'expiryDate' >= :today AND t.policy ->> 'expiryDate' <= :in30`, { today, in30 }).getCount(),
+      (await policies()).andWhere(`t.policy ->> 'expiryDate' < :today`, { today }).getCount(),
+      (await base()).select('t.ticketType', 'type').addSelect('COUNT(*)', 'count').groupBy('t.ticketType').getRawMany<{ type: string; count: string }>(),
       sumPayments(['Paid']),
       sumPayments(['Pending', 'Partial']),
     ]);
@@ -46,6 +86,7 @@ export class DashboardService {
     return {
       totalTickets: total,
       openTickets: open,
+      newThisWeek,
       expiringIn30Days: expiring,
       expiredPolicies: expired,
       premiumCollected: Number(paid?.total ?? 0),
@@ -62,36 +103,40 @@ export class DashboardService {
     };
   }
 
-  async getExpiryAlerts(user: AuthUser, days: number) {
-    const cutoff = isoDate(new Date(Date.now() + days * DAY_MS));
-    return (await this.visible(user))
-      .where(`t.policy ->> 'expiryDate' <= :cutoff`, { cutoff })
+  /** Insurance policies nobody has renewed that expire within `days`, or have already expired. */
+  async getExpiryAlerts(user: AuthUser, days: number, userId?: string) {
+    const ownerId = await this.owner(user, userId);
+    const cutoff = plusDays(istDay(), days);
+    const rows = await (await this.visible(user, ownerId))
+      .andWhere(LIVE_POLICY)
+      .andWhere(`t.ticketType = 'Insurance' AND t.policy ->> 'expiryDate' <= :cutoff`, { cutoff })
       .orderBy(`t.policy ->> 'expiryDate'`, 'ASC')
       .limit(20)
       .getMany();
+    if (!rows.length) return [];
+    const details = await this.tickets.manager.getRepository(InsuranceDetails).find({ where: { ticketId: In(rows.map((r) => r.id)) }, select: { ticketId: true, vehicleType: true } });
+    const types = new Map(details.map((d) => [d.ticketId, d.vehicleType]));
+    return rows.map((r) => ({ ...r, vehicleType: types.get(r.id) ?? null }));
   }
 
-  async getMonthly(user: AuthUser) {
-    const from = new Date();
-    from.setMonth(from.getMonth() - 5);
-    from.setDate(1);
+  /** Work items created in each of the last six months, including the months with none. */
+  async getMonthly(user: AuthUser, userId?: string) {
+    const ownerId = await this.owner(user, userId);
+    const [year, month] = istDay().split('-').map(Number);
+    const keys = Array.from({ length: 6 }, (_, i) => new Date(Date.UTC(year, month - 6 + i, 1)).toISOString().slice(0, 7));
+    const inIst = `to_char(t.createdAt AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM')`;
 
-    const rows = await (await this.visible(user))
-      .select('EXTRACT(YEAR FROM t.createdAt)', 'year')
-      .addSelect('EXTRACT(MONTH FROM t.createdAt)', 'month')
+    const rows = await (await this.visible(user, ownerId))
+      .select(inIst, 'month')
       .addSelect('COUNT(*)', 'tickets')
       .addSelect(`COALESCE(SUM((t.policy ->> 'totalPremium')::numeric), 0)`, 'premium')
-      .where('t.createdAt >= :from', { from })
-      .groupBy('year')
-      .addGroupBy('month')
-      .orderBy('year', 'ASC')
-      .addOrderBy('month', 'ASC')
-      .getRawMany();
+      .andWhere(`${inIst} >= :from`, { from: keys[0] })
+      .groupBy(inIst)
+      .getRawMany<{ month: string; tickets: string; premium: string }>();
 
-    return rows.map((r) => ({
-      month: MONTHS[Number(r.month) - 1],
-      tickets: Number(r.tickets),
-      premium: Number(r.premium),
-    }));
+    return keys.map((k) => {
+      const r = rows.find((x) => x.month === k);
+      return { month: MONTHS[Number(k.slice(5)) - 1], tickets: Number(r?.tickets ?? 0), premium: Number(r?.premium ?? 0) };
+    });
   }
 }
