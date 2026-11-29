@@ -177,6 +177,13 @@ export interface InsuranceDetails {
   nominee: { fullName: string; relationship: string; age: number } | null;
 }
 
+export interface LoanDetails {
+  loanType: string; amount: number; tenureMonths: number; purpose?: string | null; existingEmi?: number | null; lender?: string | null;
+  dateOfBirth: string; gender?: string | null; panNumber: string; email?: string | null; address: string; city: string; state: string; pincode: string;
+  employmentType: string; employerName?: string | null; designation?: string | null; workExperienceYears?: number | null; monthlyIncome: number;
+  salaryPaymentMode?: string | null; salaryBank?: string | null;
+}
+
 export interface LoanTicketData {
   loanType: string;
   loanAmount?: number;
@@ -233,7 +240,7 @@ export interface GeneralTicketData {
 
 export interface TicketDocument {
   id: string;
-  type: 'RC' | 'Insurance' | 'Aadhaar' | 'PAN' | 'VehiclePhoto' | 'Other';
+  type: 'RC' | 'Insurance' | 'Aadhaar' | 'PAN' | 'VehiclePhoto' | 'SalarySlip' | 'BankStatement' | 'ITR' | 'IncomeProof' | 'Other';
   fileName: string;
   fileUrl: string;
   fileSizeBytes: number;
@@ -274,6 +281,7 @@ export interface Ticket {
   otherTicketData?: OtherTicketData;
   o2TaxiTicketData?: O2TaxiTicketData;
   loanTicketData?: LoanTicketData;
+  loanDetails?: (LoanDetails & { ticketId?: string }) | null;
   insuranceDetails?: InsuranceDetails | null;
   /** List rows of insurance items only. */
   vehicleType?: string | null;

@@ -30,7 +30,7 @@ export default function FileField({ name, label, min = 0, max = 1, photos, style
       rules={[{
         validator: (_, files?: UploadFile[]) => ((files?.length ?? 0) >= min
           ? Promise.resolve()
-          : Promise.reject(new Error(min > 1 ? `Add at least ${min} photos (${files?.length ?? 0} added)` : 'Required'))),
+          : Promise.reject(new Error(min > 1 ? `Add at least ${min} ${photos ? 'photos' : 'files'} (${files?.length ?? 0} added)` : 'Required'))),
       }]}
       extra={photos ? `JPG, PNG or WEBP, up to 10 MB each${min ? `. At least ${min} photos.` : ''}` : 'PDF, JPG or PNG, up to 10 MB'}
       style={style}

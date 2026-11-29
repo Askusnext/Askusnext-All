@@ -9,6 +9,7 @@ import { renderTicketTypeFields } from '../components/TicketTypeForm';
 import { WORK_ITEM_TYPES, typeLabel } from '../components/workItemTypes';
 import InsuranceCoverFields, { VEHICLE_TYPES, fromInsuranceDetails, toInsuranceDetails } from '../components/InsuranceCoverFields';
 import { uploadWorkItemFile, type WorkItemFileKind } from '../api/workItemFiles';
+import LoanDetailsFields, { fromLoan, toLoanDetails } from '../components/LoanDetailsFields';
 import AssigneeSelect from '../components/AssigneeSelect';
 import { isAdminRole } from '../access';
 import { useAppSelector } from '../store';
@@ -35,7 +36,8 @@ export default function TicketFormPage() {
   const requested = WORK_ITEM_TYPES.find((t) => t.value === params.get('type'))?.value ?? 'Insurance';
   const [ticketType, setTicketType] = useState<TicketType>(requested);
   const isInsurance = ticketType === 'Insurance';
-  const hasCustomer = isInsurance || ticketType === 'Loans';
+  // Loans ask for the customer inside their own application page.
+  const hasCustomer = isInsurance;
 
   // Choosing another kind from the menu while already on this page starts a fresh form.
   useEffect(() => {
@@ -133,12 +135,7 @@ export default function TicketFormPage() {
           generalRemarks: t.generalTicketData.remarks,
         } : {};
 
-        const loanValues = t.loanTicketData ? {
-          loanType: t.loanTicketData.loanType,
-          loanAmount: t.loanTicketData.loanAmount,
-          loanLender: t.loanTicketData.lender,
-          loanDescription: t.loanTicketData.description,
-        } : {};
+        const loanValues = t.ticketType === 'Loans' ? fromLoan(t) : {};
 
         setSaved(t);
 
@@ -165,7 +162,8 @@ export default function TicketFormPage() {
 
   /** Files can only be attached once the work item exists. Returns how many failed. */
   const uploadFiles = async (ticketId: string, vals: Record<string, any>) => {
-    const fields: [string, WorkItemFileKind][] = [['docInsurance', 'Insurance'], ['docRC', 'RC'], ['docAadhaar', 'Aadhaar'], ['docPAN', 'PAN'], ['docPhotos', 'VehiclePhoto']];
+    const fields: [string, WorkItemFileKind][] = [['docInsurance', 'Insurance'], ['docRC', 'RC'], ['docAadhaar', 'Aadhaar'], ['docPAN', 'PAN'], ['docPhotos', 'VehiclePhoto'],
+      ['docSalarySlips', 'SalarySlip'], ['docBank', 'BankStatement'], ['docITR', 'ITR'], ['docIncome', 'IncomeProof'], ['docOther', 'Other']];
     let failed = 0;
     setUploading(true);
     for (const [field, kind] of fields) {
@@ -282,12 +280,8 @@ export default function TicketFormPage() {
     }
 
     if (selectedType === 'Loans') {
-      basePayload.loanTicketData = {
-        loanType: vals.loanType as string,
-        loanAmount: vals.loanAmount as number | undefined,
-        lender: vals.loanLender as string | undefined,
-        description: vals.loanDescription as string | undefined,
-      };
+      const application = toLoanDetails(vals as Record<string, any>);
+      if (application) basePayload.loanDetails = application;
       basePayload.title = `${vals.loanType} Loan - ${vals.ownerName}`;
     }
 
@@ -579,6 +573,7 @@ export default function TicketFormPage() {
             </div>
 
             {renderTicketTypeFields(ticketType)}
+            {ticketType === 'Loans' && <LoanDetailsFields isEdit={isEdit} mandatory={!isEdit || !!saved?.loanDetails} />}
 
             {isInsurance && <InsuranceCoverFields isEdit={isEdit} mandatory={!isEdit} />}
 

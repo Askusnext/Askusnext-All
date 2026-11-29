@@ -1,3 +1,5 @@
+const path = require('path');
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
@@ -22,6 +24,10 @@ const nextConfig = {
       }
     };
     disableImageLoader(config.module.rules);
+
+    // The workspace can hold two copies of dayjs. The calendars add their plugins to one copy, so every date the app
+    // creates must come from that same copy, or opening a filled date picker crashes ("weekday is not a function").
+    config.resolve.alias.dayjs = path.dirname(require.resolve('dayjs/package.json'));
 
     config.module.rules.push({
       test: /\.(png|jpe?g|webp|avif|gif|svg)$/i,

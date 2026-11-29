@@ -9,6 +9,8 @@ import { CounterService } from './counter.service';
 import { IActivityLog, SolutionsCustomer, SolutionsVehicle, TICKET_STATUSES, Ticket, TicketStatus, ITicketDocument } from './solutions.entities';
 import { InsuranceDetails, InsuranceNominee } from './insurance-details.entities';
 import { parseInsuranceDetails, type InsuranceDetailsDto } from './insurance-details.dto';
+import { LoanDetails } from './loan-details.entities';
+import { parseLoanDetails, type LoanDetailsDto } from './loan-details.dto';
 import { ActivityService } from '../activity/activity.service';
 import { StorageService } from '../storage/storage.service';
 import { TicketAccessService, isAdminOrSuper } from './ticket-access.service';
@@ -128,6 +130,7 @@ export class TicketsService {
   async findOne(id: string, user: AuthUser) {
     const { ticket } = await this.load(id, user);
     const insuranceDetails = ticket.ticketType === 'Insurance' ? await this.insuranceDetailsOf(id) : null;
+    const loanDetails = ticket.ticketType === 'Loans' ? await this.tickets.manager.getRepository(LoanDetails).findOne({ where: { ticketId: id } }) : null;
     const [rows, notes] = await Promise.all([
       this.history.find({ where: { ticketId: id }, order: { changedAt: 'ASC' } }),
       this.comments.find({ where: { ticketId: id }, order: { createdAt: 'ASC' } }),
@@ -137,7 +140,7 @@ export class TicketsService {
       ...rows.map((h) => ({ id: h.id, action: this.describe(h), performedByName: h.changedByName, createdAt: h.changedAt.toISOString() })),
       ...notes.map((c) => ({ id: c.id, action: 'added a comment', note: c.body, performedByName: c.userName, createdAt: c.createdAt.toISOString() })),
     ].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-    return { ...this.format(ticket), insuranceDetails, activityLog: timeline, history: rows, comments: notes };
+    return { ...this.format(ticket), insuranceDetails, loanDetails, activityLog: timeline, history: rows, comments: notes };
   }
 
   private async insuranceDetailsOf(ticketId: string) {
@@ -166,6 +169,18 @@ export class TicketsService {
     else await m.getRepository(InsuranceNominee).delete({ ticketId });
   }
 
+  /** Insert or replace, inside the caller's transaction. Fields left empty are cleared. */
+  private async saveLoanDetails(m: EntityManager, ticketId: string, d: LoanDetailsDto) {
+    await m.getRepository(LoanDetails).save({
+      ticketId,
+      loanType: d.loanType, amount: d.amount, tenureMonths: d.tenureMonths, purpose: d.purpose || null, existingEmi: d.existingEmi ?? null, lender: d.lender || null,
+      dateOfBirth: d.dateOfBirth, gender: d.gender ?? null, panNumber: d.panNumber, email: d.email || null,
+      address: d.address, city: d.city, state: d.state, pincode: d.pincode,
+      employmentType: d.employmentType, employerName: d.employerName || null, designation: d.designation || null,
+      workExperienceYears: d.workExperienceYears ?? null, monthlyIncome: d.monthlyIncome, salaryPaymentMode: d.salaryPaymentMode ?? null, salaryBank: d.salaryBank || null,
+    });
+  }
+
   private describe(h: TicketHistory) {
     const v = (x: string | null) => (x === null ? 'empty' : `"${x.length > 80 ? `${x.slice(0, 77)}...` : x}"`);
     switch (h.fieldChanged) {
@@ -180,6 +195,7 @@ export class TicketsService {
   }
 
   async create(body: Record<string, any>, user: AuthUser) {
+    const loan = body.loanDetails && body.ticketType === 'Loans' ? parseLoanDetails(body.loanDetails) : null;
     // Checked before anything is written, so a bad value leaves no half-created work item behind.
     const insurance = body.insuranceDetails && body.ticketType === 'Insurance' ? parseInsuranceDetails(body.insuranceDetails) : null;
     const ticketNumber = await this.counter.nextTicketNumber();
@@ -228,6 +244,7 @@ export class TicketsService {
         ticketId: saved.id, changedById: user.id, changedByName: user.name, fieldChanged: 'created', oldValue: null, newValue: ticketNumber,
       }));
       if (insurance) await this.saveInsuranceDetails(m, saved.id, insurance);
+      if (loan) await this.saveLoanDetails(m, saved.id, loan);
       return this.format(saved);
     });
   }
@@ -238,7 +255,8 @@ export class TicketsService {
    */
   async update(id: string, body: Record<string, any>, user: AuthUser) {
     const { ticket } = await this.load(id, user);
-    const { note, insuranceDetails, ...rest } = body;
+    const { note, insuranceDetails, loanDetails, ...rest } = body;
+    const loan = loanDetails && (rest.ticketType ?? ticket.ticketType) === 'Loans' ? parseLoanDetails(loanDetails) : null;
     const insurance = insuranceDetails && (rest.ticketType ?? ticket.ticketType) === 'Insurance' ? parseInsuranceDetails(insuranceDetails) : null;
     const changes = pickWritable(rest) as Record<string, any>;
     if (isAdminOrSuper(user)) {
@@ -248,6 +266,12 @@ export class TicketsService {
     }
     return this.tickets.manager.transaction(async (m) => {
       await this.applyChanges(m, ticket, changes, user);
+      if (loan) {
+        await this.saveLoanDetails(m, ticket.id, loan);
+        await m.getRepository(TicketHistory).save(m.getRepository(TicketHistory).create({
+          ticketId: ticket.id, changedById: user.id, changedByName: user.name, fieldChanged: 'loan details', oldValue: null, newValue: 'saved',
+        }));
+      }
       if (insurance) {
         await this.saveInsuranceDetails(m, ticket.id, insurance);
         // The history says that they changed, without copying the customer's personal details into it.

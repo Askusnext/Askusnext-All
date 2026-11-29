@@ -349,37 +349,15 @@ function SupportFields() {
   );
 }
 
-function LoanFields() {
-  return (
-    <div style={card}>
-      <div style={cardTitle}>Loan Details</div>
-      <div style={grid2}>
-        <Form.Item name="loanType" label="Loan Type" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14 }}>
-          <Select placeholder="Select loan type" style={fullWidth}
-            options={['Personal', 'Home', 'Business', 'Vehicle', 'Education', 'Other'].map((v) => ({ value: v, label: v }))} />
-        </Form.Item>
-        <Form.Item name="loanAmount" label="Loan Amount (INR)" style={{ marginBottom: 14 }}>
-          <InputNumber style={fullWidth} min={0} placeholder="500000" />
-        </Form.Item>
-        <Form.Item name="loanLender" label="Bank / Lender" style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
-          <Input placeholder="Lender name" style={inputStyle} />
-        </Form.Item>
-        <Form.Item name="loanDescription" label="Description" style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
-          <Input.TextArea rows={3} style={{ ...inputStyle, resize: 'none' }} placeholder="What the customer needs" />
-        </Form.Item>
-      </div>
-    </div>
-  );
-}
-
 export function renderTicketTypeFields(ticketType: TicketType) {
   switch (ticketType) {
     case 'Insurance':
       return <InsuranceFields />;
     case 'O2Taxi':
       return <O2TaxiFields />;
+    // The loan application is a page of its own (LoanDetailsFields).
     case 'Loans':
-      return <LoanFields />;
+      return null;
     // Items made with the earlier separate form are view-only.
     case 'NewInsurance':
       return null;

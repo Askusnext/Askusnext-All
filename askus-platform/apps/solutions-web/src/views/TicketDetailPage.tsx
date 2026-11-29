@@ -14,6 +14,7 @@ import { typeLabel } from '../components/workItemTypes';
 import { FILE_KIND_LABEL, MIN_EXPIRED_PHOTOS, openWorkItemFile, uploadWorkItemFile, type WorkItemFileKind } from '../api/workItemFiles';
 import DeleteWorkItemButton from '../components/DeleteWorkItemButton';
 import PaymentLinkPanel from '../components/PaymentLinkPanel';
+import { EMPLOYMENT_LABEL, SALARY_MODE_LABEL } from '../components/LoanDetailsFields';
 import { isPolicyExpired } from '../components/InsuranceCoverFields';
 import { isAdminRole } from '../access';
 import { useAppSelector } from '../store';
@@ -66,6 +67,7 @@ export default function TicketDetailPage() {
   const fieldName = (k: string) => k.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase());
   const hasIns = ticket.documents.some(d => d.type === 'Insurance');
   const fileKinds: WorkItemFileKind[] = ticket.ticketType === 'Insurance' ? ['Insurance', 'RC', 'Aadhaar', 'PAN', 'VehiclePhoto']
+    : ticket.ticketType === 'Loans' ? ['SalarySlip', 'BankStatement', 'Aadhaar', 'PAN', 'ITR', 'IncomeProof', 'Other']
     : ticket.ticketType === 'NewInsurance' ? ['RC', 'Aadhaar', 'PAN', 'VehiclePhoto'] : ['Other'];
   const photoCount = ticket.documents.filter(d => d.type === 'VehiclePhoto').length;
   const quote = ticket.newInsuranceTicketData;
@@ -336,7 +338,38 @@ export default function TicketDetailPage() {
       </div>
     ),
   };
-  const tabs = isInsurance ? [...viewTabs.slice(0, 2), coverTab, ...viewTabs.slice(2)] : [detailsTab, ...viewTabs.filter((t) => t.key !== 'vehicle' && t.key !== 'insurance')];
+  const loan = ticket.loanDetails;
+  const rupees = (v?: number | null) => (v == null ? undefined : `₹${v.toLocaleString('en-IN')}`);
+  const loanTabs = loan ? [
+    { key: 'applicant', label: 'Applicant', children: (
+      <div>
+        <SectionTitle>👤 Personal Details</SectionTitle>
+        <VRow label="Full Name" value={ticket.customerName} /><VRow label="Mobile" value={ticket.customerMobile} />
+        <VRow label="Date of Birth" value={dayjs(loan.dateOfBirth).format('DD/MM/YYYY')} /><VRow label="Gender" value={loan.gender ?? undefined} />
+        <VRow label="PAN" value={loan.panNumber} /><VRow label="Email" value={loan.email ?? undefined} />
+        <VRow label="Address" value={`${loan.address}, ${loan.city}, ${loan.state} - ${loan.pincode}`} />
+      </div>
+    ) },
+    { key: 'work', label: 'Employment', children: (
+      <div>
+        <SectionTitle>💼 Employment and Income</SectionTitle>
+        <VRow label="Employment Type" value={EMPLOYMENT_LABEL[loan.employmentType]} /><VRow label="Monthly Income" value={rupees(loan.monthlyIncome)} />
+        <VRow label="Employer / Business" value={loan.employerName ?? undefined} /><VRow label="Designation" value={loan.designation ?? undefined} />
+        <VRow label="Experience" value={loan.workExperienceYears == null ? undefined : `${loan.workExperienceYears} years`} />
+        <VRow label="Salary Paid By" value={loan.salaryPaymentMode ? SALARY_MODE_LABEL[loan.salaryPaymentMode] : undefined} /><VRow label="Salary Bank" value={loan.salaryBank ?? undefined} />
+      </div>
+    ) },
+    { key: 'loan', label: 'Loan', children: (
+      <div>
+        <SectionTitle>🏦 Loan Required</SectionTitle>
+        <VRow label="Loan Type" value={loan.loanType} /><VRow label="Amount" value={rupees(loan.amount)} /><VRow label="Tenure" value={`${loan.tenureMonths} months`} />
+        <VRow label="Existing EMI" value={rupees(loan.existingEmi)} /><VRow label="Preferred Lender" value={loan.lender ?? undefined} /><VRow label="Purpose" value={loan.purpose ?? undefined} />
+        <VRow label="Notes" value={ticket.internalNotes || undefined} />
+      </div>
+    ) },
+  ] : null;
+
+  const tabs = loanTabs ? [...loanTabs, ...viewTabs.filter((t) => t.key !== 'vehicle' && t.key !== 'insurance')] : isInsurance ? [...viewTabs.slice(0, 2), coverTab, ...viewTabs.slice(2)] : [detailsTab, ...viewTabs.filter((t) => t.key !== 'vehicle' && t.key !== 'insurance')];
 
   /* ═══════════════════════════════════════════════════════════════════ */
   return (
