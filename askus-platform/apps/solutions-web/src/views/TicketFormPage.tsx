@@ -32,6 +32,8 @@ export default function TicketFormPage() {
   // Only an Admin or Super Admin can assign work (the API enforces the same rule).
   const canAssign = isAdminRole(useAppSelector((s) => s.auth.user?.role));
   const fromId = params.get('from');
+  // Details the New Insurance form does not show: copied from Current Insurance, or kept from the saved record.
+  const [carried, setCarried] = useState<{ values: Record<string, any>; fromCurrent: boolean } | null>(null);
   const requested = WORK_ITEM_TYPES.find((t) => t.value === params.get('type'))?.value ?? 'Insurance';
   const [ticketType, setTicketType] = useState<TicketType>(requested);
   const isInsurance = ticketType === 'Insurance';
@@ -43,12 +45,13 @@ export default function TicketFormPage() {
     form.resetFields();
     form.setFieldsValue({ ticketType: requested });
     setTicketType(requested);
+    setCarried(null);
 
     // Continuing from a Current Insurance item: carry over what is already known.
     if (requested !== 'NewInsurance' || !fromId) return undefined;
     let live = true;
     api.getTicketById(fromId)
-      .then((t) => { if (live && t) form.setFieldsValue(fromCurrentInsurance(t)); })
+      .then((t) => { if (live && t) setCarried({ values: fromCurrentInsurance(t), fromCurrent: true }); })
       .catch(() => message.warning('Could not copy the current insurance details'));
     return () => { live = false; };
   }, [requested, fromId, isEdit, form]);
@@ -147,6 +150,10 @@ export default function TicketFormPage() {
           loanLender: t.loanTicketData.lender,
           loanDescription: t.loanTicketData.description,
         } : {};
+
+        if (t.newInsuranceTicketData) {
+          setCarried({ values: { ...fromNewInsuranceData(t.newInsuranceTicketData), ownerName: t.customerName, mobile: t.customerMobile }, fromCurrent: false });
+        }
 
         form.setFieldsValue({
           ...loanValues,
@@ -318,13 +325,15 @@ export default function TicketFormPage() {
     }
 
     if (selectedType === 'NewInsurance') {
-      const quote = toNewInsuranceData(vals);
+      // What is on screen wins over what was carried across.
+      const all: Record<string, any> = { ...carried?.values, ...vals };
+      const quote = toNewInsuranceData(all);
       basePayload.newInsuranceTicketData = quote;
-      basePayload.customerName = vals.ownerName as string;
-      basePayload.customerMobile = vals.mobile as string;
+      basePayload.customerName = all.ownerName as string;
+      basePayload.customerMobile = all.mobile as string;
       basePayload.vehicleRegNo = quote.registrationNumber ?? '';
       basePayload.vehicleName = quote.makeAndModel ?? '';
-      basePayload.title = `New Insurance - ${vals.ownerName}`;
+      basePayload.title = `New Insurance - ${all.ownerName}`;
     }
 
     // Editing details must never reset what has been recorded as paid.
@@ -574,7 +583,7 @@ export default function TicketFormPage() {
               </Form.Item>
             </div>
 
-            {renderTicketTypeFields(ticketType, isEdit)}
+            {renderTicketTypeFields(ticketType, isEdit, carried?.fromCurrent ? carried.values : null)}
 
             {/* Documents */}
             {isInsurance && !isEdit && (

@@ -6,9 +6,6 @@ import FileField from './FileField';
 import { MIN_EXPIRED_PHOTOS } from '../api/workItemFiles';
 
 // The same questions and choices as the Askus Insurance website's quote request.
-const CATEGORIES = ['Car', 'Bike', 'Auto', 'Commercial vehicle'];
-const VEHICLE_STATUS = ['New vehicle', 'Existing vehicle', 'Used vehicle'];
-const FUELS = ['Petrol', 'Diesel', 'CNG', 'Electric', 'LPG'];
 const COVERS = ['Comprehensive', 'Third Party'];
 const INSURERS = [
   'Acko General', 'Bajaj Allianz', 'Cholamandalam MS', 'Digit', 'Future Generali', 'HDFC ERGO', 'ICICI Lombard',
@@ -17,9 +14,7 @@ const INSURERS = [
   'Universal Sompo', 'Zuno General', 'Other / not sure',
 ];
 const ADDONS = ['Zero Depreciation', '24x7 Roadside Assistance', 'Engine Protection Cover', 'Consumables', 'Personal Accident Cover'];
-const PREV_TYPES = ['Comprehensive', 'Third Party', 'Own Damage only', 'Not sure'];
 const NCB = ['0%', '20%', '25%', '35%', '45%', '50%'];
-const YES_NO = ['No', 'Yes'];
 
 const opts = (list: string[]) => list.map((v) => ({ value: v, label: v }));
 const required = [{ required: true, message: 'Required' }];
@@ -39,28 +34,42 @@ const Card = ({ heading, children }: { heading: string; children: ReactNode }) =
 export const isPolicyExpired = (vehicleStatus?: string, expiry?: Dayjs | null) =>
   vehicleStatus !== 'New vehicle' && !!expiry && expiry.isBefore(dayjs(), 'day');
 
-export default function NewInsuranceFields({ isEdit = false }: { isEdit?: boolean }) {
+interface Props {
+  isEdit?: boolean;
+  /** Set when continuing from a Current Insurance item: what it already told us, which is not asked again. */
+  fromCurrent?: Record<string, any> | null;
+}
+
+/**
+ * Only what is new for this work item. Details already taken on Current Insurance are copied across when the item is
+ * saved (see TicketFormPage), not asked a second time.
+ */
+export default function NewInsuranceFields({ isEdit = false, fromCurrent = null }: Props) {
   const form = Form.useFormInstance();
-  const status = Form.useWatch('niVehicleStatus', form) as string | undefined;
   const cover = Form.useWatch('niCoverType', form) as string | undefined;
-  const isNewVehicle = status === 'New vehicle';
-  const expired = isPolicyExpired(status, Form.useWatch('niPrevExpiry', form) as Dayjs | undefined);
-  const ownerType = Form.useWatch('niOwnerType', form) as string | undefined;
-  // A company has no nominee.
-  const nomineeRules = ownerType === 'Corporate' ? [] : required;
+  const regNo = Form.useWatch('niRegNo', form) as string | undefined;
+  const typedExpiry = Form.useWatch('niPrevExpiry', form) as Dayjs | undefined;
+  const expiry = fromCurrent ? (fromCurrent.niPrevExpiry as Dayjs | undefined) : typedExpiry;
+  const expired = isPolicyExpired(undefined, expiry);
+  // A vehicle with a registration number has an RC.
+  const hasRc = Boolean((fromCurrent ? fromCurrent.niRegNo : regNo)?.trim());
 
   return (
     <>
-      <Card heading="🚗 Vehicle Details">
-        <Form.Item name="niCategory" label="Vehicle Category" rules={required} style={item}><Select options={opts(CATEGORIES)} placeholder="Select category" /></Form.Item>
-        <Form.Item name="niVehicleStatus" label="Vehicle Status" rules={required} style={item}><Select options={opts(VEHICLE_STATUS)} placeholder="Select status" /></Form.Item>
-        <Form.Item name="niRegNo" label="Registration No." rules={isNewVehicle ? [] : required} extra={isNewVehicle ? 'Leave empty if not registered yet' : undefined} style={item}><Input placeholder="TN40AE6775" /></Form.Item>
-        <Form.Item name="niMakeModel" label="Make and Model" rules={required} style={item}><Input placeholder="Maruti Alto 800" /></Form.Item>
-        <Form.Item name="niVariant" label="Variant" style={item}><Input placeholder="LXI (796 CC)" /></Form.Item>
-        <Form.Item name="niFuel" label="Fuel Type" rules={required} style={item}><Select options={opts(FUELS)} placeholder="Select fuel" /></Form.Item>
-        {!isNewVehicle && <Form.Item name="niRegistrationDate" label="Registration Date" rules={required} style={item}><DatePicker style={full} format="DD/MM/YYYY" /></Form.Item>}
-        <Form.Item name="niManufactureMonth" label="Manufacturing Month" rules={required} style={item}><DatePicker style={full} picker="month" format="MMM YYYY" /></Form.Item>
-      </Card>
+      {fromCurrent ? (
+        <div style={{ ...card, paddingBottom: 18, fontSize: 13, color: '#334155' }}>
+          <strong>From Current Insurance:</strong>{' '}
+          {[fromCurrent.ownerName, fromCurrent.mobile, fromCurrent.niRegNo, fromCurrent.niMakeModel,
+            expiry ? `policy ${expired ? 'expired' : 'expires'} ${expiry.format('DD/MM/YYYY')}` : ''].filter(Boolean).join(' · ')}
+        </div>
+      ) : (
+        <Card heading="👤 Customer and Vehicle">
+          <Form.Item name="ownerName" label="Customer Name" rules={required} style={item}><Input placeholder="Full name" /></Form.Item>
+          <Form.Item name="mobile" label="Mobile" rules={[{ required: true, message: 'Required' }, { pattern: /^(\+91[\s-]?)?[6-9]\d{9}$/, message: 'Enter a valid 10-digit mobile number' }]} style={item}><Input placeholder="10-digit mobile" /></Form.Item>
+          <Form.Item name="niRegNo" label="Registration No." extra="Leave empty for a vehicle that is not registered yet" style={item}><Input placeholder="TN40AE6775" /></Form.Item>
+          <Form.Item name="niPrevExpiry" label="Old Policy Expiry Date" extra="If it has expired, vehicle photos are needed" style={item}><DatePicker style={full} format="DD/MM/YYYY" /></Form.Item>
+        </Card>
+      )}
 
       <Card heading="🛡️ New Cover Required">
         <Form.Item name="niCoverType" label="Cover Type" rules={required} style={item}><Select options={opts(COVERS)} placeholder="Select cover" /></Form.Item>
@@ -73,43 +82,19 @@ export default function NewInsuranceFields({ isEdit = false }: { isEdit?: boolea
         </Form.Item>
       </Card>
 
-      {!isNewVehicle && (
-        <Card heading="📄 Previous Policy Details">
-          <Form.Item name="niPrevPolicyType" label="Previous Policy Type" rules={required} style={item}><Select options={opts(PREV_TYPES)} placeholder="Select type" /></Form.Item>
-          <Form.Item name="niPrevInsurer" label="Previous Insurer" rules={required} style={item}><Select showSearch options={opts(INSURERS)} placeholder="Select insurer" /></Form.Item>
-          <Form.Item name="niPrevExpiry" label="Existing Policy Expiry Date" rules={required} style={item}><DatePicker style={full} format="DD/MM/YYYY" /></Form.Item>
-          <Form.Item name="niExpiredOver90" label="Expired More Than 90 Days Ago?" style={item}><Select options={opts(YES_NO)} placeholder="Select" /></Form.Item>
-          <Form.Item name="niClaimMade" label="Claim Made in Last Policy?" style={item}><Select options={opts(YES_NO)} placeholder="Select" /></Form.Item>
-          <Form.Item name="niNcb" label="Previous Year NCB" style={item}><Select options={opts(NCB)} placeholder="Select NCB" /></Form.Item>
-          <Form.Item name="niOwnershipChanged" label="Ownership Changed?" style={item}><Select options={opts(YES_NO)} placeholder="Select" /></Form.Item>
-        </Card>
-      )}
-
-      <Card heading="👤 Owner Details">
-        <Form.Item name="ownerName" label="Full Name (as on RC)" rules={required} style={item}><Input placeholder="Full name" /></Form.Item>
-        <Form.Item name="niOwnerType" label="Owner Type" style={item}><Select options={opts(['Individual', 'Corporate'])} placeholder="Select" /></Form.Item>
-        <Form.Item name="niGender" label="Gender" style={item}><Select allowClear options={opts(['Male', 'Female'])} placeholder="Select" /></Form.Item>
-        <Form.Item name="mobile" label="Mobile" rules={[{ required: true, message: 'Required' }, { pattern: /^(\+91[\s-]?)?[6-9]\d{9}$/, message: 'Enter a valid 10-digit mobile number' }]} style={item}><Input placeholder="10-digit mobile" /></Form.Item>
-        <Form.Item name="niEmail" label="Email" rules={[{ type: 'email', message: 'Enter a valid email' }]} style={item}><Input placeholder="name@example.com" /></Form.Item>
-        <Form.Item name="niOnLoan" label="Vehicle on Loan?" style={item}><Select options={opts(YES_NO)} placeholder="Select" /></Form.Item>
-        <Form.Item name="address" label="Address" style={wide}><Input placeholder="Door no., street, area" /></Form.Item>
-        <Form.Item name="niCity" label="City" style={item}><Input placeholder="City" /></Form.Item>
-        <Form.Item name="niPincode" label="Pincode" rules={[{ pattern: /^\d{6}$/, message: 'Enter a 6-digit pincode' }]} style={item}><Input maxLength={6} placeholder="641001" /></Form.Item>
-      </Card>
-
       <Card heading="👪 Nominee Details">
-        <Form.Item name="niNomineeName" label="Nominee Name" rules={nomineeRules} style={item}><Input placeholder="Full name" /></Form.Item>
-        <Form.Item name="niNomineeRelationship" label="Relationship" rules={nomineeRules} style={item}>
+        <Form.Item name="niNomineeName" label="Nominee Name" rules={required} style={item}><Input placeholder="Full name" /></Form.Item>
+        <Form.Item name="niNomineeRelationship" label="Relationship" rules={required} style={item}>
           <Select options={opts(['Spouse', 'Son', 'Daughter', 'Father', 'Mother', 'Brother', 'Sister', 'Other'])} placeholder="Select" />
         </Form.Item>
-        <Form.Item name="niNomineeAge" label="Nominee Age" rules={[...nomineeRules, { type: 'integer', min: 1, max: 120, message: 'Enter an age from 1 to 120' }]} style={item}><InputNumber style={full} placeholder="Age" /></Form.Item>
+        <Form.Item name="niNomineeAge" label="Nominee Age" rules={[...required, { type: 'integer', min: 1, max: 120, message: 'Enter an age from 1 to 120' }]} style={item}><InputNumber style={full} placeholder="Age" /></Form.Item>
       </Card>
 
       {/* While editing, files are managed on the work item's Documents tab. */}
       {!isEdit && (
         <>
           <Card heading="📎 Documents">
-            <FileField name="docRC" label="RC" min={isNewVehicle ? 0 : 1} max={2} style={item} />
+            <FileField name="docRC" label="RC" min={hasRc ? 1 : 0} max={2} style={item} />
             <FileField name="docAadhaar" label="Aadhaar" min={1} max={2} style={item} />
             <FileField name="docPAN" label="PAN" min={1} max={1} style={item} />
           </Card>

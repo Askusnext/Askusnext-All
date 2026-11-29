@@ -361,7 +361,7 @@ function LoanFields() {
   );
 }
 
-export function renderTicketTypeFields(ticketType: TicketType, isEdit = false) {
+export function renderTicketTypeFields(ticketType: TicketType, isEdit = false, fromCurrent: Record<string, any> | null = null) {
   switch (ticketType) {
     case 'Insurance':
       return <InsuranceFields />;
@@ -370,7 +370,7 @@ export function renderTicketTypeFields(ticketType: TicketType, isEdit = false) {
     case 'Loans':
       return <LoanFields />;
     case 'NewInsurance':
-      return <NewInsuranceFields isEdit={isEdit} />;
+      return <NewInsuranceFields isEdit={isEdit} fromCurrent={fromCurrent} />;
     case 'General':
     case 'Payment':
       return <GeneralFields />;
