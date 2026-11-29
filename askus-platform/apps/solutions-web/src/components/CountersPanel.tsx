@@ -6,6 +6,7 @@ import { CATEGORY_LABEL, ticketingApi, type Counters } from '../api/ticketing';
 
 const LOOK: Record<string, { icon: ReactNode; tone: string; type: string }> = {
   insurance: { icon: <SafetyOutlined />, tone: 'blue', type: 'Insurance' },
+  new_insurance: { icon: <SafetyOutlined />, tone: 'green', type: 'NewInsurance' },
   loans: { icon: <AppstoreOutlined />, tone: 'slate', type: 'Loans' },
   taxi: { icon: <CarOutlined />, tone: 'green', type: 'O2Taxi' },
   general: { icon: <AppstoreOutlined />, tone: 'amber', type: 'General' },

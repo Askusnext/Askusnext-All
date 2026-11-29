@@ -10,7 +10,7 @@ export default function NewWorkItemButton({ label = 'New work item', ...props }:
   return (
     <Dropdown
       trigger={['click']}
-      menu={{ items: WORK_ITEM_TYPES.map((t) => ({ key: t.value, label: `New ${t.label} work item` })), onClick: ({ key }) => navigate(`/tickets/new?type=${key}`) }}
+      menu={{ items: WORK_ITEM_TYPES.map((t) => ({ key: t.value, label: `${t.label} work item` })), onClick: ({ key }) => navigate(`/tickets/new?type=${key}`) }}
     >
       <Button type="primary" icon={<PlusOutlined />} {...props}>{label} <DownOutlined /></Button>
     </Dropdown>

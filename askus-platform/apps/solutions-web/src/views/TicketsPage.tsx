@@ -37,7 +37,8 @@ export default function TicketsPage() {
           onChange={setActiveTab}
           items={[
             { key: 'all', label: '📋 All Work Items', children: null },
-            { key: 'Insurance', label: '🛡️ Insurance', children: null },
+            { key: 'Insurance', label: '🛡️ Current Insurance', children: null },
+            { key: 'NewInsurance', label: '🆕 New Insurance', children: null },
             { key: 'Loans', label: '🏦 Loans', children: null },
             { key: 'O2Taxi', label: '🚕 O2 Taxi', children: null },
             { key: 'General', label: '📌 General', children: null },

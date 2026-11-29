@@ -1,6 +1,7 @@
 import React from 'react';
 import { DatePicker, Form, Input, InputNumber, Select } from 'antd';
 import type { TicketType } from '../types';
+import NewInsuranceFields from './NewInsuranceFields';
 
 const labelStyle: React.CSSProperties = {
   fontSize: 11,
@@ -51,7 +52,7 @@ const fullWidth = { width: '100%' };
 function InsuranceFields() {
   return (
     <div style={card}>
-      <div style={cardTitle}>Insurance Details</div>
+      <div style={cardTitle}>Current Insurance Details</div>
       <div style={grid2}>
         <Form.Item name="insurer" label="Insurer" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14 }}>
           <Select placeholder="Select insurer" style={fullWidth}>
@@ -372,6 +373,8 @@ export function renderTicketTypeFields(ticketType: TicketType) {
       return <O2TaxiFields />;
     case 'Loans':
       return <LoanFields />;
+    case 'NewInsurance':
+      return <NewInsuranceFields />;
     case 'General':
     case 'Payment':
       return <GeneralFields />;

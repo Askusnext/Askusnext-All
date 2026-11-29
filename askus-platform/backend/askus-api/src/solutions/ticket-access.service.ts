@@ -9,7 +9,7 @@ import { Ticket, TicketType } from './solutions.entities';
 /** Which ticket categories belong to which venture/team. An Admin works the categories of the teams they are in. */
 export const TEAM_CATEGORIES: Record<Team, TicketType[]> = {
   'AskUs Taxi': ['O2Taxi'],
-  'Alphaa Insurance': ['Insurance', 'Payment'],
+  'Alphaa Insurance': ['Insurance', 'NewInsurance', 'Payment'],
   'Alphaa Loans': ['Loans'],
   'Organic Port': [],
   'Software team': ['Support'],

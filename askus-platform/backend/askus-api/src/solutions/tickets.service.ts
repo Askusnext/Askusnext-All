@@ -14,7 +14,7 @@ const WRITABLE_FIELDS = [
   'title', 'status', 'priority', 'ticketType', 'assignedToId', 'assignedToName', 'dueDate', 'internalNotes',
   'customerName', 'customerMobile', 'vehicleRegNo', 'vehicleName', 'policy', 'payment',
   'paymentTicketData', 'officeTicketData', 'otherTicketData', 'o2TaxiTicketData',
-  'dailyActivityTicketData', 'supportTicketData', 'generalTicketData', 'loanTicketData',
+  'dailyActivityTicketData', 'supportTicketData', 'generalTicketData', 'loanTicketData', 'newInsuranceTicketData',
 ] as const;
 
 function pickWritable(body: Record<string, unknown>) {

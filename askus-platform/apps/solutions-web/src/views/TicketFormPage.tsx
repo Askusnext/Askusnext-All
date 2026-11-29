@@ -7,6 +7,7 @@ import { api } from '../api/mockApi';
 import { useMutation } from '../hooks';
 import { renderTicketTypeFields } from '../components/TicketTypeForm';
 import { WORK_ITEM_TYPES, typeLabel } from '../components/workItemTypes';
+import { fromNewInsuranceData, toNewInsuranceData } from '../components/NewInsuranceFields';
 import AssigneeSelect from '../components/AssigneeSelect';
 import { isAdminRole } from '../access';
 import { useAppSelector } from '../store';
@@ -138,6 +139,7 @@ export default function TicketFormPage() {
         form.setFieldsValue({
           ...loanValues,
           ...baseValues,
+          ...(t.newInsuranceTicketData ? fromNewInsuranceData(t.newInsuranceTicketData) : {}),
           ...insuranceValues,
           ...o2TaxiValues,
           ...dailyValues,
@@ -283,6 +285,16 @@ export default function TicketFormPage() {
       if (isEdit || assignee) basePayload.assignedToId = assignee as string;
     }
 
+    if (selectedType === 'NewInsurance') {
+      const quote = toNewInsuranceData(vals);
+      basePayload.newInsuranceTicketData = quote;
+      basePayload.customerName = vals.ownerName as string;
+      basePayload.customerMobile = vals.mobile as string;
+      basePayload.vehicleRegNo = quote.registrationNumber ?? '';
+      basePayload.vehicleName = quote.makeAndModel ?? '';
+      basePayload.title = `New Insurance - ${vals.ownerName}`;
+    }
+
     if (isEdit && id) {
       const t = await update(id, basePayload);
       if (t) { message.success('Work item updated successfully!'); navigate(`/tickets/${id}`); }
@@ -294,7 +306,7 @@ export default function TicketFormPage() {
 
   const sendWhatsApp = async () => {
     if (ticketType !== 'Insurance') {
-      message.info('WhatsApp template is available for Insurance work items only.');
+      message.info('WhatsApp template is available for Current Insurance work items only.');
       return;
     }
 
@@ -410,7 +422,7 @@ export default function TicketFormPage() {
           <button className="action-button tf-ghost" style={ghostBtn} onClick={() => navigate(isEdit ? `/tickets/${id}` : '/tickets')}>← Back</button>
           <div>
             <div style={{ fontSize: 22, fontWeight: 800, letterSpacing: '-0.02em', color: '#0f172a', margin: 0 }}>
-              {isEdit ? `Edit ${typeLabel(ticketType)} Work Item` : `New ${typeLabel(ticketType)} Work Item`}
+              {isEdit ? `Edit ${typeLabel(ticketType)} Work Item` : `${typeLabel(ticketType)} Work Item`}
             </div>
             <div style={{ fontSize: 13, color: '#64748b', margin: 0 }}>
               {isEdit ? 'Update the details' : `Fill in the ${typeLabel(ticketType).toLowerCase()} details`}
@@ -457,7 +469,7 @@ export default function TicketFormPage() {
             {/* Vehicle details */}
             {isInsurance && (
             <div style={card}>
-              <div style={cardTitle}>🚗 Vehicle Details</div>
+              <div style={cardTitle}>🚗 Current Insured Vehicle</div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 16px' }}>
                 <Form.Item name="vehicleRegNo" label="Registration No." rules={[{ required:true, message:'Required' }]}
                   style={{ marginBottom: 14 }}>
@@ -528,7 +540,7 @@ export default function TicketFormPage() {
                 <span style={{ fontSize: 11, fontWeight: 400, color: '#aaa' }}>(optional — upload anytime)</span>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                {['RC Copy', 'Insurance Copy'].map(label => (
+                {['RC Copy', 'Current Insurance Copy'].map(label => (
                   <Upload key={label} beforeUpload={() => false} accept=".pdf,.jpg,.jpeg,.png" showUploadList>
                     <div style={{
                       border: '1.5px dashed #c5d8f5', borderRadius: 10,

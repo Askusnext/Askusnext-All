@@ -9,7 +9,8 @@ export type TicketType =
   | 'Payment'
   | 'Office'
   | 'Other'
-  | 'Loans';
+  | 'Loans'
+  | 'NewInsurance';
 export type FuelType = 'Petrol' | 'Diesel' | 'Electric' | 'CNG' | 'Hybrid';
 export type PolicyType = 'Comprehensive' | 'ThirdParty' | 'OwnDamage' | 'ZeroDep';
 export type PaymentStatus = 'Pending' | 'Paid' | 'Partial' | 'Refunded';
@@ -153,6 +154,14 @@ export interface OtherTicketData {
   endDate?: string;
 }
 
+export interface NewInsuranceTicketData {
+  vehicleCategory?: string; vehicleStatus?: string; registrationNumber?: string; makeAndModel?: string; variant?: string;
+  fuelType?: string; registrationDate?: string; manufactureMonth?: string; coverType?: string; idv?: number;
+  preferredInsurers?: string[]; addOns?: string[]; previousPolicyType?: string; previousInsurer?: string; previousExpiry?: string;
+  expiredOver90Days?: string; claimMade?: string; previousNcb?: string; ownershipChanged?: string; ownerType?: string;
+  gender?: string; email?: string; address?: string; city?: string; pincode?: string; vehicleOnLoan?: string;
+}
+
 export interface LoanTicketData {
   loanType: string;
   loanAmount?: number;
@@ -250,6 +259,7 @@ export interface Ticket {
   otherTicketData?: OtherTicketData;
   o2TaxiTicketData?: O2TaxiTicketData;
   loanTicketData?: LoanTicketData;
+  newInsuranceTicketData?: NewInsuranceTicketData;
   dailyActivityTicketData?: DailyActivityTicketData;
   supportTicketData?: SupportTicketData;
   generalTicketData?: GeneralTicketData;

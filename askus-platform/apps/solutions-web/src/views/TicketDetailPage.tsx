@@ -66,7 +66,7 @@ export default function TicketDetailPage() {
   const expiryDays = Math.ceil((new Date(ticket.policy.expiryDate).getTime() - Date.now()) / 86400000);
   const isInsurance = ticket.ticketType === 'Insurance';
   // The saved details of a non-insurance item, whichever kind it is.
-  const typeData = (ticket.loanTicketData ?? ticket.dailyActivityTicketData ?? ticket.generalTicketData ?? ticket.supportTicketData ?? ticket.o2TaxiTicketData) as Record<string, unknown> | null | undefined;
+  const typeData = (ticket.newInsuranceTicketData ?? ticket.loanTicketData ?? ticket.dailyActivityTicketData ?? ticket.generalTicketData ?? ticket.supportTicketData ?? ticket.o2TaxiTicketData) as Record<string, unknown> | null | undefined;
   const fieldName = (k: string) => k.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase());
   const hasRC  = ticket.documents.some(d => d.type === 'RC');
   const hasIns = ticket.documents.some(d => d.type === 'Insurance');
@@ -236,10 +236,10 @@ export default function TicketDetailPage() {
       ),
     },
     {
-      key: 'insurance', label: 'Insurance',
+      key: 'insurance', label: 'Current Insurance',
       children: (
         <div>
-          <SectionTitle>🛡️ Insurance Details</SectionTitle>
+          <SectionTitle>🛡️ Current Insurance Details</SectionTitle>
           <VRow label="Insurer" value={<strong>{ticket.policy.insurer}</strong>} />
           <VRow label="Policy Type" value={ticket.policy.policyType} />
           <VRow label="Policy No." value={ticket.policy.policyNumber} />
@@ -366,7 +366,7 @@ export default function TicketDetailPage() {
         <SectionTitle>{typeLabel(ticket.ticketType)} Details</SectionTitle>
         {ticket.customerName && <VRow label="Customer" value={ticket.customerName} />}
         {ticket.customerMobile && <VRow label="Mobile" value={ticket.customerMobile} />}
-        {Object.entries(typeData ?? {}).filter(([, v]) => v !== '' && v != null).map(([k, v]) => <VRow key={k} label={fieldName(k)} value={String(v)} />)}
+        {Object.entries(typeData ?? {}).filter(([, v]) => v !== '' && v != null).map(([k, v]) => <VRow key={k} label={fieldName(k)} value={Array.isArray(v) ? v.join(', ') || '—' : String(v)} />)}
         <VRow label="Notes" value={ticket.internalNotes || undefined} />
       </div>
     ),
@@ -422,7 +422,7 @@ export default function TicketDetailPage() {
       </div>
 
       {/* Insurance */}
-      <SectionTitle>🛡️ Insurance Details</SectionTitle>
+      <SectionTitle>🛡️ Current Insurance Details</SectionTitle>
       <div style={grid2}>
         <Form.Item name="insurer" label={<span style={fl}>Insurer *</span>} rules={[{ required:true }]} style={{ marginBottom:12 }}>
           <Select style={fw}>
@@ -479,7 +479,7 @@ export default function TicketDetailPage() {
       <div style={grid2}>
         <Form.Item name="ticketType" label={<span style={fl}>Work Item Type</span>} rules={[{ required:true }]} style={{ marginBottom:12 }}>
           <Select style={fw}>
-            {['Insurance','O2Taxi','General','DailyActivity','Support','Loans'].map(p => <Select.Option key={p} value={p}>{p}</Select.Option>)}
+            {['Insurance','O2Taxi','General','DailyActivity','Support','Loans','NewInsurance'].map(p => <Select.Option key={p} value={p}>{typeLabel(p)}</Select.Option>)}
           </Select>
         </Form.Item>
         <Form.Item name="priority" label={<span style={fl}>Priority</span>} style={{ marginBottom:12 }}>
@@ -585,10 +585,10 @@ export default function TicketDetailPage() {
           {isInsurance && <>
           <Card size="small" title="Documents" style={{ borderRadius:10 }}>
             <DocStatus has={hasRC}  label="RC copy" />
-            <DocStatus has={hasIns} label="Insurance copy" />
+            <DocStatus has={hasIns} label="Current insurance copy" />
           </Card>
 
-          <Card size="small" title="Insurance status" style={{ borderRadius:10 }}>
+          <Card size="small" title="Current insurance status" style={{ borderRadius:10 }}>
             <div style={{ fontSize:12 }}>
               <div style={{ display:'flex', justifyContent:'space-between', padding:'5px 0', borderBottom:'1px solid #f5f5f5' }}>
                 <span style={{ color:'#475569' }}>Status</span>
