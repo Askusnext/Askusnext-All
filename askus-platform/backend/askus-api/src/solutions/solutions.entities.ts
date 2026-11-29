@@ -28,6 +28,10 @@ export interface IInsurancePolicy {
 }
 
 export interface ITicketPayment {
+  /** The payment link shared with the customer. */
+  linkUrl?: string;
+  linkAmount?: number;
+  linkCreatedAt?: string;
   amount: number;
   paymentStatus: PaymentStatus;
   paymentMode?: string;

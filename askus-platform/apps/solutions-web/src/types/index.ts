@@ -98,6 +98,9 @@ export interface InsurancePolicy {
 }
 
 export interface TicketPayment {
+  linkUrl?: string;
+  linkAmount?: number;
+  linkCreatedAt?: string;
   amount: number;
   paymentStatus: PaymentStatus;
   paymentMode?: string;

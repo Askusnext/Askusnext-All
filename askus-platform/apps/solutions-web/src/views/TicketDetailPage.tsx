@@ -13,6 +13,7 @@ import type { Ticket, TicketStatus } from '../types';
 import { typeLabel } from '../components/workItemTypes';
 import { FILE_KIND_LABEL, MIN_EXPIRED_PHOTOS, openWorkItemFile, uploadWorkItemFile, type WorkItemFileKind } from '../api/workItemFiles';
 import DeleteWorkItemButton from '../components/DeleteWorkItemButton';
+import PaymentLinkPanel from '../components/PaymentLinkPanel';
 import { isPolicyExpired } from '../components/InsuranceCoverFields';
 import { isAdminRole } from '../access';
 import { useAppSelector } from '../store';
@@ -199,6 +200,8 @@ export default function TicketDetailPage() {
           <VRow label="Mode" value={ticket.payment.paymentMode} />
           <VRow label="Transaction ID" value={ticket.payment.transactionId} />
           <VRow label="Paid On" value={ticket.payment.paidAt ? new Date(ticket.payment.paidAt).toLocaleDateString('en-IN') : undefined} />
+
+          {ticket.payment.paymentStatus !== 'Paid' && <PaymentLinkPanel ticket={ticket} onSaved={refetch} />}
 
           {ticket.payment.paymentStatus === 'Pending' && (
             <div style={{ marginTop:16, background:'#fafafa', border:'1px solid #f0f0f0', borderRadius:8, padding:14 }}>

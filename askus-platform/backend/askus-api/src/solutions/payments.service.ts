@@ -78,6 +78,55 @@ export class PaymentsService {
     return { orderId, paymentSessionId: data.payment_session_id, env: cf.env, amount };
   }
 
+  /** A hosted payment link (Cashfree Payment Links) that can be sent to the customer by any means. */
+  async createLink(ticketId: string, amount: number, user: AuthUser) {
+    const ticket = await this.visibleTicket(ticketId, user);
+    this.assertPayable(ticket);
+    const phone = (ticket.customerMobile || '').replace(/\D/g, '').slice(-10);
+    if (phone.length !== 10) throw new BadRequestException('Add the customer\'s 10-digit mobile number first.');
+    if (!this.config.get<string>('CASHFREE_APP_ID') || !this.config.get<string>('CASHFREE_SECRET_KEY')) {
+      throw new BadRequestException('The payment gateway is not set up on this server. Paste a payment link instead.');
+    }
+    const cf = this.cashfree;
+    const res = await fetch(`${cf.base}/links`, {
+      method: 'POST',
+      headers: cf.headers,
+      body: JSON.stringify({
+        link_id: `${ticket.ticketNumber}_${Date.now()}`.replace(/[^\w-]/g, '_'),
+        link_amount: amount,
+        link_currency: 'INR',
+        link_purpose: `Payment for ${ticket.ticketNumber}`,
+        customer_details: { customer_phone: phone, customer_name: ticket.customerName || 'Customer' },
+        // The staff member chooses how to share it.
+        link_notify: { send_sms: false, send_email: false },
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const data = (await res.json().catch(() => ({}))) as { link_url?: string; message?: string };
+    if (!res.ok || !data.link_url) throw new BadRequestException(data.message || 'The payment gateway did not create the link. Try again, or paste one instead.');
+    return this.saveLink(ticket, data.link_url, amount, user, 'created a payment link');
+  }
+
+  /** A link made elsewhere (the gateway's dashboard, a UPI link). Only web and UPI addresses are accepted. */
+  async setLink(ticketId: string, amount: number, url: string, user: AuthUser) {
+    const ticket = await this.visibleTicket(ticketId, user);
+    this.assertPayable(ticket);
+    const link = url.trim();
+    if (!/^(https:\/\/[^\s/]+\.[^\s]+|upi:\/\/pay\?[^\s]+)$/i.test(link)) throw new BadRequestException('Paste a full https:// payment link or a upi://pay link.');
+    return this.saveLink(ticket, link, amount, user, 'added a payment link');
+  }
+
+  private assertPayable(ticket: Ticket) {
+    if (ticket.payment?.paymentStatus === 'Paid') throw new BadRequestException('This work item is already paid.');
+  }
+
+  private async saveLink(ticket: Ticket, url: string, amount: number, user: AuthUser, what: string) {
+    ticket.payment = { ...ticket.payment, amount, linkUrl: url, linkAmount: amount, linkCreatedAt: new Date().toISOString(), paymentStatus: ticket.payment?.paymentStatus || 'Pending' };
+    ticket.activityLog = [...(ticket.activityLog ?? []), logEntry(`${what} for ₹${amount}`, user.name)];
+    await this.tickets.save(ticket);
+    return { linkUrl: url, linkAmount: amount };
+  }
+
   async verify(ticketId: string, orderId: string, user: AuthUser) {
     const ticket = await this.visibleTicket(ticketId, user);
     const cf = this.cashfree;

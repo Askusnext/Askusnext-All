@@ -1,3 +1,5 @@
+import ShareLink from '../components/ShareLink';
+import { paymentMessage } from '../components/PaymentLinkPanel';
 import { useCallback, useEffect, useState } from 'react';
 import {
   Alert, Button, Card, Descriptions, Drawer, Form, Input, InputNumber, Modal, Popconfirm, Segmented, Select, Space, Steps, Table, Tabs, Tag, Timeline, Tooltip, Typography, Upload, message,
@@ -206,7 +208,11 @@ function LeadDrawer({ id, onClose, onChanged }: { id: string | null; onClose: ()
             <Descriptions.Item label="Worked by">{lead.claimedByName ?? '—'}</Descriptions.Item>
             <Descriptions.Item label="Quote">{inr(lead.quoteAmount)}</Descriptions.Item>
             <Descriptions.Item label="Payment"><Tag color={lead.paymentStatus === 'collected' ? 'green' : 'orange'}>{lead.paymentStatus === 'collected' ? `collected ${inr(lead.paidAmount)}` : 'pending'}</Tag></Descriptions.Item>
-            {lead.paymentLinkUrl && <Descriptions.Item label="Payment link" span={2}><a href={lead.paymentLinkUrl} target="_blank" rel="noreferrer">{lead.paymentLinkUrl}</a></Descriptions.Item>}
+            {lead.paymentLinkUrl && <Descriptions.Item label="Payment link" span={2}><a href={lead.paymentLinkUrl} target="_blank" rel="noreferrer">{lead.paymentLinkUrl}</a>
+              <div style={{ marginTop: 8 }}>
+                <ShareLink url={lead.paymentLinkUrl} subject={`Payment link for ${lead.ticketNumber}`} mobile={lead.customerPhone} email={lead.customerEmail}
+                  text={lead.quoteAmount ? paymentMessage(lead.customerName, lead.quoteAmount, lead.paymentLinkUrl, lead.ticketNumber) : `Hello ${lead.customerName}, please complete your payment using this link: ${lead.paymentLinkUrl} (ref ${lead.ticketNumber}). — AskUs`} />
+              </div></Descriptions.Item>}
             {lead.policyExpiryDate && <Descriptions.Item label="Policy expires">{lead.policyExpiryDate}</Descriptions.Item>}
             {lead.commissionAmount !== null && <Descriptions.Item label="Commission" span={2}>{inr(lead.commissionAmount)} <Typography.Text type="secondary">({lead.commissionBasis})</Typography.Text></Descriptions.Item>}
           </Descriptions>
