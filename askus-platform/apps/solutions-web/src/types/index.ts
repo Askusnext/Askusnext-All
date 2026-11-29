@@ -8,7 +8,8 @@ export type TicketType =
   | 'Support'
   | 'Payment'
   | 'Office'
-  | 'Other';
+  | 'Other'
+  | 'Loans';
 export type FuelType = 'Petrol' | 'Diesel' | 'Electric' | 'CNG' | 'Hybrid';
 export type PolicyType = 'Comprehensive' | 'ThirdParty' | 'OwnDamage' | 'ZeroDep';
 export type PaymentStatus = 'Pending' | 'Paid' | 'Partial' | 'Refunded';
@@ -23,7 +24,7 @@ export type InsuranceStatus = 'Active' | 'ExpiringSoon' | 'Expired' | 'Cancelled
 export type UserRole = 'SuperAdmin' | 'Admin' | 'Employee' | 'Agent';
 
 export const PERMISSION_OPTIONS = [
-  { value: 'tickets', label: 'Tickets, board & calendar' },
+  { value: 'tickets', label: 'Work Items, board & calendar' },
   { value: 'payments', label: 'Payments' },
   { value: 'timesheet', label: 'Timesheet' },
   { value: 'kb', label: 'Knowledge base (edit)' },
@@ -152,6 +153,13 @@ export interface OtherTicketData {
   endDate?: string;
 }
 
+export interface LoanTicketData {
+  loanType: string;
+  loanAmount?: number;
+  lender?: string;
+  description?: string;
+}
+
 export interface O2TaxiTicketData {
   appName?: string;
   queryType?: 'BookingIssue' | 'PaymentIssue' | 'TripIssue' | 'DriverIssue' | 'AppIssue' | 'Other';
@@ -241,6 +249,7 @@ export interface Ticket {
   officeTicketData?: OfficeTicketData;
   otherTicketData?: OtherTicketData;
   o2TaxiTicketData?: O2TaxiTicketData;
+  loanTicketData?: LoanTicketData;
   dailyActivityTicketData?: DailyActivityTicketData;
   supportTicketData?: SupportTicketData;
   generalTicketData?: GeneralTicketData;

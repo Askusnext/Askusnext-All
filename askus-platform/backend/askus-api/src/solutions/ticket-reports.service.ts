@@ -14,7 +14,7 @@ const plusDays = (day: string, n: number) => new Date(new Date(`${day}T00:00:00Z
 /** The API's category names for the ticket types. */
 export const CATEGORY_KEY: Record<TicketType, string> = {
   Insurance: 'insurance', O2Taxi: 'taxi', General: 'general', DailyActivity: 'daily_activity', Support: 'support',
-  Payment: 'payment', Office: 'office', Other: 'other',
+  Payment: 'payment', Office: 'office', Other: 'other', Loans: 'loans',
 };
 const CATEGORIES = Object.keys(CATEGORY_KEY) as TicketType[];
 const OPEN_STATES = ['Open', 'InProgress', 'AwaitingResponse', 'Reopened'];

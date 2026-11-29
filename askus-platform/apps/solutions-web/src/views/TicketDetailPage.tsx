@@ -10,6 +10,10 @@ import { useTicket, useMutation } from '../hooks';
 import { api } from '../api/mockApi';
 import { STATUS_OPTIONS, WorkflowSteps, StatusBadge, PriorityTag, InsuranceStatusTag, PaymentStatusTag, DocStatus, AvatarInitials } from '../components/shared';
 import type { Ticket, TicketStatus } from '../types';
+import { typeLabel } from '../components/workItemTypes';
+import AssigneeSelect from '../components/AssigneeSelect';
+import { isAdminRole } from '../access';
+import { useAppSelector } from '../store';
 import type { Dayjs } from 'dayjs';
 
 const STATUS_OPTS = STATUS_OPTIONS;
@@ -38,6 +42,7 @@ export default function TicketDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { ticket, loading, refetch } = useTicket(id!);
   const navigate = useNavigate();
+  const canAssign = isAdminRole(useAppSelector((s) => s.auth.user?.role));
 
   /* mode */
   const [editMode, setEditMode] = useState(false);
@@ -56,9 +61,13 @@ export default function TicketDetailPage() {
 
   /* ── guards ─────────────────────────────────────────────────────── */
   if (loading) return <Spin size="large" style={{ display:'block', margin:'80px auto' }} />;
-  if (!ticket) return <div style={{ padding:40, color:'#475569' }}>Ticket not found</div>;
+  if (!ticket) return <div style={{ padding:40, color:'#475569' }}>Work item not found</div>;
 
   const expiryDays = Math.ceil((new Date(ticket.policy.expiryDate).getTime() - Date.now()) / 86400000);
+  const isInsurance = ticket.ticketType === 'Insurance';
+  // The saved details of a non-insurance item, whichever kind it is.
+  const typeData = (ticket.loanTicketData ?? ticket.dailyActivityTicketData ?? ticket.generalTicketData ?? ticket.supportTicketData ?? ticket.o2TaxiTicketData) as Record<string, unknown> | null | undefined;
+  const fieldName = (k: string) => k.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase());
   const hasRC  = ticket.documents.some(d => d.type === 'RC');
   const hasIns = ticket.documents.some(d => d.type === 'Insurance');
 
@@ -90,7 +99,7 @@ export default function TicketDetailPage() {
       paymentStatus:   ticket.payment.paymentStatus,
       priority:        ticket.priority,
       status:          ticket.status,
-      assignedTo:      ticket.assignedToName ?? '',
+      assignedToId:    ticket.assignedToId ?? undefined,
       ticketType:      ticket.ticketType ?? 'Insurance',
       dueDate:         ticket.dueDate ? dayjs(ticket.dueDate) : undefined,
       notes:           ticket.internalNotes ?? '',
@@ -134,9 +143,11 @@ export default function TicketDetailPage() {
       },
     };
 
+    if (canAssign) payload.assignedToId = ((vals.assignedToId as string | undefined) ?? null) as string;
+
     const updated = await saveTicket(ticket.id, payload);
     if (updated) {
-      message.success('Ticket updated successfully!');
+      message.success('Work item updated successfully!');
       setEditMode(false);
       refetch();
     }
@@ -208,7 +219,7 @@ export default function TicketDetailPage() {
         <div>
           <SectionTitle>🚗 Vehicle Details</SectionTitle>
           <VRow label="Registration No." value={<strong>{ticket.vehicleRegNo}</strong>} />
-          <VRow label="Ticket Type" value={ticket.ticketType} />
+          <VRow label="Work Item Type" value={ticket.ticketType} />
           <VRow label="Vehicle" value={ticket.vehicleName} />
           <VRow label="Year" value={(ticket as any).year} />
           <VRow label="Fuel Type" value={(ticket as any).fuelType} />
@@ -348,6 +359,20 @@ export default function TicketDetailPage() {
     },
   ];
 
+  const detailsTab = {
+    key: 'details', label: 'Details',
+    children: (
+      <div>
+        <SectionTitle>{typeLabel(ticket.ticketType)} Details</SectionTitle>
+        {ticket.customerName && <VRow label="Customer" value={ticket.customerName} />}
+        {ticket.customerMobile && <VRow label="Mobile" value={ticket.customerMobile} />}
+        {Object.entries(typeData ?? {}).filter(([, v]) => v !== '' && v != null).map(([k, v]) => <VRow key={k} label={fieldName(k)} value={String(v)} />)}
+        <VRow label="Notes" value={ticket.internalNotes || undefined} />
+      </div>
+    ),
+  };
+  const tabs = isInsurance ? viewTabs : [detailsTab, ...viewTabs.filter((t) => t.key !== 'vehicle' && t.key !== 'insurance')];
+
   /* ── EDIT-mode inline form ──────────────────────────────────────── */
   const editContent = (
     <Form form={editForm} layout="vertical" onFinish={handleSave}>
@@ -450,11 +475,11 @@ export default function TicketDetailPage() {
       </div>
 
       {/* Ticket settings */}
-      <SectionTitle>⚙️ Ticket Settings</SectionTitle>
+      <SectionTitle>⚙️ Work Item Settings</SectionTitle>
       <div style={grid2}>
-        <Form.Item name="ticketType" label={<span style={fl}>Ticket Type</span>} rules={[{ required:true }]} style={{ marginBottom:12 }}>
+        <Form.Item name="ticketType" label={<span style={fl}>Work Item Type</span>} rules={[{ required:true }]} style={{ marginBottom:12 }}>
           <Select style={fw}>
-            {['Insurance','O2Taxi','General','DailyActivity','Support'].map(p => <Select.Option key={p} value={p}>{p}</Select.Option>)}
+            {['Insurance','O2Taxi','General','DailyActivity','Support','Loans'].map(p => <Select.Option key={p} value={p}>{p}</Select.Option>)}
           </Select>
         </Form.Item>
         <Form.Item name="priority" label={<span style={fl}>Priority</span>} style={{ marginBottom:12 }}>
@@ -467,11 +492,11 @@ export default function TicketDetailPage() {
             {STATUS_OPTS.map(o => <Select.Option key={o.value} value={o.value}>{o.label}</Select.Option>)}
           </Select>
         </Form.Item>
-        <Form.Item name="assignedTo" label={<span style={fl}>Assigned To</span>} style={{ marginBottom:12 }}>
-          <Select style={fw} placeholder="Select agent">
-            {['Rajesh Kumar','Karthik S','Priya V','Anand Raj'].map(a => <Select.Option key={a} value={a}>{a}</Select.Option>)}
-          </Select>
+        {canAssign && (
+        <Form.Item name="assignedToId" label={<span style={fl}>Assigned To</span>} style={{ marginBottom:12 }}>
+          <AssigneeSelect style={fw} />
         </Form.Item>
+        )}
         <Form.Item name="dueDate" label={<span style={fl}>Due Date</span>} style={{ marginBottom:12 }}>
           <DatePicker style={fw} format="DD/MM/YYYY" />
         </Form.Item>
@@ -513,7 +538,7 @@ export default function TicketDetailPage() {
           ) : (
             <>
               <Button icon={<EyeOutlined />} disabled>View</Button>
-              <Button icon={<EditOutlined />} onClick={enterEdit}>
+              <Button icon={<EditOutlined />} onClick={isInsurance ? enterEdit : () => navigate(`/tickets/${ticket.id}/edit`)}>
                 Edit
               </Button>
               <Select defaultValue={ticket.status} style={{ width:140 }} onChange={v => setNewStatus(v)}>
@@ -537,13 +562,13 @@ export default function TicketDetailPage() {
         <Card style={{ borderRadius:10 }}>
           {editMode
             ? editContent
-            : <Tabs items={viewTabs} />
+            : <Tabs items={tabs} />
           }
         </Card>
 
         {/* RIGHT — sidebar (always visible) */}
         <div style={{ display:'flex', flexDirection:'column', gap:12 }}>
-          <Card size="small" title="Ticket info" style={{ borderRadius:10 }}>
+          <Card size="small" title="Work item info" style={{ borderRadius:10 }}>
             {[
               ['Status',      <StatusBadge status={ticket.status as TicketStatus} />],
               ['Priority',    <PriorityTag priority={ticket.priority} />],
@@ -557,6 +582,7 @@ export default function TicketDetailPage() {
             ))}
           </Card>
 
+          {isInsurance && <>
           <Card size="small" title="Documents" style={{ borderRadius:10 }}>
             <DocStatus has={hasRC}  label="RC copy" />
             <DocStatus has={hasIns} label="Insurance copy" />
@@ -581,12 +607,16 @@ export default function TicketDetailPage() {
             </div>
           </Card>
 
+          </>}
+
           <Card size="small" title="Quick actions" style={{ borderRadius:10 }}>
             <div style={{ display:'flex', flexDirection:'column', gap:6 }}>
               <Button block size="small" onClick={() => message.success('Reminder sent to customer!')}>Send reminder</Button>
+              {isInsurance && <>
               <Button block size="small" onClick={() => message.info('Renewal quote feature coming soon')}>Renewal quote</Button>
               <Button block size="small" onClick={() => message.info('Email sent!')}>Email policy copy</Button>
-              <Button block size="small" danger onClick={() => message.warning('Ticket escalated')}>Escalate ticket</Button>
+              </>}
+              <Button block size="small" danger onClick={() => message.warning('Work item escalated')}>Escalate work item</Button>
             </div>
           </Card>
         </div>

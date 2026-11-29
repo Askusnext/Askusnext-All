@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { Card, Select, Button, Input, Tag, Spin, Tabs } from 'antd';
-import { PlusOutlined } from '@ant-design/icons';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTickets } from '../hooks';
 import { StatusBadge, PriorityTag, ExpiryTag, STATUS_OPTIONS } from '../components/shared';
 import type { TicketStatus, Priority } from '../types';
+import NewWorkItemButton from '../components/NewWorkItemButton';
+import { WORK_ITEM_TYPES, typeLabel } from '../components/workItemTypes';
 
 export default function TicketsPage() {
   const navigate = useNavigate();
@@ -21,12 +22,12 @@ export default function TicketsPage() {
     <div>
       <div style={{ display:'flex', justifyContent:'space-between', marginBottom:16 }}>
         <div>
-          <h2 style={{ margin:0 }}>Tickets</h2>
-          <p style={{ margin:0, color:'#475569', fontSize:13 }}>{filteredData?.total ?? 0} tickets</p>
+          <h2 style={{ margin:0 }}>Work Items</h2>
+          <p style={{ margin:0, color:'#475569', fontSize:13 }}>{filteredData?.total ?? 0} work items</p>
         </div>
         <div style={{ display:'flex', gap:8 }}>
           <Button>Export CSV</Button>
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate('/tickets/new')}>New ticket</Button>
+          <NewWorkItemButton />
         </div>
       </div>
 
@@ -35,8 +36,9 @@ export default function TicketsPage() {
           activeKey={activeTab} 
           onChange={setActiveTab}
           items={[
-            { key: 'all', label: '📋 All Tickets', children: null },
+            { key: 'all', label: '📋 All Work Items', children: null },
             { key: 'Insurance', label: '🛡️ Insurance', children: null },
+            { key: 'Loans', label: '🏦 Loans', children: null },
             { key: 'O2Taxi', label: '🚕 O2 Taxi', children: null },
             { key: 'General', label: '📌 General', children: null },
             { key: 'DailyActivity', label: '📅 Daily Activity', children: null },
@@ -48,7 +50,7 @@ export default function TicketsPage() {
 
       <Card style={{ marginBottom:14, borderRadius:10 }} styles={{ body:{ padding:'12px 16px' } }}>
         <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
-          <Input.Search placeholder="Search reg. no., owner, ticket…" style={{ flex:1, minWidth:200 }} allowClear
+          <Input.Search placeholder="Search reg. no., owner, work item…" style={{ flex:1, minWidth:200 }} allowClear
             onSearch={v => set('search', v)} />
           <Select placeholder="Status" allowClear style={{ width:130 }} value={filters.status || undefined} onChange={v => set('status', v ?? '')}>
             {STATUS_OPTIONS.map(s => <Select.Option key={s.value} value={s.value}>{s.label}</Select.Option>)}
@@ -57,9 +59,9 @@ export default function TicketsPage() {
             {['Critical','High','Medium','Low'].map(p => <Select.Option key={p} value={p}>{p}</Select.Option>)}
           </Select>
           {activeTab === 'all' && (
-            <Select placeholder="Ticket type" allowClear style={{ width:150 }} onChange={v => set('ticketType', v ?? '')}>
-              {['Insurance','O2Taxi','General','DailyActivity','Support'].map(i =>
-                <Select.Option key={i} value={i}>{i}</Select.Option>)}
+            <Select placeholder="Work item type" allowClear style={{ width:150 }} onChange={v => set('ticketType', v ?? '')}>
+              {[...WORK_ITEM_TYPES.map(t => t.value), 'O2Taxi'].map(i =>
+                <Select.Option key={i} value={i}>{typeLabel(i)}</Select.Option>)}
             </Select>
           )}
           {activeTab === 'Insurance' && (
@@ -76,7 +78,7 @@ export default function TicketsPage() {
           <table style={{ width:'100%', borderCollapse:'collapse' }}>
             <thead>
               <tr style={{ background:'#fafafa', borderBottom:'1px solid #f0f0f0' }}>
-                {['Ticket','Type','Vehicle / Owner','Insurer','Expiry','Status','Priority','Actions'].map(h => (
+                {['Work Item','Type','Details','Insurer','Expiry','Status','Priority','Actions'].map(h => (
                   <th key={h} style={{ padding:'10px 14px', textAlign:'left', fontSize:11, fontWeight:600, color:'#475569', textTransform:'uppercase', letterSpacing:'.03em' }}>{h}</th>
                 ))}
               </tr>
@@ -91,14 +93,14 @@ export default function TicketsPage() {
                     <span style={{ color:'#1e40af', fontWeight:600, fontSize:12 }}>{t.ticketNumber}</span>
                   </td>
                   <td style={{ padding:'10px 14px' }}>
-                    {t.ticketType}
+                    {typeLabel(t.ticketType)}
                   </td>
                   <td style={{ padding:'10px 14px' }}>
-                    <div style={{ fontWeight:500, fontSize:12 }}>{t.vehicleRegNo} · {t.vehicleName}</div>
+                    <div style={{ fontWeight:500, fontSize:12 }}>{t.vehicleRegNo ? `${t.vehicleRegNo} · ${t.vehicleName}` : t.title}</div>
                     <div style={{ fontSize:11, color:'#475569' }}>{t.customerName}</div>
                   </td>
                   <td style={{ padding:'10px 14px', fontSize:12 }}>{t.policy?.insurer || '—'}</td>
-                  <td style={{ padding:'10px 14px' }}><ExpiryTag date={t.policy?.expiryDate} /></td>
+                  <td style={{ padding:'10px 14px' }}>{t.policy?.expiryDate ? <ExpiryTag date={t.policy.expiryDate} /> : '—'}</td>
                   <td style={{ padding:'10px 14px' }}><StatusBadge status={t.status as TicketStatus} /></td>
                   <td style={{ padding:'10px 14px' }}><PriorityTag priority={t.priority as Priority} /></td>
                   <td style={{ padding:'10px 14px' }} onClick={e => e.stopPropagation()}>

@@ -91,7 +91,7 @@ export default function ActivityPage() {
     { title: 'Actions', align: 'right', sorter: (a, b) => (a.s?.total ?? 0) - (b.s?.total ?? 0), render: (_, r) => <b>{r.s?.total ?? 0}</b> },
     { title: 'Loans', align: 'right', render: (_, r) => r.s?.byModule.loans ?? 0 },
     { title: 'Insurance', align: 'right', render: (_, r) => r.s?.byModule.insurance ?? 0 },
-    { title: 'Tickets', align: 'right', render: (_, r) => r.s?.byModule.tickets ?? 0 },
+    { title: 'Work Items', align: 'right', render: (_, r) => r.s?.byModule.tickets ?? 0 },
     { title: 'Opened records', align: 'right', render: (_, r) => r.s?.views ?? 0 },
     { title: 'First / last activity', render: (_, r) => (r.s ? <span>{timeOnly(r.s.first)} – {timeOnly(r.s.last)}<br /><Text type="secondary" style={{ fontSize: 12 }}>last {ago(r.s.last)}</Text></span> : <Text type="secondary">No activity</Text>) },
     {

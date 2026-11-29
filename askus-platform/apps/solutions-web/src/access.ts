@@ -11,7 +11,7 @@ export const hasPermission = (user: Session, permission?: Permission) =>
 export const NAV_ITEMS: { to: string; label: string; permission?: Permission; adminOnly?: boolean }[] = [
   { to: '/dashboard', label: 'Dashboard', permission: 'reports' },
   { to: '/board', label: 'Board', permission: 'tickets' },
-  { to: '/tickets', label: 'Tickets', permission: 'tickets' },
+  { to: '/tickets', label: 'Work Items', permission: 'tickets' },
   { to: '/analytics', label: 'Analytics', permission: 'reports' },
   { to: '/calendar', label: 'Calendar' },
   { to: '/timesheet', label: 'Timesheet', permission: 'timesheet' },

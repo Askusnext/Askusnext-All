@@ -54,5 +54,5 @@ export const ticketingApi = {
 
 export const CATEGORY_LABEL: Record<string, string> = {
   insurance: 'Insurance', taxi: 'O2 Taxi', general: 'General', daily_activity: 'Daily activity', support: 'Support',
-  payment: 'Payment', office: 'Office', other: 'Other',
+  payment: 'Payment', office: 'Office', other: 'Other', loans: 'Loans',
 };

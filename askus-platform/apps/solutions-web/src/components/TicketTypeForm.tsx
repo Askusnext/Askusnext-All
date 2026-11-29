@@ -51,10 +51,9 @@ const fullWidth = { width: '100%' };
 function InsuranceFields() {
   return (
     <div style={card}>
-      <div style={cardTitle}>Insurance Ticket Details</div>
+      <div style={cardTitle}>Insurance Details</div>
       <div style={grid2}>
-        <Form.Item name="insurer" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Insurer *</label>
+        <Form.Item name="insurer" label="Insurer" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14 }}>
           <Select placeholder="Select insurer" style={fullWidth}>
             {['HDFC Ergo', 'Bajaj Allianz', 'ICICI Lombard', 'New India Assurance', 'Oriental Insurance', 'United India', 'Reliance General', 'Tata AIG'].map((i) => (
               <Select.Option key={i} value={i}>{i}</Select.Option>
@@ -62,8 +61,7 @@ function InsuranceFields() {
           </Select>
         </Form.Item>
 
-        <Form.Item name="policyType" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Policy Type *</label>
+        <Form.Item name="policyType" label="Policy Type" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14 }}>
           <Select placeholder="Select policy type" style={fullWidth}>
             {['Comprehensive', 'ThirdParty', 'OwnDamage', 'ZeroDep'].map((t) => (
               <Select.Option key={t} value={t}>{t}</Select.Option>
@@ -71,23 +69,19 @@ function InsuranceFields() {
           </Select>
         </Form.Item>
 
-        <Form.Item name="policyNumber" style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Policy Number</label>
+        <Form.Item name="policyNumber" label="Policy Number" style={{ marginBottom: 14 }}>
           <Input placeholder="POL-00012345" style={inputStyle} />
         </Form.Item>
 
-        <Form.Item name="idv" style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>IDV (INR)</label>
+        <Form.Item name="idv" label="IDV (INR)" style={{ marginBottom: 14 }}>
           <InputNumber style={fullWidth} placeholder="920000" />
         </Form.Item>
 
-        <Form.Item name="netPremium" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Net Premium (INR) *</label>
+        <Form.Item name="netPremium" label="Net Premium (INR)" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14 }}>
           <InputNumber style={fullWidth} placeholder="15000" />
         </Form.Item>
 
-        <Form.Item name="ncb" style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>NCB %</label>
+        <Form.Item name="ncb" label="NCB %" style={{ marginBottom: 14 }}>
           <Select placeholder="Select NCB" style={fullWidth}>
             {[0, 20, 25, 35, 45, 50].map((n) => (
               <Select.Option key={n} value={n}>{n}%</Select.Option>
@@ -95,18 +89,15 @@ function InsuranceFields() {
           </Select>
         </Form.Item>
 
-        <Form.Item name="startDate" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Start Date *</label>
+        <Form.Item name="startDate" label="Start Date" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14 }}>
           <DatePicker style={fullWidth} format="DD/MM/YYYY" />
         </Form.Item>
 
-        <Form.Item name="expiryDate" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Expiry Date *</label>
+        <Form.Item name="expiryDate" label="Expiry Date" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14 }}>
           <DatePicker style={fullWidth} format="DD/MM/YYYY" />
         </Form.Item>
 
-        <Form.Item name="insuranceStatus" style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Insurance Status</label>
+        <Form.Item name="insuranceStatus" label="Insurance Status" style={{ marginBottom: 14 }}>
           <Select placeholder="Select status" style={fullWidth}>
             {['Active', 'ExpiringSoon', 'Expired', 'NewPolicy'].map((s) => (
               <Select.Option key={s} value={s}>{s}</Select.Option>
@@ -114,8 +105,7 @@ function InsuranceFields() {
           </Select>
         </Form.Item>
 
-        <Form.Item name="paymentStatus" style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Payment Status</label>
+        <Form.Item name="paymentStatus" label="Payment Status" style={{ marginBottom: 14 }}>
           <Select placeholder="Select payment status" style={fullWidth}>
             {['Pending', 'Paid', 'Partial'].map((s) => (
               <Select.Option key={s} value={s}>{s}</Select.Option>
@@ -130,10 +120,9 @@ function InsuranceFields() {
 function O2TaxiFields() {
   return (
     <div style={card}>
-      <div style={cardTitle}>O2 Taxi Query Ticket Details</div>
+      <div style={cardTitle}>O2 Taxi Query Details</div>
       <div style={grid2}>
-        <Form.Item name="taxiQueryType" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Query Type *</label>
+        <Form.Item name="taxiQueryType" label="Query Type" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14 }}>
           <Select placeholder="Select query type" style={fullWidth}>
             {[
               ['BookingIssue', 'Booking Issue'],
@@ -148,8 +137,7 @@ function O2TaxiFields() {
           </Select>
         </Form.Item>
 
-        <Form.Item name="taxiSeverity" style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Severity</label>
+        <Form.Item name="taxiSeverity" label="Severity" style={{ marginBottom: 14 }}>
           <Select placeholder="Select severity" style={fullWidth}>
             {['Low', 'Medium', 'High', 'Critical'].map((s) => (
               <Select.Option key={s} value={s}>{s}</Select.Option>
@@ -157,33 +145,27 @@ function O2TaxiFields() {
           </Select>
         </Form.Item>
 
-        <Form.Item name="taxiIssueSummary" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
-          <label style={labelStyle}>Issue Summary *</label>
+        <Form.Item name="taxiIssueSummary" label="Issue Summary" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
           <Input.TextArea rows={3} style={{ ...inputStyle, resize: 'none' }} placeholder="Describe the taxi app issue" />
         </Form.Item>
 
-        <Form.Item name="taxiReporterName" style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Rider/Driver Name</label>
+        <Form.Item name="taxiReporterName" label="Rider/Driver Name" style={{ marginBottom: 14 }}>
           <Input placeholder="Name" style={inputStyle} />
         </Form.Item>
 
-        <Form.Item name="taxiReporterContact" style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Contact Number</label>
+        <Form.Item name="taxiReporterContact" label="Contact Number" style={{ marginBottom: 14 }}>
           <Input placeholder="Mobile number" style={inputStyle} />
         </Form.Item>
 
-        <Form.Item name="taxiTripId" style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Trip ID</label>
+        <Form.Item name="taxiTripId" label="Trip ID" style={{ marginBottom: 14 }}>
           <Input placeholder="Trip reference" style={inputStyle} />
         </Form.Item>
 
-        <Form.Item name="taxiExpectedResolution" style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Expected Resolution Date</label>
+        <Form.Item name="taxiExpectedResolution" label="Expected Resolution Date" style={{ marginBottom: 14 }}>
           <DatePicker style={fullWidth} format="DD/MM/YYYY" />
         </Form.Item>
 
-        <Form.Item name="taxiRemarks" style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
-          <label style={labelStyle}>Remarks</label>
+        <Form.Item name="taxiRemarks" label="Remarks" style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
           <Input.TextArea rows={3} style={{ ...inputStyle, resize: 'none' }} placeholder="Additional notes" />
         </Form.Item>
       </div>
@@ -194,10 +176,9 @@ function O2TaxiFields() {
 function GeneralFields() {
   return (
     <div style={card}>
-      <div style={cardTitle}>General Ticket Details</div>
+      <div style={cardTitle}>General Details</div>
       <div style={grid2}>
-        <Form.Item name="generalRequestCategory" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Request Category *</label>
+        <Form.Item name="generalRequestCategory" label="Request Category" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14 }}>
           <Select placeholder="Select category" style={fullWidth}>
             {[
               ['PaymentFollowup', 'Payment Follow-up'],
@@ -211,38 +192,31 @@ function GeneralFields() {
           </Select>
         </Form.Item>
 
-        <Form.Item name="generalAssignedTeam" style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Assigned Team</label>
+        <Form.Item name="generalAssignedTeam" label="Assigned Team" style={{ marginBottom: 14 }}>
           <Input placeholder="Design, Accounts, Ops..." style={inputStyle} />
         </Form.Item>
 
-        <Form.Item name="generalRequestTitle" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
-          <label style={labelStyle}>Request Title *</label>
+        <Form.Item name="generalRequestTitle" label="Request Title" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
           <Input placeholder="Short title" style={inputStyle} />
         </Form.Item>
 
-        <Form.Item name="generalRequestDescription" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
-          <label style={labelStyle}>Request Description *</label>
+        <Form.Item name="generalRequestDescription" label="Request Description" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
           <Input.TextArea rows={3} style={{ ...inputStyle, resize: 'none' }} placeholder="Describe the request" />
         </Form.Item>
 
-        <Form.Item name="generalRequestedBy" style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Requested By</label>
+        <Form.Item name="generalRequestedBy" label="Requested By" style={{ marginBottom: 14 }}>
           <Input placeholder="Name" style={inputStyle} />
         </Form.Item>
 
-        <Form.Item name="generalTargetDate" style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Target Date</label>
+        <Form.Item name="generalTargetDate" label="Target Date" style={{ marginBottom: 14 }}>
           <DatePicker style={fullWidth} format="DD/MM/YYYY" />
         </Form.Item>
 
-        <Form.Item name="generalBudgetAmount" style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Budget (INR)</label>
+        <Form.Item name="generalBudgetAmount" label="Budget (INR)" style={{ marginBottom: 14 }}>
           <InputNumber style={fullWidth} placeholder="0" />
         </Form.Item>
 
-        <Form.Item name="generalRemarks" style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
-          <label style={labelStyle}>Remarks</label>
+        <Form.Item name="generalRemarks" label="Remarks" style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
           <Input.TextArea rows={3} style={{ ...inputStyle, resize: 'none' }} placeholder="Additional remarks" />
         </Form.Item>
       </div>
@@ -253,40 +227,33 @@ function GeneralFields() {
 function DailyActivityFields() {
   return (
     <div style={card}>
-      <div style={cardTitle}>Daily Activity Ticket Details</div>
+      <div style={cardTitle}>Daily Activity Details</div>
       <div style={grid2}>
-        <Form.Item name="dailyEmployeeName" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Employee Name *</label>
+        <Form.Item name="dailyEmployeeName" label="Employee Name" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14 }}>
           <Input placeholder="Employee name" style={inputStyle} />
         </Form.Item>
 
-        <Form.Item name="dailyActivityDate" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Activity Date *</label>
+        <Form.Item name="dailyActivityDate" label="Activity Date" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14 }}>
           <DatePicker style={fullWidth} format="DD/MM/YYYY" />
         </Form.Item>
 
-        <Form.Item name="dailyTaskTitle" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
-          <label style={labelStyle}>Task Title *</label>
+        <Form.Item name="dailyTaskTitle" label="Task Title" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
           <Input placeholder="Short activity title" style={inputStyle} />
         </Form.Item>
 
-        <Form.Item name="dailyTaskDescription" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
-          <label style={labelStyle}>Task Description *</label>
+        <Form.Item name="dailyTaskDescription" label="Task Description" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
           <Input.TextArea rows={3} style={{ ...inputStyle, resize: 'none' }} placeholder="What work was assigned" />
         </Form.Item>
 
-        <Form.Item name="dailyExpectedCompletion" style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Expected Completion</label>
+        <Form.Item name="dailyExpectedCompletion" label="Expected Completion" style={{ marginBottom: 14 }}>
           <DatePicker style={fullWidth} format="DD/MM/YYYY" />
         </Form.Item>
 
-        <Form.Item name="dailyActualCompletion" style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Actual Completion</label>
+        <Form.Item name="dailyActualCompletion" label="Actual Completion" style={{ marginBottom: 14 }}>
           <DatePicker style={fullWidth} format="DD/MM/YYYY" />
         </Form.Item>
 
-        <Form.Item name="dailyWorkStatus" style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Work Status</label>
+        <Form.Item name="dailyWorkStatus" label="Work Status" style={{ marginBottom: 14 }}>
           <Select placeholder="Select status" style={fullWidth}>
             {[
               ['NotStarted', 'Not Started'],
@@ -299,13 +266,11 @@ function DailyActivityFields() {
           </Select>
         </Form.Item>
 
-        <Form.Item name="dailyBlockers" style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Blockers</label>
+        <Form.Item name="dailyBlockers" label="Blockers" style={{ marginBottom: 14 }}>
           <Input placeholder="Dependencies or issues" style={inputStyle} />
         </Form.Item>
 
-        <Form.Item name="dailyManagerNotes" style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
-          <label style={labelStyle}>Manager Notes</label>
+        <Form.Item name="dailyManagerNotes" label="Manager Notes" style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
           <Input.TextArea rows={3} style={{ ...inputStyle, resize: 'none' }} placeholder="Completion notes" />
         </Form.Item>
       </div>
@@ -316,10 +281,9 @@ function DailyActivityFields() {
 function SupportFields() {
   return (
     <div style={card}>
-      <div style={cardTitle}>Support Ticket Details</div>
+      <div style={cardTitle}>Support Details</div>
       <div style={grid2}>
-        <Form.Item name="supportChannel" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Channel *</label>
+        <Form.Item name="supportChannel" label="Channel" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14 }}>
           <Select placeholder="Select channel" style={fullWidth}>
             {['Call', 'WhatsApp', 'Email', 'InPerson', 'Portal'].map((c) => (
               <Select.Option key={c} value={c}>{c}</Select.Option>
@@ -327,8 +291,7 @@ function SupportFields() {
           </Select>
         </Form.Item>
 
-        <Form.Item name="supportIssueCategory" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Issue Category *</label>
+        <Form.Item name="supportIssueCategory" label="Issue Category" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14 }}>
           <Select placeholder="Select category" style={fullWidth}>
             {[
               ['Technical', 'Technical'],
@@ -342,23 +305,19 @@ function SupportFields() {
           </Select>
         </Form.Item>
 
-        <Form.Item name="supportIssueSummary" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
-          <label style={labelStyle}>Issue Summary *</label>
+        <Form.Item name="supportIssueSummary" label="Issue Summary" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
           <Input.TextArea rows={3} style={{ ...inputStyle, resize: 'none' }} placeholder="Describe the issue" />
         </Form.Item>
 
-        <Form.Item name="supportReporterName" style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Reported By</label>
+        <Form.Item name="supportReporterName" label="Reported By" style={{ marginBottom: 14 }}>
           <Input placeholder="Name" style={inputStyle} />
         </Form.Item>
 
-        <Form.Item name="supportReporterContact" style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Contact</label>
+        <Form.Item name="supportReporterContact" label="Contact" style={{ marginBottom: 14 }}>
           <Input placeholder="Mobile or email" style={inputStyle} />
         </Form.Item>
 
-        <Form.Item name="supportSeverity" style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Severity</label>
+        <Form.Item name="supportSeverity" label="Severity" style={{ marginBottom: 14 }}>
           <Select placeholder="Select severity" style={fullWidth}>
             {['Low', 'Medium', 'High', 'Critical'].map((s) => (
               <Select.Option key={s} value={s}>{s}</Select.Option>
@@ -366,19 +325,39 @@ function SupportFields() {
           </Select>
         </Form.Item>
 
-        <Form.Item name="supportResolvedAt" style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>Resolved At</label>
+        <Form.Item name="supportResolvedAt" label="Resolved At" style={{ marginBottom: 14 }}>
           <DatePicker style={fullWidth} format="DD/MM/YYYY" />
         </Form.Item>
 
-        <Form.Item name="supportRootCause" style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
-          <label style={labelStyle}>Root Cause</label>
+        <Form.Item name="supportRootCause" label="Root Cause" style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
           <Input.TextArea rows={2} style={{ ...inputStyle, resize: 'none' }} placeholder="What caused this issue" />
         </Form.Item>
 
-        <Form.Item name="supportResolutionNotes" style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
-          <label style={labelStyle}>Resolution Notes</label>
+        <Form.Item name="supportResolutionNotes" label="Resolution Notes" style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
           <Input.TextArea rows={3} style={{ ...inputStyle, resize: 'none' }} placeholder="How it was resolved" />
+        </Form.Item>
+      </div>
+    </div>
+  );
+}
+
+function LoanFields() {
+  return (
+    <div style={card}>
+      <div style={cardTitle}>Loan Details</div>
+      <div style={grid2}>
+        <Form.Item name="loanType" label="Loan Type" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14 }}>
+          <Select placeholder="Select loan type" style={fullWidth}
+            options={['Personal', 'Home', 'Business', 'Vehicle', 'Education', 'Other'].map((v) => ({ value: v, label: v }))} />
+        </Form.Item>
+        <Form.Item name="loanAmount" label="Loan Amount (INR)" style={{ marginBottom: 14 }}>
+          <InputNumber style={fullWidth} min={0} placeholder="500000" />
+        </Form.Item>
+        <Form.Item name="loanLender" label="Bank / Lender" style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
+          <Input placeholder="Lender name" style={inputStyle} />
+        </Form.Item>
+        <Form.Item name="loanDescription" label="Description" style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
+          <Input.TextArea rows={3} style={{ ...inputStyle, resize: 'none' }} placeholder="What the customer needs" />
         </Form.Item>
       </div>
     </div>
@@ -391,6 +370,8 @@ export function renderTicketTypeFields(ticketType: TicketType) {
       return <InsuranceFields />;
     case 'O2Taxi':
       return <O2TaxiFields />;
+    case 'Loans':
+      return <LoanFields />;
     case 'General':
     case 'Payment':
       return <GeneralFields />;

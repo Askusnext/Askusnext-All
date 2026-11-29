@@ -5,6 +5,7 @@ import { EntityManager, Repository } from 'typeorm';
 import { AuthUser } from '../common/access';
 import { CounterService } from './counter.service';
 import { IActivityLog, SolutionsCustomer, SolutionsVehicle, TICKET_STATUSES, Ticket, TicketStatus } from './solutions.entities';
+import { ActivityService } from '../activity/activity.service';
 import { TicketAccessService, isAdminOrSuper } from './ticket-access.service';
 import { TicketComment, TicketHistory } from './ticketing.entities';
 
@@ -13,7 +14,7 @@ const WRITABLE_FIELDS = [
   'title', 'status', 'priority', 'ticketType', 'assignedToId', 'assignedToName', 'dueDate', 'internalNotes',
   'customerName', 'customerMobile', 'vehicleRegNo', 'vehicleName', 'policy', 'payment',
   'paymentTicketData', 'officeTicketData', 'otherTicketData', 'o2TaxiTicketData',
-  'dailyActivityTicketData', 'supportTicketData', 'generalTicketData',
+  'dailyActivityTicketData', 'supportTicketData', 'generalTicketData', 'loanTicketData',
 ] as const;
 
 function pickWritable(body: Record<string, unknown>) {
@@ -63,7 +64,17 @@ export class TicketsService {
     @InjectRepository(SolutionsVehicle) private readonly vehicles: Repository<SolutionsVehicle>,
     private readonly counter: CounterService,
     private readonly access: TicketAccessService,
+    private readonly activity: ActivityService,
   ) {}
+
+  /** The assignee must be an active staff account; their name always comes from that account, never from the client. */
+  private async resolveAssignee(fields: Record<string, any>, user: AuthUser) {
+    delete fields.assignedToName;
+    if (fields.assignedToId === undefined) return;
+    const who = await this.activity.assignee(user, fields.assignedToId || null, null);
+    fields.assignedToId = who?.id ?? null;
+    fields.assignedToName = who?.name ?? null;
+  }
 
   format(t: Ticket) {
     // Only insurance tickets carry a policy. Everything else gets an empty one so no screen has to special-case null.
@@ -127,10 +138,11 @@ export class TicketsService {
   async create(body: Record<string, any>, user: AuthUser) {
     const ticketNumber = await this.counter.nextTicketNumber();
 
+    // Work items such as Daily Activity have no customer, so none is recorded for them.
     let customer = body.customerMobile
       ? await this.customers.findOne({ where: { mobile: body.customerMobile } })
       : null;
-    if (!customer) {
+    if (!customer && body.customerMobile) {
       customer = await this.customers.save(
         this.customers.create({
           name: body.customerName || 'Unknown',
@@ -142,7 +154,7 @@ export class TicketsService {
 
     const regNo = String(body.vehicleRegNo || '').toUpperCase();
     let vehicle = regNo ? await this.vehicles.findOne({ where: { registrationNo: regNo } }) : null;
-    if (!vehicle && regNo) {
+    if (!vehicle && regNo && customer) {
       const [make, ...rest] = String(body.vehicleName || 'Unknown').split(' ');
       vehicle = await this.vehicles.save(
         this.vehicles.create({
@@ -160,10 +172,11 @@ export class TicketsService {
     if (fields.status && !TICKET_STATUSES.includes(fields.status)) throw new BadRequestException('Unknown status');
     // Only an Admin may hand a ticket to someone else while creating it.
     if (!isAdminOrSuper(user)) { delete fields.assignedToId; delete fields.assignedToName; }
+    else await this.resolveAssignee(fields, user);
 
     return this.tickets.manager.transaction(async (m) => {
       const saved = await m.getRepository(Ticket).save(
-        m.getRepository(Ticket).create({ ...fields, ticketNumber, customerId: customer!.id, vehicleId: vehicle?.id ?? null, createdById: user.id }),
+        m.getRepository(Ticket).create({ customerName: '', customerMobile: '', ...fields, ticketNumber, customerId: customer?.id ?? null, vehicleId: vehicle?.id ?? null, createdById: user.id }),
       );
       await m.getRepository(TicketHistory).save(m.getRepository(TicketHistory).create({
         ticketId: saved.id, changedById: user.id, changedByName: user.name, fieldChanged: 'created', oldValue: null, newValue: ticketNumber,
@@ -180,6 +193,11 @@ export class TicketsService {
     const { ticket } = await this.load(id, user);
     const { note, ...rest } = body;
     const changes = pickWritable(rest) as Record<string, any>;
+    if (isAdminOrSuper(user)) {
+      // Saving a form that did not change the person must not touch the assignment (older rows have only a name).
+      if (changes.assignedToId !== undefined && (changes.assignedToId || null) === (ticket.assignedToId ?? null)) delete changes.assignedToId;
+      await this.resolveAssignee(changes, user);
+    }
     return this.tickets.manager.transaction(async (m) => {
       await this.applyChanges(m, ticket, changes, user);
       if (typeof note === 'string' && note.trim() && 'status' in changes) await this.insertComment(m, ticket.id, note.trim(), user);

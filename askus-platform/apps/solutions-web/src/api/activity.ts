@@ -8,7 +8,7 @@ export type ActivityArea = 'loans' | 'insurance' | 'tickets' | 'timesheet' | 'at
 export const AREA_LABEL: Record<ActivityArea, { label: string; color: string }> = {
   loans: { label: 'Loans', color: 'blue' },
   insurance: { label: 'Insurance', color: 'purple' },
-  tickets: { label: 'Tickets', color: 'volcano' },
+  tickets: { label: 'Work Items', color: 'volcano' },
   timesheet: { label: 'Timesheet', color: 'cyan' },
   attendance: { label: 'Attendance & leave', color: 'gold' },
   calendar: { label: 'Calendar & meetings', color: 'cyan' },

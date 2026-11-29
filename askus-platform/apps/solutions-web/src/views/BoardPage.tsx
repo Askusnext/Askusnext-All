@@ -1,10 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { Button, Select, Spin, message } from 'antd';
-import { PlusOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useTickets } from '../hooks';
 import { api } from '../api/mockApi';
 import { PriorityTag } from '../components/shared';
+import NewWorkItemButton from '../components/NewWorkItemButton';
 import type { TicketStatus, TicketType } from '../types';
 
 const COLS: { key: TicketStatus; label: string; dot: string }[] = [
@@ -17,7 +17,7 @@ const COLS: { key: TicketStatus; label: string; dot: string }[] = [
 ];
 
 const CATEGORIES: { value: TicketType; label: string }[] = [
-  { value: 'Insurance', label: 'Insurance' }, { value: 'O2Taxi', label: 'O2 Taxi' }, { value: 'General', label: 'General' },
+  { value: 'Insurance', label: 'Insurance' }, { value: 'Loans', label: 'Loans' }, { value: 'O2Taxi', label: 'O2 Taxi' }, { value: 'General', label: 'General' },
   { value: 'DailyActivity', label: 'Daily activity' }, { value: 'Support', label: 'Support' },
 ];
 
@@ -46,7 +46,7 @@ export default function BoardPage() {
       await api.updateTicketStatus(id, status);
       message.success(`${t.ticketNumber} moved to ${COLS.find(c => c.key === status)?.label}`);
     } catch (e) {
-      message.error(e instanceof Error ? e.message : 'Could not move the ticket');
+      message.error(e instanceof Error ? e.message : 'Could not move the work item');
     } finally {
       await refetch();
       setMoved(m => { const { [id]: _drop, ...rest } = m; return rest; });
@@ -58,7 +58,7 @@ export default function BoardPage() {
       <div className="board-head">
         <div>
           <span className="erp-eyebrow">Team</span>
-          <h1>Ticket board</h1>
+          <h1>Work item board</h1>
           <p>{data?.total ?? 0} tickets · drag a card into another column to change its status</p>
         </div>
         <div className="board-tools">
@@ -66,7 +66,7 @@ export default function BoardPage() {
             onChange={(v) => setCategory(v ?? '')} options={CATEGORIES} aria-label="Filter by category" />
           <Select placeholder="All agents" allowClear style={{ width:170 }} onChange={(v) => setAgentFilter(v ?? '')}
             options={agents.map(a => ({ value:a, label:a }))} aria-label="Filter by agent" />
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate('/tickets/new')}>New ticket</Button>
+          <NewWorkItemButton />
         </div>
       </div>
 
@@ -87,7 +87,7 @@ export default function BoardPage() {
                     <b>{list.length}</b>
                   </div>
                   <div className="board-col-body">
-                    {list.length === 0 && <div className="board-empty">Drop a ticket here</div>}
+                    {list.length === 0 && <div className="board-empty">Drop a work item here</div>}
                     {list.map(t => {
                       const days = t.policy?.expiryDate ? daysLeft(t.policy.expiryDate) : Infinity;
                       return (
@@ -112,7 +112,7 @@ export default function BoardPage() {
                         </div>
                       );
                     })}
-                    <button type="button" className="board-add" onClick={() => navigate('/tickets/new')}><PlusOutlined aria-hidden /> Add ticket</button>
+                    <NewWorkItemButton type="text" className="board-add" label="Add work item" />
                   </div>
                 </div>
               );

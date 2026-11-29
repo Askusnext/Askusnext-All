@@ -131,7 +131,7 @@ export default function AppLayout() {
 
 	const switcherCards: { id: ModuleId; label: string; description: string; audience: string; icon: ReactNode; tone: string }[] = [
 		...modules.map((m) => ({ id: m.id, label: m.label, description: m.description, audience: m.audience, icon: m.icon, tone: m.tone })),
-		{ id: 'workspace', label: 'Team', description: 'Tickets, calendar and users.', audience: 'Everyone', icon: <AppstoreOutlined />, tone: 'blue' },
+		{ id: 'workspace', label: 'Team', description: 'Work items, calendar and users.', audience: 'Everyone', icon: <AppstoreOutlined />, tone: 'blue' },
 	];
 
 	return (

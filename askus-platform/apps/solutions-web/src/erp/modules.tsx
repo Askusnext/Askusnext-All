@@ -93,7 +93,7 @@ export const ERP_MODULES: ErpModule[] = [
       { path: '/cst/escalations', label: 'Complaints', icon: <WarningOutlined /> },
       { path: '/cst/feedback', label: 'Feedback', icon: <SmileOutlined /> },
       { path: '/cst/day-closing', label: 'Daily Report', icon: <ScheduleOutlined /> },
-      { path: '/tickets', label: 'Tickets', icon: <ToolOutlined />, permission: 'tickets', live: true },
+      { path: '/tickets', label: 'Work Items', icon: <ToolOutlined />, permission: 'tickets', live: true },
       { path: '/renewals', label: 'Policy Expiry', icon: <AimOutlined />, permission: 'tickets', live: true },
     ],
   },
@@ -108,7 +108,7 @@ export const ERP_MODULES: ErpModule[] = [
       { path: '/production/projects', label: 'Projects', icon: <ProjectOutlined /> },
       { path: '/production/tasks', label: 'Tasks', icon: <CheckSquareOutlined /> },
       { path: '/production/time', label: 'Work Hours', icon: <FieldTimeOutlined /> },
-      { path: '/board', label: 'Ticket Board', icon: <LayoutOutlined />, permission: 'tickets', live: true },
+      { path: '/board', label: 'Work Item Board', icon: <LayoutOutlined />, permission: 'tickets', live: true },
     ],
   },
   {

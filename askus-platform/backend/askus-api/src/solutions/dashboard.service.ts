@@ -55,6 +55,7 @@ export class DashboardService {
       generalTickets: count('General'),
       dailyActivityTickets: count('DailyActivity'),
       supportTickets: count('Support'),
+      loansTickets: count('Loans'),
       paymentTickets: count('Payment'),
       officeTickets: count('Office'),
       otherTickets: count('Other'),

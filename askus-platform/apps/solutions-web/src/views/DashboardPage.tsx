@@ -227,10 +227,10 @@ export default function DashboardPage() {
       {/* KPI cards */}
       <Row gutter={[14, 14]} style={{ marginBottom: 14 }}>
         {[
-          { label: 'Insurance tickets', value: kpis?.insuranceTickets, tone: 'blue', icon: <SafetyOutlined />, delta: 'Insurance queue', to: '/tickets?type=Insurance' },
-          { label: 'O2 taxi tickets', value: kpis?.o2TaxiTickets, tone: 'green', icon: <CarOutlined />, delta: 'Taxi query queue', to: '/tickets?type=O2Taxi' },
-          { label: 'General tickets', value: kpis?.generalTickets, tone: 'orange', icon: <AppstoreOutlined />, delta: 'General operations', to: '/tickets?type=General' },
-          { label: 'Daily activity tickets', value: kpis?.dailyActivityTickets, tone: 'purple', icon: <CalendarOutlined />, delta: 'Team tracking', to: '/tickets?type=DailyActivity' },
+          { label: 'Insurance work items', value: kpis?.insuranceTickets, tone: 'blue', icon: <SafetyOutlined />, delta: 'Insurance queue', to: '/tickets?type=Insurance' },
+          { label: 'O2 taxi work items', value: kpis?.o2TaxiTickets, tone: 'green', icon: <CarOutlined />, delta: 'Taxi query queue', to: '/tickets?type=O2Taxi' },
+          { label: 'General work items', value: kpis?.generalTickets, tone: 'orange', icon: <AppstoreOutlined />, delta: 'General operations', to: '/tickets?type=General' },
+          { label: 'Daily activity work items', value: kpis?.dailyActivityTickets, tone: 'purple', icon: <CalendarOutlined />, delta: 'Team tracking', to: '/tickets?type=DailyActivity' },
         ].map(k => (
           <Col xs={12} lg={6} key={k.label}>
             <KpiCard {...k} loading={kloading} />
@@ -239,12 +239,12 @@ export default function DashboardPage() {
       </Row>
       <Row gutter={[14, 14]} style={{ marginBottom: 14 }}>
         <Col xs={12} lg={6}>
-          <KpiCard label="Support tickets" value={kpis?.supportTickets} tone="indigo" icon={<CustomerServiceOutlined />} delta="Support and issue tracking" loading={kloading} to="/tickets?type=Support" />
+          <KpiCard label="Support work items" value={kpis?.supportTickets} tone="indigo" icon={<CustomerServiceOutlined />} delta="Support and issue tracking" loading={kloading} to="/tickets?type=Support" />
         </Col>
       </Row>
       <Row gutter={[14, 14]} style={{ marginBottom: 22 }}>
         {[
-          { label: 'Total tickets', value: kpis?.totalTickets, tone: 'teal', icon: <UnorderedListOutlined />, delta: '↑ 12 this week', up: true, to: '/tickets' },
+          { label: 'Total work items', value: kpis?.totalTickets, tone: 'teal', icon: <UnorderedListOutlined />, delta: '↑ 12 this week', up: true, to: '/tickets' },
           { label: 'Open', value: kpis?.openTickets, tone: 'sky', icon: <InboxOutlined />, delta: 'Awaiting action', to: '/tickets?status=Open' },
           { label: 'Expiring ≤ 30 days', value: kpis?.expiringIn30Days, tone: 'amber', icon: <ClockCircleOutlined />, delta: '⚠ Renewal needed', to: '/renewals' },
           { label: 'Expired policies', value: kpis?.expiredPolicies, tone: 'rose', icon: <WarningOutlined />, delta: 'Immediate action', to: '/renewals' },
@@ -258,7 +258,7 @@ export default function DashboardPage() {
       <Row gutter={[14, 14]} style={{ marginBottom: 16 }}>
         {/* Monthly chart */}
         <Col xs={24} lg={10}>
-          <Card title="Monthly ticket volume" style={CARD} styles={{ body: { padding: '12px 16px' } }}>
+          <Card title="Monthly work item volume" style={CARD} styles={{ body: { padding: '12px 16px' } }}>
             {monthly ? (
               <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10, height: 110, paddingTop: 8 }}>
                 {monthly.map((m, i) => (

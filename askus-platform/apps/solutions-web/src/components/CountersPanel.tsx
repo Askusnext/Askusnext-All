@@ -6,6 +6,7 @@ import { CATEGORY_LABEL, ticketingApi, type Counters } from '../api/ticketing';
 
 const LOOK: Record<string, { icon: ReactNode; tone: string; type: string }> = {
   insurance: { icon: <SafetyOutlined />, tone: 'blue', type: 'Insurance' },
+  loans: { icon: <AppstoreOutlined />, tone: 'slate', type: 'Loans' },
   taxi: { icon: <CarOutlined />, tone: 'green', type: 'O2Taxi' },
   general: { icon: <AppstoreOutlined />, tone: 'amber', type: 'General' },
   daily_activity: { icon: <CalendarOutlined />, tone: 'purple', type: 'DailyActivity' },
@@ -32,7 +33,7 @@ export default function CountersPanel() {
     <section className="counters">
       <header className="counters-head">
         <div>
-          <h2>Live ticket counters</h2>
+          <h2>Live work item counters</h2>
           <p>Waiting = open and not yet picked up. Expiring and expired count insurance policies nobody has renewed.</p>
         </div>
         {data && <span className="counters-asof">Updated {data.asOf}</span>}
@@ -56,7 +57,7 @@ export default function CountersPanel() {
               const insurance = c.category === 'insurance';
               return (
                 <button key={c.category} type="button" className={`counter-card tone-${look.tone}`} onClick={() => open(look.type)}
-                  aria-label={`${CATEGORY_LABEL[c.category] ?? c.category}: ${c.queue} waiting, ${c.open} open. Open tickets`}>
+                  aria-label={`${CATEGORY_LABEL[c.category] ?? c.category}: ${c.queue} waiting, ${c.open} open. Open work items`}>
                   <span className="counter-card-top">
                     <span className="counter-card-icon" aria-hidden>{look.icon}</span>
                     <span className="counter-card-name">{CATEGORY_LABEL[c.category] ?? c.category}</span>

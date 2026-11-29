@@ -45,7 +45,7 @@ export default function AnalyticsPage() {
 
       <Row gutter={12} style={{ marginBottom:16 }}>
         {[
-          { label:'Total tickets',    value: totalTickets,  color: undefined },
+          { label:'Total work items',    value: totalTickets,  color: undefined },
           { label:'Resolved',         value: resolved,      color:'#389e0d' },
           { label:'Expired policies', value: expiredCount,  color:'#cf1322' },
           { label:'Premium collected',value:`₹${premiumL}L`,color: undefined },
@@ -61,9 +61,9 @@ export default function AnalyticsPage() {
 
       <Row gutter={14} style={{ marginBottom:14 }}>
         <Col span={12}>
-          <Card title="Tickets by category" style={{ borderRadius:10 }}>
+          <Card title="Work items by category" style={{ borderRadius:10 }}>
             {catTotal === 0 ? (
-              <Empty description="No tickets in this period" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+              <Empty description="No work items in this period" image={Empty.PRESENTED_IMAGE_SIMPLE} />
             ) : (
               (volume?.categoryBreakdown ?? []).map(c => barRow(CATEGORY_LABEL[c.category] ?? c.category, c.count, Math.round((c.count / catTotal) * 100), '#1677ff', 110))
             )}
@@ -72,7 +72,7 @@ export default function AnalyticsPage() {
         <Col span={12}>
           <Card title="Time to resolve" style={{ borderRadius:10 }}>
             {resolved === 0 ? (
-              <Empty description="No resolved tickets yet" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+              <Empty description="No resolved work items yet" image={Empty.PRESENTED_IMAGE_SIMPLE} />
             ) : (
               <>
                 <div style={{ display:'flex', alignItems:'baseline', gap:8, marginBottom:10 }}>
@@ -93,7 +93,7 @@ export default function AnalyticsPage() {
 
       <Row gutter={14} style={{ marginBottom:14 }}>
         <Col span={12}>
-          <Card title="Monthly ticket volume" style={{ borderRadius:10 }}>
+          <Card title="Monthly work item volume" style={{ borderRadius:10 }}>
             {(!monthly || monthly.length === 0) ? (
               <Empty description="No data yet" image={Empty.PRESENTED_IMAGE_SIMPLE} />
             ) : (
@@ -153,7 +153,7 @@ export default function AnalyticsPage() {
         </Col>
         <Col span={12}>
           <Card title="Agent performance" style={{ borderRadius:10 }}>
-            <Empty description="No ticket data yet" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+            <Empty description="No work item data yet" image={Empty.PRESENTED_IMAGE_SIMPLE} />
           </Card>
         </Col>
       </Row>

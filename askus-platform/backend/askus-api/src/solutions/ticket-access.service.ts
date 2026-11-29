@@ -10,7 +10,7 @@ import { Ticket, TicketType } from './solutions.entities';
 export const TEAM_CATEGORIES: Record<Team, TicketType[]> = {
   'AskUs Taxi': ['O2Taxi'],
   'Alphaa Insurance': ['Insurance', 'Payment'],
-  'Alphaa Loans': [],
+  'Alphaa Loans': ['Loans'],
   'Organic Port': [],
   'Software team': ['Support'],
 };

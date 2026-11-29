@@ -1,11 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { Form, Input, Select, InputNumber, DatePicker, Upload, message, Spin } from 'antd';
 import { UploadOutlined, WhatsAppOutlined } from '@ant-design/icons';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import dayjs from 'dayjs';
 import { api } from '../api/mockApi';
 import { useMutation } from '../hooks';
 import { renderTicketTypeFields } from '../components/TicketTypeForm';
+import { WORK_ITEM_TYPES, typeLabel } from '../components/workItemTypes';
+import AssigneeSelect from '../components/AssigneeSelect';
+import { isAdminRole } from '../access';
+import { useAppSelector } from '../store';
 import type {
   DailyActivityTicketData,
   GeneralTicketData,
@@ -21,7 +25,21 @@ export default function TicketFormPage() {
   const navigate = useNavigate();
   const { id } = useParams<{ id?: string }>();
   const isEdit = Boolean(id);
-  const [ticketType, setTicketType] = useState<TicketType>('Insurance');
+  const [params] = useSearchParams();
+  // Only an Admin or Super Admin can assign work (the API enforces the same rule).
+  const canAssign = isAdminRole(useAppSelector((s) => s.auth.user?.role));
+  const requested = WORK_ITEM_TYPES.find((t) => t.value === params.get('type'))?.value ?? 'Insurance';
+  const [ticketType, setTicketType] = useState<TicketType>(requested);
+  const isInsurance = ticketType === 'Insurance';
+  const hasCustomer = isInsurance || ticketType === 'Loans';
+
+  // Choosing another kind from the menu while already on this page starts a fresh form.
+  useEffect(() => {
+    if (isEdit) return;
+    form.resetFields();
+    form.setFieldsValue({ ticketType: requested });
+    setTicketType(requested);
+  }, [requested, isEdit, form]);
 
   const [loadingTicket, setLoadingTicket] = useState(isEdit);
   const { mutate: create, loading: creating } = useMutation(api.createTicket);
@@ -34,7 +52,7 @@ export default function TicketFormPage() {
     (async () => {
       try {
         const t = await api.getTicketById(id);
-        if (!t) { message.error('Ticket not found'); navigate('/tickets'); return; }
+        if (!t) { message.error('Work item not found'); navigate('/tickets'); return; }
         setTicketType(t.ticketType);
         const [makePart, ...modelParts] = (t.vehicleName ?? '').split(' ');
         const baseValues: Record<string, any> = {
@@ -46,7 +64,7 @@ export default function TicketFormPage() {
           ticketType:      t.ticketType,
           priority:        t.priority,
           status:          t.status,
-          assignedTo:      t.assignedToName,
+          assignedToId:    t.assignedToId ?? undefined,
           dueDate:         t.dueDate ? dayjs(t.dueDate) : undefined,
           notes:           t.internalNotes,
         };
@@ -110,7 +128,15 @@ export default function TicketFormPage() {
           generalRemarks: t.generalTicketData.remarks,
         } : {};
 
+        const loanValues = t.loanTicketData ? {
+          loanType: t.loanTicketData.loanType,
+          loanAmount: t.loanTicketData.loanAmount,
+          loanLender: t.loanTicketData.lender,
+          loanDescription: t.loanTicketData.description,
+        } : {};
+
         form.setFieldsValue({
+          ...loanValues,
           ...baseValues,
           ...insuranceValues,
           ...o2TaxiValues,
@@ -119,7 +145,7 @@ export default function TicketFormPage() {
           ...generalValues,
         });
       } catch {
-        message.error('Failed to load ticket');
+        message.error('Failed to load work item');
       } finally {
         setLoadingTicket(false);
       }
@@ -229,25 +255,46 @@ export default function TicketFormPage() {
       basePayload.title = `Support - ${vals.supportIssueSummary ?? 'Issue'}`;
     }
 
-    if (selectedType !== 'Insurance') {
-      basePayload.payment = {
-        amount: (vals.generalBudgetAmount as number) ?? 0,
-        paymentStatus: 'Pending',
+    if (selectedType === 'Loans') {
+      basePayload.loanTicketData = {
+        loanType: vals.loanType as string,
+        loanAmount: vals.loanAmount as number | undefined,
+        lender: vals.loanLender as string | undefined,
+        description: vals.loanDescription as string | undefined,
       };
+      basePayload.title = `${vals.loanType} Loan - ${vals.ownerName}`;
+    }
+
+    // Only insurance work has a policy and a vehicle; only insurance and loans have a customer.
+    if (selectedType !== 'Insurance') {
+      delete basePayload.policy;
+      delete basePayload.payment;
+      delete basePayload.vehicleRegNo;
+      delete basePayload.vehicleName;
+      if (selectedType !== 'Loans') {
+        delete basePayload.customerName;
+        delete basePayload.customerMobile;
+      }
+      if (!isEdit) basePayload.payment = { amount: (vals.generalBudgetAmount as number) ?? 0, paymentStatus: 'Pending' };
+    }
+
+    if (canAssign) {
+      const assignee = (vals.assignedToId as string | undefined) ?? null;
+      if (isEdit || assignee) basePayload.assignedToId = assignee as string;
     }
 
     if (isEdit && id) {
       const t = await update(id, basePayload);
-      if (t) { message.success('Ticket updated successfully!'); navigate(`/tickets/${id}`); }
+      if (t) { message.success('Work item updated successfully!'); navigate(`/tickets/${id}`); }
     } else {
       const t = await create(basePayload);
-      if (t) { message.success('Ticket created successfully!'); navigate(`/tickets/${t.id}`); }
+      if (t) { message.success('Work item created successfully!'); navigate(`/tickets/${t.id}`); }
     }
   };
 
   const sendWhatsApp = async () => {
     if (ticketType !== 'Insurance') {
-      message.info('WhatsApp template is available for Insurance tickets only.');
+      message.info('WhatsApp template is available for Insurance work items only.');
       return;
     }
 
@@ -346,7 +393,7 @@ export default function TicketFormPage() {
     <div style={pageStyle}>
       {loadingTicket ? (
         <div style={{ display:'flex', justifyContent:'center', alignItems:'center', minHeight:300 }}>
-          <Spin size="large" tip="Loading ticket…" />
+          <Spin size="large" tip="Loading work item…" />
         </div>
       ) : (
       <>
@@ -363,15 +410,16 @@ export default function TicketFormPage() {
           <button className="action-button tf-ghost" style={ghostBtn} onClick={() => navigate(isEdit ? `/tickets/${id}` : '/tickets')}>← Back</button>
           <div>
             <div style={{ fontSize: 22, fontWeight: 800, letterSpacing: '-0.02em', color: '#0f172a', margin: 0 }}>
-              {isEdit ? 'Edit Ticket' : 'New Ticket'}
+              {isEdit ? `Edit ${typeLabel(ticketType)} Work Item` : `New ${typeLabel(ticketType)} Work Item`}
             </div>
             <div style={{ fontSize: 13, color: '#64748b', margin: 0 }}>
-              {isEdit ? 'Update vehicle & insurance details' : 'Fill in vehicle & insurance details'}
+              {isEdit ? 'Update the details' : `Fill in the ${typeLabel(ticketType).toLowerCase()} details`}
             </div>
           </div>
         </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           {!isEdit && <button className="action-button tf-ghost" style={ghostBtn} onClick={() => form.resetFields()}>Clear form</button>}
+          {isInsurance && (
           <button
             className="action-button tf-ghost"
             type="button"
@@ -386,19 +434,20 @@ export default function TicketFormPage() {
             <WhatsAppOutlined style={{ fontSize: 16 }} />
             Send via WhatsApp
           </button>
+          )}
           <button
             className="action-button tf-primary"
             style={{ ...primaryBtn, opacity: loading ? 0.8 : 1 }}
             onClick={() => form.submit()}
             disabled={loading}
           >
-            {loading ? <Spin size="small" /> : isEdit ? 'Save Changes' : 'Create Ticket'}
+            {loading ? <Spin size="small" /> : isEdit ? 'Save Changes' : 'Create Work Item'}
           </button>
         </div>
       </div>
 
       <Form form={form} layout="vertical" onFinish={onFinish}
-        initialValues={{ priority:'High', status:'Open', ticketType:'Insurance', ncb:0, insuranceStatus:'Active', paymentStatus:'Pending' }}>
+        initialValues={{ priority:'High', status:'Open', ticketType: requested, ncb:0, insuranceStatus:'Active', paymentStatus:'Pending' }}>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 280px', gap: 16, alignItems: 'start' }}>
 
@@ -406,81 +455,73 @@ export default function TicketFormPage() {
           <div>
 
             {/* Vehicle details */}
+            {isInsurance && (
             <div style={card}>
               <div style={cardTitle}>🚗 Vehicle Details</div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 16px' }}>
-                <Form.Item name="vehicleRegNo" rules={[{ required:true, message:'Required' }]}
+                <Form.Item name="vehicleRegNo" label="Registration No." rules={[{ required:true, message:'Required' }]}
                   style={{ marginBottom: 14 }}>
-                  <label style={lbl}>Registration No. <span style={{ color:'#b91c1c' }}>*</span></label>
                   <Input placeholder="TN40AE6775" style={{ ...inp }} />
                 </Form.Item>
-                <Form.Item name="make" rules={[{ required:true, message:'Required' }]} style={{ marginBottom: 14 }}>
-                  <label style={lbl}>Make <span style={{ color:'#b91c1c' }}>*</span></label>
+                <Form.Item name="make" label="Make" rules={[{ required:true, message:'Required' }]} style={{ marginBottom: 14 }}>
                   <Input placeholder="Mahindra" style={inp} />
                 </Form.Item>
-                <Form.Item name="model" rules={[{ required:true, message:'Required' }]} style={{ marginBottom: 14 }}>
-                  <label style={lbl}>Model <span style={{ color:'#b91c1c' }}>*</span></label>
+                <Form.Item name="model" label="Model" rules={[{ required:true, message:'Required' }]} style={{ marginBottom: 14 }}>
                   <Input placeholder="XUV3XO MX2 PRO" style={inp} />
                 </Form.Item>
-                <Form.Item name="year" style={{ marginBottom: 14 }}>
-                  <label style={lbl}>Year</label>
+                <Form.Item name="year" label="Year" style={{ marginBottom: 14 }}>
                   <Input placeholder="2024" style={inp} />
                 </Form.Item>
-                <Form.Item name="fuelType" style={{ marginBottom: 14 }}>
-                  <label style={lbl}>Fuel Type</label>
+                <Form.Item name="fuelType" label="Fuel Type" style={{ marginBottom: 14 }}>
                   <Select placeholder="Select…" style={fw}>
                     {['Petrol','Diesel','Electric','CNG','Hybrid'].map(f =>
                       <Select.Option key={f} value={f}>{f}</Select.Option>)}
                   </Select>
                 </Form.Item>
-                <Form.Item name="colour" style={{ marginBottom: 14 }}>
-                  <label style={lbl}>Colour</label>
+                <Form.Item name="colour" label="Colour" style={{ marginBottom: 14 }}>
                   <Input placeholder="White" style={inp} />
                 </Form.Item>
-                <Form.Item name="chassisNo" style={{ marginBottom: 14 }}>
-                  <label style={lbl}>Chassis No.</label>
+                <Form.Item name="chassisNo" label="Chassis No." style={{ marginBottom: 14 }}>
                   <Input placeholder="MA1FT2…" style={inp} />
                 </Form.Item>
-                <Form.Item name="engineNo" style={{ marginBottom: 14 }}>
-                  <label style={lbl}>Engine No.</label>
+                <Form.Item name="engineNo" label="Engine No." style={{ marginBottom: 14 }}>
                   <Input placeholder="G15B…" style={inp} />
                 </Form.Item>
               </div>
 
-              <div style={{ borderTop: '1px solid #eff6ff', marginTop: 4, paddingTop: 14,
-                display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 16px' }}>
-                <Form.Item name="ownerName" rules={[{ required:true, message:'Required' }]} style={{ marginBottom: 14 }}>
-                  <label style={lbl}>Owner Name <span style={{ color:'#b91c1c' }}>*</span></label>
+            </div>
+            )}
+
+            {hasCustomer && (
+            <div style={card}>
+              <div style={cardTitle}>👤 Customer Details</div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 16px' }}>
+                <Form.Item name="ownerName" label={isInsurance ? 'Owner Name' : 'Customer Name'} rules={[{ required:true, message:'Required' }]} style={{ marginBottom: 14 }}>
                   <Input placeholder="Full name" style={inp} />
                 </Form.Item>
-                <Form.Item name="mobile" rules={[{ required:true, message:'Required' }]} style={{ marginBottom: 14 }}>
-                  <label style={lbl}>Mobile <span style={{ color:'#b91c1c' }}>*</span></label>
+                <Form.Item name="mobile" label="Mobile" rules={[{ required:true, message:'Required' }]} style={{ marginBottom: 14 }}>
                   <Input placeholder="+91 98xxxxxxxx" style={inp} />
                 </Form.Item>
-                <Form.Item name="address" style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
-                  <label style={lbl}>Address</label>
+                <Form.Item name="address" label="Address" style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
                   <Input placeholder="Street, city, PIN" style={inp} />
                 </Form.Item>
               </div>
             </div>
+            )}
 
-            <div style={card}>
-              <div style={cardTitle}>Ticket Category</div>
-              <Form.Item name="ticketType" rules={[{ required:true, message:'Required' }]} style={{ marginBottom: 14 }}>
-                <label style={lbl}>Ticket Type <span style={{ color:'#b91c1c' }}>*</span></label>
-                <Select placeholder="Select ticket type" style={fw} onChange={(v: TicketType) => setTicketType(v)}>
-                  <Select.Option value="Insurance">Insurance</Select.Option>
-                  <Select.Option value="O2Taxi">O2 Taxi Query</Select.Option>
-                  <Select.Option value="General">General</Select.Option>
-                  <Select.Option value="DailyActivity">Daily Activity</Select.Option>
-                  <Select.Option value="Support">Support</Select.Option>
-                </Select>
+            {/* The kind is chosen before the form opens; it can still be changed while editing. */}
+            <div style={{ ...card, display: isEdit ? undefined : 'none' }}>
+              <div style={cardTitle}>Work Item Category</div>
+              <Form.Item name="ticketType" label="Work Item Type" rules={[{ required:true, message:'Required' }]} style={{ marginBottom: 14 }}>
+                <Select style={fw} onChange={(v: TicketType) => setTicketType(v)}
+                  options={[...WORK_ITEM_TYPES, ...(WORK_ITEM_TYPES.some((t) => t.value === ticketType) ? [] : [{ value: ticketType, label: typeLabel(ticketType) }])]} />
               </Form.Item>
             </div>
 
             {renderTicketTypeFields(ticketType)}
 
             {/* Documents */}
+            {isInsurance && (
             <div style={card}>
               <div style={cardTitle}>
                 📎 Documents&nbsp;
@@ -502,6 +543,7 @@ export default function TicketFormPage() {
                 ))}
               </div>
             </div>
+            )}
 
           </div>{/* end left */}
 
@@ -510,30 +552,25 @@ export default function TicketFormPage() {
 
             {/* Ticket settings */}
             <div style={{ ...card, marginBottom: 14 }}>
-              <div style={cardTitle}>⚙️ Ticket Settings</div>
-              <Form.Item name="priority" style={{ marginBottom: 14 }}>
-                <label style={lbl}>Priority</label>
+              <div style={cardTitle}>⚙️ Work Item Settings</div>
+              <Form.Item name="priority" label="Priority" style={{ marginBottom: 14 }}>
                 <Select style={fw}>
                   {['Critical','High','Medium','Low'].map(p =>
                     <Select.Option key={p} value={p}>{p}</Select.Option>)}
                 </Select>
               </Form.Item>
-              <Form.Item name="assignedTo" style={{ marginBottom: 14 }}>
-                <label style={lbl}>Assign To</label>
-                <Select style={fw} placeholder="Select agent">
-                  {['Rajesh Kumar','Karthik S','Priya V','Anand Raj'].map(a =>
-                    <Select.Option key={a} value={a}>{a}</Select.Option>)}
-                </Select>
+              {canAssign && (
+              <Form.Item name="assignedToId" label="Assign To" style={{ marginBottom: 14 }}>
+                <AssigneeSelect style={fw} />
               </Form.Item>
-              <Form.Item name="status" style={{ marginBottom: 14 }}>
-                <label style={lbl}>Initial Status</label>
+              )}
+              <Form.Item name="status" label="Initial Status" style={{ marginBottom: 14 }}>
                 <Select style={fw}>
                   {['Open','InProgress'].map(s =>
                     <Select.Option key={s} value={s}>{s === 'InProgress' ? 'In Progress' : s}</Select.Option>)}
                 </Select>
               </Form.Item>
-              <Form.Item name="dueDate" style={{ marginBottom: 8 }}>
-                <label style={lbl}>Due Date</label>
+              <Form.Item name="dueDate" label="Due Date" style={{ marginBottom: 8 }}>
                 <DatePicker style={fw} format="DD/MM/YYYY" />
               </Form.Item>
             </div>
@@ -556,9 +593,9 @@ export default function TicketFormPage() {
               border: '1px solid #d0e2ff',
             }}>
               <div style={{ fontWeight: 700, color: '#1e40af', marginBottom: 4 }}>Required fields</div>
-              Registration no., owner name, mobile, ticket type and category-specific required fields.
+              Fields marked with * are required.
               <div style={{ marginTop: 8, color: '#475569' }}>
-                Documents are optional and can be uploaded anytime after ticket creation.
+                Documents are optional and can be uploaded anytime after the work item is created.
               </div>
             </div>
 

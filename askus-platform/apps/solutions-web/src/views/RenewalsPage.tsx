@@ -27,7 +27,7 @@ export default function RenewalsPage() {
     setRunning(true);
     try {
       const r = await ticketingApi.generateRenewals();
-      message.success(r.created ? `Opened ${r.created} renewal ticket${r.created > 1 ? 's' : ''}: ${r.tickets.join(', ')}` : 'No new renewals are due');
+      message.success(r.created ? `Opened ${r.created} renewal work item${r.created > 1 ? 's' : ''}: ${r.tickets.join(', ')}` : 'No new renewals are due');
       await load();
     } catch (e) { message.error(errText(e)); } finally { setRunning(false); }
   };
@@ -44,8 +44,8 @@ export default function RenewalsPage() {
         </Tag>
       </Space>
     ) },
-    { title: 'Source ticket', dataIndex: 'ticketNumber', render: (n: string, r) => <a onClick={() => navigate(`/tickets/${r.ticketId}`)}>{n}</a> },
-    { title: 'Renewal ticket', render: (_, r) => r.renewalTicket
+    { title: 'Source work item', dataIndex: 'ticketNumber', render: (n: string, r) => <a onClick={() => navigate(`/tickets/${r.ticketId}`)}>{n}</a> },
+    { title: 'Renewal work item', render: (_, r) => r.renewalTicket
       ? <Space><a onClick={() => navigate(`/tickets/${r.renewalTicket!.id}`)}>{r.renewalTicket.ticketNumber}</a><StatusBadge status={r.renewalTicket.status as TicketStatus} /></Space>
       : <Typography.Text type="secondary">not opened yet</Typography.Text> },
   ];
@@ -64,10 +64,10 @@ export default function RenewalsPage() {
         <Space wrap>
           <Select value={days} onChange={setDays} style={{ width: 150 }} options={[{ value: 7, label: 'Next 7 days' }, { value: 15, label: 'Next 15 days' }, { value: 30, label: 'Next 30 days' }, { value: 60, label: 'Next 60 days' }, { value: 90, label: 'Next 90 days' }]} />
           <Button icon={<ReloadOutlined />} onClick={load} />
-          <Button type="primary" icon={<ThunderboltOutlined />} loading={running} onClick={generate}>Open renewal tickets now</Button>
+          <Button type="primary" icon={<ThunderboltOutlined />} loading={running} onClick={generate}>Open renewal work items now</Button>
         </Space>
       </div>
-      <Alert type="info" showIcon style={{ marginBottom: 16 }} message="Renewal tickets open by themselves" description="Every few hours the system opens an Insurance ticket for each finished policy that is within the renewal window (30 days by default) and has none yet. The ticket is Critical within 7 days, High within 15." />
+      <Alert type="info" showIcon style={{ marginBottom: 16 }} message="Renewal work items open by themselves" description="Every few hours the system opens an Insurance work item for each finished policy that is within the renewal window (30 days by default) and has none yet. The work item is Critical within 7 days, High within 15." />
       <Card size="small" title={<>Expiring soon <Tag color="orange">{data?.expiring.length ?? 0}</Tag></>} style={{ marginBottom: 16 }}>{table(data?.expiring ?? [])}</Card>
       <Card size="small" title={<>Already expired <Tag color="red">{data?.expired.length ?? 0}</Tag></>}>{table(data?.expired ?? [])}</Card>
     </div>
