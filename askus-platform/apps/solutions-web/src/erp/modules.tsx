@@ -10,7 +10,7 @@ import {
   WarningOutlined,
 } from '@ant-design/icons';
 import type { Permission } from '../types';
-import { hasPermission, isAdminRole } from '../access';
+import { hasPermission, isAdminRole, isFieldStaff } from '../access';
 
 export interface ModuleNavItem {
   path: string;
@@ -225,7 +225,9 @@ type Session = Parameters<typeof hasPermission>[0];
 
 /** Item visibility: module-level and item-level admin/permission rules both apply. */
 export const canOpenNav = (user: Session, mod: ErpModule, item: ModuleNavItem) =>
-  (mod.adminOnly ? isAdminRole(user?.role) : hasPermission(user, mod.permission))
+  // The business apps are not for Employees and Agents; their pages are in the Team menu.
+  !isFieldStaff(user?.role)
+  && (mod.adminOnly ? isAdminRole(user?.role) : hasPermission(user, mod.permission))
   && (item.adminOnly ? isAdminRole(user?.role) : hasPermission(user, item.permission));
 
 export const visibleNav = (user: Session, mod: ErpModule): ModuleNavItem[] =>

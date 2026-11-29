@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Provider } from 'react-redux';
 import { ConfigProvider, type ThemeConfig } from 'antd';
 import { store } from './store';
@@ -39,11 +39,18 @@ import InsuranceRequestsPage from './views/InsuranceRequestsPage';
 import ActivityPage from './views/ActivityPage';
 import { erpRoutes } from './erp/routes';
 import type { Permission } from './types';
-import { hasPermission, homePath, isAdminRole } from './access';
+import { hasPermission, homePath, isAdminRole, isPageForRole } from './access';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const token = localStorage.getItem('tms_token');
-  return token ? <>{children}</> : <Navigate to="/home" replace />;
+  const { pathname } = useLocation();
+  if (!token) return <Navigate to="/home" replace />;
+  const user = storedUser();
+  if (!isPageForRole(user, pathname)) {
+    const home = homePath(user);
+    return home ? <Navigate to={home} replace /> : <NoAccess />;
+  }
+  return <>{children}</>;
 }
 
 function storedUser() {

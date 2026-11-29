@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Navigate, Route } from 'react-router-dom';
 import { useAppSelector } from '../store';
+import { homePath, isFieldStaff } from '../access';
 import { ERP_MODULES, canOpenNav, flatNav, moduleHome } from './modules';
 import * as crm from './pages/crm';
 import * as hr from './pages/hrms';
@@ -106,6 +107,8 @@ function allowed(user: Parameters<typeof canOpenNav>[0], path: string) {
 function Guard({ path, children }: { path: string; children: ReactNode }) {
   const user = useAppSelector((s) => s.auth.user);
   if (!localStorage.getItem('tms_token')) return <Navigate to="/home" replace />;
+  const home = isFieldStaff(user?.role) ? homePath(user) : null;
+  if (home) return <Navigate to={home} replace />;
   if (!allowed(user, path)) {
     const fallback = ERP_MODULES.map((m) => moduleHome(user, m)).find(Boolean);
     return fallback && fallback !== path ? <Navigate to={fallback} replace /> : <div style={{ padding: 48, textAlign: 'center' }}><h2>No access</h2><p>Ask an Admin to grant you access to this page.</p></div>;

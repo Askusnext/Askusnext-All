@@ -2,7 +2,9 @@ import { BadRequestException, Injectable, InternalServerErrorException, NotFound
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { AuthUser } from '../common/access';
 import { Ticket } from './solutions.entities';
+import { TicketAccessService } from './ticket-access.service';
 import { logEntry } from './tickets.service';
 
 const CF_API_VERSION = '2023-08-01';
@@ -12,7 +14,15 @@ export class PaymentsService {
   constructor(
     @InjectRepository(Ticket) private readonly tickets: Repository<Ticket>,
     private readonly config: ConfigService,
+    private readonly access: TicketAccessService,
   ) {}
+
+  // Same rule as the ticket screens, so a guessed ticket id gives nothing.
+  private async visibleTicket(ticketId: string, user: AuthUser) {
+    const ticket = await this.tickets.findOne({ where: { id: ticketId } });
+    if (!ticket || !this.access.canAccess(ticket, await this.access.scopeFor(user))) throw new NotFoundException('Ticket not found');
+    return ticket;
+  }
 
   private get cashfree() {
     const appId = this.config.get<string>('CASHFREE_APP_ID');
@@ -33,10 +43,9 @@ export class PaymentsService {
     };
   }
 
-  async createOrder(ticketId: string) {
+  async createOrder(ticketId: string, user: AuthUser) {
+    const ticket = await this.visibleTicket(ticketId, user);
     const cf = this.cashfree;
-    const ticket = await this.tickets.findOne({ where: { id: ticketId } });
-    if (!ticket) throw new NotFoundException('Ticket not found');
 
     const amount = Number(ticket.payment?.amount || 0);
     if (amount <= 0) throw new BadRequestException('Ticket payment amount must be greater than 0');
@@ -69,10 +78,9 @@ export class PaymentsService {
     return { orderId, paymentSessionId: data.payment_session_id, env: cf.env, amount };
   }
 
-  async verify(ticketId: string, orderId: string, by: string) {
+  async verify(ticketId: string, orderId: string, user: AuthUser) {
+    const ticket = await this.visibleTicket(ticketId, user);
     const cf = this.cashfree;
-    const ticket = await this.tickets.findOne({ where: { id: ticketId } });
-    if (!ticket) throw new NotFoundException('Ticket not found');
     // Only an order this ticket created may mark it paid.
     if (ticket.payment?.transactionId !== orderId) throw new BadRequestException('Order does not belong to this ticket');
 
@@ -90,7 +98,7 @@ export class PaymentsService {
       };
       ticket.activityLog = [
         ...(ticket.activityLog ?? []),
-        logEntry(`recorded online payment of ₹${ticket.payment.amount}`, by),
+        logEntry(`recorded online payment of ₹${ticket.payment.amount}`, user.name),
       ];
       await this.tickets.save(ticket);
     }

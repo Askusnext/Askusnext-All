@@ -27,8 +27,16 @@ export const NAV_ITEMS: { to: string; label: string; permission?: Permission; ad
   { to: '/users', label: 'User Management', adminOnly: true },
 ];
 
+// Employees and Agents work only in these pages (each still needs its permission). Every other page is hidden from them.
+const STAFF_PAGES = ['/tickets', '/timesheet', '/attendance'];
+
+export const isFieldStaff = (role?: UserRole) => role === 'Employee' || role === 'Agent';
+
+export const isPageForRole = (user: Session, pathname: string) =>
+  !isFieldStaff(user?.role) || STAFF_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+
 export const canOpen = (user: Session, item: (typeof NAV_ITEMS)[number]) =>
-  item.adminOnly ? isAdminRole(user?.role) : hasPermission(user, item.permission);
+  isPageForRole(user, item.to) && (item.adminOnly ? isAdminRole(user?.role) : hasPermission(user, item.permission));
 
 // First page the user is allowed to see; null when nothing has been granted yet.
 export const homePath = (user: Session) => NAV_ITEMS.find((i) => canOpen(user, i))?.to ?? null;

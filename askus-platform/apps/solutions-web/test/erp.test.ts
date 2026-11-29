@@ -78,14 +78,15 @@ describe('Timesheet LOP and payroll', () => {
 describe('module access', () => {
   const hrms = ERP_MODULES.find((m) => m.id === 'hrms')!;
   const accounts = ERP_MODULES.find((m) => m.id === 'accounts')!;
-  it('keeps HR admin screens and Accounts away from staff without access', () => {
+  it('keeps the business apps away from Employees and Agents', () => {
     const payroll = hrms.nav.find((i) => i.path === '/hrms/payroll')!;
     const leave = hrms.nav.find((i) => i.path === '/hrms/leave')!;
     expect(canOpenNav({ role: 'Employee', permissions: [] }, hrms, payroll)).toBe(false);
     expect(canOpenNav({ role: 'Admin' }, hrms, payroll)).toBe(true);
-    expect(canOpenNav({ role: 'Employee', permissions: [] }, hrms, leave)).toBe(true);
+    expect(canOpenNav({ role: 'Employee', permissions: [] }, hrms, leave)).toBe(false);
     expect(moduleHome({ role: 'Employee', permissions: [] }, accounts)).toBeNull();
-    expect(moduleHome({ role: 'Agent', permissions: ['payments'] }, accounts)).toBe('/accounts/dashboard');
+    expect(moduleHome({ role: 'Agent', permissions: ['payments'] }, accounts)).toBeNull();
+    expect(moduleHome({ role: 'Admin' }, accounts)).toBe('/accounts/dashboard');
   });
   it("keeps Owner's Desk and Setup for owners and admins only", () => {
     const owner = ERP_MODULES.find((m) => m.id === 'owner')!;
