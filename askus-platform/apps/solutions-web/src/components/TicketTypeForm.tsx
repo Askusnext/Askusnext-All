@@ -106,12 +106,8 @@ function InsuranceFields() {
           </Select>
         </Form.Item>
 
-        <Form.Item name="paymentStatus" label="Payment Status" style={{ marginBottom: 14 }}>
-          <Select placeholder="Select payment status" style={fullWidth}>
-            {['Pending', 'Paid', 'Partial'].map((s) => (
-              <Select.Option key={s} value={s}>{s}</Select.Option>
-            ))}
-          </Select>
+        <Form.Item name="lastInsuranceAmount" label="Last Insurance Amount (INR)" style={{ marginBottom: 14 }}>
+          <InputNumber style={fullWidth} min={0} placeholder="Optional" />
         </Form.Item>
       </div>
     </div>
@@ -365,7 +361,7 @@ function LoanFields() {
   );
 }
 
-export function renderTicketTypeFields(ticketType: TicketType) {
+export function renderTicketTypeFields(ticketType: TicketType, isEdit = false) {
   switch (ticketType) {
     case 'Insurance':
       return <InsuranceFields />;
@@ -374,7 +370,7 @@ export function renderTicketTypeFields(ticketType: TicketType) {
     case 'Loans':
       return <LoanFields />;
     case 'NewInsurance':
-      return <NewInsuranceFields />;
+      return <NewInsuranceFields isEdit={isEdit} />;
     case 'General':
     case 'Payment':
       return <GeneralFields />;

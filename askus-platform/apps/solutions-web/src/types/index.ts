@@ -81,6 +81,7 @@ export interface Vehicle {
 }
 
 export interface InsurancePolicy {
+  lastInsuranceAmount?: number;
   id: string;
   insurer: string;
   policyNumber?: string;
@@ -160,6 +161,7 @@ export interface NewInsuranceTicketData {
   preferredInsurers?: string[]; addOns?: string[]; previousPolicyType?: string; previousInsurer?: string; previousExpiry?: string;
   expiredOver90Days?: string; claimMade?: string; previousNcb?: string; ownershipChanged?: string; ownerType?: string;
   gender?: string; email?: string; address?: string; city?: string; pincode?: string; vehicleOnLoan?: string;
+  nomineeName?: string; nomineeRelationship?: string; nomineeAge?: number;
 }
 
 export interface LoanTicketData {
@@ -218,7 +220,7 @@ export interface GeneralTicketData {
 
 export interface TicketDocument {
   id: string;
-  type: 'RC' | 'Insurance' | 'Other';
+  type: 'RC' | 'Insurance' | 'Aadhaar' | 'PAN' | 'VehiclePhoto' | 'Other';
   fileName: string;
   fileUrl: string;
   fileSizeBytes: number;

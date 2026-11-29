@@ -1,13 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { Form, Input, Select, InputNumber, DatePicker, Upload, message, Spin } from 'antd';
-import { UploadOutlined, WhatsAppOutlined } from '@ant-design/icons';
+import { Form, Input, Select, InputNumber, DatePicker, message, Spin } from 'antd';
+import { WhatsAppOutlined } from '@ant-design/icons';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import dayjs from 'dayjs';
 import { api } from '../api/mockApi';
 import { useMutation } from '../hooks';
 import { renderTicketTypeFields } from '../components/TicketTypeForm';
 import { WORK_ITEM_TYPES, typeLabel } from '../components/workItemTypes';
-import { fromNewInsuranceData, toNewInsuranceData } from '../components/NewInsuranceFields';
+import { fromCurrentInsurance, fromNewInsuranceData, toNewInsuranceData } from '../components/NewInsuranceFields';
+import FileField from '../components/FileField';
+import { uploadWorkItemFile, type WorkItemFileKind } from '../api/workItemFiles';
 import AssigneeSelect from '../components/AssigneeSelect';
 import { isAdminRole } from '../access';
 import { useAppSelector } from '../store';
@@ -29,6 +31,7 @@ export default function TicketFormPage() {
   const [params] = useSearchParams();
   // Only an Admin or Super Admin can assign work (the API enforces the same rule).
   const canAssign = isAdminRole(useAppSelector((s) => s.auth.user?.role));
+  const fromId = params.get('from');
   const requested = WORK_ITEM_TYPES.find((t) => t.value === params.get('type'))?.value ?? 'Insurance';
   const [ticketType, setTicketType] = useState<TicketType>(requested);
   const isInsurance = ticketType === 'Insurance';
@@ -40,12 +43,20 @@ export default function TicketFormPage() {
     form.resetFields();
     form.setFieldsValue({ ticketType: requested });
     setTicketType(requested);
-  }, [requested, isEdit, form]);
+
+    // Continuing from a Current Insurance item: carry over what is already known.
+    if (requested !== 'NewInsurance' || !fromId) return undefined;
+    let live = true;
+    api.getTicketById(fromId)
+      .then((t) => { if (live && t) form.setFieldsValue(fromCurrentInsurance(t)); })
+      .catch(() => message.warning('Could not copy the current insurance details'));
+    return () => { live = false; };
+  }, [requested, fromId, isEdit, form]);
 
   const [loadingTicket, setLoadingTicket] = useState(isEdit);
   const { mutate: create, loading: creating } = useMutation(api.createTicket);
   const { mutate: update, loading: updating } = useMutation(api.updateTicket);
-  const loading = creating || updating;
+  const saving = creating || updating;
 
   /* ── Load existing ticket when editing ─────────────────────────────── */
   useEffect(() => {
@@ -57,6 +68,7 @@ export default function TicketFormPage() {
         setTicketType(t.ticketType);
         const [makePart, ...modelParts] = (t.vehicleName ?? '').split(' ');
         const baseValues: Record<string, any> = {
+          lastInsuranceAmount: t.policy?.lastInsuranceAmount,
           vehicleRegNo:    t.vehicleRegNo,
           make:            makePart ?? '',
           model:           modelParts.join(' '),
@@ -154,6 +166,25 @@ export default function TicketFormPage() {
     })();
   }, [id, isEdit, form, navigate]);
 
+  const [uploading, setUploading] = useState(false);
+  const loading = saving || uploading;
+
+  /** Files can only be attached once the work item exists. Returns how many failed. */
+  const uploadFiles = async (ticketId: string, vals: Record<string, any>) => {
+    const fields: [string, WorkItemFileKind][] = vals.ticketType === 'Insurance'
+      ? [['docInsurance', 'Insurance']]
+      : [['docRC', 'RC'], ['docAadhaar', 'Aadhaar'], ['docPAN', 'PAN'], ['docPhotos', 'VehiclePhoto']];
+    let failed = 0;
+    setUploading(true);
+    for (const [field, kind] of fields) {
+      for (const f of vals[field] ?? []) {
+        try { await uploadWorkItemFile(ticketId, f.originFileObj as File, kind); } catch { failed += 1; }
+      }
+    }
+    setUploading(false);
+    return failed;
+  };
+
   const onFinish = async (vals: Record<string, unknown>) => {
     const selectedType = (vals.ticketType as TicketType) ?? ticketType;
     const today = dayjs();
@@ -180,13 +211,14 @@ export default function TicketFormPage() {
         gst: Math.round(((vals.netPremium as number) ?? 0) * 0.18),
         totalPremium: Math.round(((vals.netPremium as number) ?? 0) * 1.18),
         ncbPercent: vals.ncb as number ?? 0,
+        lastInsuranceAmount: (vals.lastInsuranceAmount as number | null) ?? undefined,
         startDate: (vals.startDate as Dayjs)?.format('YYYY-MM-DD') ?? defaultStart,
         expiryDate: (vals.expiryDate as Dayjs)?.format('YYYY-MM-DD') ?? defaultExpiry,
         insuranceStatus: (vals.insuranceStatus as Ticket['policy']['insuranceStatus']) ?? 'Active',
       },
       payment: {
         amount: Math.round(((vals.netPremium as number) ?? 0) * 1.18),
-        paymentStatus: (vals.paymentStatus as Ticket['payment']['paymentStatus']) ?? 'Pending',
+        paymentStatus: 'Pending',
       },
     };
 
@@ -295,12 +327,24 @@ export default function TicketFormPage() {
       basePayload.title = `New Insurance - ${vals.ownerName}`;
     }
 
+    // Editing details must never reset what has been recorded as paid.
+    if (isEdit) delete basePayload.payment;
+
     if (isEdit && id) {
       const t = await update(id, basePayload);
       if (t) { message.success('Work item updated successfully!'); navigate(`/tickets/${id}`); }
     } else {
       const t = await create(basePayload);
-      if (t) { message.success('Work item created successfully!'); navigate(`/tickets/${t.id}`); }
+      if (!t) return;
+      const failed = await uploadFiles(t.id, vals);
+      if (failed) message.warning(`Work item created, but ${failed} file(s) did not upload. Add them from its Documents tab.`, 8);
+      if (selectedType === 'Insurance' && !failed) {
+        message.success('Current insurance saved. Now fill in the New Insurance details.', 5);
+        navigate(`/tickets/new?type=NewInsurance&from=${t.id}`);
+      } else {
+        if (!failed) message.success('Work item created successfully!');
+        navigate(`/tickets/${t.id}`);
+      }
     }
   };
 
@@ -530,30 +574,13 @@ export default function TicketFormPage() {
               </Form.Item>
             </div>
 
-            {renderTicketTypeFields(ticketType)}
+            {renderTicketTypeFields(ticketType, isEdit)}
 
             {/* Documents */}
-            {isInsurance && (
+            {isInsurance && !isEdit && (
             <div style={card}>
-              <div style={cardTitle}>
-                📎 Documents&nbsp;
-                <span style={{ fontSize: 11, fontWeight: 400, color: '#aaa' }}>(optional — upload anytime)</span>
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                {['RC Copy', 'Current Insurance Copy'].map(label => (
-                  <Upload key={label} beforeUpload={() => false} accept=".pdf,.jpg,.jpeg,.png" showUploadList>
-                    <div style={{
-                      border: '1.5px dashed #c5d8f5', borderRadius: 10,
-                      padding: '18px 16px', textAlign: 'center', cursor: 'pointer',
-                      background: '#f4f8ff',
-                    }}>
-                      <UploadOutlined style={{ fontSize: 22, color: '#1e40af', marginBottom: 6 }} />
-                      <div style={{ fontSize: 12, color: '#1e40af', fontWeight: 500 }}>Upload {label}</div>
-                      <div style={{ fontSize: 10, color: '#aaa', marginTop: 2 }}>PDF · JPG · PNG · max 10 MB</div>
-                    </div>
-                  </Upload>
-                ))}
-              </div>
+              <div style={cardTitle}>📎 Current Insurance Copy</div>
+              <FileField name="docInsurance" label="Current Insurance Copy" max={1} />
             </div>
             )}
 

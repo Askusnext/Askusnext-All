@@ -4,8 +4,9 @@ import { randomUUID } from 'crypto';
 import { EntityManager, Repository } from 'typeorm';
 import { AuthUser } from '../common/access';
 import { CounterService } from './counter.service';
-import { IActivityLog, SolutionsCustomer, SolutionsVehicle, TICKET_STATUSES, Ticket, TicketStatus } from './solutions.entities';
+import { IActivityLog, SolutionsCustomer, SolutionsVehicle, TICKET_STATUSES, Ticket, TicketStatus, ITicketDocument } from './solutions.entities';
 import { ActivityService } from '../activity/activity.service';
+import { StorageService } from '../storage/storage.service';
 import { TicketAccessService, isAdminOrSuper } from './ticket-access.service';
 import { TicketComment, TicketHistory } from './ticketing.entities';
 
@@ -28,6 +29,8 @@ const EMPTY_POLICY = {
   insurer: '', policyType: 'Comprehensive' as const, netPremium: 0, gst: 0, totalPremium: 0, ncbPercent: 0,
   startDate: '', expiryDate: '', insuranceStatus: 'NewPolicy' as const,
 };
+
+const FILE_TYPES: Record<string, string> = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 
 /** Which status a ticket may move to from each status. Reopened is for a ticket closed or resolved in error. */
 export const STATUS_FLOW: Record<TicketStatus, TicketStatus[]> = {
@@ -65,6 +68,7 @@ export class TicketsService {
     private readonly counter: CounterService,
     private readonly access: TicketAccessService,
     private readonly activity: ActivityService,
+    private readonly storage: StorageService,
   ) {}
 
   /** The assignee must be an active staff account; their name always comes from that account, never from the client. */
@@ -283,10 +287,55 @@ export class TicketsService {
     return { message: 'Document uploaded', fileUrl };
   }
 
+  // ───────────────────────── private files (customer documents and photos) ─────────────────────────
+
+  async fileUploadUrl(id: string, body: { kind: string; contentType: string; size: number }, user: AuthUser, baseUrl: string) {
+    await this.load(id, user);
+    const ext = FILE_TYPES[body.contentType];
+    if (!ext || (body.kind === 'VehiclePhoto' ? ext === 'pdf' : ext === 'webp')) throw new BadRequestException('This file type is not allowed.');
+    const key = `ticket-docs/${id}/${randomUUID()}.${ext}`;
+    const uploadUrl = this.storage.configured
+      ? this.storage.signUpload(key, body.contentType, body.size)
+      : this.storage.signLocal('PUT', key, body.size, baseUrl);
+    return { key, uploadUrl };
+  }
+
+  async addFile(id: string, body: { kind: ITicketDocument['type']; key: string; fileName: string; size: number }, user: AuthUser) {
+    const { ticket } = await this.load(id, user);
+    // Only a key issued for this work item, and not already attached.
+    if (!new RegExp(`^ticket-docs/${ticket.id}/[0-9a-f-]{36}\\.(pdf|jpg|png|webp)$`).test(body.key)) throw new BadRequestException('That file reference is not valid.');
+    if ((ticket.documents ?? []).some((d) => d.storageKey === body.key)) throw new BadRequestException('That file is already attached.');
+    const doc: ITicketDocument = { id: randomUUID(), type: body.kind, fileName: body.fileName.slice(0, 160), fileUrl: '', storageKey: body.key, fileSizeBytes: body.size, uploadedAt: new Date().toISOString() };
+    await this.tickets.manager.transaction(async (m) => {
+      ticket.documents = [...(ticket.documents ?? []), doc];
+      await m.getRepository(Ticket).save(ticket);
+      await m.getRepository(TicketHistory).save(m.getRepository(TicketHistory).create({
+        ticketId: id, changedById: user.id, changedByName: user.name, fieldChanged: 'document', oldValue: null, newValue: `${doc.type} (${doc.fileName})`,
+      }));
+    });
+    return { id: doc.id };
+  }
+
+  async fileDownloadUrl(id: string, docId: string, user: AuthUser, baseUrl: string) {
+    const { ticket } = await this.load(id, user);
+    const doc = (ticket.documents ?? []).find((d) => d.id === docId);
+    if (!doc?.storageKey) throw new NotFoundException('Document not found');
+    await this.activity.log(user, {
+      module: 'tickets', action: 'ticket.document_viewed', entityType: 'ticket', entityId: id, entityLabel: ticket.ticketNumber,
+      summary: `${ticket.ticketNumber}: opened ${doc.type}`,
+    });
+    const url = this.storage.configured
+      ? this.storage.signDownload(doc.storageKey, doc.fileName)
+      : this.storage.signLocal('GET', doc.storageKey, 0, baseUrl);
+    return { url };
+  }
+
   async deleteDocument(id: string, docId: string, user: AuthUser) {
     const { ticket } = await this.load(id, user);
     const doc = (ticket.documents ?? []).find((d) => d.id === docId);
     if (!doc) throw new NotFoundException('Document not found');
+    // Remove the stored file first: if that fails nothing has changed and the delete can be retried.
+    if (doc.storageKey && this.storage.configured) await this.storage.delete(doc.storageKey);
     await this.tickets.manager.transaction(async (m) => {
       ticket.documents = ticket.documents.filter((d) => d.id !== docId);
       await m.getRepository(Ticket).save(ticket);

@@ -11,6 +11,7 @@ import { api } from '../api/mockApi';
 import { STATUS_OPTIONS, WorkflowSteps, StatusBadge, PriorityTag, InsuranceStatusTag, PaymentStatusTag, DocStatus, AvatarInitials } from '../components/shared';
 import type { Ticket, TicketStatus } from '../types';
 import { typeLabel } from '../components/workItemTypes';
+import { FILE_KIND_LABEL, MIN_EXPIRED_PHOTOS, openWorkItemFile, uploadWorkItemFile, type WorkItemFileKind } from '../api/workItemFiles';
 import AssigneeSelect from '../components/AssigneeSelect';
 import { isAdminRole } from '../access';
 import { useAppSelector } from '../store';
@@ -68,8 +69,12 @@ export default function TicketDetailPage() {
   // The saved details of a non-insurance item, whichever kind it is.
   const typeData = (ticket.newInsuranceTicketData ?? ticket.loanTicketData ?? ticket.dailyActivityTicketData ?? ticket.generalTicketData ?? ticket.supportTicketData ?? ticket.o2TaxiTicketData) as Record<string, unknown> | null | undefined;
   const fieldName = (k: string) => k.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase());
-  const hasRC  = ticket.documents.some(d => d.type === 'RC');
   const hasIns = ticket.documents.some(d => d.type === 'Insurance');
+  const fileKinds: WorkItemFileKind[] = ticket.ticketType === 'Insurance' ? ['Insurance']
+    : ticket.ticketType === 'NewInsurance' ? ['RC', 'Aadhaar', 'PAN', 'VehiclePhoto'] : ['Other'];
+  const photoCount = ticket.documents.filter(d => d.type === 'VehiclePhoto').length;
+  const quote = ticket.newInsuranceTicketData;
+  const policyExpired = !!quote?.previousExpiry && quote.vehicleStatus !== 'New vehicle' && dayjs(quote.previousExpiry).isBefore(dayjs(), 'day');
 
   /* ── enter edit mode: pre-fill form ────────────────────────────── */
   const enterEdit = () => {
@@ -96,7 +101,7 @@ export default function TicketDetailPage() {
       expiryDate:      ticket.policy.expiryDate ? dayjs(ticket.policy.expiryDate) : undefined,
       renewalDate:     ticket.policy.renewalDate ? dayjs(ticket.policy.renewalDate) : undefined,
       insuranceStatus: ticket.policy.insuranceStatus,
-      paymentStatus:   ticket.payment.paymentStatus,
+      lastInsuranceAmount: ticket.policy.lastInsuranceAmount,
       priority:        ticket.priority,
       status:          ticket.status,
       assignedToId:    ticket.assignedToId ?? undefined,
@@ -136,10 +141,7 @@ export default function TicketDetailPage() {
         startDate, expiryDate,
         renewalDate:     (vals.renewalDate as Dayjs)?.format('YYYY-MM-DD'),
         insuranceStatus: vals.insuranceStatus as Ticket['policy']['insuranceStatus'],
-      },
-      payment: {
-        ...ticket.payment,
-        paymentStatus: vals.paymentStatus as Ticket['payment']['paymentStatus'],
+        lastInsuranceAmount: (vals.lastInsuranceAmount as number | null) ?? undefined,
       },
     };
 
@@ -166,11 +168,21 @@ export default function TicketDetailPage() {
     refetch();
   };
 
-  const handleUpload = async (file: File, type: string) => {
-    await api.uploadDocument(ticket.id, file, type);
-    message.success(`${type} copy uploaded`);
-    refetch();
+  const handleUpload = async (file: File, type: WorkItemFileKind) => {
+    try {
+      await uploadWorkItemFile(ticket.id, file, type);
+      message.success(`${FILE_KIND_LABEL[type]} uploaded`);
+      refetch();
+    } catch (err) {
+      message.error((err as Error).message || 'Upload failed');
+    }
     return false;
+  };
+
+  const viewDocument = (doc: Ticket['documents'][number]) => {
+    // Files attached before private storage still have a direct link.
+    if (doc.fileUrl) { window.open(doc.fileUrl, '_blank', 'noopener'); return; }
+    openWorkItemFile(ticket.id, doc.id).catch((err) => message.error((err as Error).message || 'Could not open the file'));
   };
 
   const handleMarkPaid = async () => {
@@ -248,6 +260,7 @@ export default function TicketDetailPage() {
           <VRow label="GST (18%)" value={`₹${ticket.policy.gst.toLocaleString('en-IN')}`} />
           <VRow label="Total Premium" value={<strong>₹{ticket.policy.totalPremium.toLocaleString('en-IN')}</strong>} />
           <VRow label="NCB %" value={`${ticket.policy.ncbPercent}%`} />
+          <VRow label="Last Insurance Amount" value={ticket.policy.lastInsuranceAmount ? `₹${ticket.policy.lastInsuranceAmount.toLocaleString('en-IN')}` : undefined} />
           <VRow label="Start Date" value={new Date(ticket.policy.startDate).toLocaleDateString('en-IN')} />
           <VRow label="Expiry Date" value={
             <span style={{ color: expiryDays <= 0 ? '#cf1322' : expiryDays <= 30 ? '#d46b08' : undefined, fontWeight: expiryDays <= 30 ? 600 : 400 }}>
@@ -305,32 +318,36 @@ export default function TicketDetailPage() {
         <div>
           <SectionTitle>📎 Documents</SectionTitle>
           {ticket.documents.length === 0 && (
-            <div style={{ background:'#fff7e6', border:'1px solid #ffd591', borderRadius:8, padding:'10px 14px', fontSize:12, color:'#d46b08', marginBottom:14 }}>
-              No documents attached. RC copy and insurance copy recommended.
+            <div style={{ background:'#fff7e6', border:'1px solid #ffd591', borderRadius:8, padding:'10px 14px', fontSize:12, color:'#92400e', marginBottom:14 }}>
+              No documents attached yet.
+            </div>
+          )}
+          {policyExpired && (
+            <div style={{ fontSize:12, fontWeight:600, marginBottom:12, color: photoCount >= MIN_EXPIRED_PHOTOS ? '#166534' : '#b91c1c' }}>
+              Insurance expired: {photoCount} of at least {MIN_EXPIRED_PHOTOS} vehicle photos
             </div>
           )}
           {ticket.documents.map(doc => (
             <div key={doc.id} style={{ display:'flex', alignItems:'center', gap:10, padding:'8px 12px', background:'#f8f8f8', borderRadius:8, marginBottom:8 }}>
-              <Tag color="blue">{doc.type}</Tag>
+              <Tag color="blue">{FILE_KIND_LABEL[doc.type] ?? doc.type}</Tag>
               <span style={{ flex:1, fontSize:12 }}>{doc.fileName}</span>
               <span style={{ fontSize:11, color:'#475569' }}>{(doc.fileSizeBytes/1024/1024).toFixed(1)} MB</span>
-              <Button size="small" href={doc.fileUrl} target="_blank">View</Button>
+              <Button size="small" onClick={() => viewDocument(doc)}>View</Button>
               <Button size="small" danger icon={<DeleteOutlined />}
                 onClick={async () => { await api.deleteDocument(ticket.id, doc.id); refetch(); }} />
             </div>
           ))}
           <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:12, marginTop:14 }}>
-            {(['RC','Insurance'] as const).filter(type => !ticket.documents.some(d => d.type === type)).map(type => (
-              <Upload key={type} beforeUpload={file => { handleUpload(file, type); return false; }}
-                showUploadList={false} accept=".pdf,.jpg,.jpeg,.png">
+            {fileKinds.map(type => (
+              <Upload key={type} multiple={type === 'VehiclePhoto'} beforeUpload={file => { handleUpload(file, type); return false; }}
+                showUploadList={false} accept={type === 'VehiclePhoto' ? '.jpg,.jpeg,.png,.webp' : '.pdf,.jpg,.jpeg,.png'}>
                 <div style={{ border:'1.5px dashed #c5d8f5', borderRadius:10, padding:'18px 16px', textAlign:'center', cursor:'pointer', background:'#f4f8ff' }}>
                   <UploadOutlined style={{ fontSize:20, color:'#1565C0', marginBottom:6 }} />
-                  <div style={{ fontSize:12, color:'#1565C0' }}>Upload {type} copy</div>
-                  <div style={{ fontSize:11, color:'#475569' }}>PDF · JPG · PNG · max 10 MB</div>
+                  <div style={{ fontSize:12, color:'#1565C0' }}>Upload {FILE_KIND_LABEL[type]}</div>
+                  <div style={{ fontSize:11, color:'#475569' }}>{type === 'VehiclePhoto' ? 'JPG · PNG · WEBP' : 'PDF · JPG · PNG'} · max 10 MB</div>
                 </div>
               </Upload>
             ))}
-            {hasRC && hasIns && <div style={{ gridColumn:'1/-1', textAlign:'center', color:'#166534', fontSize:13 }}>✓ Both documents attached</div>}
           </div>
         </div>
       ),
@@ -464,13 +481,9 @@ export default function TicketDetailPage() {
         </Form.Item>
       </div>
 
-      {/* Payment */}
-      <SectionTitle>💳 Payment</SectionTitle>
       <div style={grid2}>
-        <Form.Item name="paymentStatus" label={<span style={fl}>Payment Status</span>} style={{ marginBottom:12 }}>
-          <Select style={fw}>
-            {['Pending','Paid','Partial'].map(s => <Select.Option key={s} value={s}>{s}</Select.Option>)}
-          </Select>
+        <Form.Item name="lastInsuranceAmount" label={<span style={fl}>Last Insurance Amount (₹)</span>} style={{ marginBottom:12 }}>
+          <InputNumber style={fw} min={0} placeholder="Optional" />
         </Form.Item>
       </div>
 
@@ -584,7 +597,6 @@ export default function TicketDetailPage() {
 
           {isInsurance && <>
           <Card size="small" title="Documents" style={{ borderRadius:10 }}>
-            <DocStatus has={hasRC}  label="RC copy" />
             <DocStatus has={hasIns} label="Current insurance copy" />
           </Card>
 

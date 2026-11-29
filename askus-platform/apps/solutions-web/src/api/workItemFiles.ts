@@ -1,0 +1,25 @@
+import { STAFF_KEYS, authFetch } from './session';
+
+/** Documents and photos of a work item. They go to private storage and are opened through short-lived links. */
+export type WorkItemFileKind = 'Insurance' | 'RC' | 'Aadhaar' | 'PAN' | 'VehiclePhoto' | 'Other';
+
+export const FILE_KIND_LABEL: Record<string, string> = {
+  Insurance: 'Current insurance copy', RC: 'RC', Aadhaar: 'Aadhaar', PAN: 'PAN', VehiclePhoto: 'Vehicle photo', Other: 'Document',
+};
+
+/** An expired policy needs at least this many vehicle photos. */
+export const MIN_EXPIRED_PHOTOS = 8;
+export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+
+export async function uploadWorkItemFile(ticketId: string, file: File, kind: WorkItemFileKind) {
+  const { key, uploadUrl } = await authFetch<{ key: string; uploadUrl: string }>(STAFF_KEYS, `/tickets/${ticketId}/files/upload-url`,
+    { method: 'POST', body: { kind, contentType: file.type, size: file.size } });
+  const put = await fetch(uploadUrl, { method: 'PUT', headers: { 'Content-Type': file.type }, body: file });
+  if (!put.ok) throw new Error(`Could not upload ${file.name}`);
+  await authFetch(STAFF_KEYS, `/tickets/${ticketId}/files`, { method: 'POST', body: { kind, key, fileName: file.name, size: file.size } });
+}
+
+export async function openWorkItemFile(ticketId: string, docId: string) {
+  const { url } = await authFetch<{ url: string }>(STAFF_KEYS, `/tickets/${ticketId}/files/${docId}/url`);
+  window.open(url, '_blank', 'noopener');
+}

@@ -1,10 +1,11 @@
 import {
   BadRequestException, Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query,
-  UploadedFile, UseGuards, UseInterceptors,
+  Req, UploadedFile, UseGuards, UseInterceptors,
 } from '@nestjs/common';
+import type { Request } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { randomUUID } from 'crypto';
 import { existsSync, mkdirSync } from 'fs';
 import { diskStorage } from 'multer';
@@ -29,6 +30,43 @@ class StatusDto {
   @MaxLength(2000)
   note?: string;
 }
+
+const FILE_KINDS = ['Insurance', 'RC', 'Aadhaar', 'PAN', 'VehiclePhoto', 'Other'] as const;
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
+
+class FileUploadDto {
+  @IsIn(FILE_KINDS)
+  kind: (typeof FILE_KINDS)[number];
+
+  @IsString()
+  contentType: string;
+
+  @IsInt()
+  @Min(1)
+  @Max(MAX_FILE_BYTES)
+  size: number;
+}
+
+class AddFileDto {
+  @IsIn(FILE_KINDS)
+  kind: (typeof FILE_KINDS)[number];
+
+  @IsString()
+  @MaxLength(200)
+  key: string;
+
+  @IsString()
+  @MaxLength(255)
+  fileName: string;
+
+  @IsInt()
+  @Min(1)
+  @Max(MAX_FILE_BYTES)
+  size: number;
+}
+
+/** This API's public address, used for the local fallback links when R2 is not configured. */
+const apiBase = (req: Request) => process.env.PUBLIC_API_URL ?? `${req.protocol}://${req.get('host')}/api`;
 
 class CommentDto {
   @IsString()
@@ -117,6 +155,23 @@ export class TicketsController {
     const r = await this.tickets.addComment(id, dto.note, user);
     await this.track(user, id, 'ticket.commented', (l) => `Ticket ${l}: added a comment`, { note: dto.note.slice(0, 200) });
     return r;
+  }
+
+  @Post(':id/files/upload-url')
+  fileUploadUrl(@Param('id', ParseUUIDPipe) id: string, @Body() dto: FileUploadDto, @CurrentUser() user: AuthUser, @Req() req: Request) {
+    return this.tickets.fileUploadUrl(id, dto, user, apiBase(req));
+  }
+
+  @Post(':id/files')
+  async addFile(@Param('id', ParseUUIDPipe) id: string, @Body() dto: AddFileDto, @CurrentUser() user: AuthUser) {
+    const r = await this.tickets.addFile(id, dto, user);
+    await this.track(user, id, 'ticket.document_added', (l) => `Ticket ${l}: attached ${dto.kind}`, { type: dto.kind });
+    return r;
+  }
+
+  @Get(':id/files/:docId/url')
+  fileUrl(@Param('id', ParseUUIDPipe) id: string, @Param('docId') docId: string, @CurrentUser() user: AuthUser, @Req() req: Request) {
+    return this.tickets.fileDownloadUrl(id, docId, user, apiBase(req));
   }
 
   @Post(':id/documents')

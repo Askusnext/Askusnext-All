@@ -7,8 +7,8 @@ import { StorageService } from './storage.service';
 
 const MAX_BYTES = 10 * 1024 * 1024;
 
-// Only the insurance document layout is accepted here, so nothing else can be written or read through this door.
-const KEY = /^insurance\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/doc_\d\.(pdf|jpg|png|webp)$/i;
+// Only the insurance and work item document layouts are accepted here, so nothing else can be written or read through this door.
+const KEY = /^(?:insurance\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/doc_\d|ticket-docs\/[0-9a-f-]{36}\/[0-9a-f-]{36})\.(pdf|jpg|png|webp)$/i;
 
 const TYPES: Record<string, { mime: string; magic: (b: Buffer) => boolean }> = {
   pdf: { mime: 'application/pdf', magic: (b) => b.subarray(0, 4).toString('latin1') === '%PDF' },

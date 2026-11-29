@@ -1,7 +1,9 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { DatePicker, Form, Input, InputNumber, Select } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import type { NewInsuranceTicketData } from '../types';
+import type { NewInsuranceTicketData, Ticket } from '../types';
+import FileField from './FileField';
+import { MIN_EXPIRED_PHOTOS } from '../api/workItemFiles';
 
 // The same questions and choices as the Askus Insurance website's quote request.
 const CATEGORIES = ['Car', 'Bike', 'Auto', 'Commercial vehicle'];
@@ -33,11 +35,19 @@ const Card = ({ heading, children }: { heading: string; children: ReactNode }) =
   <div style={card}><div style={title}>{heading}</div><div style={grid}>{children}</div></div>
 );
 
-export default function NewInsuranceFields() {
+/** The old policy has run out: a registered vehicle whose existing policy expiry date is before today. */
+export const isPolicyExpired = (vehicleStatus?: string, expiry?: Dayjs | null) =>
+  vehicleStatus !== 'New vehicle' && !!expiry && expiry.isBefore(dayjs(), 'day');
+
+export default function NewInsuranceFields({ isEdit = false }: { isEdit?: boolean }) {
   const form = Form.useFormInstance();
   const status = Form.useWatch('niVehicleStatus', form) as string | undefined;
   const cover = Form.useWatch('niCoverType', form) as string | undefined;
   const isNewVehicle = status === 'New vehicle';
+  const expired = isPolicyExpired(status, Form.useWatch('niPrevExpiry', form) as Dayjs | undefined);
+  const ownerType = Form.useWatch('niOwnerType', form) as string | undefined;
+  // A company has no nominee.
+  const nomineeRules = ownerType === 'Corporate' ? [] : required;
 
   return (
     <>
@@ -86,6 +96,30 @@ export default function NewInsuranceFields() {
         <Form.Item name="niCity" label="City" style={item}><Input placeholder="City" /></Form.Item>
         <Form.Item name="niPincode" label="Pincode" rules={[{ pattern: /^\d{6}$/, message: 'Enter a 6-digit pincode' }]} style={item}><Input maxLength={6} placeholder="641001" /></Form.Item>
       </Card>
+
+      <Card heading="👪 Nominee Details">
+        <Form.Item name="niNomineeName" label="Nominee Name" rules={nomineeRules} style={item}><Input placeholder="Full name" /></Form.Item>
+        <Form.Item name="niNomineeRelationship" label="Relationship" rules={nomineeRules} style={item}>
+          <Select options={opts(['Spouse', 'Son', 'Daughter', 'Father', 'Mother', 'Brother', 'Sister', 'Other'])} placeholder="Select" />
+        </Form.Item>
+        <Form.Item name="niNomineeAge" label="Nominee Age" rules={[...nomineeRules, { type: 'integer', min: 1, max: 120, message: 'Enter an age from 1 to 120' }]} style={item}><InputNumber style={full} placeholder="Age" /></Form.Item>
+      </Card>
+
+      {/* While editing, files are managed on the work item's Documents tab. */}
+      {!isEdit && (
+        <>
+          <Card heading="📎 Documents">
+            <FileField name="docRC" label="RC" min={isNewVehicle ? 0 : 1} max={2} style={item} />
+            <FileField name="docAadhaar" label="Aadhaar" min={1} max={2} style={item} />
+            <FileField name="docPAN" label="PAN" min={1} max={1} style={item} />
+          </Card>
+          {expired && (
+            <Card heading="📷 Vehicle Photos (insurance expired)">
+              <FileField name="docPhotos" label="Vehicle Photos" min={MIN_EXPIRED_PHOTOS} max={20} photos style={wide} />
+            </Card>
+          )}
+        </>
+      )}
     </>
   );
 }
@@ -125,6 +159,27 @@ export function toNewInsuranceData(v: Record<string, any>): NewInsuranceTicketDa
     city: v.niCity,
     pincode: v.niPincode,
     vehicleOnLoan: v.niOnLoan,
+    nomineeName: v.niNomineeName,
+    nomineeRelationship: v.niNomineeRelationship,
+    nomineeAge: v.niNomineeAge,
+  };
+}
+
+const PREVIOUS_TYPE: Record<string, string> = { Comprehensive: 'Comprehensive', ZeroDep: 'Comprehensive', ThirdParty: 'Third Party', OwnDamage: 'Own Damage only' };
+
+/** What a Current Insurance work item already tells us about the new quote. */
+export function fromCurrentInsurance(t: Ticket): Record<string, unknown> {
+  const p = t.policy;
+  return {
+    niVehicleStatus: 'Existing vehicle',
+    niRegNo: t.vehicleRegNo || undefined,
+    niMakeModel: t.vehicleName || undefined,
+    ownerName: t.customerName,
+    mobile: t.customerMobile,
+    niPrevPolicyType: PREVIOUS_TYPE[p?.policyType ?? ''],
+    niPrevInsurer: INSURERS.find((i) => i.toLowerCase() === p?.insurer?.toLowerCase()),
+    niPrevExpiry: p?.expiryDate ? dayjs(p.expiryDate) : undefined,
+    niNcb: NCB.find((n) => n === `${p?.ncbPercent}%`),
   };
 }
 
@@ -139,5 +194,6 @@ export function fromNewInsuranceData(d: NewInsuranceTicketData): Record<string, 
     niPrevPolicyType: d.previousPolicyType, niPrevInsurer: d.previousInsurer, niPrevExpiry: date(d.previousExpiry),
     niExpiredOver90: d.expiredOver90Days, niClaimMade: d.claimMade, niNcb: d.previousNcb, niOwnershipChanged: d.ownershipChanged,
     niOwnerType: d.ownerType, niGender: d.gender, niEmail: d.email, address: d.address, niCity: d.city, niPincode: d.pincode, niOnLoan: d.vehicleOnLoan,
+    niNomineeName: d.nomineeName, niNomineeRelationship: d.nomineeRelationship, niNomineeAge: d.nomineeAge,
   };
 }
