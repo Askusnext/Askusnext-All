@@ -603,7 +603,7 @@ export const Announcements = page({
   subtitle: 'Post news and reminders for all staff or a single branch.',
   fields: [
     { name: 'title', label: 'Title', required: true }, { name: 'message', label: 'Message', type: 'textarea', required: true },
-    { name: 'branch', label: 'Branch', type: 'select', options: ['All branches', ...getCollection('branches').map((b) => b.name as string)], default: 'All branches' },
+    { name: 'branch', label: 'Branch', type: 'select', options: { from: 'branches', include: ['All branches'] }, default: 'All branches' },
     { name: 'publishOn', label: 'Publish on', type: 'date', default: todayISO }, { name: 'status', label: 'Status', type: 'select', options: ['Published', 'Draft'], default: 'Published' },
   ],
 });

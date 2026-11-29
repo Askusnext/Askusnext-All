@@ -10,7 +10,7 @@ import { isAdminRole } from '../access';
 import { useAppSelector } from '../store';
 
 export type FieldType = 'text' | 'number' | 'money' | 'percent' | 'date' | 'time' | 'select' | 'textarea';
-export type OptionSource = string[] | { from: string; field?: string; filter?: (row: Row) => boolean };
+export type OptionSource = string[] | { from: string; field?: string; filter?: (row: Row) => boolean; include?: string[] };
 
 export interface FieldDef {
   name: string;
@@ -83,7 +83,7 @@ function OptionSelect({ source, ...rest }: { source: OptionSource; [k: string]: 
   const { rows } = useCollection(ref?.from ?? '__none__');
   const options = Array.isArray(source)
     ? source
-    : [...new Set(rows.filter(ref!.filter ?? (() => true)).map((r) => String(r[ref!.field ?? 'name'] ?? '')).filter(Boolean))];
+    : [...new Set([...(ref!.include ?? []), ...rows.filter(ref!.filter ?? (() => true)).map((r) => String(r[ref!.field ?? 'name'] ?? '')).filter(Boolean)])];
   return <Select showSearch allowClear optionFilterProp="label" options={options.map((o) => ({ value: o, label: o }))} {...rest} />;
 }
 
