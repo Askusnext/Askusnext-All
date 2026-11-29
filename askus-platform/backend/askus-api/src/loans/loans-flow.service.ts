@@ -2,7 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomBytes, randomUUID } from 'crypto';
 import { DataSource, EntityManager, In, Not, Repository } from 'typeorm';
-import { AuthUser } from '../common/access';
+import { AuthUser, seesOnlyAssigned } from '../common/access';
 import { Role } from '../common/roles';
 import { User } from '../identity/identity.entities';
 import { ActivityLog } from '../activity/activity.entities';
@@ -55,7 +55,13 @@ const iso = (d: Date | null | undefined) => (d ? d.toISOString() : undefined);
 const hex = (bytes: number) => randomBytes(bytes).toString('hex').toUpperCase();
 
 export const isLoansReviewer = (user: AuthUser) =>
-  user.roles.includes(Role.SuperAdmin) || user.roles.includes(Role.Admin) || user.roles.includes(Role.LoansAdmin) || user.roles.includes(Role.Employee);
+  user.roles.includes(Role.SuperAdmin) || user.roles.includes(Role.Admin) || user.roles.includes(Role.LoansAdmin) || user.roles.includes(Role.Employee) || user.roles.includes(Role.Agent);
+
+const onlyAssigned = (user: AuthUser) => seesOnlyAssigned(user, Role.LoansAdmin);
+// Someone else's item looks absent.
+const assertWorkable = (item: { assignedToId: string | null }, viewer: AuthUser) => {
+  if (onlyAssigned(viewer) && item.assignedToId !== viewer.id) throw new NotFoundException('Application not found.');
+};
 
 @Injectable()
 export class LoansFlowService {
@@ -321,8 +327,13 @@ export class LoansFlowService {
 
   // ───────────────────────── reviewer side (quote applications) ─────────────────────────
 
-  async adminListQuoteApps(limit = 300) {
-    const rows = await this.apps.find({ order: { updatedAt: 'DESC' }, take: limit });
+  /** True when any of this customer's loan items is assigned to the viewer. */
+  async isAssignedCustomer(viewer: AuthUser, userId: string) {
+    return (await this.apps.exist({ where: { userId, assignedToId: viewer.id } })) || this.forms.exist({ where: { userId, assignedToId: viewer.id } });
+  }
+
+  async adminListQuoteApps(viewer: AuthUser, limit = 300) {
+    const rows = await this.apps.find({ where: onlyAssigned(viewer) ? { assignedToId: viewer.id } : {}, order: { updatedAt: 'DESC' }, take: limit });
     const ids = [...new Set(rows.map((r) => r.userId))];
     const [accounts, details] = ids.length
       ? await Promise.all([this.users.find({ where: { id: In(ids) } }), this.details.find({ where: { userId: In(ids) } })])
@@ -337,34 +348,35 @@ export class LoansFlowService {
     }));
   }
 
-  private async byOwner(uid: string, key: string) {
+  private async byOwner(viewer: AuthUser, uid: string, key: string) {
     this.checkKey(key);
     const app = await this.apps.findOne({ where: { userId: uid, appKey: key } });
     if (!app) throw new NotFoundException('Application not found.');
+    assertWorkable(app, viewer);
     return app;
   }
 
-  async adminGetQuoteApp(uid: string, key: string) {
-    return this.dto(await this.byOwner(uid, key));
+  async adminGetQuoteApp(viewer: AuthUser, uid: string, key: string) {
+    return this.dto(await this.byOwner(viewer, uid, key));
   }
 
-  async adminDocs(uid: string, key: string) {
-    const app = await this.byOwner(uid, key);
+  async adminDocs(viewer: AuthUser, uid: string, key: string) {
+    const app = await this.byOwner(viewer, uid, key);
     return (await this.docs.find({ where: { applicationId: app.id } })).map((d) => this.docDto(d));
   }
 
-  async adminHistory(uid: string, key: string) {
-    return this.historyOf((await this.byOwner(uid, key)).id);
+  async adminHistory(viewer: AuthUser, uid: string, key: string) {
+    return this.historyOf((await this.byOwner(viewer, uid, key)).id);
   }
 
-  async adminNotes(uid: string, key: string) {
-    const app = await this.byOwner(uid, key);
+  async adminNotes(viewer: AuthUser, uid: string, key: string) {
+    const app = await this.byOwner(viewer, uid, key);
     const rows = await this.notes.find({ where: { applicationId: app.id }, order: { at: 'ASC' } });
     return rows.map((n) => ({ id: n.id, text: n.text, byEmail: n.byEmail ?? '', at: iso(n.at)! }));
   }
 
   async adminAddNote(admin: AuthUser, uid: string, key: string, text: string) {
-    const app = await this.byOwner(uid, key);
+    const app = await this.byOwner(admin, uid, key);
     const trimmed = text.trim();
     if (!trimmed) throw new BadRequestException('Write a note first.');
     await this.notes.save(this.notes.create({
@@ -376,8 +388,8 @@ export class LoansFlowService {
     });
   }
 
-  async adminSnapshot(uid: string, key: string) {
-    const app = await this.byOwner(uid, key);
+  async adminSnapshot(viewer: AuthUser, uid: string, key: string) {
+    const app = await this.byOwner(viewer, uid, key);
     const s = await this.snapshots.findOne({ where: { applicationId: app.id } });
     return s ? { ...s.profile, takenAt: iso(s.takenAt) } : null;
   }
@@ -387,6 +399,7 @@ export class LoansFlowService {
     await this.db.transaction(async (em) => {
       const app = await em.findOne(QuoteApplication, { where: { userId: uid, appKey: key }, lock: { mode: 'pessimistic_write' } });
       if (!app) throw new NotFoundException('Application not found.');
+      assertWorkable(app, admin);
       const from = app.status as QuoteStatus;
       if (!ADMIN_TRANSITIONS[from]?.includes(input.to)) {
         throw new BadRequestException(`This application is now "${from}" and can no longer move to "${input.to}". Refresh to see the latest status.`);
@@ -411,7 +424,7 @@ export class LoansFlowService {
   async adminReviewDoc(admin: AuthUser, uid: string, key: string, slot: string, input: { reviewStatus: 'verified' | 'rejected'; note?: string }) {
     const note = input.note?.trim().slice(0, 300);
     if (input.reviewStatus === 'rejected' && !note) throw new BadRequestException('Say what is wrong with this document.');
-    const app = await this.byOwner(uid, key);
+    const app = await this.byOwner(admin, uid, key);
     const doc = await this.docs.findOne({ where: { applicationId: app.id, slot } });
     if (!doc) throw new NotFoundException('Document not found.');
     const email = await this.emailOf(admin.id);
@@ -427,7 +440,7 @@ export class LoansFlowService {
 
   /** Give a loan journey to a staff member, or release it (assigneeId null). */
   async assignJourney(actor: AuthUser, uid: string, key: string, assigneeId: string | null) {
-    const app = await this.byOwner(uid, key);
+    const app = await this.byOwner(actor, uid, key);
     const who = await this.activity.assignee(actor, assigneeId, app.assignedToId);
     app.assignedToId = who?.id ?? null;
     app.assignedToName = who?.name ?? null;
@@ -480,13 +493,13 @@ export class LoansFlowService {
     return (await this.forms.find({ where: { userId }, order: { createdAt: 'DESC' }, take: 50 })).map((f) => this.formDto(f));
   }
 
-  async allForms() {
-    return (await this.forms.find({ order: { createdAt: 'DESC' }, take: 100 })).map((f) => this.formDto(f));
+  async allForms(viewer: AuthUser) {
+    return (await this.forms.find({ where: onlyAssigned(viewer) ? { assignedToId: viewer.id } : {}, order: { createdAt: 'DESC' }, take: 100 })).map((f) => this.formDto(f));
   }
 
   async formById(user: AuthUser, id: string) {
     const f = await this.forms.findOneBy({ id });
-    if (!f || (f.userId !== user.id && !isLoansReviewer(user))) return null;
+    if (!f || (f.userId !== user.id && (!isLoansReviewer(user) || (onlyAssigned(user) && f.assignedToId !== user.id)))) return null;
     return this.formDto(f);
   }
 
@@ -495,6 +508,7 @@ export class LoansFlowService {
     await this.db.transaction(async (em) => {
       const f = await em.findOne(FormApplication, { where: { id }, lock: { mode: 'pessimistic_write' } });
       if (!f) throw new NotFoundException('Application not found.');
+      assertWorkable(f, admin);
       f.status = status;
       f.statusHistory = [...f.statusHistory, { status, timestamp: new Date().toISOString(), note: note || `Status updated to ${status}`, updatedBy: admin.id }];
       f.adminNotes = note || f.adminNotes;
@@ -506,6 +520,7 @@ export class LoansFlowService {
   async assignForm(actor: AuthUser, id: string, assigneeId: string | null) {
     const f = await this.forms.findOneBy({ id });
     if (!f) throw new NotFoundException('Application not found.');
+    assertWorkable(f, actor);
     const who = await this.activity.assignee(actor, assigneeId, f.assignedToId);
     f.assignedToId = who?.id ?? null;
     f.assignedToName = who?.name ?? null;
@@ -524,6 +539,7 @@ export class LoansFlowService {
     await this.db.transaction(async (em) => {
       const f = await em.findOne(FormApplication, { where: { id }, lock: { mode: 'pessimistic_write' } });
       if (!f) throw new NotFoundException('Application not found.');
+      assertWorkable(f, admin);
       f.documents = f.documents.map((d) =>
         d.id === docId ? { ...d, status, rejectionReason: rejectionReason ?? '', verifiedAt: status === 'verified' ? new Date().toISOString() : '' } : d,
       );
@@ -553,8 +569,17 @@ export class LoansFlowService {
     return this.ticketDto(t);
   }
 
-  async adminCustomers(limit = 100) {
-    const users = await this.users.createQueryBuilder('u').where('u.roles LIKE :r', { r: `%${Role.Customer}%` }).orderBy('u.created_at', 'DESC').take(limit).getMany();
+  async adminCustomers(viewer: AuthUser, limit = 100) {
+    const qb = this.users.createQueryBuilder('u').where('u.roles LIKE :r', { r: `%${Role.Customer}%` }).orderBy('u.createdAt', 'DESC').take(limit);
+    if (onlyAssigned(viewer)) {
+      const mine = [
+        ...(await this.apps.find({ where: { assignedToId: viewer.id } })),
+        ...(await this.forms.find({ where: { assignedToId: viewer.id } })),
+      ].map((x) => x.userId);
+      if (!mine.length) return [];
+      qb.andWhere('u.id IN (:...mine)', { mine: [...new Set(mine)] });
+    }
+    const users = await qb.getMany();
     const rows = await this.details.find({ where: { userId: In(users.map((u) => u.id)) } });
     const byId = new Map(rows.map((r) => [r.userId, r.data]));
     return users.map((u) => {
@@ -567,8 +592,8 @@ export class LoansFlowService {
     });
   }
 
-  async auditLogs(limit = 100) {
-    return (await this.audits.find({ order: { createdAt: 'DESC' }, take: limit })).map((l) => ({
+  async auditLogs(viewer: AuthUser, limit = 100) {
+    return (await this.audits.find({ where: onlyAssigned(viewer) ? { actorId: viewer.id } : {}, order: { createdAt: 'DESC' }, take: limit })).map((l) => ({
       id: l.id, adminId: l.actorId, adminEmail: l.actorEmail ?? undefined, action: l.action, applicationId: l.applicationId ?? undefined,
       referenceNumber: l.referenceNumber ?? undefined, details: l.details, timestamp: iso(l.createdAt)!,
     }));

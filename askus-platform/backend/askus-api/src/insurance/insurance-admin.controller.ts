@@ -20,14 +20,14 @@ class AssignDto {
 @ApiBearerAuth()
 @Controller('insurance/admin')
 @UseGuards(JwtAuthGuard, AccessGuard)
-@Roles(Role.Employee, Role.InsuranceAdmin)
+@Roles(Role.Employee, Role.Agent, Role.InsuranceAdmin)
 @Permissions('insurance')
 export class InsuranceAdminController {
   constructor(private readonly requests: RequestsService) {}
 
   @Get('requests')
-  list() {
-    return this.requests.listAll();
+  list(@CurrentUser() staff: AuthUser) {
+    return this.requests.listAll(staff);
   }
 
   @Patch('requests/:id/assign')

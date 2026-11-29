@@ -201,7 +201,9 @@ export class ActivityService {
       }
     };
     add(loanJ, 'loans'); add(loanF, 'loans'); add(ins, 'insurance'); add(tix, 'tickets');
-    return [...out.entries()].map(([userId, v]) => ({ userId: userId === 'unassigned' ? null : userId, ...v, total: v.loans + v.insurance + v.tickets }));
+    return [...out.entries()]
+      .filter(([userId]) => isAdmin(viewer) || userId === viewer.id)
+      .map(([userId, v]) => ({ userId: userId === 'unassigned' ? null : userId, ...v, total: v.loans + v.insurance + v.tickets }));
   }
 
   /** Who may be given a piece of work: an active staff account. */

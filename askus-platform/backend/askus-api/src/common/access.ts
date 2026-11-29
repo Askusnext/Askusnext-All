@@ -26,6 +26,10 @@ export const CurrentUser = createParamDecorator(
   (_: unknown, ctx: ExecutionContext): AuthUser => ctx.switchToHttp().getRequest<AuthedRequest>().user,
 );
 
+/** True for staff who work only on what is assigned to them: not an Admin, Super Admin or that product's admin. */
+export const seesOnlyAssigned = (user: AuthUser, productAdmin?: Role) =>
+  !user.roles.some((r) => r === Role.SuperAdmin || r === Role.Admin || r === productAdmin);
+
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
   constructor(private readonly jwt: JwtService) {}

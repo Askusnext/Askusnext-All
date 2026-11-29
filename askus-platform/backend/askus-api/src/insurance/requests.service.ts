@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ActivityService } from '../activity/activity.service';
 import { AuditService } from '../audit/audit.service';
-import { AuthUser } from '../common/access';
+import { AuthUser, seesOnlyAssigned } from '../common/access';
 import { Role } from '../common/roles';
 import { User } from '../identity/identity.entities';
 import { StorageService } from '../storage/storage.service';
@@ -158,14 +158,21 @@ export class RequestsService {
     return rows.map((r) => this.toDto(r));
   }
 
-  async listAll() {
-    const rows = await this.requests.find({ order: { createdAt: 'DESC' }, take: 300 });
+  async listAll(staff: AuthUser) {
+    const where = seesOnlyAssigned(staff, Role.InsuranceAdmin) ? { assignedToId: staff.id } : {};
+    const rows = await this.requests.find({ where, order: { createdAt: 'DESC' }, take: 300 });
     return rows.map((r) => this.toDto(r));
   }
 
-  async review(id: string, patch: { status: RequestStatus; adminNote: string }, staff: AuthUser) {
+  /** A request this person may work on; someone else's looks absent. */
+  private async workable(id: string, staff: AuthUser) {
     const row = await this.requests.findOne({ where: { id } });
-    if (!row) throw new NotFoundException('Request not found');
+    if (!row || (seesOnlyAssigned(staff, Role.InsuranceAdmin) && row.assignedToId !== staff.id)) throw new NotFoundException('Request not found');
+    return row;
+  }
+
+  async review(id: string, patch: { status: RequestStatus; adminNote: string }, staff: AuthUser) {
+    const row = await this.workable(id, staff);
     const from = row.status;
     row.status = patch.status;
     row.adminNote = patch.adminNote.trim() || null;
@@ -185,8 +192,7 @@ export class RequestsService {
 
   /** Give a request to a staff member, or release it (assigneeId null). */
   async assign(id: string, assigneeId: string | null, actor: AuthUser) {
-    const row = await this.requests.findOne({ where: { id } });
-    if (!row) throw new NotFoundException('Request not found');
+    const row = await this.workable(id, actor);
     const who = await this.activity.assignee(actor, assigneeId, row.assignedToId);
     row.assignedToId = who?.id ?? null;
     row.assignedToName = who?.name ?? null;
@@ -215,8 +221,13 @@ export class RequestsService {
 
   async signDownload(user: AuthUser, key: string, baseUrl: string) {
     if (!KEY.test(key)) throw new BadRequestException('That document reference is not valid.');
-    const staff = user.roles.includes(Role.SuperAdmin) || user.roles.includes(Role.Admin) || user.roles.includes(Role.InsuranceAdmin) || user.roles.includes(Role.Employee);
+    const staff = user.roles.includes(Role.SuperAdmin) || user.roles.includes(Role.Admin) || user.roles.includes(Role.InsuranceAdmin) || user.roles.includes(Role.Employee) || user.roles.includes(Role.Agent);
     if (!staff && key.split('/')[1] !== user.id) throw new ForbiddenException('You cannot open this document.');
+    const [, customerId, requestId] = key.split('/');
+    if (customerId !== user.id && seesOnlyAssigned(user, Role.InsuranceAdmin)
+      && !(await this.requests.exist({ where: { id: requestId, customerId, assignedToId: user.id } }))) {
+      throw new ForbiddenException('You cannot open this document.');
+    }
     if (staff && key.split('/')[1] !== user.id) {
       await this.activity.log(user, {
         module: 'insurance', action: 'insurance.document_viewed', entityType: 'insurance_file', entityId: key, entityLabel: key.split('/').pop(),

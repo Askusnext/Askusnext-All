@@ -10,7 +10,7 @@ import {
 } from 'class-validator';
 import type { Response } from 'express';
 import { memoryStorage } from 'multer';
-import { AccessGuard, AuthUser, CurrentUser, JwtAuthGuard, Permissions, Roles } from '../common/access';
+import { AccessGuard, AuthUser, CurrentUser, JwtAuthGuard, Permissions, Roles, seesOnlyAssigned } from '../common/access';
 import { Role } from '../common/roles';
 import { ActivityService } from '../activity/activity.service';
 import { LoansFilesService, MAX_LOAN_FILE_BYTES } from './loans-files.service';
@@ -242,8 +242,9 @@ export class LoansFilesController {
 
   @Get()
   async download(@CurrentUser() u: AuthUser, @Query('key') key: string, @Res() res: Response) {
-    const { buffer, mime } = await this.files.read(key, u.id, isLoansReviewer(u));
     const owner = this.files.parseKey(key).ownerId;
+    const canReview = isLoansReviewer(u) && (!seesOnlyAssigned(u, Role.LoansAdmin) || (await this.flow.isAssignedCustomer(u, owner)));
+    const { buffer, mime } = await this.files.read(key, u.id, canReview);
     if (owner !== u.id) {
       // a staff member opened a customer's document
       await this.activity.log(u, {
@@ -272,34 +273,34 @@ export class LoansFilesController {
 @ApiBearerAuth()
 @Controller('loans/admin')
 @UseGuards(JwtAuthGuard, AccessGuard)
-@Roles(Role.Employee, Role.LoansAdmin)
+@Roles(Role.Employee, Role.Agent, Role.LoansAdmin)
 @Permissions('loans')
 export class LoansAdminController {
   constructor(private readonly flow: LoansFlowService) {}
 
   @Get('quote-applications')
-  list() {
-    return this.flow.adminListQuoteApps();
+  list(@CurrentUser() a: AuthUser) {
+    return this.flow.adminListQuoteApps(a);
   }
 
   @Get('users/:uid/quote-applications/:key')
-  one(@Param('uid', ParseUUIDPipe) uid: string, @Param('key') key: string) {
-    return this.flow.adminGetQuoteApp(uid, checkKey(key));
+  one(@CurrentUser() a: AuthUser, @Param('uid', ParseUUIDPipe) uid: string, @Param('key') key: string) {
+    return this.flow.adminGetQuoteApp(a, uid, checkKey(key));
   }
 
   @Get('users/:uid/quote-applications/:key/documents')
-  docs(@Param('uid', ParseUUIDPipe) uid: string, @Param('key') key: string) {
-    return this.flow.adminDocs(uid, checkKey(key));
+  docs(@CurrentUser() a: AuthUser, @Param('uid', ParseUUIDPipe) uid: string, @Param('key') key: string) {
+    return this.flow.adminDocs(a, uid, checkKey(key));
   }
 
   @Get('users/:uid/quote-applications/:key/history')
-  history(@Param('uid', ParseUUIDPipe) uid: string, @Param('key') key: string) {
-    return this.flow.adminHistory(uid, checkKey(key));
+  history(@CurrentUser() a: AuthUser, @Param('uid', ParseUUIDPipe) uid: string, @Param('key') key: string) {
+    return this.flow.adminHistory(a, uid, checkKey(key));
   }
 
   @Get('users/:uid/quote-applications/:key/notes')
-  notes(@Param('uid', ParseUUIDPipe) uid: string, @Param('key') key: string) {
-    return this.flow.adminNotes(uid, checkKey(key));
+  notes(@CurrentUser() a: AuthUser, @Param('uid', ParseUUIDPipe) uid: string, @Param('key') key: string) {
+    return this.flow.adminNotes(a, uid, checkKey(key));
   }
 
   @Post('users/:uid/quote-applications/:key/notes')
@@ -309,8 +310,8 @@ export class LoansAdminController {
   }
 
   @Get('users/:uid/quote-applications/:key/snapshot')
-  async snapshot(@Param('uid', ParseUUIDPipe) uid: string, @Param('key') key: string) {
-    return (await this.flow.adminSnapshot(uid, checkKey(key))) ?? null;
+  async snapshot(@CurrentUser() a: AuthUser, @Param('uid', ParseUUIDPipe) uid: string, @Param('key') key: string) {
+    return (await this.flow.adminSnapshot(a, uid, checkKey(key))) ?? null;
   }
 
   @Post('users/:uid/quote-applications/:key/status')
@@ -335,8 +336,8 @@ export class LoansAdminController {
   }
 
   @Get('applications')
-  forms() {
-    return this.flow.allForms();
+  forms(@CurrentUser() a: AuthUser) {
+    return this.flow.allForms(a);
   }
 
   @Post('applications/:id/assign')
@@ -358,13 +359,13 @@ export class LoansAdminController {
   }
 
   @Get('customers')
-  customers() {
-    return this.flow.adminCustomers();
+  customers(@CurrentUser() a: AuthUser) {
+    return this.flow.adminCustomers(a);
   }
 
   @Get('audit-logs')
-  audit() {
-    return this.flow.auditLogs();
+  audit(@CurrentUser() a: AuthUser) {
+    return this.flow.auditLogs(a);
   }
 }
 
