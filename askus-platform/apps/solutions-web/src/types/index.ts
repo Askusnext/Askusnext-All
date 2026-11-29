@@ -12,7 +12,7 @@ export type TicketType =
   | 'Loans'
   | 'NewInsurance';
 export type FuelType = 'Petrol' | 'Diesel' | 'Electric' | 'CNG' | 'Hybrid';
-export type PolicyType = 'Comprehensive' | 'ThirdParty' | 'OwnDamage' | 'ZeroDep';
+export type PolicyType = 'Comprehensive' | 'ThirdParty' | 'OwnDamage' | 'ZeroDep' | 'Bundled';
 export type PaymentStatus = 'Pending' | 'Paid' | 'Partial' | 'Refunded';
 export type CommissionStatus = 'Pending' | 'Approved' | 'Paid';
 export type OwnerType = 'OWN' | 'CORPORATE';
@@ -169,6 +169,8 @@ export interface NewInsuranceTicketData {
 
 export interface InsuranceDetails {
   vehicleType?: string | null; accidentCovers?: string[]; planDurationYears?: number | null;
+  accessoryCovers?: string[]; vehicleUsage?: string | null; variant?: string | null; registrationDate?: string | null;
+  manufactureMonth?: string | null; tpExpiryDate?: string | null; claimMade?: boolean | null; ownerType?: string | null; ownershipTransfer?: boolean | null;
   vehicleYear?: number | null; fuelType?: string | null; vehicleColour?: string | null; chassisNumber?: string | null;
   engineNumber?: string | null; ownerAddress?: string | null; newCoverType: string; newIdv?: number | null;
   preferredInsurers: string[]; addOns: string[];

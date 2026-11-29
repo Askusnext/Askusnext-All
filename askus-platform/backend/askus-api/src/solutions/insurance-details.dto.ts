@@ -1,10 +1,12 @@
 import { BadRequestException } from '@nestjs/common';
 import { plainToInstance, Type } from 'class-transformer';
 import {
-  ArrayMaxSize, IsArray, IsDefined, IsIn, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, Max, MaxLength, Min,
+  ArrayMaxSize, IsArray, IsBoolean, IsDefined, IsIn, IsISO8601, Matches, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, Max, MaxLength, Min,
   ValidateIf, ValidateNested, validateSync, type ValidationError,
 } from 'class-validator';
-import { COVER_TYPES, FUEL_TYPES, NOMINEE_RELATIONSHIPS, VEHICLE_TYPES } from './insurance-details.entities';
+import { COVER_TYPES, FUEL_TYPES, NOMINEE_RELATIONSHIPS, OWNER_TYPES, VEHICLE_TYPES, VEHICLE_USAGES } from './insurance-details.entities';
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 class NomineeDto {
   @IsString() @IsNotEmpty() @MaxLength(80) fullName: string;
@@ -15,6 +17,15 @@ class NomineeDto {
 export class InsuranceDetailsDto {
   @IsIn(VEHICLE_TYPES as unknown as string[]) vehicleType: string;
   @IsOptional() @IsArray() @ArrayMaxSize(10) @IsString({ each: true }) @MaxLength(80, { each: true }) accidentCovers?: string[];
+  @IsOptional() @IsArray() @ArrayMaxSize(10) @IsString({ each: true }) @MaxLength(80, { each: true }) accessoryCovers?: string[];
+  @IsOptional() @IsIn(VEHICLE_USAGES as unknown as string[]) vehicleUsage?: string;
+  @IsOptional() @IsString() @MaxLength(80) variant?: string;
+  @IsOptional() @Matches(DAY, { message: 'registrationDate must be YYYY-MM-DD' }) @IsISO8601({ strict: true }) registrationDate?: string;
+  @IsOptional() @Matches(/^\d{4}-(0[1-9]|1[0-2])$/, { message: 'manufactureMonth must be YYYY-MM' }) manufactureMonth?: string;
+  @IsOptional() @Matches(DAY, { message: 'tpExpiryDate must be YYYY-MM-DD' }) @IsISO8601({ strict: true }) tpExpiryDate?: string;
+  @IsOptional() @IsBoolean() claimMade?: boolean;
+  @IsOptional() @IsIn(OWNER_TYPES as unknown as string[]) ownerType?: string;
+  @IsOptional() @IsBoolean() ownershipTransfer?: boolean;
   @IsOptional() @IsIn([1, 2, 3]) planDurationYears?: number;
   @IsOptional() @IsInt() @Min(1950) @Max(2100) vehicleYear?: number;
   @IsOptional() @IsIn(FUEL_TYPES as unknown as string[]) fuelType?: string;
@@ -25,13 +36,15 @@ export class InsuranceDetailsDto {
 
   @IsIn(COVER_TYPES as unknown as string[]) newCoverType: string;
 
-  @ValidateIf((o) => o.newCoverType === 'Comprehensive' || o.newIdv != null)
+  @ValidateIf((o) => o.newCoverType !== 'Third Party' || o.newIdv != null)
   @IsNumber({ maxDecimalPlaces: 2 }) @Min(10000) @Max(1_000_000_000) newIdv?: number;
 
   @IsOptional() @IsArray() @ArrayMaxSize(30) @IsString({ each: true }) @MaxLength(80, { each: true }) preferredInsurers?: string[];
   @IsOptional() @IsArray() @ArrayMaxSize(30) @IsString({ each: true }) @MaxLength(80, { each: true }) addOns?: string[];
 
-  @IsDefined() @ValidateNested() @Type(() => NomineeDto) nominee: NomineeDto;
+  // A company has no nominee.
+  @ValidateIf((o) => o.ownerType !== 'Corporate' || o.nominee != null)
+  @IsDefined() @ValidateNested() @Type(() => NomineeDto) nominee?: NomineeDto;
 }
 
 const messages = (errors: ValidationError[], path = ''): string[] => errors.flatMap((e) => [

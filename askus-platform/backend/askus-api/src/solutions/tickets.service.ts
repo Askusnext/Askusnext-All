@@ -154,12 +154,16 @@ export class TicketsService {
     await m.getRepository(InsuranceDetails).save({
       ticketId,
       vehicleType: d.vehicleType, accidentCovers: d.accidentCovers ?? [], planDurationYears: d.planDurationYears ?? null,
+      accessoryCovers: d.accessoryCovers ?? [], vehicleUsage: d.vehicleUsage ?? null, variant: d.variant || null,
+      registrationDate: d.registrationDate ?? null, manufactureMonth: d.manufactureMonth ?? null, tpExpiryDate: d.tpExpiryDate ?? null,
+      claimMade: d.claimMade ?? null, ownerType: d.ownerType ?? null, ownershipTransfer: d.ownershipTransfer ?? null,
       vehicleYear: d.vehicleYear ?? null, fuelType: d.fuelType ?? null, vehicleColour: d.vehicleColour || null,
       chassisNumber: d.chassisNumber?.toUpperCase() || null, engineNumber: d.engineNumber?.toUpperCase() || null, ownerAddress: d.ownerAddress || null,
-      newCoverType: d.newCoverType, newIdv: d.newCoverType === 'Comprehensive' ? d.newIdv! : null,
+      newCoverType: d.newCoverType, newIdv: d.newCoverType === 'Third Party' ? null : d.newIdv!,
       preferredInsurers: d.preferredInsurers ?? [], addOns: d.addOns ?? [],
     });
-    await m.getRepository(InsuranceNominee).save({ ticketId, fullName: nominee.fullName.trim(), relationship: nominee.relationship, age: nominee.age });
+    if (nominee) await m.getRepository(InsuranceNominee).save({ ticketId, fullName: nominee.fullName.trim(), relationship: nominee.relationship, age: nominee.age });
+    else await m.getRepository(InsuranceNominee).delete({ ticketId });
   }
 
   private describe(h: TicketHistory) {

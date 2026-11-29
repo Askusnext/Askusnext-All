@@ -502,6 +502,18 @@ export default function TicketFormPage() {
                 <Form.Item name="vehicleType" label="Vehicle Type" rules={isEdit ? [] : [{ required: true, message: 'Required' }]} style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
                   <Select style={fw} placeholder="Car, Bike, Auto or Commercial vehicle" options={VEHICLE_TYPES} />
                 </Form.Item>
+                <Form.Item name="vehicleUsage" label="Usage" style={{ marginBottom: 14 }}>
+                  <Select allowClear style={fw} placeholder="Private or Taxi" options={[{ value: 'Private', label: 'Private Vehicle' }, { value: 'Taxi', label: 'Taxi' }]} />
+                </Form.Item>
+                <Form.Item name="variant" label="Variant" style={{ marginBottom: 14 }}>
+                  <Input maxLength={80} placeholder="MX2 Pro AT" style={inp} />
+                </Form.Item>
+                <Form.Item name="registrationDate" label="Registration Date" style={{ marginBottom: 14 }}>
+                  <DatePicker style={fw} format="DD/MM/YYYY" />
+                </Form.Item>
+                <Form.Item name="manufactureMonth" label="Manufacturing Month" style={{ marginBottom: 14 }}>
+                  <DatePicker style={fw} picker="month" format="MM/YYYY" />
+                </Form.Item>
                 <Form.Item name="vehicleRegNo" label="Registration No." rules={[{ required:true, message:'Required' }]}
                   style={{ marginBottom: 14 }}>
                   <Input placeholder="TN40AE6775" style={{ ...inp }} />
@@ -545,6 +557,11 @@ export default function TicketFormPage() {
                 <Form.Item name="mobile" label="Mobile" rules={[{ required:true, message:'Required' }]} style={{ marginBottom: 14 }}>
                   <Input placeholder="+91 98xxxxxxxx" style={inp} />
                 </Form.Item>
+                {isInsurance && (
+                <Form.Item name="ownerType" label="Owner Type" initialValue="Individual" style={{ marginBottom: 14 }}>
+                  <Select style={fw} options={[{ value: 'Individual', label: 'Individual' }, { value: 'Corporate', label: 'Corporate' }]} />
+                </Form.Item>
+                )}
                 <Form.Item name="address" label="Address" style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
                   <Input placeholder="Street, city, PIN" style={inp} />
                 </Form.Item>

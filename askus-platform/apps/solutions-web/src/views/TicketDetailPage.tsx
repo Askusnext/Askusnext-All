@@ -148,6 +148,11 @@ export default function TicketDetailPage() {
         <div>
           <SectionTitle>🚗 Vehicle Details</SectionTitle>
           <VRow label="Vehicle Type" value={details?.vehicleType ?? undefined} />
+          <VRow label="Usage" value={details?.vehicleUsage ?? undefined} />
+          <VRow label="Variant" value={details?.variant ?? undefined} />
+          <VRow label="Registration Date" value={details?.registrationDate ? dayjs(details.registrationDate).format('DD/MM/YYYY') : undefined} />
+          <VRow label="Manufactured" value={details?.manufactureMonth ? dayjs(`${details.manufactureMonth}-01`).format('MM/YYYY') : undefined} />
+          <VRow label="Owner Type" value={details?.ownerType ?? undefined} />
           <VRow label="Registration No." value={<strong>{ticket.vehicleRegNo}</strong>} />
           <VRow label="Work Item Type" value={ticket.ticketType} />
           <VRow label="Vehicle" value={ticket.vehicleName} />
@@ -186,6 +191,9 @@ export default function TicketDetailPage() {
               {expiryDays <= 0 ? ' (Expired)' : expiryDays <= 30 ? ` · ${expiryDays}d left` : ''}
             </span>
           } />
+          <VRow label="TP Expiry Date" value={details?.tpExpiryDate ? dayjs(details.tpExpiryDate).format('DD/MM/YYYY') : undefined} />
+          <VRow label="Claim Made" value={details?.claimMade == null ? undefined : details.claimMade ? 'Yes' : 'No'} />
+          <VRow label="Ownership Transfer" value={details?.ownershipTransfer == null ? undefined : details.ownershipTransfer ? 'Yes' : 'No'} />
           <VRow label="Renewal Date" value={ticket.policy.renewalDate ? new Date(ticket.policy.renewalDate).toLocaleDateString('en-IN') : undefined} />
           <VRow label="Insurance Status" value={<InsuranceStatusTag status={ticket.policy.insuranceStatus} />} />
         </div>
@@ -318,10 +326,9 @@ export default function TicketDetailPage() {
         <VRow label="New IDV" value={details?.newIdv ? `₹${details.newIdv.toLocaleString('en-IN')}` : undefined} />
         <VRow label="Preferred Insurers" value={details?.preferredInsurers.join(', ') || undefined} />
         <VRow label="Add-ons" value={details?.addOns.join(', ') || undefined} />
-        {details?.vehicleType === 'Bike' && <>
-          <VRow label="Accident Covers" value={details.accidentCovers?.join(', ') || undefined} />
-          <VRow label="Plan Duration" value={details.planDurationYears ? `${details.planDurationYears} Year` : undefined} />
-        </>}
+        <VRow label="Accident Covers" value={details?.accidentCovers?.join(', ') || undefined} />
+        <VRow label="Accessories Cover" value={details?.accessoryCovers?.join(', ') || undefined} />
+        {details?.vehicleType === 'Bike' && <VRow label="Plan Duration" value={details.planDurationYears ? `${details.planDurationYears} Year` : undefined} />}
         <div style={{ marginTop:14 }}><SectionTitle>👪 Nominee</SectionTitle></div>
         <VRow label="Name" value={details?.nominee?.fullName} />
         <VRow label="Relationship" value={details?.nominee?.relationship} />

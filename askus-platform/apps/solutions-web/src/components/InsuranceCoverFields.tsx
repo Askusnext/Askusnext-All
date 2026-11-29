@@ -6,7 +6,7 @@ import { MIN_EXPIRED_PHOTOS } from '../api/workItemFiles';
 import type { InsuranceDetails } from '../types';
 
 // These lists match what the database accepts.
-const COVERS = ['Comprehensive', 'Third Party'];
+const COVERS = [{ value: 'Comprehensive', label: 'Comprehensive' }, { value: 'Third Party', label: 'Third Party' }, { value: 'Standalone OD', label: 'Standalone Own Damage (SAOD)' }];
 const RELATIONSHIPS = ['Spouse', 'Son', 'Daughter', 'Father', 'Mother', 'Brother', 'Sister', 'Other'];
 const INSURERS = [
   'Acko General', 'Bajaj Allianz', 'Cholamandalam MS', 'Digit', 'Future Generali', 'HDFC ERGO', 'ICICI Lombard',
@@ -17,13 +17,22 @@ const INSURERS = [
 const ADDONS = ['Zero Depreciation', '24x7 Roadside Assistance', 'Engine Protection Cover', 'Consumables', 'Personal Accident Cover'];
 const BIKE_ADDONS = ['Zero Depreciation', '24x7 Roadside Assistance', 'Engine Protection Cover', 'Consumables', 'Invoice Price Cover'];
 const BIKE_ACCIDENT_COVERS = ['Owner-Driver PA Cover', 'Paid Driver Cover', 'TPPD Cover'];
+const CAR_ADDONS = ['Zero Depreciation', '24x7 Roadside Assistance', 'Engine Protection Cover', 'Consumables', 'Key & Lock Replacement'];
+const CAR_ACCIDENT_COVERS = ['Owner-Driver PA Cover'];
+const CAR_ACCESSORY_COVERS = ['Bi-Fuel Kit Cover', 'Electrical Accessories', 'Non-Electrical Accessories'];
+
+/** Cars and bikes have their own tick-box lists; other vehicles keep the general add-on list. */
+const accidentCoversFor = (vehicleType?: string) => (vehicleType === 'Bike' ? BIKE_ACCIDENT_COVERS : vehicleType === 'Car' ? CAR_ACCIDENT_COVERS : []);
+const accessoryCoversFor = (vehicleType?: string, cover?: string) => (vehicleType === 'Car' && cover !== 'Third Party' ? CAR_ACCESSORY_COVERS : []);
+const hasTickLists = (vehicleType?: string) => vehicleType === 'Bike' || vehicleType === 'Car';
+
 export const VEHICLE_TYPES = [
   { value: 'Car', label: 'Car' }, { value: 'Bike', label: 'Bike' }, { value: 'Auto', label: 'Auto' }, { value: 'Commercial', label: 'Commercial vehicle' },
 ];
 
 /** The add-ons on offer. Third Party cover has no own-damage add-ons; for a bike, accident covers are their own list. */
 const addOnsFor = (vehicleType?: string, cover?: string) => {
-  if (vehicleType === 'Bike') return cover === 'Third Party' ? [] : BIKE_ADDONS;
+  if (hasTickLists(vehicleType)) return cover === 'Third Party' ? [] : vehicleType === 'Bike' ? BIKE_ADDONS : CAR_ADDONS;
   return cover === 'Third Party' ? ['Personal Accident Cover'] : ADDONS;
 };
 
@@ -50,33 +59,42 @@ export default function InsuranceCoverFields({ isEdit, mandatory }: { isEdit: bo
   const vehicleType = Form.useWatch('vehicleType', form) as string | undefined;
   const isBike = vehicleType === 'Bike';
   const addOnChoices = addOnsFor(vehicleType, cover);
+  const accidentChoices = accidentCoversFor(vehicleType);
+  const accessoryChoices = accessoryCoversFor(vehicleType, cover);
+  const isCompany = Form.useWatch('ownerType', form) === 'Corporate';
   const nomineeName = Form.useWatch('nomineeName', form) as string | undefined;
   const expired = isPolicyExpired(Form.useWatch('expiryDate', form) as Dayjs | undefined);
   // Older items have no cover or nominee yet: editing them does not force these until one is started.
   const needed = mandatory || !!cover || !!nomineeName;
   const rules = needed ? [{ required: true, message: 'Required' }] : [];
+  const nomineeRules = rules;
 
   return (
     <>
       <Card heading="🆕 New Cover Required">
-        <Form.Item name="newCoverType" label="Cover Type" rules={rules} style={item}><Select options={opts(COVERS)} placeholder="Select cover" /></Form.Item>
+        <Form.Item name="newCoverType" label="Cover Type" rules={rules} style={item}><Select options={COVERS} placeholder="Select cover" /></Form.Item>
         {cover !== 'Third Party' && (
           <Form.Item name="newIdv" label="New IDV (INR)" rules={[...rules, { type: 'number', min: 10000, message: 'IDV must be at least 10,000' }]} style={item}><InputNumber style={full} placeholder="500000" /></Form.Item>
         )}
         <Form.Item name="preferredInsurers" label="Preferred Insurers" style={wide}><Select mode="multiple" options={opts(INSURERS)} placeholder="Any insurer" /></Form.Item>
-        {!isBike && (
+        {!hasTickLists(vehicleType) && (
           <Form.Item name="addOns" label="Add-ons" style={wide}>
             <Select mode="multiple" options={opts(addOnChoices)} placeholder="Optional" />
           </Form.Item>
         )}
-        {isBike && addOnChoices.length > 0 && (
+        {hasTickLists(vehicleType) && addOnChoices.length > 0 && (
           <Form.Item name="addOns" label="Add-ons" style={item}>
             <Checkbox.Group options={opts(addOnChoices)} style={{ flexDirection: 'column', gap: 8 }} />
           </Form.Item>
         )}
-        {isBike && (
-          <Form.Item name="accidentCovers" label="Accident Covers" style={item}>
-            <Checkbox.Group options={opts(BIKE_ACCIDENT_COVERS)} style={{ flexDirection: 'column', gap: 8 }} />
+        {accidentChoices.length > 0 && (
+          <Form.Item name="accidentCovers" label="Accident Covers" extra={vehicleType === 'Car' ? 'Owner-Driver PA is a mandatory cover as per IRDAI guidelines.' : undefined} style={vehicleType === 'Car' ? wide : item}>
+            <Checkbox.Group options={opts(accidentChoices)} style={{ flexDirection: 'column', gap: 8 }} />
+          </Form.Item>
+        )}
+        {accessoryChoices.length > 0 && (
+          <Form.Item name="accessoryCovers" label="Accessories Cover" style={wide}>
+            <Checkbox.Group options={opts(accessoryChoices)} style={{ flexDirection: 'column', gap: 8 }} />
           </Form.Item>
         )}
         {isBike && (
@@ -86,11 +104,13 @@ export default function InsuranceCoverFields({ isEdit, mandatory }: { isEdit: bo
         )}
       </Card>
 
-      <Card heading="👪 Nominee Details">
-        <Form.Item name="nomineeName" label="Nominee Name" rules={rules} style={item}><Input maxLength={80} placeholder="Full name" /></Form.Item>
-        <Form.Item name="nomineeRelationship" label="Relationship" rules={rules} style={item}><Select options={opts(RELATIONSHIPS)} placeholder="Select" /></Form.Item>
-        <Form.Item name="nomineeAge" label="Nominee Age" rules={[...rules, { type: 'integer', min: 1, max: 120, message: 'Enter an age from 1 to 120' }]} style={item}><InputNumber style={full} placeholder="Age" /></Form.Item>
-      </Card>
+      {!isCompany && (
+        <Card heading="👪 Nominee Details">
+          <Form.Item name="nomineeName" label="Nominee Name" rules={nomineeRules} style={item}><Input maxLength={80} placeholder="Full name" /></Form.Item>
+          <Form.Item name="nomineeRelationship" label="Relationship" rules={nomineeRules} style={item}><Select options={opts(RELATIONSHIPS)} placeholder="Select" /></Form.Item>
+          <Form.Item name="nomineeAge" label="Nominee Age" rules={[...nomineeRules, { type: 'integer', min: 1, max: 120, message: 'Enter an age from 1 to 120' }]} style={item}><InputNumber style={full} placeholder="Age" /></Form.Item>
+        </Card>
+      )}
 
       {/* While editing, files are managed on the work item's Documents tab. */}
       {!isEdit && (
@@ -119,11 +139,23 @@ export function toInsuranceDetails(v: Record<string, any>): InsuranceDetails | n
   if (!v.newCoverType) return null;
   const year = Number(v.year);
   const isBike = v.vehicleType === 'Bike';
+  const keep = (chosen: string[] | undefined, offered: string[]) => (chosen ?? []).filter((c) => offered.includes(c));
+  const yesNo = (x: unknown) => (x === 'Yes' ? true : x === 'No' ? false : undefined);
+  const day = (x: unknown, format = 'YYYY-MM-DD') => (x ? dayjs(x as Dayjs).format(format) : undefined);
   const allowed = addOnsFor(v.vehicleType, v.newCoverType);
   return {
     vehicleType: v.vehicleType,
     // Choices left over from another vehicle type are dropped.
-    accidentCovers: isBike ? v.accidentCovers ?? [] : [],
+    accidentCovers: keep(v.accidentCovers, accidentCoversFor(v.vehicleType)),
+    accessoryCovers: keep(v.accessoryCovers, accessoryCoversFor(v.vehicleType, v.newCoverType)),
+    vehicleUsage: v.vehicleUsage || undefined,
+    variant: text(v.variant),
+    registrationDate: day(v.registrationDate),
+    manufactureMonth: day(v.manufactureMonth, 'YYYY-MM'),
+    tpExpiryDate: day(v.tpExpiryDate),
+    claimMade: yesNo(v.claimMade),
+    ownerType: v.ownerType || undefined,
+    ownershipTransfer: yesNo(v.ownershipTransfer),
     planDurationYears: isBike ? v.planDurationYears ?? 1 : undefined,
     vehicleYear: Number.isInteger(year) && year > 0 ? year : undefined,
     fuelType: v.fuelType || undefined,
@@ -135,13 +167,18 @@ export function toInsuranceDetails(v: Record<string, any>): InsuranceDetails | n
     newIdv: v.newCoverType === 'Third Party' ? undefined : v.newIdv,
     preferredInsurers: v.preferredInsurers ?? [],
     addOns: (v.addOns ?? []).filter((a: string) => allowed.includes(a)),
-    nominee: { fullName: text(v.nomineeName) ?? '', relationship: v.nomineeRelationship, age: v.nomineeAge },
+    nominee: v.ownerType === 'Corporate' ? null : { fullName: text(v.nomineeName) ?? '', relationship: v.nomineeRelationship, age: v.nomineeAge },
   };
 }
 
 /** The stored record back to form values. */
 export function fromInsuranceDetails(d: InsuranceDetails): Record<string, unknown> {
+  const asYesNo = (x?: boolean | null) => (x === true ? 'Yes' : x === false ? 'No' : undefined);
+  const asDate = (x?: string | null) => (x ? dayjs(x) : undefined);
   return {
+    accessoryCovers: d.accessoryCovers ?? [], vehicleUsage: d.vehicleUsage ?? undefined, variant: d.variant ?? undefined,
+    registrationDate: asDate(d.registrationDate), manufactureMonth: asDate(d.manufactureMonth ? `${d.manufactureMonth}-01` : null),
+    tpExpiryDate: asDate(d.tpExpiryDate), claimMade: asYesNo(d.claimMade), ownerType: d.ownerType ?? undefined, ownershipTransfer: asYesNo(d.ownershipTransfer),
     vehicleType: d.vehicleType ?? undefined, accidentCovers: d.accidentCovers ?? [], planDurationYears: d.planDurationYears ?? 1,
     year: d.vehicleYear ?? undefined, fuelType: d.fuelType ?? undefined, colour: d.vehicleColour ?? undefined,
     chassisNo: d.chassisNumber ?? undefined, engineNo: d.engineNumber ?? undefined, address: d.ownerAddress ?? undefined,

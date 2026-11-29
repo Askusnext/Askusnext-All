@@ -63,7 +63,7 @@ function InsuranceFields() {
 
         <Form.Item name="policyType" label="Policy Type" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14 }}>
           <Select placeholder="Select policy type" style={fullWidth}>
-            {['Comprehensive', 'ThirdParty', 'OwnDamage', 'ZeroDep'].map((t) => (
+            {['Comprehensive', 'ThirdParty', 'OwnDamage', 'ZeroDep', 'Bundled'].map((t) => (
               <Select.Option key={t} value={t}>{t}</Select.Option>
             ))}
           </Select>
@@ -93,8 +93,20 @@ function InsuranceFields() {
           <DatePicker style={fullWidth} format="DD/MM/YYYY" />
         </Form.Item>
 
-        <Form.Item name="expiryDate" label="Expiry Date" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14 }}>
+        <Form.Item name="expiryDate" label="Expiry Date (OD)" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14 }}>
           <DatePicker style={fullWidth} format="DD/MM/YYYY" />
+        </Form.Item>
+
+        <Form.Item name="tpExpiryDate" label="TP Expiry Date" style={{ marginBottom: 14 }}>
+          <DatePicker style={fullWidth} format="DD/MM/YYYY" />
+        </Form.Item>
+
+        <Form.Item name="claimMade" label="Claim Made in This Policy?" style={{ marginBottom: 14 }}>
+          <Select allowClear placeholder="Select" style={fullWidth} options={['No', 'Yes'].map((v) => ({ value: v, label: v }))} />
+        </Form.Item>
+
+        <Form.Item name="ownershipTransfer" label="Used Vehicle / Ownership Transfer?" style={{ marginBottom: 14 }}>
+          <Select allowClear placeholder="Select" style={fullWidth} options={['No', 'Yes'].map((v) => ({ value: v, label: v }))} />
         </Form.Item>
 
         <Form.Item name="insuranceStatus" label="Insurance Status" style={{ marginBottom: 14 }}>

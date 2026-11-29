@@ -5,7 +5,9 @@ const SCHEMA = 'solutions';
 
 export const VEHICLE_TYPES = ['Car', 'Bike', 'Auto', 'Commercial'] as const;
 export const FUEL_TYPES = ['Petrol', 'Diesel', 'Electric', 'CNG', 'Hybrid', 'LPG'] as const;
-export const COVER_TYPES = ['Comprehensive', 'Third Party'] as const;
+export const COVER_TYPES = ['Comprehensive', 'Third Party', 'Standalone OD'] as const;
+export const VEHICLE_USAGES = ['Private', 'Taxi'] as const;
+export const OWNER_TYPES = ['Individual', 'Corporate'] as const;
 export const NOMINEE_RELATIONSHIPS = ['Spouse', 'Son', 'Daughter', 'Father', 'Mother', 'Brother', 'Sister', 'Other'] as const;
 const list = (values: readonly string[]) => values.map((v) => `'${v}'`).join(', ');
 
@@ -22,9 +24,12 @@ const money = { to: (v?: number | null) => v, from: (v: string | null) => (v ===
 @Check('CHK_insurance_details_duration', `"plan_duration_years" BETWEEN 1 AND 3`)
 @Check('CHK_insurance_details_year', `"vehicle_year" BETWEEN 1950 AND 2100`)
 @Check('CHK_insurance_details_fuel', `"fuel_type" IN (${list(FUEL_TYPES)})`)
-@Check('CHK_insurance_details_cover', `"new_cover_type" IN (${list(COVER_TYPES)})`)
+@Check('CHK_insurance_details_cover_v2', `"new_cover_type" IN (${list(COVER_TYPES)})`)
 @Check('CHK_insurance_details_idv', `"new_idv" >= 10000`)
-@Check('CHK_insurance_details_comprehensive_idv', `"new_cover_type" <> 'Comprehensive' OR "new_idv" IS NOT NULL`)
+@Check('CHK_insurance_details_idv_required', `"new_cover_type" = 'Third Party' OR "new_idv" IS NOT NULL`)
+@Check('CHK_insurance_details_usage', `"vehicle_usage" IN (${list(VEHICLE_USAGES)})`)
+@Check('CHK_insurance_details_owner_type', `"owner_type" IN (${list(OWNER_TYPES)})`)
+@Check('CHK_insurance_details_manufacture', `"manufacture_month" ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`)
 export class InsuranceDetails {
   @PrimaryColumn({ type: 'uuid', primaryKeyConstraintName: 'PK_insurance_details' })
   ticketId: string;
@@ -69,6 +74,33 @@ export class InsuranceDetails {
 
   @Column({ type: 'text', array: true, default: () => `'{}'` })
   accidentCovers: string[];
+
+  @Column({ type: 'text', array: true, default: () => `'{}'` })
+  accessoryCovers: string[];
+
+  @Column({ type: 'varchar', length: 10, nullable: true })
+  vehicleUsage: string | null;
+
+  @Column({ type: 'varchar', length: 80, nullable: true })
+  variant: string | null;
+
+  @Column({ type: 'date', nullable: true })
+  registrationDate: string | null;
+
+  @Column({ type: 'varchar', length: 7, nullable: true })
+  manufactureMonth: string | null;
+
+  @Column({ type: 'date', nullable: true })
+  tpExpiryDate: string | null;
+
+  @Column({ type: 'boolean', nullable: true })
+  claimMade: boolean | null;
+
+  @Column({ type: 'varchar', length: 12, nullable: true })
+  ownerType: string | null;
+
+  @Column({ type: 'boolean', nullable: true })
+  ownershipTransfer: boolean | null;
 
   @Column({ type: 'smallint', nullable: true })
   planDurationYears: number | null;
