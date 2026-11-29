@@ -12,7 +12,8 @@ import { STATUS_OPTIONS, WorkflowSteps, StatusBadge, PriorityTag, InsuranceStatu
 import type { Ticket, TicketStatus } from '../types';
 import { typeLabel } from '../components/workItemTypes';
 import { FILE_KIND_LABEL, MIN_EXPIRED_PHOTOS, openWorkItemFile, uploadWorkItemFile, type WorkItemFileKind } from '../api/workItemFiles';
-import AssigneeSelect from '../components/AssigneeSelect';
+import DeleteWorkItemButton from '../components/DeleteWorkItemButton';
+import { isPolicyExpired } from '../components/InsuranceCoverFields';
 import { isAdminRole } from '../access';
 import { useAppSelector } from '../store';
 import type { Dayjs } from 'dayjs';
@@ -45,16 +46,9 @@ export default function TicketDetailPage() {
   const navigate = useNavigate();
   const canAssign = isAdminRole(useAppSelector((s) => s.auth.user?.role));
 
-  /* mode */
-  const [editMode, setEditMode] = useState(false);
-  const [editForm] = Form.useForm();
-
   /* status-only quick update */
   const [newStatus, setNewStatus] = useState('');
   const { mutate: updateStatus, loading: statusSaving } = useMutation(api.updateTicketStatus);
-
-  /* full ticket save */
-  const { mutate: saveTicket, loading: saving } = useMutation(api.updateTicket);
 
   /* comment */
   const [comment, setComment] = useState('');
@@ -70,90 +64,12 @@ export default function TicketDetailPage() {
   const typeData = (ticket.newInsuranceTicketData ?? ticket.loanTicketData ?? ticket.dailyActivityTicketData ?? ticket.generalTicketData ?? ticket.supportTicketData ?? ticket.o2TaxiTicketData) as Record<string, unknown> | null | undefined;
   const fieldName = (k: string) => k.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase());
   const hasIns = ticket.documents.some(d => d.type === 'Insurance');
-  const fileKinds: WorkItemFileKind[] = ticket.ticketType === 'Insurance' ? ['Insurance']
+  const fileKinds: WorkItemFileKind[] = ticket.ticketType === 'Insurance' ? ['Insurance', 'RC', 'Aadhaar', 'PAN', 'VehiclePhoto']
     : ticket.ticketType === 'NewInsurance' ? ['RC', 'Aadhaar', 'PAN', 'VehiclePhoto'] : ['Other'];
   const photoCount = ticket.documents.filter(d => d.type === 'VehiclePhoto').length;
   const quote = ticket.newInsuranceTicketData;
-  const policyExpired = !!quote?.previousExpiry && quote.vehicleStatus !== 'New vehicle' && dayjs(quote.previousExpiry).isBefore(dayjs(), 'day');
-
-  /* ── enter edit mode: pre-fill form ────────────────────────────── */
-  const enterEdit = () => {
-    const [makePart, ...modelParts] = (ticket.vehicleName ?? '').split(' ');
-    editForm.setFieldsValue({
-      vehicleRegNo:    ticket.vehicleRegNo,
-      make:            makePart ?? '',
-      model:           modelParts.join(' '),
-      year:            (ticket as any).year ?? '',
-      fuelType:        (ticket as any).fuelType ?? '',
-      colour:          (ticket as any).colour ?? '',
-      chassisNo:       (ticket as any).chassisNo ?? '',
-      engineNo:        (ticket as any).engineNo ?? '',
-      ownerName:       ticket.customerName,
-      mobile:          ticket.customerMobile,
-      address:         (ticket as any).address ?? '',
-      insurer:         ticket.policy.insurer,
-      policyType:      ticket.policy.policyType,
-      policyNumber:    ticket.policy.policyNumber,
-      idv:             ticket.policy.idv,
-      netPremium:      ticket.policy.netPremium,
-      ncb:             ticket.policy.ncbPercent,
-      startDate:       ticket.policy.startDate  ? dayjs(ticket.policy.startDate)  : undefined,
-      expiryDate:      ticket.policy.expiryDate ? dayjs(ticket.policy.expiryDate) : undefined,
-      renewalDate:     ticket.policy.renewalDate ? dayjs(ticket.policy.renewalDate) : undefined,
-      insuranceStatus: ticket.policy.insuranceStatus,
-      lastInsuranceAmount: ticket.policy.lastInsuranceAmount,
-      priority:        ticket.priority,
-      status:          ticket.status,
-      assignedToId:    ticket.assignedToId ?? undefined,
-      ticketType:      ticket.ticketType ?? 'Insurance',
-      dueDate:         ticket.dueDate ? dayjs(ticket.dueDate) : undefined,
-      notes:           ticket.internalNotes ?? '',
-    });
-    setEditMode(true);
-  };
-
-  /* ── save edited ticket ─────────────────────────────────────────── */
-  const handleSave = async (vals: Record<string, unknown>) => {
-    const startDate  = (vals.startDate  as Dayjs)?.format('YYYY-MM-DD') ?? ticket.policy.startDate;
-    const expiryDate = (vals.expiryDate as Dayjs)?.format('YYYY-MM-DD') ?? ticket.policy.expiryDate;
-    const net = (vals.netPremium as number) ?? ticket.policy.netPremium;
-
-    const payload: Partial<Ticket> = {
-      title:          `${vals.vehicleRegNo ?? ticket.vehicleRegNo} — ${vals.insurer ?? ticket.policy.insurer}`,
-      ticketType:     vals.ticketType as Ticket['ticketType'],
-      priority:       vals.priority as Ticket['priority'],
-      status:         vals.status   as Ticket['status'],
-      vehicleRegNo:   vals.vehicleRegNo as string,
-      vehicleName:    `${vals.make ?? ''} ${vals.model ?? ''}`.trim(),
-      customerName:   vals.ownerName as string,
-      customerMobile: vals.mobile    as string,
-      internalNotes:  vals.notes     as string,
-      policy: {
-        ...ticket.policy,
-        insurer:         vals.insurer as string,
-        policyType:      vals.policyType as Ticket['policy']['policyType'],
-        policyNumber:    vals.policyNumber as string,
-        idv:             vals.idv as number,
-        netPremium:      net,
-        gst:             Math.round(net * 0.18),
-        totalPremium:    Math.round(net * 1.18),
-        ncbPercent:      vals.ncb as number ?? 0,
-        startDate, expiryDate,
-        renewalDate:     (vals.renewalDate as Dayjs)?.format('YYYY-MM-DD'),
-        insuranceStatus: vals.insuranceStatus as Ticket['policy']['insuranceStatus'],
-        lastInsuranceAmount: (vals.lastInsuranceAmount as number | null) ?? undefined,
-      },
-    };
-
-    if (canAssign) payload.assignedToId = ((vals.assignedToId as string | undefined) ?? null) as string;
-
-    const updated = await saveTicket(ticket.id, payload);
-    if (updated) {
-      message.success('Work item updated successfully!');
-      setEditMode(false);
-      refetch();
-    }
-  };
+  const policyExpired = isPolicyExpired(isInsurance ? ticket.policy.expiryDate : quote?.previousExpiry);
+  const details = ticket.insuranceDetails;
 
   const handleStatusSave = async () => {
     await updateStatus(ticket.id, newStatus || ticket.status);
@@ -233,17 +149,17 @@ export default function TicketDetailPage() {
           <VRow label="Registration No." value={<strong>{ticket.vehicleRegNo}</strong>} />
           <VRow label="Work Item Type" value={ticket.ticketType} />
           <VRow label="Vehicle" value={ticket.vehicleName} />
-          <VRow label="Year" value={(ticket as any).year} />
-          <VRow label="Fuel Type" value={(ticket as any).fuelType} />
-          <VRow label="Colour" value={(ticket as any).colour} />
-          <VRow label="Chassis No." value={(ticket as any).chassisNo} />
-          <VRow label="Engine No." value={(ticket as any).engineNo} />
+          <VRow label="Year" value={details?.vehicleYear ?? undefined} />
+          <VRow label="Fuel Type" value={details?.fuelType ?? undefined} />
+          <VRow label="Colour" value={details?.vehicleColour ?? undefined} />
+          <VRow label="Chassis No." value={details?.chassisNumber ?? undefined} />
+          <VRow label="Engine No." value={details?.engineNumber ?? undefined} />
           <div style={{ marginTop:14 }}>
             <SectionTitle>👤 Owner Details</SectionTitle>
           </div>
           <VRow label="Owner Name" value={ticket.customerName} />
           <VRow label="Mobile" value={ticket.customerMobile} />
-          <VRow label="Address" value={(ticket as any).address} />
+          <VRow label="Address" value={details?.ownerAddress ?? undefined} />
         </div>
       ),
     },
@@ -388,140 +304,24 @@ export default function TicketDetailPage() {
       </div>
     ),
   };
-  const tabs = isInsurance ? viewTabs : [detailsTab, ...viewTabs.filter((t) => t.key !== 'vehicle' && t.key !== 'insurance')];
-
-  /* ── EDIT-mode inline form ──────────────────────────────────────── */
-  const editContent = (
-    <Form form={editForm} layout="vertical" onFinish={handleSave}>
-      {/* Vehicle */}
-      <SectionTitle>🚗 Vehicle Details</SectionTitle>
-      <div style={grid2}>
-        <Form.Item name="vehicleRegNo" label={<span style={fl}>Registration No. *</span>} rules={[{ required:true }]} style={{ marginBottom:12 }}>
-          <Input style={fw} />
-        </Form.Item>
-        <Form.Item name="make" label={<span style={fl}>Make</span>} style={{ marginBottom:12 }}>
-          <Input style={fw} />
-        </Form.Item>
-        <Form.Item name="model" label={<span style={fl}>Model</span>} style={{ marginBottom:12 }}>
-          <Input style={fw} />
-        </Form.Item>
-        <Form.Item name="year" label={<span style={fl}>Year</span>} style={{ marginBottom:12 }}>
-          <Input style={fw} />
-        </Form.Item>
-        <Form.Item name="fuelType" label={<span style={fl}>Fuel Type</span>} style={{ marginBottom:12 }}>
-          <Select style={fw}>
-            {['Petrol','Diesel','Electric','CNG','Hybrid'].map(f => <Select.Option key={f} value={f}>{f}</Select.Option>)}
-          </Select>
-        </Form.Item>
-        <Form.Item name="colour" label={<span style={fl}>Colour</span>} style={{ marginBottom:12 }}>
-          <Input style={fw} />
-        </Form.Item>
-        <Form.Item name="chassisNo" label={<span style={fl}>Chassis No.</span>} style={{ marginBottom:12 }}>
-          <Input style={fw} />
-        </Form.Item>
-        <Form.Item name="engineNo" label={<span style={fl}>Engine No.</span>} style={{ marginBottom:12 }}>
-          <Input style={fw} />
-        </Form.Item>
+  const coverTab = {
+    key: 'cover', label: 'New Cover & Nominee',
+    children: (
+      <div>
+        <SectionTitle>🆕 New Cover Required</SectionTitle>
+        {!details && <div style={{ fontSize:13, color:'#475569', marginBottom:12 }}>Not filled in yet. Use Edit to add them.</div>}
+        <VRow label="Cover Type" value={details?.newCoverType} />
+        <VRow label="New IDV" value={details?.newIdv ? `₹${details.newIdv.toLocaleString('en-IN')}` : undefined} />
+        <VRow label="Preferred Insurers" value={details?.preferredInsurers.join(', ') || undefined} />
+        <VRow label="Add-ons" value={details?.addOns.join(', ') || undefined} />
+        <div style={{ marginTop:14 }}><SectionTitle>👪 Nominee</SectionTitle></div>
+        <VRow label="Name" value={details?.nominee?.fullName} />
+        <VRow label="Relationship" value={details?.nominee?.relationship} />
+        <VRow label="Age" value={details?.nominee?.age} />
       </div>
-
-      {/* Owner */}
-      <SectionTitle>👤 Owner Details</SectionTitle>
-      <div style={grid2}>
-        <Form.Item name="ownerName" label={<span style={fl}>Owner Name *</span>} rules={[{ required:true }]} style={{ marginBottom:12 }}>
-          <Input style={fw} />
-        </Form.Item>
-        <Form.Item name="mobile" label={<span style={fl}>Mobile *</span>} rules={[{ required:true }]} style={{ marginBottom:12 }}>
-          <Input style={fw} />
-        </Form.Item>
-        <Form.Item name="address" label={<span style={fl}>Address</span>} style={{ marginBottom:12, gridColumn:'1/-1' }}>
-          <Input style={fw} />
-        </Form.Item>
-      </div>
-
-      {/* Insurance */}
-      <SectionTitle>🛡️ Current Insurance Details</SectionTitle>
-      <div style={grid2}>
-        <Form.Item name="insurer" label={<span style={fl}>Insurer *</span>} rules={[{ required:true }]} style={{ marginBottom:12 }}>
-          <Select style={fw}>
-            {['HDFC Ergo','Bajaj Allianz','ICICI Lombard','New India Assurance','Oriental Insurance','United India','Reliance General','Tata AIG'].map(i => <Select.Option key={i} value={i}>{i}</Select.Option>)}
-          </Select>
-        </Form.Item>
-        <Form.Item name="policyType" label={<span style={fl}>Policy Type *</span>} rules={[{ required:true }]} style={{ marginBottom:12 }}>
-          <Select style={fw}>
-            {['Comprehensive','ThirdParty','OwnDamage','ZeroDep'].map(t => <Select.Option key={t} value={t}>{t}</Select.Option>)}
-          </Select>
-        </Form.Item>
-        <Form.Item name="policyNumber" label={<span style={fl}>Policy Number</span>} style={{ marginBottom:12 }}>
-          <Input style={fw} />
-        </Form.Item>
-        <Form.Item name="idv" label={<span style={fl}>IDV (₹)</span>} style={{ marginBottom:12 }}>
-          <InputNumber style={fw} formatter={v => `₹ ${v}`.replace(/\B(?=(\d{3})+(?!\d))/g,',')} />
-        </Form.Item>
-        <Form.Item name="netPremium" label={<span style={fl}>Net Premium (₹) *</span>} rules={[{ required:true }]} style={{ marginBottom:12 }}>
-          <InputNumber style={fw} formatter={v => `₹ ${v}`} />
-        </Form.Item>
-        <Form.Item name="ncb" label={<span style={fl}>NCB %</span>} style={{ marginBottom:12 }}>
-          <Select style={fw}>
-            {[0,20,25,35,45,50].map(n => <Select.Option key={n} value={n}>{n}%</Select.Option>)}
-          </Select>
-        </Form.Item>
-        <Form.Item name="startDate" label={<span style={fl}>Start Date *</span>} rules={[{ required:true }]} style={{ marginBottom:12 }}>
-          <DatePicker style={fw} format="DD/MM/YYYY" />
-        </Form.Item>
-        <Form.Item name="expiryDate" label={<span style={fl}>Expiry Date *</span>} rules={[{ required:true }]} style={{ marginBottom:12 }}>
-          <DatePicker style={fw} format="DD/MM/YYYY" />
-        </Form.Item>
-        <Form.Item name="renewalDate" label={<span style={fl}>Renewal Date</span>} style={{ marginBottom:12 }}>
-          <DatePicker style={fw} format="DD/MM/YYYY" />
-        </Form.Item>
-        <Form.Item name="insuranceStatus" label={<span style={fl}>Insurance Status</span>} style={{ marginBottom:12 }}>
-          <Select style={fw}>
-            {['Active','ExpiringSoon','Expired','NewPolicy'].map(s => <Select.Option key={s} value={s}>{s}</Select.Option>)}
-          </Select>
-        </Form.Item>
-      </div>
-
-      <div style={grid2}>
-        <Form.Item name="lastInsuranceAmount" label={<span style={fl}>Current Insurance Amount (₹)</span>} style={{ marginBottom:12 }}>
-          <InputNumber style={fw} min={0} placeholder="Optional" />
-        </Form.Item>
-      </div>
-
-      {/* Ticket settings */}
-      <SectionTitle>⚙️ Work Item Settings</SectionTitle>
-      <div style={grid2}>
-        <Form.Item name="ticketType" label={<span style={fl}>Work Item Type</span>} rules={[{ required:true }]} style={{ marginBottom:12 }}>
-          <Select style={fw}>
-            {['Insurance','O2Taxi','General','DailyActivity','Support','Loans','NewInsurance'].map(p => <Select.Option key={p} value={p}>{typeLabel(p)}</Select.Option>)}
-          </Select>
-        </Form.Item>
-        <Form.Item name="priority" label={<span style={fl}>Priority</span>} style={{ marginBottom:12 }}>
-          <Select style={fw}>
-            {['High','Medium','Low'].map(p => <Select.Option key={p} value={p}>{p}</Select.Option>)}
-          </Select>
-        </Form.Item>
-        <Form.Item name="status" label={<span style={fl}>Status</span>} style={{ marginBottom:12 }}>
-          <Select style={fw}>
-            {STATUS_OPTS.map(o => <Select.Option key={o.value} value={o.value}>{o.label}</Select.Option>)}
-          </Select>
-        </Form.Item>
-        {canAssign && (
-        <Form.Item name="assignedToId" label={<span style={fl}>Assigned To</span>} style={{ marginBottom:12 }}>
-          <AssigneeSelect style={fw} />
-        </Form.Item>
-        )}
-        <Form.Item name="dueDate" label={<span style={fl}>Due Date</span>} style={{ marginBottom:12 }}>
-          <DatePicker style={fw} format="DD/MM/YYYY" />
-        </Form.Item>
-      </div>
-
-      {/* Notes */}
-      <SectionTitle>📝 Internal Notes</SectionTitle>
-      <Form.Item name="notes" style={{ marginBottom:12 }}>
-        <Input.TextArea rows={3} style={{ resize:'none', width:'100%' }} placeholder="Notes for the team…" />
-      </Form.Item>
-    </Form>
-  );
+    ),
+  };
+  const tabs = isInsurance ? [...viewTabs.slice(0, 2), coverTab, ...viewTabs.slice(2)] : [detailsTab, ...viewTabs.filter((t) => t.key !== 'vehicle' && t.key !== 'insurance')];
 
   /* ═══════════════════════════════════════════════════════════════════ */
   return (
@@ -534,32 +334,24 @@ export default function TicketDetailPage() {
             <h2 style={{ margin:0, fontSize:18 }}>{ticket.ticketNumber} · {ticket.title}</h2>
             <p style={{ margin:0, color:'#475569', fontSize:12 }}>
               Created {new Date(ticket.createdAt).toLocaleDateString('en-IN')}
-              {editMode && <span style={{ marginLeft:10, color:'#1565C0', fontWeight:600 }}>✏️ Edit Mode</span>}
             </p>
           </div>
         </div>
 
         <div style={{ display:'flex', gap:8, alignItems:'center' }}>
-          {editMode ? (
-            <>
-              <Button icon={<CloseOutlined />} onClick={() => setEditMode(false)}>Cancel</Button>
-              <Button type="primary" icon={<SaveOutlined />} loading={saving}
-                onClick={() => editForm.submit()}>
-                Save Changes
-              </Button>
-            </>
-          ) : (
-            <>
+          <>
               <Button icon={<EyeOutlined />} disabled>View</Button>
-              <Button icon={<EditOutlined />} onClick={isInsurance ? enterEdit : () => navigate(`/tickets/${ticket.id}/edit`)}>
+              {ticket.ticketType !== 'NewInsurance' && (
+              <Button icon={<EditOutlined />} onClick={() => navigate(`/tickets/${ticket.id}/edit`)}>
                 Edit
               </Button>
+              )}
               <Select defaultValue={ticket.status} style={{ width:140 }} onChange={v => setNewStatus(v)}>
                 {STATUS_OPTS.map(o => <Select.Option key={o.value} value={o.value}>{o.label}</Select.Option>)}
               </Select>
               <Button type="primary" loading={statusSaving} onClick={handleStatusSave}>Save status</Button>
-            </>
-          )}
+              <DeleteWorkItemButton id={ticket.id} number={ticket.ticketNumber} onDeleted={() => navigate('/tickets')}>Delete</DeleteWorkItemButton>
+          </>
         </div>
       </div>
 
@@ -573,10 +365,7 @@ export default function TicketDetailPage() {
 
         {/* LEFT — view tabs OR edit form */}
         <Card style={{ borderRadius:10 }}>
-          {editMode
-            ? editContent
-            : <Tabs items={tabs} />
-          }
+          <Tabs items={tabs} />
         </Card>
 
         {/* RIGHT — sidebar (always visible) */}

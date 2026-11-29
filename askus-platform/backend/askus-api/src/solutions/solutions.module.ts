@@ -1,3 +1,4 @@
+import { InsuranceDetails, InsuranceNominee } from './insurance-details.entities';
 import { Module } from '@nestjs/common';
 import { User } from '../identity/identity.entities';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -51,7 +52,7 @@ import { UsersService } from './users.service';
   imports: [TypeOrmModule.forFeature([Ticket, SolutionsCustomer, SolutionsVehicle, Counter, Timesheet, KBArticle, TrackingConsent, WorkSession, LocationPing,
     LeaveType, LeaveBalance, LeaveRequest, Holiday, AttendanceRecord, AttendanceConfig, WeekOffRule, User,
     ActivityHeartbeat, ActivitySession, DailySummary, DeviceToken, AgentPairingCode, MonitoringConsent, MonitoringSetting,
-    CalendarConnection, Meeting, MeetingAttendee, ActivityFeedItem, TeamMember, TicketHistory, TicketComment,
+    CalendarConnection, Meeting, MeetingAttendee, ActivityFeedItem, TeamMember, TicketHistory, TicketComment, InsuranceDetails, InsuranceNominee,
     Lead, LeadEvent, LeadDocument, LeadNotification, CommissionRule,
     StaffAssignmentAudit, PresenceConsent, PresenceSession, PresenceCurrent, PresenceTransition])],
   controllers: [

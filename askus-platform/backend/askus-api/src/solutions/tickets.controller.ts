@@ -208,11 +208,13 @@ export class TicketsController {
     return r;
   }
 
-  /** Soft delete (admins only): the ticket and its history stay in the database. */
+  /** Permanent delete (admins only). */
   @Roles(Role.Admin)
   @Delete(':id')
   async remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
-    await this.track(user, id, 'ticket.deleted', (l) => `Deleted ticket ${l}`);
-    return this.tickets.remove(id, user);
+    const r = await this.tickets.remove(id, user);
+    // Logged only once it has really happened; the item number is passed in because the row no longer exists.
+    await this.track(user, id, 'ticket.deleted', (l) => `Permanently deleted ticket ${l}`, undefined, r.ticketNumber);
+    return r;
   }
 }

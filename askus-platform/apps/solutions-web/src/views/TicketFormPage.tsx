@@ -7,8 +7,7 @@ import { api } from '../api/mockApi';
 import { useMutation } from '../hooks';
 import { renderTicketTypeFields } from '../components/TicketTypeForm';
 import { WORK_ITEM_TYPES, typeLabel } from '../components/workItemTypes';
-import { fromCurrentInsurance, fromNewInsuranceData, toNewInsuranceData } from '../components/NewInsuranceFields';
-import FileField from '../components/FileField';
+import InsuranceCoverFields, { fromInsuranceDetails, toInsuranceDetails } from '../components/InsuranceCoverFields';
 import { uploadWorkItemFile, type WorkItemFileKind } from '../api/workItemFiles';
 import AssigneeSelect from '../components/AssigneeSelect';
 import { isAdminRole } from '../access';
@@ -31,9 +30,8 @@ export default function TicketFormPage() {
   const [params] = useSearchParams();
   // Only an Admin or Super Admin can assign work (the API enforces the same rule).
   const canAssign = isAdminRole(useAppSelector((s) => s.auth.user?.role));
-  const fromId = params.get('from');
-  // Details the New Insurance form does not show: copied from Current Insurance, or kept from the saved record.
-  const [carried, setCarried] = useState<{ values: Record<string, any>; fromCurrent: boolean } | null>(null);
+  // The saved record while editing, so values this form does not show are not lost.
+  const [saved, setSaved] = useState<Ticket | null>(null);
   const requested = WORK_ITEM_TYPES.find((t) => t.value === params.get('type'))?.value ?? 'Insurance';
   const [ticketType, setTicketType] = useState<TicketType>(requested);
   const isInsurance = ticketType === 'Insurance';
@@ -45,16 +43,7 @@ export default function TicketFormPage() {
     form.resetFields();
     form.setFieldsValue({ ticketType: requested });
     setTicketType(requested);
-    setCarried(null);
-
-    // Continuing from a Current Insurance item: carry over what is already known.
-    if (requested !== 'NewInsurance' || !fromId) return undefined;
-    let live = true;
-    api.getTicketById(fromId)
-      .then((t) => { if (live && t) setCarried({ values: fromCurrentInsurance(t), fromCurrent: true }); })
-      .catch(() => message.warning('Could not copy the current insurance details'));
-    return () => { live = false; };
-  }, [requested, fromId, isEdit, form]);
+  }, [requested, isEdit, form]);
 
   const [loadingTicket, setLoadingTicket] = useState(isEdit);
   const { mutate: create, loading: creating } = useMutation(api.createTicket);
@@ -151,14 +140,12 @@ export default function TicketFormPage() {
           loanDescription: t.loanTicketData.description,
         } : {};
 
-        if (t.newInsuranceTicketData) {
-          setCarried({ values: { ...fromNewInsuranceData(t.newInsuranceTicketData), ownerName: t.customerName, mobile: t.customerMobile }, fromCurrent: false });
-        }
+        setSaved(t);
 
         form.setFieldsValue({
           ...loanValues,
           ...baseValues,
-          ...(t.newInsuranceTicketData ? fromNewInsuranceData(t.newInsuranceTicketData) : {}),
+          ...(t.insuranceDetails ? fromInsuranceDetails(t.insuranceDetails) : {}),
           ...insuranceValues,
           ...o2TaxiValues,
           ...dailyValues,
@@ -178,9 +165,7 @@ export default function TicketFormPage() {
 
   /** Files can only be attached once the work item exists. Returns how many failed. */
   const uploadFiles = async (ticketId: string, vals: Record<string, any>) => {
-    const fields: [string, WorkItemFileKind][] = vals.ticketType === 'Insurance'
-      ? [['docInsurance', 'Insurance']]
-      : [['docRC', 'RC'], ['docAadhaar', 'Aadhaar'], ['docPAN', 'PAN'], ['docPhotos', 'VehiclePhoto']];
+    const fields: [string, WorkItemFileKind][] = [['docInsurance', 'Insurance'], ['docRC', 'RC'], ['docAadhaar', 'Aadhaar'], ['docPAN', 'PAN'], ['docPhotos', 'VehiclePhoto']];
     let failed = 0;
     setUploading(true);
     for (const [field, kind] of fields) {
@@ -324,16 +309,11 @@ export default function TicketFormPage() {
       if (isEdit || assignee) basePayload.assignedToId = assignee as string;
     }
 
-    if (selectedType === 'NewInsurance') {
-      // What is on screen wins over what was carried across.
-      const all: Record<string, any> = { ...carried?.values, ...vals };
-      const quote = toNewInsuranceData(all);
-      basePayload.newInsuranceTicketData = quote;
-      basePayload.customerName = all.ownerName as string;
-      basePayload.customerMobile = all.mobile as string;
-      basePayload.vehicleRegNo = quote.registrationNumber ?? '';
-      basePayload.vehicleName = quote.makeAndModel ?? '';
-      basePayload.title = `New Insurance - ${all.ownerName}`;
+    if (selectedType === 'Insurance') {
+      const details = toInsuranceDetails(vals as Record<string, any>);
+      if (details) basePayload.insuranceDetails = details;
+      // Keep policy values this form has no field for (for example the renewal date).
+      if (saved?.policy) basePayload.policy = { ...saved.policy, ...basePayload.policy! };
     }
 
     // Editing details must never reset what has been recorded as paid.
@@ -347,19 +327,14 @@ export default function TicketFormPage() {
       if (!t) return;
       const failed = await uploadFiles(t.id, vals);
       if (failed) message.warning(`Work item created, but ${failed} file(s) did not upload. Add them from its Documents tab.`, 8);
-      if (selectedType === 'Insurance' && !failed) {
-        message.success('Current insurance saved. Now fill in the New Insurance details.', 5);
-        navigate(`/tickets/new?type=NewInsurance&from=${t.id}`);
-      } else {
-        if (!failed) message.success('Work item created successfully!');
-        navigate(`/tickets/${t.id}`);
-      }
+      if (!failed) message.success('Work item created successfully!');
+      navigate(`/tickets/${t.id}`);
     }
   };
 
   const sendWhatsApp = async () => {
     if (ticketType !== 'Insurance') {
-      message.info('WhatsApp template is available for Current Insurance work items only.');
+      message.info('WhatsApp template is available for Insurance work items only.');
       return;
     }
 
@@ -583,15 +558,9 @@ export default function TicketFormPage() {
               </Form.Item>
             </div>
 
-            {renderTicketTypeFields(ticketType, isEdit, carried?.fromCurrent ? carried.values : null)}
+            {renderTicketTypeFields(ticketType)}
 
-            {/* Documents */}
-            {isInsurance && !isEdit && (
-            <div style={card}>
-              <div style={cardTitle}>📎 Current Insurance Copy</div>
-              <FileField name="docInsurance" label="Current Insurance Copy" max={1} />
-            </div>
-            )}
+            {isInsurance && <InsuranceCoverFields isEdit={isEdit} mandatory={!isEdit} />}
 
           </div>{/* end left */}
 

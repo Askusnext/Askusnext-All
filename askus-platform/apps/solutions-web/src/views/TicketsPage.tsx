@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTickets } from '../hooks';
 import { StatusBadge, PriorityTag, ExpiryTag, STATUS_OPTIONS } from '../components/shared';
 import type { TicketStatus, Priority } from '../types';
+import DeleteWorkItemButton from '../components/DeleteWorkItemButton';
 import NewWorkItemButton from '../components/NewWorkItemButton';
 import { WORK_ITEM_TYPES, typeLabel } from '../components/workItemTypes';
 
@@ -13,7 +14,7 @@ export default function TicketsPage() {
   const [params] = useSearchParams();
   const [activeTab, setActiveTab] = useState<string>(params.get('type') || 'all');
   const [filters, setFilters] = useState({ search:'', status: params.get('status') || '', priority:'', insurer:'', ticketType:'', page:1, pageSize:20 });
-  const { data, loading } = useTickets(filters);
+  const { data, loading, refetch } = useTickets(filters);
   const set = (k: string, v: string) => setFilters(f => ({ ...f, [k]: v, page:1 }));
   
   const filteredData = activeTab === 'all' ? data : { ...data, data: (data?.data || []).filter(t => t.ticketType === activeTab) };
@@ -37,8 +38,7 @@ export default function TicketsPage() {
           onChange={setActiveTab}
           items={[
             { key: 'all', label: '📋 All Work Items', children: null },
-            { key: 'Insurance', label: '🛡️ Current Insurance', children: null },
-            { key: 'NewInsurance', label: '🆕 New Insurance', children: null },
+            { key: 'Insurance', label: '🛡️ Insurance', children: null },
             { key: 'Loans', label: '🏦 Loans', children: null },
             { key: 'O2Taxi', label: '🚕 O2 Taxi', children: null },
             { key: 'General', label: '📌 General', children: null },
@@ -109,6 +109,7 @@ export default function TicketsPage() {
                       <Button size="small" onClick={() => navigate(`/tickets/${t.id}`)}>View</Button>
                       <Button size="small" type="primary"
                         onClick={() => navigate(`/tickets/${t.id}`)}>Edit</Button>
+                      <DeleteWorkItemButton size="small" id={t.id} number={t.ticketNumber} onDeleted={refetch} />
                     </div>
                   </td>
                 </tr>

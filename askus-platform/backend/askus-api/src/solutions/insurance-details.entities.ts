@@ -1,0 +1,96 @@
+import { Check, Column, CreateDateColumn, Entity, Index, JoinColumn, OneToOne, PrimaryColumn, UpdateDateColumn } from 'typeorm';
+import { Ticket } from './solutions.entities';
+
+const SCHEMA = 'solutions';
+
+export const FUEL_TYPES = ['Petrol', 'Diesel', 'Electric', 'CNG', 'Hybrid', 'LPG'] as const;
+export const COVER_TYPES = ['Comprehensive', 'Third Party'] as const;
+export const NOMINEE_RELATIONSHIPS = ['Spouse', 'Son', 'Daughter', 'Father', 'Mother', 'Brother', 'Sister', 'Other'] as const;
+const list = (values: readonly string[]) => values.map((v) => `'${v}'`).join(', ');
+
+/** numeric columns come back from PostgreSQL as text. */
+const money = { to: (v?: number | null) => v, from: (v: string | null) => (v === null ? null : Number(v)) };
+
+/**
+ * What an insurance work item records beyond the ticket itself: the rest of the vehicle details and the cover the
+ * customer wants next. One row per work item. Customer, registration number and the current policy stay on the ticket
+ * (renewals and expiry tracking read them there), so nothing is stored twice.
+ */
+@Entity({ schema: SCHEMA, name: 'insurance_details' })
+@Check('CHK_insurance_details_year', `"vehicle_year" BETWEEN 1950 AND 2100`)
+@Check('CHK_insurance_details_fuel', `"fuel_type" IN (${list(FUEL_TYPES)})`)
+@Check('CHK_insurance_details_cover', `"new_cover_type" IN (${list(COVER_TYPES)})`)
+@Check('CHK_insurance_details_idv', `"new_idv" >= 10000`)
+@Check('CHK_insurance_details_comprehensive_idv', `"new_cover_type" <> 'Comprehensive' OR "new_idv" IS NOT NULL`)
+export class InsuranceDetails {
+  @PrimaryColumn({ type: 'uuid', primaryKeyConstraintName: 'PK_insurance_details' })
+  ticketId: string;
+
+  @OneToOne(() => Ticket, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'ticket_id', foreignKeyConstraintName: 'FK_insurance_details_ticket' })
+  ticket?: Ticket;
+
+  @Column({ type: 'smallint', nullable: true })
+  vehicleYear: number | null;
+
+  @Column({ type: 'varchar', length: 10, nullable: true })
+  fuelType: string | null;
+
+  @Column({ type: 'varchar', length: 30, nullable: true })
+  vehicleColour: string | null;
+
+  @Index('IDX_insurance_details_chassis')
+  @Column({ type: 'varchar', length: 30, nullable: true })
+  chassisNumber: string | null;
+
+  @Column({ type: 'varchar', length: 30, nullable: true })
+  engineNumber: string | null;
+
+  @Column({ type: 'varchar', length: 300, nullable: true })
+  ownerAddress: string | null;
+
+  @Column({ type: 'varchar', length: 20 })
+  newCoverType: string;
+
+  @Column({ type: 'numeric', precision: 12, scale: 2, nullable: true, transformer: money })
+  newIdv: number | null;
+
+  @Column({ type: 'text', array: true, default: () => `'{}'` })
+  preferredInsurers: string[];
+
+  @Column({ type: 'text', array: true, default: () => `'{}'` })
+  addOns: string[];
+
+  @CreateDateColumn({ type: 'timestamptz' })
+  createdAt: Date;
+
+  @UpdateDateColumn({ type: 'timestamptz' })
+  updatedAt: Date;
+}
+
+@Entity({ schema: SCHEMA, name: 'insurance_nominees' })
+@Check('CHK_insurance_nominees_relationship', `"relationship" IN (${list(NOMINEE_RELATIONSHIPS)})`)
+@Check('CHK_insurance_nominees_age', `"age" BETWEEN 1 AND 120`)
+export class InsuranceNominee {
+  @PrimaryColumn({ type: 'uuid', primaryKeyConstraintName: 'PK_insurance_nominees' })
+  ticketId: string;
+
+  @OneToOne(() => InsuranceDetails, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'ticket_id', foreignKeyConstraintName: 'FK_insurance_nominees_details' })
+  details?: InsuranceDetails;
+
+  @Column({ type: 'varchar', length: 80 })
+  fullName: string;
+
+  @Column({ type: 'varchar', length: 20 })
+  relationship: string;
+
+  @Column({ type: 'smallint' })
+  age: number;
+
+  @CreateDateColumn({ type: 'timestamptz' })
+  createdAt: Date;
+
+  @UpdateDateColumn({ type: 'timestamptz' })
+  updatedAt: Date;
+}

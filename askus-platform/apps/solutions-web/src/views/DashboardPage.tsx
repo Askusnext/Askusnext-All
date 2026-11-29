@@ -227,7 +227,7 @@ export default function DashboardPage() {
       {/* KPI cards */}
       <Row gutter={[14, 14]} style={{ marginBottom: 14 }}>
         {[
-          { label: 'Current insurance work items', value: kpis?.insuranceTickets, tone: 'blue', icon: <SafetyOutlined />, delta: 'Insurance queue', to: '/tickets?type=Insurance' },
+          { label: 'Insurance work items', value: kpis?.insuranceTickets, tone: 'blue', icon: <SafetyOutlined />, delta: 'Insurance queue', to: '/tickets?type=Insurance' },
           { label: 'O2 taxi work items', value: kpis?.o2TaxiTickets, tone: 'green', icon: <CarOutlined />, delta: 'Taxi query queue', to: '/tickets?type=O2Taxi' },
           { label: 'General work items', value: kpis?.generalTickets, tone: 'orange', icon: <AppstoreOutlined />, delta: 'General operations', to: '/tickets?type=General' },
           { label: 'Daily activity work items', value: kpis?.dailyActivityTickets, tone: 'purple', icon: <CalendarOutlined />, delta: 'Team tracking', to: '/tickets?type=DailyActivity' },

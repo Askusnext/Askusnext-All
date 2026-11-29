@@ -1,3 +1,5 @@
+import { promises as fs } from 'fs';
+import { basename, join } from 'path';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'crypto';
@@ -5,6 +7,8 @@ import { EntityManager, Repository } from 'typeorm';
 import { AuthUser } from '../common/access';
 import { CounterService } from './counter.service';
 import { IActivityLog, SolutionsCustomer, SolutionsVehicle, TICKET_STATUSES, Ticket, TicketStatus, ITicketDocument } from './solutions.entities';
+import { InsuranceDetails, InsuranceNominee } from './insurance-details.entities';
+import { parseInsuranceDetails, type InsuranceDetailsDto } from './insurance-details.dto';
 import { ActivityService } from '../activity/activity.service';
 import { StorageService } from '../storage/storage.service';
 import { TicketAccessService, isAdminOrSuper } from './ticket-access.service';
@@ -114,6 +118,7 @@ export class TicketsService {
   /** Full detail: the ticket plus one chronological log built from the old log, the change history and the comments. */
   async findOne(id: string, user: AuthUser) {
     const { ticket } = await this.load(id, user);
+    const insuranceDetails = ticket.ticketType === 'Insurance' ? await this.insuranceDetailsOf(id) : null;
     const [rows, notes] = await Promise.all([
       this.history.find({ where: { ticketId: id }, order: { changedAt: 'ASC' } }),
       this.comments.find({ where: { ticketId: id }, order: { createdAt: 'ASC' } }),
@@ -123,7 +128,28 @@ export class TicketsService {
       ...rows.map((h) => ({ id: h.id, action: this.describe(h), performedByName: h.changedByName, createdAt: h.changedAt.toISOString() })),
       ...notes.map((c) => ({ id: c.id, action: 'added a comment', note: c.body, performedByName: c.userName, createdAt: c.createdAt.toISOString() })),
     ].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-    return { ...this.format(ticket), activityLog: timeline, history: rows, comments: notes };
+    return { ...this.format(ticket), insuranceDetails, activityLog: timeline, history: rows, comments: notes };
+  }
+
+  private async insuranceDetailsOf(ticketId: string) {
+    const m = this.tickets.manager;
+    const details = await m.getRepository(InsuranceDetails).findOne({ where: { ticketId } });
+    if (!details) return null;
+    const nominee = await m.getRepository(InsuranceNominee).findOne({ where: { ticketId } });
+    return { ...details, nominee: nominee ? { fullName: nominee.fullName, relationship: nominee.relationship, age: nominee.age } : null };
+  }
+
+  /** Writes both rows (insert or replace) inside the caller's transaction. */
+  private async saveInsuranceDetails(m: EntityManager, ticketId: string, dto: InsuranceDetailsDto) {
+    const { nominee, ...d } = dto;
+    await m.getRepository(InsuranceDetails).save({
+      ticketId,
+      vehicleYear: d.vehicleYear ?? null, fuelType: d.fuelType ?? null, vehicleColour: d.vehicleColour || null,
+      chassisNumber: d.chassisNumber?.toUpperCase() || null, engineNumber: d.engineNumber?.toUpperCase() || null, ownerAddress: d.ownerAddress || null,
+      newCoverType: d.newCoverType, newIdv: d.newCoverType === 'Comprehensive' ? d.newIdv! : null,
+      preferredInsurers: d.preferredInsurers ?? [], addOns: d.addOns ?? [],
+    });
+    await m.getRepository(InsuranceNominee).save({ ticketId, fullName: nominee.fullName.trim(), relationship: nominee.relationship, age: nominee.age });
   }
 
   private describe(h: TicketHistory) {
@@ -140,6 +166,8 @@ export class TicketsService {
   }
 
   async create(body: Record<string, any>, user: AuthUser) {
+    // Checked before anything is written, so a bad value leaves no half-created work item behind.
+    const insurance = body.insuranceDetails && body.ticketType === 'Insurance' ? parseInsuranceDetails(body.insuranceDetails) : null;
     const ticketNumber = await this.counter.nextTicketNumber();
 
     // Work items such as Daily Activity have no customer, so none is recorded for them.
@@ -185,6 +213,7 @@ export class TicketsService {
       await m.getRepository(TicketHistory).save(m.getRepository(TicketHistory).create({
         ticketId: saved.id, changedById: user.id, changedByName: user.name, fieldChanged: 'created', oldValue: null, newValue: ticketNumber,
       }));
+      if (insurance) await this.saveInsuranceDetails(m, saved.id, insurance);
       return this.format(saved);
     });
   }
@@ -195,7 +224,8 @@ export class TicketsService {
    */
   async update(id: string, body: Record<string, any>, user: AuthUser) {
     const { ticket } = await this.load(id, user);
-    const { note, ...rest } = body;
+    const { note, insuranceDetails, ...rest } = body;
+    const insurance = insuranceDetails && (rest.ticketType ?? ticket.ticketType) === 'Insurance' ? parseInsuranceDetails(insuranceDetails) : null;
     const changes = pickWritable(rest) as Record<string, any>;
     if (isAdminOrSuper(user)) {
       // Saving a form that did not change the person must not touch the assignment (older rows have only a name).
@@ -204,6 +234,13 @@ export class TicketsService {
     }
     return this.tickets.manager.transaction(async (m) => {
       await this.applyChanges(m, ticket, changes, user);
+      if (insurance) {
+        await this.saveInsuranceDetails(m, ticket.id, insurance);
+        // The history says that they changed, without copying the customer's personal details into it.
+        await m.getRepository(TicketHistory).save(m.getRepository(TicketHistory).create({
+          ticketId: ticket.id, changedById: user.id, changedByName: user.name, fieldChanged: 'insurance details', oldValue: null, newValue: 'saved',
+        }));
+      }
       if (typeof note === 'string' && note.trim() && 'status' in changes) await this.insertComment(m, ticket.id, note.trim(), user);
       return this.format(ticket);
     });
@@ -346,17 +383,32 @@ export class TicketsService {
     return { message: 'Document deleted' };
   }
 
-  /** Soft delete: the row stays (with deleted_at) so its history is never lost. Admins only. */
+  /**
+   * Permanent delete (admins only): the row, its history and comments, and its files are removed and cannot be
+   * restored. Only the activity log keeps a note of who deleted which item number. Customer and vehicle records stay.
+   */
   async remove(id: string, user: AuthUser) {
     if (!isAdminOrSuper(user)) throw new ForbiddenException('Only an admin can delete a ticket.');
     const { ticket } = await this.load(id, user);
+    // Files go first: if storage fails nothing has been deleted from the database and the delete can be retried.
+    for (const doc of ticket.documents ?? []) await this.removeStoredFile(doc);
     await this.tickets.manager.transaction(async (m) => {
-      await m.getRepository(TicketHistory).save(m.getRepository(TicketHistory).create({
-        ticketId: id, changedById: user.id, changedByName: user.name, fieldChanged: 'deleted', oldValue: ticket.ticketNumber, newValue: null,
-      }));
-      await m.getRepository(Ticket).softRemove(ticket);
+      await m.getRepository(TicketComment).delete({ ticketId: id });
+      await m.getRepository(TicketHistory).delete({ ticketId: id });
+      await m.getRepository(Ticket).delete({ id });
     });
-    return { message: 'Ticket deleted' };
+    return { message: 'Ticket deleted', ticketNumber: ticket.ticketNumber };
+  }
+
+  /** Private storage (R2 or the local fallback), or the older /uploads folder. A file that is already gone is fine. */
+  private async removeStoredFile(doc: ITicketDocument) {
+    const root = join(__dirname, '..', '..');
+    if (doc.storageKey) {
+      if (this.storage.configured) await this.storage.delete(doc.storageKey);
+      else await fs.rm(join(root, 'private-uploads', ...doc.storageKey.split('/')), { force: true });
+    } else if (doc.fileUrl?.startsWith('/uploads/')) {
+      await fs.rm(join(root, 'uploads', basename(doc.fileUrl)), { force: true });
+    }
   }
 
   /** Loads a ticket this person may use. Anything else looks exactly like "not found", so ids cannot be probed. */

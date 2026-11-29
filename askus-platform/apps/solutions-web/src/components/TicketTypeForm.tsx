@@ -1,7 +1,6 @@
 import React from 'react';
 import { DatePicker, Form, Input, InputNumber, Select } from 'antd';
 import type { TicketType } from '../types';
-import NewInsuranceFields from './NewInsuranceFields';
 
 const labelStyle: React.CSSProperties = {
   fontSize: 11,
@@ -361,7 +360,7 @@ function LoanFields() {
   );
 }
 
-export function renderTicketTypeFields(ticketType: TicketType, isEdit = false, fromCurrent: Record<string, any> | null = null) {
+export function renderTicketTypeFields(ticketType: TicketType) {
   switch (ticketType) {
     case 'Insurance':
       return <InsuranceFields />;
@@ -369,8 +368,9 @@ export function renderTicketTypeFields(ticketType: TicketType, isEdit = false, f
       return <O2TaxiFields />;
     case 'Loans':
       return <LoanFields />;
+    // Items made with the earlier separate form are view-only.
     case 'NewInsurance':
-      return <NewInsuranceFields isEdit={isEdit} fromCurrent={fromCurrent} />;
+      return null;
     case 'General':
     case 'Payment':
       return <GeneralFields />;

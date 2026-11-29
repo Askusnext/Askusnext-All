@@ -164,6 +164,13 @@ export interface NewInsuranceTicketData {
   nomineeName?: string; nomineeRelationship?: string; nomineeAge?: number;
 }
 
+export interface InsuranceDetails {
+  vehicleYear?: number | null; fuelType?: string | null; vehicleColour?: string | null; chassisNumber?: string | null;
+  engineNumber?: string | null; ownerAddress?: string | null; newCoverType: string; newIdv?: number | null;
+  preferredInsurers: string[]; addOns: string[];
+  nominee: { fullName: string; relationship: string; age: number } | null;
+}
+
 export interface LoanTicketData {
   loanType: string;
   loanAmount?: number;
@@ -261,6 +268,7 @@ export interface Ticket {
   otherTicketData?: OtherTicketData;
   o2TaxiTicketData?: O2TaxiTicketData;
   loanTicketData?: LoanTicketData;
+  insuranceDetails?: InsuranceDetails | null;
   newInsuranceTicketData?: NewInsuranceTicketData;
   dailyActivityTicketData?: DailyActivityTicketData;
   supportTicketData?: SupportTicketData;
