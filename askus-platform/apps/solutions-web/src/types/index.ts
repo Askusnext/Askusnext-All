@@ -168,6 +168,7 @@ export interface NewInsuranceTicketData {
 }
 
 export interface InsuranceDetails {
+  vehicleType?: string | null; accidentCovers?: string[]; planDurationYears?: number | null;
   vehicleYear?: number | null; fuelType?: string | null; vehicleColour?: string | null; chassisNumber?: string | null;
   engineNumber?: string | null; ownerAddress?: string | null; newCoverType: string; newIdv?: number | null;
   preferredInsurers: string[]; addOns: string[];
@@ -272,6 +273,8 @@ export interface Ticket {
   o2TaxiTicketData?: O2TaxiTicketData;
   loanTicketData?: LoanTicketData;
   insuranceDetails?: InsuranceDetails | null;
+  /** List rows of insurance items only. */
+  vehicleType?: string | null;
   newInsuranceTicketData?: NewInsuranceTicketData;
   dailyActivityTicketData?: DailyActivityTicketData;
   supportTicketData?: SupportTicketData;

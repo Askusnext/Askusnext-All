@@ -7,7 +7,7 @@ import { api } from '../api/mockApi';
 import { useMutation } from '../hooks';
 import { renderTicketTypeFields } from '../components/TicketTypeForm';
 import { WORK_ITEM_TYPES, typeLabel } from '../components/workItemTypes';
-import InsuranceCoverFields, { fromInsuranceDetails, toInsuranceDetails } from '../components/InsuranceCoverFields';
+import InsuranceCoverFields, { VEHICLE_TYPES, fromInsuranceDetails, toInsuranceDetails } from '../components/InsuranceCoverFields';
 import { uploadWorkItemFile, type WorkItemFileKind } from '../api/workItemFiles';
 import AssigneeSelect from '../components/AssigneeSelect';
 import { isAdminRole } from '../access';
@@ -215,7 +215,7 @@ export default function TicketFormPage() {
     };
 
     if (selectedType === 'Insurance') {
-      basePayload.title = `${vals.vehicleRegNo ?? 'Vehicle'} Insurance`;
+      basePayload.title = `${vals.vehicleRegNo ?? 'Vehicle'} ${vals.vehicleType ?? ''} Insurance`.replace(/\s+/g, ' ');
     }
 
     if (selectedType === 'O2Taxi') {
@@ -499,6 +499,9 @@ export default function TicketFormPage() {
             <div style={card}>
               <div style={cardTitle}>🚗 Current Insured Vehicle</div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 16px' }}>
+                <Form.Item name="vehicleType" label="Vehicle Type" rules={isEdit ? [] : [{ required: true, message: 'Required' }]} style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
+                  <Select style={fw} placeholder="Car, Bike, Auto or Commercial vehicle" options={VEHICLE_TYPES} />
+                </Form.Item>
                 <Form.Item name="vehicleRegNo" label="Registration No." rules={[{ required:true, message:'Required' }]}
                   style={{ marginBottom: 14 }}>
                   <Input placeholder="TN40AE6775" style={{ ...inp }} />

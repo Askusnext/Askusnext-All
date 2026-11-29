@@ -3,6 +3,7 @@ import { Ticket } from './solutions.entities';
 
 const SCHEMA = 'solutions';
 
+export const VEHICLE_TYPES = ['Car', 'Bike', 'Auto', 'Commercial'] as const;
 export const FUEL_TYPES = ['Petrol', 'Diesel', 'Electric', 'CNG', 'Hybrid', 'LPG'] as const;
 export const COVER_TYPES = ['Comprehensive', 'Third Party'] as const;
 export const NOMINEE_RELATIONSHIPS = ['Spouse', 'Son', 'Daughter', 'Father', 'Mother', 'Brother', 'Sister', 'Other'] as const;
@@ -17,6 +18,8 @@ const money = { to: (v?: number | null) => v, from: (v: string | null) => (v ===
  * (renewals and expiry tracking read them there), so nothing is stored twice.
  */
 @Entity({ schema: SCHEMA, name: 'insurance_details' })
+@Check('CHK_insurance_details_vehicle_type', `"vehicle_type" IN (${list(VEHICLE_TYPES)})`)
+@Check('CHK_insurance_details_duration', `"plan_duration_years" BETWEEN 1 AND 3`)
 @Check('CHK_insurance_details_year', `"vehicle_year" BETWEEN 1950 AND 2100`)
 @Check('CHK_insurance_details_fuel', `"fuel_type" IN (${list(FUEL_TYPES)})`)
 @Check('CHK_insurance_details_cover', `"new_cover_type" IN (${list(COVER_TYPES)})`)
@@ -29,6 +32,9 @@ export class InsuranceDetails {
   @OneToOne(() => Ticket, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'ticket_id', foreignKeyConstraintName: 'FK_insurance_details_ticket' })
   ticket?: Ticket;
+
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  vehicleType: string | null;
 
   @Column({ type: 'smallint', nullable: true })
   vehicleYear: number | null;
@@ -60,6 +66,12 @@ export class InsuranceDetails {
 
   @Column({ type: 'text', array: true, default: () => `'{}'` })
   addOns: string[];
+
+  @Column({ type: 'text', array: true, default: () => `'{}'` })
+  accidentCovers: string[];
+
+  @Column({ type: 'smallint', nullable: true })
+  planDurationYears: number | null;
 
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;

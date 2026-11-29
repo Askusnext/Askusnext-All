@@ -94,7 +94,7 @@ export default function TicketsPage() {
                     <span style={{ color:'#1e40af', fontWeight:600, fontSize:12 }}>{t.ticketNumber}</span>
                   </td>
                   <td style={{ padding:'10px 14px' }}>
-                    {typeLabel(t.ticketType)}
+                    {typeLabel(t.ticketType)}{t.vehicleType ? <div style={{ fontSize:11, fontWeight:600 }}>{t.vehicleType}</div> : null}
                   </td>
                   <td style={{ padding:'10px 14px' }}>
                     <div style={{ fontWeight:500, fontSize:12 }}>{t.vehicleRegNo ? `${t.vehicleRegNo} · ${t.vehicleName}` : t.title}</div>

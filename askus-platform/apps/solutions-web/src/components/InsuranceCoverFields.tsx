@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { Form, Input, InputNumber, Select } from 'antd';
+import { Checkbox, Form, Input, InputNumber, Radio, Select } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import FileField from './FileField';
 import { MIN_EXPIRED_PHOTOS } from '../api/workItemFiles';
@@ -15,6 +15,17 @@ const INSURERS = [
   'Universal Sompo', 'Zuno General', 'Other / not sure',
 ];
 const ADDONS = ['Zero Depreciation', '24x7 Roadside Assistance', 'Engine Protection Cover', 'Consumables', 'Personal Accident Cover'];
+const BIKE_ADDONS = ['Zero Depreciation', '24x7 Roadside Assistance', 'Engine Protection Cover', 'Consumables', 'Invoice Price Cover'];
+const BIKE_ACCIDENT_COVERS = ['Owner-Driver PA Cover', 'Paid Driver Cover', 'TPPD Cover'];
+export const VEHICLE_TYPES = [
+  { value: 'Car', label: 'Car' }, { value: 'Bike', label: 'Bike' }, { value: 'Auto', label: 'Auto' }, { value: 'Commercial', label: 'Commercial vehicle' },
+];
+
+/** The add-ons on offer. Third Party cover has no own-damage add-ons; for a bike, accident covers are their own list. */
+const addOnsFor = (vehicleType?: string, cover?: string) => {
+  if (vehicleType === 'Bike') return cover === 'Third Party' ? [] : BIKE_ADDONS;
+  return cover === 'Third Party' ? ['Personal Accident Cover'] : ADDONS;
+};
 
 const opts = (list: string[]) => list.map((v) => ({ value: v, label: v }));
 
@@ -36,6 +47,9 @@ export const isPolicyExpired = (expiry?: Dayjs | string | null) => !!expiry && d
 export default function InsuranceCoverFields({ isEdit, mandatory }: { isEdit: boolean; mandatory: boolean }) {
   const form = Form.useFormInstance();
   const cover = Form.useWatch('newCoverType', form) as string | undefined;
+  const vehicleType = Form.useWatch('vehicleType', form) as string | undefined;
+  const isBike = vehicleType === 'Bike';
+  const addOnChoices = addOnsFor(vehicleType, cover);
   const nomineeName = Form.useWatch('nomineeName', form) as string | undefined;
   const expired = isPolicyExpired(Form.useWatch('expiryDate', form) as Dayjs | undefined);
   // Older items have no cover or nominee yet: editing them does not force these until one is started.
@@ -50,9 +64,26 @@ export default function InsuranceCoverFields({ isEdit, mandatory }: { isEdit: bo
           <Form.Item name="newIdv" label="New IDV (INR)" rules={[...rules, { type: 'number', min: 10000, message: 'IDV must be at least 10,000' }]} style={item}><InputNumber style={full} placeholder="500000" /></Form.Item>
         )}
         <Form.Item name="preferredInsurers" label="Preferred Insurers" style={wide}><Select mode="multiple" options={opts(INSURERS)} placeholder="Any insurer" /></Form.Item>
-        <Form.Item name="addOns" label="Add-ons" style={wide}>
-          <Select mode="multiple" options={opts(cover === 'Third Party' ? ['Personal Accident Cover'] : ADDONS)} placeholder="Optional" />
-        </Form.Item>
+        {!isBike && (
+          <Form.Item name="addOns" label="Add-ons" style={wide}>
+            <Select mode="multiple" options={opts(addOnChoices)} placeholder="Optional" />
+          </Form.Item>
+        )}
+        {isBike && addOnChoices.length > 0 && (
+          <Form.Item name="addOns" label="Add-ons" style={item}>
+            <Checkbox.Group options={opts(addOnChoices)} style={{ flexDirection: 'column', gap: 8 }} />
+          </Form.Item>
+        )}
+        {isBike && (
+          <Form.Item name="accidentCovers" label="Accident Covers" style={item}>
+            <Checkbox.Group options={opts(BIKE_ACCIDENT_COVERS)} style={{ flexDirection: 'column', gap: 8 }} />
+          </Form.Item>
+        )}
+        {isBike && (
+          <Form.Item name="planDurationYears" label="Plan Duration" initialValue={1} style={wide}>
+            <Radio.Group options={[1, 2, 3].map((y) => ({ value: y, label: `${y} Year` }))} />
+          </Form.Item>
+        )}
       </Card>
 
       <Card heading="👪 Nominee Details">
@@ -87,7 +118,13 @@ const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : und
 export function toInsuranceDetails(v: Record<string, any>): InsuranceDetails | null {
   if (!v.newCoverType) return null;
   const year = Number(v.year);
+  const isBike = v.vehicleType === 'Bike';
+  const allowed = addOnsFor(v.vehicleType, v.newCoverType);
   return {
+    vehicleType: v.vehicleType,
+    // Choices left over from another vehicle type are dropped.
+    accidentCovers: isBike ? v.accidentCovers ?? [] : [],
+    planDurationYears: isBike ? v.planDurationYears ?? 1 : undefined,
     vehicleYear: Number.isInteger(year) && year > 0 ? year : undefined,
     fuelType: v.fuelType || undefined,
     vehicleColour: text(v.colour),
@@ -97,7 +134,7 @@ export function toInsuranceDetails(v: Record<string, any>): InsuranceDetails | n
     newCoverType: v.newCoverType,
     newIdv: v.newCoverType === 'Third Party' ? undefined : v.newIdv,
     preferredInsurers: v.preferredInsurers ?? [],
-    addOns: (v.addOns ?? []).filter((a: string) => v.newCoverType !== 'Third Party' || a === 'Personal Accident Cover'),
+    addOns: (v.addOns ?? []).filter((a: string) => allowed.includes(a)),
     nominee: { fullName: text(v.nomineeName) ?? '', relationship: v.nomineeRelationship, age: v.nomineeAge },
   };
 }
@@ -105,6 +142,7 @@ export function toInsuranceDetails(v: Record<string, any>): InsuranceDetails | n
 /** The stored record back to form values. */
 export function fromInsuranceDetails(d: InsuranceDetails): Record<string, unknown> {
   return {
+    vehicleType: d.vehicleType ?? undefined, accidentCovers: d.accidentCovers ?? [], planDurationYears: d.planDurationYears ?? 1,
     year: d.vehicleYear ?? undefined, fuelType: d.fuelType ?? undefined, colour: d.vehicleColour ?? undefined,
     chassisNo: d.chassisNumber ?? undefined, engineNo: d.engineNumber ?? undefined, address: d.ownerAddress ?? undefined,
     newCoverType: d.newCoverType, newIdv: d.newIdv ?? undefined, preferredInsurers: d.preferredInsurers, addOns: d.addOns,

@@ -4,7 +4,7 @@ import {
   ArrayMaxSize, IsArray, IsDefined, IsIn, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, Max, MaxLength, Min,
   ValidateIf, ValidateNested, validateSync, type ValidationError,
 } from 'class-validator';
-import { COVER_TYPES, FUEL_TYPES, NOMINEE_RELATIONSHIPS } from './insurance-details.entities';
+import { COVER_TYPES, FUEL_TYPES, NOMINEE_RELATIONSHIPS, VEHICLE_TYPES } from './insurance-details.entities';
 
 class NomineeDto {
   @IsString() @IsNotEmpty() @MaxLength(80) fullName: string;
@@ -13,6 +13,9 @@ class NomineeDto {
 }
 
 export class InsuranceDetailsDto {
+  @IsIn(VEHICLE_TYPES as unknown as string[]) vehicleType: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(10) @IsString({ each: true }) @MaxLength(80, { each: true }) accidentCovers?: string[];
+  @IsOptional() @IsIn([1, 2, 3]) planDurationYears?: number;
   @IsOptional() @IsInt() @Min(1950) @Max(2100) vehicleYear?: number;
   @IsOptional() @IsIn(FUEL_TYPES as unknown as string[]) fuelType?: string;
   @IsOptional() @IsString() @MaxLength(30) vehicleColour?: string;

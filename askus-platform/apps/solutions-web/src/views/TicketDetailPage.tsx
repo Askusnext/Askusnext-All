@@ -147,6 +147,7 @@ export default function TicketDetailPage() {
       children: (
         <div>
           <SectionTitle>🚗 Vehicle Details</SectionTitle>
+          <VRow label="Vehicle Type" value={details?.vehicleType ?? undefined} />
           <VRow label="Registration No." value={<strong>{ticket.vehicleRegNo}</strong>} />
           <VRow label="Work Item Type" value={ticket.ticketType} />
           <VRow label="Vehicle" value={ticket.vehicleName} />
@@ -317,6 +318,10 @@ export default function TicketDetailPage() {
         <VRow label="New IDV" value={details?.newIdv ? `₹${details.newIdv.toLocaleString('en-IN')}` : undefined} />
         <VRow label="Preferred Insurers" value={details?.preferredInsurers.join(', ') || undefined} />
         <VRow label="Add-ons" value={details?.addOns.join(', ') || undefined} />
+        {details?.vehicleType === 'Bike' && <>
+          <VRow label="Accident Covers" value={details.accidentCovers?.join(', ') || undefined} />
+          <VRow label="Plan Duration" value={details.planDurationYears ? `${details.planDurationYears} Year` : undefined} />
+        </>}
         <div style={{ marginTop:14 }}><SectionTitle>👪 Nominee</SectionTitle></div>
         <VRow label="Name" value={details?.nominee?.fullName} />
         <VRow label="Relationship" value={details?.nominee?.relationship} />

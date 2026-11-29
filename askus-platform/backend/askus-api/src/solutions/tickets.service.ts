@@ -3,7 +3,7 @@ import { basename, join } from 'path';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'crypto';
-import { EntityManager, Repository } from 'typeorm';
+import { EntityManager, Repository, In } from 'typeorm';
 import { AuthUser } from '../common/access';
 import { CounterService } from './counter.service';
 import { IActivityLog, SolutionsCustomer, SolutionsVehicle, TICKET_STATUSES, Ticket, TicketStatus, ITicketDocument } from './solutions.entities';
@@ -112,7 +112,16 @@ export class TicketsService {
     qb.orderBy('t.createdAt', 'DESC').skip((page - 1) * pageSize).take(pageSize);
 
     const [data, total] = await qb.getManyAndCount();
-    return { data: data.map((t) => this.format(t)), total, page, pageSize };
+    return { data: await this.withVehicleType(data.map((t) => this.format(t))), total, page, pageSize };
+  }
+
+  /** Lets the list say which vehicle each insurance item is for. */
+  private async withVehicleType<T extends { id: string; ticketType: string }>(items: T[]) {
+    const ids = items.filter((t) => t.ticketType === 'Insurance').map((t) => t.id);
+    if (!ids.length) return items;
+    const rows = await this.tickets.manager.getRepository(InsuranceDetails).find({ where: { ticketId: In(ids) }, select: { ticketId: true, vehicleType: true } });
+    const types = new Map(rows.map((r) => [r.ticketId, r.vehicleType]));
+    return items.map((t) => ({ ...t, vehicleType: types.get(t.id) ?? null }));
   }
 
   /** Full detail: the ticket plus one chronological log built from the old log, the change history and the comments. */
@@ -144,6 +153,7 @@ export class TicketsService {
     const { nominee, ...d } = dto;
     await m.getRepository(InsuranceDetails).save({
       ticketId,
+      vehicleType: d.vehicleType, accidentCovers: d.accidentCovers ?? [], planDurationYears: d.planDurationYears ?? null,
       vehicleYear: d.vehicleYear ?? null, fuelType: d.fuelType ?? null, vehicleColour: d.vehicleColour || null,
       chassisNumber: d.chassisNumber?.toUpperCase() || null, engineNumber: d.engineNumber?.toUpperCase() || null, ownerAddress: d.ownerAddress || null,
       newCoverType: d.newCoverType, newIdv: d.newCoverType === 'Comprehensive' ? d.newIdv! : null,
