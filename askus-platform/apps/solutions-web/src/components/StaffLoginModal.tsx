@@ -151,7 +151,10 @@ const AADHAAR_MAX = 5 * 1024 * 1024;
 function AccessRequestPanel({ token, me, signedInWith, onDone }: { token: string; me: Me; signedInWith: string; onDone: () => void }) {
   const looksGeneric = (n: string) => !n || n === 'User' || n === me.email || n === me.mobile;
   const [submitted, setSubmitted] = useState(me.approvalStatus === 'PENDING');
-  const [name, setName] = useState(looksGeneric(me.name) ? '' : me.name);
+  const [savedFirst = '', ...savedRest] = looksGeneric(me.name) ? [] : me.name.trim().split(/\s+/);
+  const [firstName, setFirstName] = useState(savedFirst);
+  const [lastName, setLastName] = useState(savedRest.join(' '));
+  const name = `${firstName.trim()} ${lastName.trim()}`.trim();
   const [email, setEmail] = useState(me.email ?? '');
   const [mobile, setMobile] = useState('');
   const [file, setFile] = useState<File | null>(null);
@@ -172,7 +175,8 @@ function AccessRequestPanel({ token, me, signedInWith, onDone }: { token: string
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (name.trim().length < 2) return setError('Enter your full name');
+    if (firstName.trim().length < 3) return setError('First name must be at least 3 characters');
+    if (!lastName.trim()) return setError('Enter your last name');
     if (needsEmail && !EMAIL.test(email.trim())) return setError('Enter a valid email address');
     if (needsMobile && mobile && !/^[6-9]\d{9}$/.test(mobile)) return setError('Enter a valid 10-digit mobile number');
     setBusy(true);
@@ -180,7 +184,8 @@ function AccessRequestPanel({ token, me, signedInWith, onDone }: { token: string
     try {
       const aadhaarKey = file ? await accessRequestApi.uploadAadhaar(token, file) : undefined;
       await accessRequestApi.submit(token, {
-        name: name.trim(),
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
         email: needsEmail ? email.trim() : undefined,
         mobile: needsMobile && mobile ? mobile : undefined,
         aadhaarKey,
@@ -204,7 +209,7 @@ function AccessRequestPanel({ token, me, signedInWith, onDone }: { token: string
           “Your request is in process. Once an admin approves you, you will be able to log in.”
         </blockquote>
         <dl className="slm-summary">
-          <div><dt>Name</dt><dd>{name.trim() || me.name}</dd></div>
+          <div><dt>Name</dt><dd>{name || me.name}</dd></div>
           <div><dt>Signed in as</dt><dd>{signedInWith}</dd></div>
           {(email || me.email) && <div><dt>Email</dt><dd>{me.email ?? email}</dd></div>}
           <div><dt>Aadhaar</dt><dd>{sentAadhaar || me.approvalStatus === 'PENDING' ? 'Submitted' : 'Not provided'}</dd></div>
@@ -224,10 +229,16 @@ function AccessRequestPanel({ token, me, signedInWith, onDone }: { token: string
         <div className="slm-note">Your earlier request was not approved. You can update your details and send it again.</div>
       )}
       <form onSubmit={submit} noValidate>
-        <label className="slm-label" htmlFor="slm-name">Full name</label>
+        <label className="slm-label" htmlFor="slm-first-name">First name</label>
         <div className="slm-field">
           <span className="slm-ico">{Icon.user}</span>
-          <input id="slm-name" className="slm-input" type="text" autoComplete="name" placeholder="As on your ID" value={name} onChange={(e) => { setName(e.target.value); setError(''); }} />
+          <input id="slm-first-name" className="slm-input" type="text" autoComplete="given-name" maxLength={60} placeholder="Enter your First Name" value={firstName} onChange={(e) => { setFirstName(e.target.value); setError(''); }} />
+        </div>
+
+        <label className="slm-label" htmlFor="slm-last-name">Last name</label>
+        <div className="slm-field">
+          <span className="slm-ico">{Icon.user}</span>
+          <input id="slm-last-name" className="slm-input" type="text" autoComplete="family-name" maxLength={60} placeholder="Enter your Last Name" value={lastName} onChange={(e) => { setLastName(e.target.value); setError(''); }} />
         </div>
 
         {needsEmail && (
@@ -588,7 +599,7 @@ const CSS = `
 
 .slm-done-badge.wait{ background:#fff3d6; color:#b27300; }
 .slm-done-badge.bad{ background:#fde8e6; color:#c0392b; }
-.slm-status.bad{ background:#fde8e6; color:#a5281b; }
+.slm-status.bad{ border-color:#a5281b; background:#fde8e6; color:#a5281b; }
 .slm-quote.bad{ border-left-color:#e0685b; background:#fff5f4; color:#5a1f19; }
 .slm-who{ margin:-6px 0 18px; font-size:13px; color:var(--muted); } .slm-who strong{ color:var(--ink); word-break:break-all; }
 .slm-retry{ align-self:center; margin-top:14px; font-size:13px; }
@@ -605,7 +616,7 @@ const CSS = `
 .slm-done{ display:flex; flex-direction:column; align-items:flex-start; }
 .slm-done-badge{ width:46px; height:46px; margin-bottom:14px; border-radius:50%; background:#e3f7ec; color:#17995a; display:grid; place-items:center; }
 .slm-done-badge svg{ width:22px; height:22px; }
-.slm-status{ display:inline-block; margin:2px 0 18px; padding:4px 11px; border-radius:999px; background:#fff3d6; color:#8a5a00; font-size:12px; font-weight:700; letter-spacing:.02em; }
+.slm-status{ display:inline-block; margin:2px 0 18px; padding:8px 18px; border:2px solid #92400e; border-radius:999px; background:#b45309; color:#fff; font-size:15px; font-weight:800; letter-spacing:.02em; }
 .slm-quote{ margin:0 0 20px; padding:14px 18px; border-left:4px solid #1d4ed8; border-radius:0 12px 12px 0; background:#eff6ff; color:#18314d; font-size:15.5px; line-height:1.6; font-weight:500; }
 .slm-summary{ width:100%; margin:0 0 22px; padding:4px 16px; border:1px solid var(--line); border-radius:12px; }
 .slm-summary div{ display:flex; justify-content:space-between; gap:16px; padding:10px 0; font-size:13.5px; }

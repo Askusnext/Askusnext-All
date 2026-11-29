@@ -32,6 +32,9 @@ const maskPan = (n: string) => `${n.slice(0, 2)}******${n.slice(-2)}`;
 export const toTmsUser = (u: User) => ({
   id: u.id,
   name: u.fullName ?? u.email ?? u.mobile ?? 'User',
+  firstName: u.firstName,
+  lastName: u.lastName,
+  age: u.age,
   email: u.email,
   mobile: u.mobile,
   role: toTmsRole(u.roles),
@@ -296,7 +299,7 @@ export class UsersService {
   /** Self-service: a signed-in Customer asks for staff access. An Admin reviews it. */
   async requestAccess(
     actor: AuthUser,
-    body: { name: string; email?: string; mobile?: string; aadhaarKey?: string },
+    body: { firstName: string; lastName: string; email?: string; mobile?: string; aadhaarKey?: string },
   ) {
     const user = await this.users.findOne({ where: { id: actor.id } });
     if (!user) throw new NotFoundException('Not found');
@@ -316,7 +319,9 @@ export class UsersService {
       if (await this.users.findOne({ where: { mobile } })) throw new ConflictException('This mobile number is already registered');
       user.mobile = mobile;
     }
-    user.fullName = body.name.trim();
+    user.firstName = body.firstName;
+    user.lastName = body.lastName;
+    user.fullName = `${body.firstName} ${body.lastName}`;
     if (body.aadhaarKey) user.aadhaarKey = body.aadhaarKey;
     user.approvalStatus = 'PENDING';
     await this.users.save(user);
@@ -337,15 +342,55 @@ export class UsersService {
     return toTmsUser(user);
   }
 
-  async update(actor: AuthUser, id: string, body: { name?: string; mobile?: string; role?: StaffRole }) {
+  // Like assertPanKeyFree: one user's file cannot be claimed (and later deleted) through another.
+  private async assertAadhaarKeyFree(key: string, exceptUserId: string) {
+    if (!AADHAAR_KEY.test(key)) throw new BadRequestException('Upload the Aadhaar image first');
+    const owner = await this.users.findOne({ where: [{ aadhaarKey: key }, { aadhaarBackKey: key }] });
+    if (owner && owner.id !== exceptUserId) throw new ConflictException('This Aadhaar image is already in use');
+  }
+
+  async update(
+    actor: AuthUser,
+    id: string,
+    body: { firstName?: string; lastName?: string; age?: number | null; email?: string; mobile?: string; role?: StaffRole; aadhaarKey?: string; aadhaarBackKey?: string },
+  ) {
     const user = await this.getManaged(actor, id);
     if (body.role && !this.assignable(actor).includes(body.role)) throw new ForbiddenException(`You cannot assign ${body.role}`);
-    if (body.name !== undefined) user.fullName = body.name;
+    if (body.firstName != null || body.lastName != null) {
+      const firstName = body.firstName ?? user.firstName;
+      const lastName = body.lastName ?? user.lastName;
+      if (!firstName || !lastName) throw new BadRequestException('Enter both the first and last name');
+      user.firstName = firstName;
+      user.lastName = lastName;
+      user.fullName = `${firstName} ${lastName}`;
+    }
+    if (body.age !== undefined) user.age = body.age;
+    if (body.email != null) {
+      const email = normalizeIdentifier(body.email);
+      if (email !== user.email) {
+        if (await this.users.findOne({ where: { email } })) throw new ConflictException('This email is already registered');
+        // Same rule as the mobile: a changed contact has to be proven again by OTP.
+        user.emailVerifiedAt = null;
+        user.email = email;
+      }
+    }
     if (body.mobile !== undefined) {
       const mobile = normalizeIdentifier(body.mobile);
       // A changed number is unproven, so the next sign-in asks for an OTP on both contacts again.
-      if (mobile !== user.mobile) user.mobileVerifiedAt = null;
-      user.mobile = mobile;
+      if (mobile !== user.mobile) {
+        if (await this.users.findOne({ where: { mobile } })) throw new ConflictException('This mobile number is already registered');
+        user.mobileVerifiedAt = null;
+        user.mobile = mobile;
+      }
+    }
+    const replaced: string[] = [];
+    for (const field of ['aadhaarKey', 'aadhaarBackKey'] as const) {
+      const key = body[field];
+      if (key == null || key === user[field]) continue;
+      await this.assertAadhaarKeyFree(key, id);
+      const old = user[field];
+      if (old) replaced.push(old);
+      user[field] = key;
     }
     const wasAdmin = toTmsRole(user.roles) === 'Admin';
     if (body.role) {
@@ -353,6 +398,8 @@ export class UsersService {
       if (body.role === 'Admin') user.permissions = [];
     }
     const saved = await this.users.save(user);
+    await Promise.all(replaced.map((key) => this.storage.delete(key)));
+    await this.audit.log({ actorId: actor.id, action: 'staff.update', resource: `user:${id}`, metadata: { fields: Object.keys(body).filter((k) => body[k as keyof typeof body] !== undefined) } });
     // Only Employees/Agents report to an Admin. Becoming an Admin drops the person's own Admin; ceasing to be one drops their reports.
     if (body.role === 'Admin') await this.hierarchy.clearLinks(actor.id, { subjectId: id }, 'Role changed to Admin');
     if (wasAdmin && body.role && body.role !== 'Admin') await this.hierarchy.clearLinks(actor.id, { adminId: id }, 'Admin role removed');

@@ -17,6 +17,15 @@ export class User {
   @Column({ type: 'varchar', name: 'full_name', nullable: true })
   fullName: string | null;
 
+  @Column({ type: 'varchar', name: 'first_name', length: 60, nullable: true })
+  firstName: string | null;
+
+  @Column({ type: 'varchar', name: 'last_name', length: 60, nullable: true })
+  lastName: string | null;
+
+  @Column({ type: 'smallint', nullable: true })
+  age: number | null;
+
   @Column('simple-array', { default: Role.Customer })
   roles: Role[];
 

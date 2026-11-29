@@ -38,7 +38,7 @@ export const accessRequestApi = {
     if (!put.ok) throw new Error('Aadhaar upload failed. Please try again.');
     return key;
   },
-  submit: (token: string, body: { name: string; email?: string; mobile?: string; aadhaarKey?: string }) =>
+  submit: (token: string, body: { firstName: string; lastName: string; email?: string; mobile?: string; aadhaarKey?: string }) =>
     bearerJson<User>(token, '/users/access-request', body),
 };
 
@@ -183,7 +183,7 @@ export const apiClient = {
     put<User>(`/users/${id}/permissions`, { permissions }),
 
 
-  updateUser: (id: string, data: { name?: string; mobile?: string; role?: string }) =>
+  updateUser: (id: string, data: { firstName?: string; lastName?: string; age?: number | null; email?: string; mobile?: string; role?: string; aadhaarKey?: string; aadhaarBackKey?: string }) =>
     put<User>(`/users/${id}`, data),
 
   deleteUser: (id: string) =>

@@ -1,11 +1,13 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Put, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import { IsArray, IsEmail, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { AccessGuard, AuthUser, CurrentUser, JwtAuthGuard, Permissions, Roles } from '../common/access';
 import { PERMISSIONS, Role } from '../common/roles';
 import { UsersService } from './users.service';
 
 const STAFF_ROLES = ['Admin', 'Employee', 'Agent'] as const;
+const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 const MOBILE = /^(\+?\d{10,15})$/;
 const PAN = /^[A-Za-z]{5}[0-9]{4}[A-Za-z]$/;
 
@@ -78,10 +80,17 @@ class PermissionsDto {
 }
 
 class AccessRequestDto {
+  @Transform(trim)
   @IsString()
-  @MinLength(2)
-  @MaxLength(120)
-  name: string;
+  @MinLength(3, { message: 'First name must be at least 3 characters' })
+  @MaxLength(60)
+  firstName: string;
+
+  @Transform(trim)
+  @IsString()
+  @MinLength(1, { message: 'Enter your last name' })
+  @MaxLength(60)
+  lastName: string;
 
   @IsOptional()
   @IsEmail()
@@ -109,9 +118,38 @@ class ReviewDto {
 
 class UpdateStaffDto {
   @IsOptional()
+  @Transform(trim)
   @IsString()
-  @MaxLength(120)
-  name?: string;
+  @MinLength(3, { message: 'First name must be at least 3 characters' })
+  @MaxLength(60)
+  firstName?: string;
+
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MinLength(1, { message: 'Enter the last name' })
+  @MaxLength(60)
+  lastName?: string;
+
+  // null clears it
+  @IsOptional()
+  @IsInt()
+  @Min(18, { message: 'Age must be between 18 and 100' })
+  @Max(100, { message: 'Age must be between 18 and 100' })
+  age?: number | null;
+
+  @IsOptional()
+  @IsEmail()
+  email?: string;
+
+  // Object keys returned by POST /users/aadhaar-upload-url, when a page is replaced.
+  @IsOptional()
+  @IsString()
+  aadhaarKey?: string;
+
+  @IsOptional()
+  @IsString()
+  aadhaarBackKey?: string;
 
   @IsOptional()
   @Matches(MOBILE, { message: 'mobile must be 10-15 digits' })

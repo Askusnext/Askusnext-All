@@ -132,9 +132,12 @@ export const userApi = {
     return stripPassword(user);
   },
 
-  update: async (id: string, data: { name?: string; mobile?: string; role?: UserRole }): Promise<ManagedUser> => {
+  update: async (id: string, data: { firstName: string; lastName: string; age: number | null; email: string; mobile: string; role?: UserRole; aadhaar?: File; aadhaarBack?: File }): Promise<ManagedUser> => {
     if (USE_REAL_API) {
-      const u = await apiClient.updateUser(id, data);
+      const { aadhaar, aadhaarBack, ...fields } = data;
+      const aadhaarKey = aadhaar ? await uploadToStorage(aadhaar, apiClient.getAadhaarUploadUrl, 'Aadhaar front') : undefined;
+      const aadhaarBackKey = aadhaarBack ? await uploadToStorage(aadhaarBack, apiClient.getAadhaarUploadUrl, 'Aadhaar back') : undefined;
+      const u = await apiClient.updateUser(id, { ...fields, aadhaarKey, aadhaarBackKey });
       return { ...u, isActive: true, createdAt: new Date().toISOString() };
     }
     await delay(300);
@@ -145,7 +148,11 @@ export const userApi = {
     const isSuperAdmin = list[idx].email.toLowerCase() === SUPER_ADMIN_EMAIL;
     list[idx] = {
       ...list[idx],
-      name: data.name?.trim() ?? list[idx].name,
+      name: `${data.firstName} ${data.lastName}`,
+      firstName: data.firstName,
+      lastName: data.lastName,
+      age: data.age,
+      email: data.email.toLowerCase(),
       mobile: data.mobile
         ? (data.mobile.startsWith('+91') ? data.mobile : '+91' + data.mobile)
         : list[idx].mobile,

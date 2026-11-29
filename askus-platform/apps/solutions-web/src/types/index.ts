@@ -37,6 +37,9 @@ export type Permission = (typeof PERMISSION_OPTIONS)[number]['value'];
 export interface User {
   id: string;
   name: string;
+  firstName?: string | null;
+  lastName?: string | null;
+  age?: number | null;
   mobile: string;
   email?: string;
   role: UserRole;

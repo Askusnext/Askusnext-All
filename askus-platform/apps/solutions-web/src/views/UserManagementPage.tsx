@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Table, Button, Modal, Form, Input, Select, Tag, message,
+  Table, Button, Modal, Form, Input, InputNumber, Select, Tag, message,
   Space, Switch, Typography, Tooltip, Upload, Checkbox, Alert, Popconfirm,
 } from 'antd';
 import {
@@ -125,8 +125,14 @@ export default function UserManagementPage() {
   const openEdit = (user: ManagedUser) => {
     setEditing(user);
     setPan(null);
+    // Accounts made before first/last names existed have only a full name.
+    const [first = '', ...rest] = user.name && user.name !== user.email && user.name !== user.mobile ? user.name.trim().split(/\s+/) : [];
     form.setFieldsValue({
-      name: user.name,
+      firstName: user.firstName ?? first,
+      lastName: user.lastName ?? rest.join(' '),
+      age: user.age ?? null,
+      aadhaarFront: [],
+      aadhaarBack: [],
       email: user.email,
       mobile: user.mobile.replace(/^\+91/, ''),
       role: user.role,
@@ -148,9 +154,14 @@ export default function UserManagementPage() {
     try {
       if (editing) {
         await userApi.update(editing.id, {
-          name: values.name,
+          firstName: values.firstName.trim(),
+          lastName: values.lastName.trim(),
+          age: values.age ?? null,
+          email: values.email.trim(),
           mobile: values.mobile,
           role: values.role,
+          aadhaar: values.aadhaarFront?.[0]?.originFileObj as File | undefined,
+          aadhaarBack: values.aadhaarBack?.[0]?.originFileObj as File | undefined,
         });
         if (values.role !== 'Admin') await userApi.setPermissions(editing.id, values.permissions ?? []);
         const newNumber = (values.panNumber ?? '').trim().toUpperCase();
@@ -294,6 +305,7 @@ export default function UserManagementPage() {
         </Space>
       ),
     },
+    { title: 'Age', dataIndex: 'age', key: 'age', render: (age?: number | null) => age ?? <Text type="secondary">—</Text> },
     { title: 'Email', dataIndex: 'email', key: 'email' },
     { title: 'Mobile', dataIndex: 'mobile', key: 'mobile' },
     {
@@ -471,23 +483,42 @@ export default function UserManagementPage() {
         destroyOnClose
       >
         <Form form={form} layout="vertical" style={{ marginTop: 12 }}>
-          <Form.Item
-            name="name"
-            label="Full name"
-            rules={[{ required: true, message: 'Enter the full name' }]}
-          >
-            <Input placeholder="e.g. Priya Sharma" />
-          </Form.Item>
+          {editing ? (
+            <>
+              <Form.Item
+                name="firstName"
+                label="First name"
+                rules={[{ required: true, whitespace: true, message: 'Enter the first name' }, { transform: (v?: string) => v?.trim(), min: 3, message: 'First name must be at least 3 characters' }]}
+              >
+                <Input maxLength={60} placeholder="Enter First Name" />
+              </Form.Item>
+              <Form.Item name="lastName" label="Last name" rules={[{ required: true, whitespace: true, message: 'Enter the last name' }]}>
+                <Input maxLength={60} placeholder="Enter Last Name" />
+              </Form.Item>
+              <Form.Item name="age" label="Age" rules={[{ type: 'integer', min: 18, max: 100, message: 'Age must be a whole number from 18 to 100' }]}>
+                <InputNumber style={{ width: '100%' }} placeholder="Enter Age" />
+              </Form.Item>
+            </>
+          ) : (
+            <Form.Item
+              name="name"
+              label="Full name"
+              rules={[{ required: true, message: 'Enter the full name' }]}
+            >
+              <Input placeholder="e.g. Priya Sharma" />
+            </Form.Item>
+          )}
 
           <Form.Item
             name="email"
             label="Email"
+            extra={editing ? 'If you change the email or mobile, this person must verify both by OTP at the next sign-in.' : undefined}
             rules={[
               { required: true, message: 'Enter an email' },
               { type: 'email', message: 'Enter a valid email' },
             ]}
           >
-            <Input placeholder="name@example.com" disabled={!!editing} />
+            <Input placeholder="name@example.com" />
           </Form.Item>
 
           <Form.Item
@@ -512,11 +543,10 @@ export default function UserManagementPage() {
             />
           </Form.Item>
 
-          {!editing && (
-            <>
+          <>
               <Form.Item
                 name="aadhaarFront"
-                label="Aadhaar front page"
+                label={editing?.hasAadhaar ? 'Replace Aadhaar front page' : 'Aadhaar front page'}
                 valuePropName="fileList"
                 getValueFromEvent={(e) => e?.fileList}
                 extra="JPG, PNG or PDF, up to 5 MB. Stored privately; only Admins can view it."
@@ -528,7 +558,7 @@ export default function UserManagementPage() {
 
               <Form.Item
                 name="aadhaarBack"
-                label="Aadhaar back page"
+                label={editing?.hasAadhaar ? 'Replace Aadhaar back page' : 'Aadhaar back page'}
                 valuePropName="fileList"
                 getValueFromEvent={(e) => e?.fileList}
                 extra="JPG, PNG or PDF, up to 5 MB. Stored privately; only Admins can view it."
@@ -537,8 +567,7 @@ export default function UserManagementPage() {
                   <Button icon={<UploadOutlined />}>Select file</Button>
                 </Upload>
               </Form.Item>
-            </>
-          )}
+          </>
 
           <Form.Item
             name="panNumber"
