@@ -108,7 +108,7 @@ export default function LiveTrackingPanel() {
         <DatePicker value={day} onChange={(d) => d && setDay(d)} allowClear={false} disabledDate={(d) => d.isAfter(dayjs(istToday()), 'day')} />
         {!isToday && <Button size="small" onClick={() => setDay(dayjs(istToday()))}>Today</Button>}
         <Button icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>Refresh</Button>
-        <Text type="secondary" style={{ fontSize: 12 }}>{isToday ? 'Updates every 30 seconds. ' : ''}Location is shown only while someone has a work session running.</Text>
+        <Text type="secondary" style={{ fontSize: 12 }}>{isToday ? 'Updates every 30 seconds. ' : ''}Location is checked every 30 seconds, only while someone is checked in.</Text>
       </div>
       {error && <Alert type="error" showIcon style={{ marginBottom: 12 }} message="Could not load tracking" description={error} />}
 
@@ -140,7 +140,7 @@ export default function LiveTrackingPanel() {
 
             {open.lastLocation
               ? (<><Title level={5}>Last known location</Title><MapFrame lat={open.lastLocation.lat} lng={open.lastLocation.lng} /></>)
-              : <Alert type="info" showIcon message="No location yet for this day" description="Location appears once the person starts a work session." />}
+              : <Alert type="info" showIcon message="No location yet for this day" description="Location appears once the person checks in." />}
 
             <Title level={5} style={{ marginTop: 16 }}>Sessions</Title>
             {!trail || trail.sessions.length === 0 ? <Text type="secondary">No sessions.</Text> : (

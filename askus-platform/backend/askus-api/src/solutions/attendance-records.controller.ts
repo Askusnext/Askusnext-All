@@ -4,6 +4,7 @@ import { ArrayMaxSize, IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, Match
 import type { Response } from 'express';
 import { AccessGuard, AuthUser, CurrentUser, JwtAuthGuard, Permissions, Roles } from '../common/access';
 import { Role } from '../common/roles';
+import { FixDto } from './attendance.dto';
 import { istDay } from './attendance.service';
 import { registerPdf, registerXlsx } from './attendance-export';
 import { AttendanceRecordsService } from './attendance-records.service';
@@ -67,14 +68,14 @@ export class AttendanceRecordsController {
 
   @Post('check-in')
   @HttpCode(200)
-  checkIn(@CurrentUser() user: AuthUser) {
-    return this.records.checkIn(user);
+  checkIn(@Body() dto: FixDto, @CurrentUser() user: AuthUser) {
+    return this.records.checkIn(user, dto);
   }
 
   @Post('check-out')
   @HttpCode(200)
-  checkOut(@CurrentUser() user: AuthUser) {
-    return this.records.checkOut(user);
+  checkOut(@Body() dto: FixDto, @CurrentUser() user: AuthUser) {
+    return this.records.checkOut(user, dto);
   }
 
   /** Today's status for the signed-in person; the screen polls this so it stays live. */

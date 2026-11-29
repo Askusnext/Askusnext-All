@@ -1,18 +1,13 @@
 import { Body, Controller, Get, HttpCode, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import { IsIn, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
+import { IsIn, IsOptional, IsString, IsUUID, Matches, MaxLength } from 'class-validator';
 import { AccessGuard, AuthUser, CurrentUser, JwtAuthGuard, Permissions, Roles } from '../common/access';
 import { Role } from '../common/roles';
+import { FixDto } from './attendance.dto';
 import { AttendanceService } from './attendance.service';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-
-class FixDto {
-  @IsOptional() @IsNumber() @Min(-90) @Max(90) lat?: number;
-  @IsOptional() @IsNumber() @Min(-180) @Max(180) lng?: number;
-  @IsOptional() @IsNumber() @Min(0) @Max(100000) accuracy?: number;
-}
 
 class PingDto extends FixDto {
   @IsIn(['active', 'idle']) state: 'active' | 'idle';
@@ -24,6 +19,11 @@ class ConsentDto {
 
 class LiveQuery {
   @IsOptional() @Matches(DAY) date?: string;
+}
+
+class HoursQuery {
+  @Matches(DAY) from: string;
+  @Matches(DAY) to: string;
 }
 
 class TrailQuery {
@@ -58,7 +58,7 @@ export class AttendanceController {
     return this.attendance.start(user, dto);
   }
 
-  // One sample every couple of minutes is normal; the limit only stops runaway clients.
+  // One sample every 30 seconds is normal; the limit only stops runaway clients.
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @Post('ping')
   @HttpCode(200)
@@ -76,6 +76,13 @@ export class AttendanceController {
   @Get('live')
   live(@Query() q: LiveQuery, @CurrentUser() user: AuthUser) {
     return this.attendance.live(user, q.date);
+  }
+
+  /** Tracked work hours over a date range. Super Admin sees everyone, an Admin their own team. */
+  @Roles(Role.Admin)
+  @Get('hours')
+  hours(@Query() q: HoursQuery, @CurrentUser() user: AuthUser) {
+    return this.attendance.hours(user, q.from, q.to);
   }
 
   /** One person's sessions and location trail for a day. Admins and employees only. */

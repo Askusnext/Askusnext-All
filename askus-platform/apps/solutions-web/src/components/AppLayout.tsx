@@ -2,8 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Modal } from 'antd';
 import {
-	AppstoreOutlined, BankOutlined, BarChartOutlined, CalendarOutlined, CheckSquareOutlined, ClockCircleOutlined,
-	CloseOutlined, DownOutlined, ExportOutlined, FieldTimeOutlined, FunnelPlotOutlined, HistoryOutlined, LayoutOutlined,
+	AppstoreOutlined, BankOutlined, BarChartOutlined, CalendarOutlined, CheckSquareOutlined, ClockCircleOutlined, CloseOutlined, DownOutlined, ExportOutlined, FieldTimeOutlined, FunnelPlotOutlined, HistoryOutlined, LayoutOutlined,
 	LogoutOutlined, MenuOutlined, ProfileOutlined, RightOutlined, SafetyOutlined, SyncOutlined, TeamOutlined, UserOutlined,
 	AppstoreAddOutlined,
 } from '@ant-design/icons';
@@ -13,6 +12,7 @@ import { NAV_ITEMS, canOpen, homePath } from '../access';
 import { ERP_MODULES, flatNav, moduleForPath, moduleHome, visibleNav, type ErpModule, type ModuleNavItem } from '../erp/modules';
 import { clearCollectionCache } from '../erp/store';
 import PresenceGate from './PresenceGate';
+import LocationTracker from './LocationTracker';
 import Brand from './Brand';
 import { stopPresenceForLogout } from '../presence/session';
 import '../styles/erp.css';
@@ -76,6 +76,8 @@ export default function AppLayout() {
 	const [switcherOpen, setSwitcherOpen] = useState(false);
 	const menuButton = useRef<HTMLButtonElement>(null);
 	const visibleItems = NAV_ITEMS.filter((item) => canOpen(user, item));
+	// Staff who have Attendance are tracked while checked in; the tracker needs the real backend.
+	const canTrack = Boolean(process.env.NEXT_PUBLIC_API_BASE_URL) && NAV_ITEMS.some((i) => i.to === '/attendance' && canOpen(user, i));
 	const [moduleId, setModuleId] = useState<ModuleId>(() => (localStorage.getItem(MODULE_KEY) as ModuleId) || 'workspace');
 
 	const modules = ERP_MODULES.filter((m) => moduleHome(user, m));
@@ -196,6 +198,7 @@ export default function AppLayout() {
 						<Link to="/home" className="workspace-visit">Visit website <ExportOutlined aria-hidden /></Link>
 					</span>
 				</div>
+				{canTrack && <LocationTracker />}
 				<div className="workspace-content"><Outlet /></div>
 			</main>
 

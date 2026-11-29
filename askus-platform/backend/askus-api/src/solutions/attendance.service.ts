@@ -1,17 +1,18 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, IsNull, Repository } from 'typeorm';
+import { Between, In, IsNull, Repository } from 'typeorm';
 import { ActivityService } from '../activity/activity.service';
 import { AuthUser } from '../common/access';
 import { Role } from '../common/roles';
 import { User } from '../identity/identity.entities';
 import { LocationPing, TrackingConsent, WorkSession } from './attendance.entities';
+import { TRACKING_MAX_MINUTES, WORK_MINUTES, workedWithoutBreaks } from './shift-rules';
 import { StaffHierarchyService } from './staff-hierarchy.service';
 import { TimesheetService } from './timesheet.service';
 import { toTmsRole } from './users.service';
 
 /** Bump this when the notice shown to employees changes; everyone then has to accept again. */
-export const CONSENT_VERSION = '1';
+export const CONSENT_VERSION = '2';
 
 /** No sample for this long = the signal is lost (browser closed, phone locked, no network). */
 const STALE_MS = 5 * 60 * 1000;
@@ -101,6 +102,12 @@ export class AttendanceService {
     if (c?.version !== CONSENT_VERSION) throw new ForbiddenException('Accept the location notice before starting work.');
   }
 
+  /** When the 12-hour tracking window of the day that began with this session's first start is over. */
+  private async windowEnd(userId: string, day: string): Promise<number | null> {
+    const first = await this.sessions.findOne({ where: { userId, day }, order: { startedAt: 'ASC' } });
+    return first ? first.startedAt.getTime() + TRACKING_MAX_MINUTES * 60000 : null;
+  }
+
   /** Closes a session whose signal was lost, at the moment of its last sample. */
   private async closeStale(s: WorkSession) {
     s.endedAt = s.lastPingAt ?? s.startedAt;
@@ -120,6 +127,8 @@ export class AttendanceService {
       await this.closeStale(s);
     }
     const at = new Date();
+    const limit = await this.windowEnd(user.id, istDay(at));
+    if (limit !== null && at.getTime() >= limit) throw new ConflictException('Today\'s 12-hour location tracking window is over.');
     const session = await this.sessions.save(
       this.sessions.create({
         userId: user.id,
@@ -136,9 +145,20 @@ export class AttendanceService {
   }
 
   async ping(user: AuthUser, fix: Fix, state: 'active' | 'idle') {
+    await this.requireConsent(user.id); // a changed notice must be accepted again before more is recorded
     const s = await this.sessions.findOne({ where: { userId: user.id, endedAt: IsNull() }, order: { startedAt: 'DESC' } });
     if (!s) throw new ConflictException('No work session is running.');
     const at = new Date();
+    // A gap with no samples is not counted as work: the old session ends at its last sample.
+    if (!this.isFresh(s, at.getTime())) {
+      await this.closeStale(s);
+      throw new ConflictException('The signal was lost, so that session was closed.');
+    }
+    const limit = await this.windowEnd(user.id, s.day);
+    if (limit !== null && at.getTime() >= limit) {
+      await this.closeStale(s);
+      throw new ConflictException('Today\'s 12-hour location tracking window is over.');
+    }
     s.lastPingAt = at;
     s.lastState = state;
     if (fix.lat != null && fix.lng != null) {
@@ -147,6 +167,14 @@ export class AttendanceService {
     await this.sessions.save(s);
     await this.pings.save(this.pings.create({ sessionId: s.id, userId: user.id, at, lat: fix.lat ?? null, lng: fix.lng ?? null, accuracy: fix.accuracy ?? null, state }));
     return this.sessionDto(s);
+  }
+
+  /** Used by check-out: ends tracking if it is running. A lost session keeps its last sample as its end. */
+  async finish(user: AuthUser, fix: Fix) {
+    const s = await this.sessions.findOne({ where: { userId: user.id, endedAt: IsNull() }, order: { startedAt: 'DESC' } });
+    if (!s) return;
+    if (this.isFresh(s)) await this.stop(user, fix);
+    else await this.closeStale(s);
   }
 
   async stop(user: AuthUser, fix: Fix) {
@@ -171,7 +199,7 @@ export class AttendanceService {
   /** Writes the day's tracked hours into the weekly timesheet so the two always agree. */
   private async syncTimesheet(account: User, day: string) {
     const list = await this.sessions.find({ where: { userId: account.id, day } });
-    const hours = Math.min(24, Math.round((this.minutes(list) / 60) * 4) / 4); // nearest quarter hour
+    const hours = Math.min(24, Math.round((workedWithoutBreaks(this.minutes(list)) / 60) * 4) / 4); // nearest quarter hour
     if (hours <= 0) return;
     await this.timesheets.recordDay(account, day, hours < 4 ? 'Half Day' : 'Present', hours);
   }
@@ -185,18 +213,71 @@ export class AttendanceService {
     return s.all ? null : s.ids;
   }
 
-  /** Everyone's status for a day: working, idle, signal lost, finished, or not started. */
-  async live(actor: AuthUser, day: string | undefined) {
-    const scope = await this.visibleIds(actor);
-    const date = day ?? istDay(new Date());
+  /** Active staff within the actor's scope (null = everyone). */
+  private staffIn(scope: string[] | null) {
     const qb = this.users
       .createQueryBuilder('u')
       .where(`u.roles ~ '(^|,)(SUPER_ADMIN|ADMIN|EMPLOYEE|AGENT)(,|$)'`)
       .andWhere('u.isActive = true');
     if (scope) qb.andWhere('u.id IN (:...scope)', { scope });
-    const staff = await qb
-      .orderBy('u.fullName', 'ASC', 'NULLS LAST')
-      .getMany();
+    return qb.orderBy('u.fullName', 'ASC', 'NULLS LAST').getMany();
+  }
+
+  /** Tracked work hours per person and day, worked out here from the stored sessions. */
+  async hours(actor: AuthUser, from: string, to: string) {
+    const span = (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000;
+    if (!(span >= 0 && span <= 61)) throw new BadRequestException('Choose a range of up to two months, with the start before the end.');
+    const staff = await this.staffIn(await this.visibleIds(actor));
+    const sessions = staff.length
+      ? await this.sessions.find({ where: { userId: In(staff.map((s) => s.id)), day: Between(from, to) }, order: { startedAt: 'ASC' } })
+      : [];
+    const byPerson = new Map<string, Map<string, WorkSession[]>>();
+    for (const s of sessions) {
+      const days = byPerson.get(s.userId) ?? new Map<string, WorkSession[]>();
+      days.set(s.day, [...(days.get(s.day) ?? []), s]);
+      byPerson.set(s.userId, days);
+    }
+    const now = Date.now();
+    return {
+      from,
+      to,
+      requiredMinutes: WORK_MINUTES,
+      rows: staff.map((u) => {
+        const days = [...(byPerson.get(u.id) ?? new Map<string, WorkSession[]>())]
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([day, list]) => {
+            const tracked = this.minutes(list, now);
+            const running = list.some((s) => this.isFresh(s, now));
+            const work = workedWithoutBreaks(tracked);
+            return {
+              day,
+              firstStartedAt: iso(list[0].startedAt),
+              lastSeenAt: iso(new Date(Math.max(...list.map((s) => this.effectiveEnd(s, now))))),
+              trackedMinutes: tracked,
+              workMinutes: work,
+              shortMinutes: running ? 0 : Math.max(0, WORK_MINUTES - work),
+              running,
+            };
+          });
+        return {
+          userId: u.id,
+          employeeName: u.fullName ?? u.email ?? u.mobile ?? u.id,
+          role: toTmsRole(u.roles),
+          daysTracked: days.length,
+          trackedMinutes: days.reduce((sum, d) => sum + d.trackedMinutes, 0),
+          workMinutes: days.reduce((sum, d) => sum + d.workMinutes, 0),
+          shortDays: days.filter((d) => d.shortMinutes > 0).length,
+          days,
+        };
+      }),
+    };
+  }
+
+  /** Everyone's status for a day: working, idle, signal lost, finished, or not started. */
+  async live(actor: AuthUser, day: string | undefined) {
+    const scope = await this.visibleIds(actor);
+    const date = day ?? istDay(new Date());
+    const staff = await this.staffIn(scope);
     const ids = staff.map((s) => s.id);
     const sessions = ids.length ? await this.sessions.find({ where: { userId: In(ids), day: date }, order: { startedAt: 'ASC' } }) : [];
     const consents = ids.length ? await this.consents.find({ where: { userId: In(ids) } }) : [];
@@ -234,7 +315,7 @@ export class AttendanceService {
     if (!account) throw new NotFoundException('Staff member not found');
     const sessions = await this.sessions.find({ where: { userId, day }, order: { startedAt: 'ASC' } });
     const pings = sessions.length
-      ? await this.pings.find({ where: { sessionId: In(sessions.map((s) => s.id)) }, order: { at: 'ASC' }, take: 1000 })
+      ? await this.pings.find({ where: { sessionId: In(sessions.map((s) => s.id)) }, order: { at: 'ASC' }, take: 3000 })
       : [];
     const now = Date.now();
     return {

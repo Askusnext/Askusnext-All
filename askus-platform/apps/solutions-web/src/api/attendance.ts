@@ -56,7 +56,31 @@ export interface Trail {
   pings: { at: string; lat: number | null; lng: number | null; accuracy: number | null; state: 'active' | 'idle'; sessionId: string }[];
 }
 
+export interface HoursDay {
+  day: string;
+  firstStartedAt: string;
+  lastSeenAt: string;
+  trackedMinutes: number;
+  workMinutes: number;
+  shortMinutes: number;
+  running: boolean;
+}
+
+export interface HoursRow {
+  userId: string;
+  employeeName: string;
+  role: 'Admin' | 'Employee' | 'Agent';
+  daysTracked: number;
+  trackedMinutes: number;
+  workMinutes: number;
+  shortDays: number;
+  days: HoursDay[];
+}
+
+export interface HoursReport { from: string; to: string; requiredMinutes: number; rows: HoursRow[] }
+
 export const attendanceApi = {
+  hours: (from: string, to: string) => call<HoursReport>(`/hours?from=${from}&to=${to}`),
   me: () => call<MyAttendance>('/me'),
   consent: (version: string) => call<{ consented: boolean }>('/consent', 'POST', { version }),
   start: (fix: Fix) => call<WorkSession>('/start', 'POST', fix),

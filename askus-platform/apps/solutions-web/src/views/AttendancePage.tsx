@@ -12,6 +12,9 @@ import {
   type AttendanceConfig, type AttendanceRecord, type AttendanceStatus, type BalanceSummary, type Holiday, type LateReport, type LeaveBalance, type LeaveRequest,
   type LeaveStatus, type LeaveType, type MissedCheckout, type Register, type RegisterRow, type Summary, type TodayStatus,
 } from '../api/leave';
+import { attendanceApi } from '../api/attendance';
+import TrackingConsentNotice from '../components/TrackingConsentNotice';
+import { ATTENDANCE_CHANGED, getFix } from '../lib/location';
 
 const { Title, Text } = Typography;
 const { RangePicker } = DatePicker;
@@ -36,6 +39,17 @@ function MyDay() {
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<{ version: string; accepted: boolean } | null>(null);
+
+  const loadNotice = useCallback(async () => {
+    try {
+      const me = await attendanceApi.me();
+      setNotice({ version: me.consentVersion, accepted: me.consented });
+    } catch (e) {
+      message.error(errText(e));
+    }
+  }, []);
+  useEffect(() => { void loadNotice(); }, [loadNotice]);
 
   const load = useCallback(async () => {
     try {
@@ -59,8 +73,12 @@ function MyDay() {
 
   const act = async (fn: () => Promise<unknown>, done: string) => {
     setBusy(true);
-    try { await fn(); message.success(done); await load(); } catch (e) { message.error(errText(e)); } finally { setBusy(false); }
+    try { await fn(); message.success(done); window.dispatchEvent(new Event(ATTENDANCE_CHANGED)); await load(); } catch (e) { message.error(errText(e)); } finally { setBusy(false); }
   };
+  // Location is required to check in. Checking out must always work, so it only adds a location when one is available.
+  const checkIn = async () => leaveApi.checkIn(await getFix());
+  const checkOut = async () => leaveApi.checkOut(await getFix(8000).catch(() => ({})));
+  const hours = (m: number) => `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}`;
 
   const columns: ColumnsType<AttendanceRecord> = [
     { title: 'Date', dataIndex: 'date', render: (d: string) => dayjs(d).format('ddd, DD MMM') },
@@ -72,6 +90,7 @@ function MyDay() {
       render: (_: unknown, r) => (
         <Space size={4}>
           {r.lateByMinutes > 0 && <Tag color="volcano">Late {r.lateByMinutes}m</Tag>}
+          {r.shortByMinutes > 0 && <Tag color="orange">Short {hours(r.shortByMinutes)}</Tag>}
           {r.missedCheckout && <Tag color="magenta">Missed check-out</Tag>}
           {r.source === 'admin' && <Tooltip title={r.note ?? 'Corrected by an admin'}><Tag>Corrected</Tag></Tooltip>}
         </Space>
@@ -81,6 +100,12 @@ function MyDay() {
 
   return (
     <Space direction="vertical" size={16} style={{ width: '100%' }}>
+      {notice && !notice.accepted && (
+        <TrackingConsentNotice
+          version={notice.version}
+          onAccepted={() => { void loadNotice(); window.dispatchEvent(new Event(ATTENDANCE_CHANGED)); }}
+        />
+      )}
       <Card>
         <Space size={32} wrap align="center">
           <div>
@@ -92,11 +117,13 @@ function MyDay() {
           <Statistic title="Time at work" value={today ? duration(today.workedMinutes) : '-'} valueStyle={{ fontSize: 20 }} />
           {today && today.lateByMinutes > 0 && <Tag color="volcano">Late by {today.lateByMinutes} min</Tag>}
           <Space>
-            <Button type="primary" icon={<LoginOutlined />} disabled={!today?.canCheckIn} loading={busy} onClick={() => act(leaveApi.checkIn, 'Checked in')}>Check in</Button>
-            <Button icon={<LogoutOutlined />} disabled={!today?.canCheckOut} loading={busy} onClick={() => act(leaveApi.checkOut, 'Checked out')}>Check out</Button>
+            <Button type="primary" icon={<LoginOutlined />} disabled={!today?.canCheckIn || !notice?.accepted} loading={busy} onClick={() => act(checkIn, 'Checked in. Location is shared until you check out.')}>Check in</Button>
+            <Button icon={<LogoutOutlined />} disabled={!today?.canCheckOut} loading={busy} onClick={() => act(checkOut, 'Checked out. Location sharing has stopped.')}>Check out</Button>
           </Space>
         </Space>
-        {today && <div style={{ marginTop: 8 }}><Text type="secondary">Shift starts {today.shiftStart}; you are marked late after {today.graceMinutes} minutes.</Text></div>}
+        {today && <div style={{ marginTop: 8 }}><Text type="secondary">
+          Shift {today.shiftStart}–{today.shiftEnd} ({hours(today.shiftMinutes)}): {hours(today.workMinutes)} work + {today.lunchMinutes} min lunch + {today.breakMinutes} min break. Late after {today.graceMinutes} minutes. Location is required to check in.
+        </Text></div>}
       </Card>
 
       <Card

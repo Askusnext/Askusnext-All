@@ -7,7 +7,8 @@ import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../common/access';
 import { Role } from '../common/roles';
 import { User } from '../identity/identity.entities';
-import { istDay } from './attendance.service';
+import { AttendanceService, Fix, istDay } from './attendance.service';
+import { BREAK_MINUTES, LUNCH_MINUTES, SHIFT_MINUTES, SHIFT_START, WORK_MINUTES } from './shift-rules';
 import {
   ATTENDANCE_STATUSES, AttendanceConfig, AttendanceRecord, AttendanceSource, AttendanceStatus, Holiday, LeaveRequest, WeekOffRule,
 } from './leave.entities';
@@ -24,6 +25,10 @@ export const minutesOfDayIst = (d: Date) => {
 };
 export const weekdayOf = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay();
 const hmToMinutes = (hm: string) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
+const hmAfter = (hm: string, minutes: number) => {
+  const t = (hmToMinutes(hm) + minutes) % 1440;
+  return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+};
 const parseDays = (csv: string | null | undefined) =>
   (csv ?? '').split(',').filter((x) => x.trim() !== '').map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 6);
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
@@ -67,6 +72,7 @@ export class AttendanceRecordsService implements OnModuleInit {
     private readonly activity: ActivityService,
     private readonly audit: AuditService,
     private readonly hierarchy: StaffHierarchyService,
+    private readonly tracking: AttendanceService,
   ) {}
 
   /** Staff ids the actor may see: undefined means everyone (Super Admin). Admins get their reports plus themselves. */
@@ -87,7 +93,7 @@ export class AttendanceRecordsService implements OnModuleInit {
 
   async config() {
     let c = await this.configs.findOneBy({ id: 'default' });
-    if (!c) c = await this.configs.save(this.configs.create({ id: 'default', shiftStart: '09:30', graceMinutes: 10, halfDayMinutes: 240, weekOffDays: '0' }));
+    if (!c) c = await this.configs.save(this.configs.create({ id: 'default', shiftStart: SHIFT_START, graceMinutes: 10, halfDayMinutes: 240, weekOffDays: '0' }));
     return c;
   }
 
@@ -256,6 +262,7 @@ export class AttendanceRecordsService implements OnModuleInit {
       checkInTime: iso(r.checkInTime),
       checkOutTime: iso(r.checkOutTime),
       lateByMinutes: r.lateByMinutes,
+      shortByMinutes: this.shortBy(r),
       missedCheckout: r.missedCheckout,
       source: r.source,
       note: r.note,
@@ -267,7 +274,14 @@ export class AttendanceRecordsService implements OnModuleInit {
     return behind > cfg.graceMinutes ? behind : 0;
   }
 
-  async checkIn(user: AuthUser) {
+  /** How far a finished day fell short of the full 9h 15m. */
+  private shortBy(r: AttendanceRecord) {
+    if (!r.checkInTime || !r.checkOutTime) return 0;
+    return Math.max(0, SHIFT_MINUTES - Math.round((r.checkOutTime.getTime() - r.checkInTime.getTime()) / 60000));
+  }
+
+  /** Checking in needs a location, and starts location tracking for the day. */
+  async checkIn(user: AuthUser, fix: Fix) {
     const now = new Date();
     const today = istDay(now);
     const person = await this.users.findOneBy({ id: user.id });
@@ -276,13 +290,16 @@ export class AttendanceRecordsService implements OnModuleInit {
     const rec = await this.records.findOneBy({ userId: user.id, date: today });
     if (rec?.checkInTime) throw new ConflictException('You have already checked in today.');
     if (rec?.status === 'OnLeave') throw new ConflictException('You are on approved leave today.');
+    // Throws when the notice is not accepted or there is no location, so no check-in is saved without them.
+    await this.tracking.start(user, fix);
     const cfg = await this.config();
     const row = rec ?? this.records.create({ userId: user.id, date: today });
     Object.assign(row, { status: 'Present', checkInTime: now, checkOutTime: null, lateByMinutes: this.lateBy(now, cfg), missedCheckout: false, source: 'self' as AttendanceSource });
     return this.dto(await this.records.save(row));
   }
 
-  async checkOut(user: AuthUser) {
+  /** Checking out always works, with or without a location, and ends the tracking. */
+  async checkOut(user: AuthUser, fix: Fix = {}) {
     const now = new Date();
     const rec = await this.records.findOneBy({ userId: user.id, date: istDay(now) });
     if (!rec?.checkInTime) throw new ConflictException('Check in first.');
@@ -292,7 +309,9 @@ export class AttendanceRecordsService implements OnModuleInit {
     rec.checkOutTime = now;
     rec.status = minutes < cfg.halfDayMinutes ? 'HalfDay' : 'Present';
     rec.missedCheckout = false;
-    return this.dto(await this.records.save(rec));
+    const saved = await this.records.save(rec);
+    await this.tracking.finish(user, fix);
+    return this.dto(saved);
   }
 
   /** Today for the signed-in employee. Polled by the screen so the status stays live. */
@@ -313,6 +332,11 @@ export class AttendanceRecordsService implements OnModuleInit {
       canCheckIn: !rec?.checkInTime && rec?.status !== 'OnLeave',
       canCheckOut: !!rec?.checkInTime && !rec.checkOutTime,
       shiftStart: cfg.shiftStart,
+      shiftEnd: hmAfter(cfg.shiftStart, SHIFT_MINUTES),
+      shiftMinutes: SHIFT_MINUTES,
+      workMinutes: WORK_MINUTES,
+      lunchMinutes: LUNCH_MINUTES,
+      breakMinutes: BREAK_MINUTES,
       graceMinutes: cfg.graceMinutes,
     };
   }

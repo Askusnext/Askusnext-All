@@ -30,8 +30,8 @@ import LeadsPage from './views/LeadsPage';
 import RenewalsPage from './views/RenewalsPage';
 import UnifiedCalendarPage from './views/UnifiedCalendarPage';
 import TimesheetPage from './views/TimesheetPage';
+import TrackedHoursPage from './views/TrackedHoursPage';
 import AttendancePage from './views/AttendancePage';
-import WorkHoursPage from './views/WorkHoursPage';
 import UserManagementPage from './views/UserManagementPage';
 import PresencePage from './views/PresencePage';
 import LoansPage from './views/LoansPage';
@@ -222,8 +222,8 @@ export default function App() {
                 </RoleRoute></ProtectedRoute>
               } />
               <Route path="work-hours" element={
-                <ProtectedRoute><RoleRoute permission="timesheet">
-                  <WorkHoursPage />
+                <ProtectedRoute><RoleRoute adminOnly>
+                  <TrackedHoursPage />
                 </RoleRoute></ProtectedRoute>
               } />
               <Route path="presence" element={

@@ -7,14 +7,12 @@ import {
   PlusOutlined, DownloadOutlined, DeleteOutlined, SaveOutlined,
   FileExcelOutlined, UserOutlined, ClockCircleOutlined, LockOutlined,
   CalendarOutlined, CheckCircleOutlined, TeamOutlined,
-  EditOutlined, EyeOutlined, EnvironmentOutlined,
+  EditOutlined, EyeOutlined,
 } from '@ant-design/icons';
 import dayjs, { Dayjs } from 'dayjs';
 import isoWeek from 'dayjs/plugin/isoWeek';
 import { useAppSelector } from '../store';
 import { apiClient } from '../api/api';
-import WorkSessionPanel from '../components/WorkSessionPanel';
-import LiveTrackingPanel from '../components/LiveTrackingPanel';
 import type { UserRole } from '../types';
 import { isAdminRole } from '../access';
 
@@ -590,12 +588,12 @@ export default function TimesheetPage() {
       getWkDates(currentWkStart).forEach((d, i) => {
         if (i < 6) { // skip Sunday
           const k = fmtDate(d);
-          if (!days[k]) days[k] = { status: 'Present', hours: 8 };
+          if (!days[k]) days[k] = { status: 'Present', hours: 8.5 };
         }
       });
       return { ...r, days };
     }));
-    message.success('Filled Mon–Sat with Present / 8h');
+    message.success('Filled Mon–Sat with Present / 8.5h');
   };
 
   const totalHoursAll = allRows.reduce((s, r) => s + calcHours(r, dates), 0);
@@ -690,7 +688,7 @@ export default function TimesheetPage() {
             <Select value={filterRole} onChange={setFilterRole} style={{ width: 130 }} size="small"
               options={[{ label: 'All Roles', value: 'All' }, { label: 'Admin', value: 'Admin' }, { label: 'Employee', value: 'Employee' }, { label: 'Agent', value: 'Agent' }]} />
             <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
-              <Tooltip title="Fill Mon–Sat with Present / 8h for current week">
+              <Tooltip title="Fill Mon–Sat with Present / 8.5h for current week">
                 <Button size="small" icon={<CheckCircleOutlined />} onClick={fillDefaults}>
                   Fill Defaults
                 </Button>
@@ -760,17 +758,6 @@ export default function TimesheetPage() {
         />
       ),
     },
-    // Work sessions with location tracking need the real backend.
-    ...(LIVE ? [{
-      key: 'work',
-      label: <span><EnvironmentOutlined /> Work Session</span>,
-      children: <WorkSessionPanel />,
-    }] : []),
-    ...(LIVE && userRole !== 'Agent' ? [{
-      key: 'live',
-      label: <span><TeamOutlined /> Live Tracking</span>,
-      children: <LiveTrackingPanel />,
-    }] : []),
   ];
 
   return (

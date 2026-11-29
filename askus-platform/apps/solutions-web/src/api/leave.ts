@@ -1,3 +1,4 @@
+import type { Fix } from './attendance';
 import { BASE, STAFF_KEYS, authFetch } from './session';
 
 /** Office attendance, leave and holidays, stored in the central AskUs API (PostgreSQL). */
@@ -24,6 +25,11 @@ export interface TodayStatus {
   canCheckIn: boolean;
   canCheckOut: boolean;
   shiftStart: string;
+  shiftEnd: string;
+  shiftMinutes: number;
+  workMinutes: number;
+  lunchMinutes: number;
+  breakMinutes: number;
   graceMinutes: number;
 }
 
@@ -34,6 +40,7 @@ export interface AttendanceRecord {
   checkInTime: string | null;
   checkOutTime: string | null;
   lateByMinutes: number;
+  shortByMinutes: number;
   missedCheckout: boolean;
   source: 'self' | 'admin' | 'leave' | 'system';
   note: string | null;
@@ -85,8 +92,8 @@ const call = <T,>(path: string, method = 'GET', body?: unknown) => authFetch<T>(
 export const leaveApi = {
   // Attendance
   today: () => call<TodayStatus>('/attendance/today'),
-  checkIn: () => call<AttendanceRecord>('/attendance/check-in', 'POST'),
-  checkOut: () => call<AttendanceRecord>('/attendance/check-out', 'POST'),
+  checkIn: (fix: Fix) => call<AttendanceRecord>('/attendance/check-in', 'POST', fix),
+  checkOut: (fix: Fix) => call<AttendanceRecord>('/attendance/check-out', 'POST', fix),
   myRecord: (from: string, to: string) => call<{ from: string; to: string; records: AttendanceRecord[]; summary: Summary }>(`/attendance/my-record?from=${from}&to=${to}`),
   register: (month: string) => call<Register>(`/attendance/register?month=${month}`),
   lateReport: (month: string) => call<LateReport>(`/attendance/late-report?month=${month}`),

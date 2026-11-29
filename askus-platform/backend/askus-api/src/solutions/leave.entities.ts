@@ -180,7 +180,7 @@ export class AttendanceConfig {
   id: string;
 
   /** HH:mm, India time. */
-  @Column({ default: '09:30' })
+  @Column({ default: '09:00' })
   shiftStart: string;
 
   @Column({ type: 'int', default: 10 })
