@@ -32,13 +32,6 @@ export class VerifyOtpDto extends RequestOtpDto {
   otherCode?: string;
 }
 
-export class LoginPasswordDto extends RequestOtpDto {
-  @IsString()
-  @MinLength(1)
-  @MaxLength(128)
-  password: string;
-}
-
 export class RefreshDto {
   @IsString()
   @MinLength(20)

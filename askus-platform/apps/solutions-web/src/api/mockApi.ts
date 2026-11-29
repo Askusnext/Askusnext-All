@@ -103,7 +103,7 @@ export const userApi = {
       const aadhaarBackKey = data.aadhaarBack ? await uploadToStorage(data.aadhaarBack, apiClient.getAadhaarUploadUrl, 'Aadhaar back') : undefined;
       const panKey = data.panImage ? await uploadToStorage(data.panImage, apiClient.getPanUploadUrl, 'PAN front') : undefined;
       const panBackKey = data.panBackImage ? await uploadToStorage(data.panBackImage, apiClient.getPanUploadUrl, 'PAN back') : undefined;
-      const u = await apiClient.createUser({ name: data.name, email: data.email, mobile: data.mobile, role: data.role, aadhaarKey, aadhaarBackKey, panNumber: data.panNumber || undefined, panKey, panBackKey, permissions: data.permissions, password: data.password || undefined });
+      const u = await apiClient.createUser({ name: data.name, email: data.email, mobile: data.mobile, role: data.role, aadhaarKey, aadhaarBackKey, panNumber: data.panNumber || undefined, panKey, panBackKey, permissions: data.permissions });
       return { ...u, isActive: u.approvalStatus !== 'PENDING', createdAt: new Date().toISOString() };
     }
     await delay(300);
@@ -235,18 +235,6 @@ export const userApi = {
     saveManagedUsers(list);
   },
 
-  resetPassword: async (id: string, newPassword: string): Promise<void> => {
-    if (USE_REAL_API) {
-      await apiClient.setUserPassword(id, newPassword);
-      return;
-    }
-    await delay(250);
-    const list = loadManagedUsers();
-    const idx = list.findIndex(u => u.id === id);
-    if (idx === -1) throw new Error('User not found');
-    list[idx].password = newPassword;
-    saveManagedUsers(list);
-  },
 };
 
 // Validate a managed user's account credentials (mock mode).
@@ -429,10 +417,6 @@ const mockImpl = {
     await delay(600);
     return { success: true, sessionId: 'mock-session-' + Date.now(), message: 'OTP sent' };
   },
-
-  // Demo mode only: the password form reuses the credential check below.
-  loginWithPassword: (identifier: string, password: string): Promise<AuthResponse> =>
-    mockImpl.verifyOTP(identifier, password, ''),
 
   verifyOTP: async (emailOrMobile: string, otpOrPassword: string, sessionId: string, _other?: OtherContact): Promise<AuthResponse> => {
     await delay(800);
@@ -635,8 +619,6 @@ export const api: typeof mockImpl & {
       },
       verifyOTP: (identifier: string, code: string, _sessionId: string, other?: OtherContact) =>
         apiClient.verifyOtp(identifier, code, other),
-      loginWithPassword: (identifier: string, password: string) =>
-        apiClient.loginWithPassword(identifier, password),
 
       // Dashboard
       getKPIs:         () => apiClient.getKPIs(),

@@ -15,7 +15,6 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { createHash, createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'crypto';
 import { IsNull, MoreThan, Repository } from 'typeorm';
 import { normalizeIdentifier } from '../common/identifier';
-import { verifyAgainstDummy, verifyPassword } from '../common/password';
 import { Role } from '../common/roles';
 import { ActivityService } from '../activity/activity.service';
 import { AuditService } from '../audit/audit.service';
@@ -27,8 +26,6 @@ const OTP_MAX_ATTEMPTS = 5;
 // A sign-in lasts 12 hours in total: refresh rotation never extends it.
 const REFRESH_TTL_MS = 12 * 60 * 60 * 1000;
 const ACCESS_TTL_SECONDS = 15 * 60;
-const PASSWORD_MAX_FAILURES = 5;
-const PASSWORD_LOCK_MS = 15 * 60 * 1000;
 
 const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');
 
@@ -65,7 +62,6 @@ export class IdentityService implements OnApplicationBootstrap {
   async onApplicationBootstrap() {
     if (this.config.get<string>('DUMMY_OTP_CODE')) this.logger.warn('DUMMY_OTP_CODE is set: logins use a fixed test code. Do not use this for real customers.');
     const seeds: [string, Role[]][] = [
-      ['SUPER_ADMIN_IDENTIFIER', [Role.SuperAdmin]],
       ['ADMIN_IDENTIFIERS', [Role.Admin]],
       ['EMPLOYEE_IDENTIFIERS', [Role.Employee]],
       ['AGENT_IDENTIFIERS', [Role.Agent]],
@@ -212,6 +208,8 @@ export class IdentityService implements OnApplicationBootstrap {
       user = await this.users.save(user);
     }
 
+    await this.grantSuperAdmin(user);
+
     if (user.approvalStatus === 'PENDING' && user.roles.some((r) => r !== Role.Customer)) throw new ForbiddenException('Awaiting Super Admin approval');
     if (!user.isActive) throw new ForbiddenException('Account disabled');
 
@@ -223,41 +221,19 @@ export class IdentityService implements OnApplicationBootstrap {
     return this.issueTokens(user, randomUUID());
   }
 
-  // Mobile number (or email) + password. One generic error for every failure so the response
-  // never reveals whether an account exists; repeated failures lock the account for a while.
-  async loginWithPassword(rawIdentifier: string, password: string) {
-    const identifier = normalizeIdentifier(rawIdentifier);
-    const user = await this.users
-      .createQueryBuilder('u')
-      .addSelect('u.passwordHash')
-      .where(identifier.includes('@') ? 'u.email = :id' : 'u.mobile = :id', { id: identifier })
-      .getOne();
-
-    if (!user || !user.passwordHash || !user.isActive) {
-      await verifyAgainstDummy(password);
-      throw new UnauthorizedException('Invalid credentials');
-    }
-    if (user.lockedUntil && user.lockedUntil > new Date()) {
-      throw new HttpException('Too many failed attempts. Try again later.', HttpStatus.TOO_MANY_REQUESTS);
-    }
-
-    if (!(await verifyPassword(password, user.passwordHash))) {
-      user.failedLogins += 1;
-      if (user.failedLogins >= PASSWORD_MAX_FAILURES) {
-        user.lockedUntil = new Date(Date.now() + PASSWORD_LOCK_MS);
-        user.failedLogins = 0;
-      }
-      await this.users.save(user);
-      throw new UnauthorizedException('Invalid credentials');
-    }
-
-    if (user.failedLogins !== 0 || user.lockedUntil) {
-      user.failedLogins = 0;
-      user.lockedUntil = null;
-      await this.users.save(user);
-    }
-    await this.audit.log({ actorId: user.id, action: 'auth.login.password', resource: `user:${user.id}` });
-    return this.issueTokens(user, randomUUID());
+  /**
+   * Super Admin is never created at startup. It goes only to the account that has proved, by OTP, both an email
+   * and a mobile number listed in SUPER_ADMIN_IDENTIFIER.
+   */
+  private async grantSuperAdmin(user: User) {
+    if (!user.emailVerifiedAt || !user.mobileVerifiedAt || !user.email || !user.mobile) return;
+    if (user.roles.includes(Role.SuperAdmin)) return;
+    const listed = (this.config.get<string>('SUPER_ADMIN_IDENTIFIER') ?? '')
+      .split(',').map((v) => v.trim()).filter(Boolean).map(normalizeIdentifier);
+    if (!listed.includes(user.email) || !listed.includes(user.mobile)) return;
+    user.roles = [...user.roles, Role.SuperAdmin];
+    await this.users.save(user);
+    await this.audit.log({ actorId: user.id, action: 'auth.super_admin.granted', resource: `user:${user.id}` });
   }
 
   async refresh(refreshToken: string) {

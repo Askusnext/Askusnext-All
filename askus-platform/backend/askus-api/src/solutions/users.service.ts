@@ -4,7 +4,6 @@ import { randomUUID } from 'crypto';
 import { Repository } from 'typeorm';
 import { AuthUser } from '../common/access';
 import { normalizeIdentifier } from '../common/identifier';
-import { hashPassword } from '../common/password';
 import { PERMISSIONS, Role } from '../common/roles';
 import { AuditService } from '../audit/audit.service';
 import { User } from '../identity/identity.entities';
@@ -228,9 +227,9 @@ export class UsersService {
         fullName: body.name,
         email,
         mobile,
-        // Contacts entered by an Admin/Super Admin are trusted, so no first-time OTP check is needed.
-        emailVerifiedAt: new Date(),
-        mobileVerifiedAt: mobile ? new Date() : null,
+        // The person proves both contacts with an OTP on each at their first sign-in.
+        emailVerifiedAt: null,
+        mobileVerifiedAt: null,
         roles: [FROM_TMS[body.role]],
         permissions,
         aadhaarKey: body.aadhaarKey,
@@ -242,7 +241,6 @@ export class UsersService {
         // Admins need a Super Admin's sign-off; Super Admin creations are live immediately.
         approvalStatus: isSuper ? 'APPROVED' : 'PENDING',
         isActive: isSuper,
-        passwordHash: body.password ? await hashPassword(body.password) : null,
       }),
     );
     await this.audit.log({
@@ -326,16 +324,6 @@ export class UsersService {
     return toTmsUser(user);
   }
 
-  // Sets (or replaces) a user's password and clears any lockout.
-  async setPassword(actor: AuthUser, id: string, password: string) {
-    const user = await this.getManaged(actor, id);
-    user.passwordHash = await hashPassword(password);
-    user.failedLogins = 0;
-    user.lockedUntil = null;
-    await this.users.save(user);
-    return { message: 'Password updated' };
-  }
-
   async setPermissions(actor: AuthUser, id: string, permissions: string[]) {
     const user = await this.getManaged(actor, id);
     user.permissions = this.cleanPermissions(toTmsRole(user.roles) as StaffRole, permissions);
@@ -355,9 +343,8 @@ export class UsersService {
     if (body.name !== undefined) user.fullName = body.name;
     if (body.mobile !== undefined) {
       const mobile = normalizeIdentifier(body.mobile);
-      // Admin-entered contacts are trusted; with the email already on file, the next sign-in is email OTP only.
-      if (mobile !== user.mobile) user.mobileVerifiedAt = new Date();
-      if (user.email && !user.emailVerifiedAt) user.emailVerifiedAt = new Date();
+      // A changed number is unproven, so the next sign-in asks for an OTP on both contacts again.
+      if (mobile !== user.mobile) user.mobileVerifiedAt = null;
       user.mobile = mobile;
     }
     const wasAdmin = toTmsRole(user.roles) === 'Admin';

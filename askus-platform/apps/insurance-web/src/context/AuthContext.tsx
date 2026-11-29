@@ -26,8 +26,6 @@ type Ctx = {
   requestOtp: (identifier: string, otherIdentifier?: string) => Promise<OtpRequestResult>
   /** `otherCode` is the second code of a first sign-in. */
   confirmOtp: (code: string, otherCode?: string) => Promise<void>
-  /** Email or mobile + password, for accounts that have a password set. */
-  loginWithPassword: (identifier: string, password: string) => Promise<void>
   logout: () => Promise<void>
   /** Re-reads the profile after it was edited elsewhere. */
   reload: () => Promise<void>
@@ -97,10 +95,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!ident) throw new Error('Enter a new OTP request first.')
       const second = otherCode ? { identifier: other || undefined, code: otherCode } : undefined
       tokenStore.set(await api.auth.verifyOtp(ident, code, second))
-      await reload()
-    },
-    async loginWithPassword(identifier, password) {
-      tokenStore.set(await api.auth.loginPassword(toIdentifier(identifier), password))
       await reload()
     },
     async logout() {

@@ -5,12 +5,11 @@ import { authMessage, useAuth } from '../context/AuthContext'
 
 /**
  * Customer sign-in, same look and flow as the solutions-web staff login (StaffLoginModal):
- * a one-time code to an email or mobile number, or a password. One AskUs account across all AskUs services.
+ * a one-time code (OTP) only, to an email or mobile number. One AskUs account across all AskUs services.
  * A first sign-in also asks for the other contact and verifies both (SMS + email); later codes go to email only.
  * `onClose('done')` fires once the user is signed in; `onClose('cancel')` when they dismiss it.
  */
 
-type Mode = 'otp' | 'password'
 const RESEND_SECONDS = 30
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 const MOBILE = /^(\+91|0)?[6-9]\d{9}$/
@@ -28,9 +27,6 @@ const svg = (d: React.ReactNode, size = 18, sw = 1.8) => (
 const Icon = {
   mail: svg(<><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="m3.5 7 8.5 6 8.5-6" /></>),
   phone: svg(<><rect x="7" y="3" width="10" height="18" rx="2.5" /><path d="M11 18h2" /></>),
-  lock: svg(<><rect x="4.5" y="10.5" width="15" height="10" rx="2.5" /><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" /></>),
-  eye: svg(<><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></>),
-  eyeOff: svg(<><path d="M3 3l18 18" /><path d="M10.6 5.6A10.4 10.4 0 0 1 12 5.5c6.5 0 10 6.5 10 6.5a17 17 0 0 1-3.2 4M6.6 6.6A16.6 16.6 0 0 0 2 12s3.5 6.5 10 6.5a9.7 9.7 0 0 0 4.4-1" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" /></>),
   check: svg(<path d="m5 12.5 4.5 4.5L19 7.5" />, 14, 2.4),
   close: svg(<path d="M6 6l12 12M18 6 6 18" />, 18, 2),
 }
@@ -85,11 +81,8 @@ function OtpBoxes({ digits, onChange, disabled, firstRef }: { digits: string[]; 
 }
 
 export default function AuthModal({ onClose }: { onClose: (reason?: 'done' | 'cancel') => void }) {
-  const { user, requestOtp, confirmOtp, loginWithPassword } = useAuth()
-  const [mode, setMode] = useState<Mode>('otp')
+  const { user, requestOtp, confirmOtp } = useAuth()
   const [identifier, setIdentifier] = useState('')
-  const [password, setPassword] = useState('')
-  const [showPw, setShowPw] = useState(false)
   const [digits, setDigits] = useState<string[]>(Array(6).fill(''))
   const [codeSent, setCodeSent] = useState(false)
   const [cooldown, setCooldown] = useState(0)
@@ -121,7 +114,7 @@ export default function AuthModal({ onClose }: { onClose: (reason?: 'done' | 'ca
     const t = setTimeout(() => setCooldown((c) => c - 1), 1000)
     return () => clearTimeout(t)
   }, [cooldown])
-  useEffect(() => { idRef.current?.focus() }, [mode])
+  useEffect(() => { idRef.current?.focus() }, [])
   useEffect(() => { if (codeSent) firstDigitRef.current?.focus() }, [codeSent])
 
   const run = async (fn: () => Promise<void>, onFail?: () => void) => {
@@ -152,27 +145,21 @@ export default function AuthModal({ onClose }: { onClose: (reason?: 'done' | 'ca
 
   // Submit as soon as the sixth digit lands (a first sign-in has a second code, so it waits for the button).
   useEffect(() => {
-    if (mode === 'otp' && codeSent && !dual && code.length === 6 && !busy) void verify(code)
+    if (codeSent && !dual && code.length === 6 && !busy) void verify(code)
   }, [code]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (mode === 'otp') {
-      if (!codeSent) return void sendCode()
-      if (code.length < 6) return setError('Enter the 6-digit code')
-      if (dual && !/^\d{6}$/.test(otherCode.trim())) return setError('Enter the 6-digit code sent to your ' + (kind === 'email' ? 'mobile' : 'email'))
-      return void verify(code)
-    }
-    if (kind === 'none') return setError('Enter a valid email address or 10-digit mobile number')
-    if (!password) return setError('Enter your password')
-    void run(() => loginWithPassword(identifier, password))
+    if (!codeSent) return void sendCode()
+    if (code.length < 6) return setError('Enter the 6-digit code')
+    if (dual && !/^\d{6}$/.test(otherCode.trim())) return setError('Enter the 6-digit code sent to your ' + (kind === 'email' ? 'mobile' : 'email'))
+    return void verify(code)
   }
 
   const resetCode = () => { setCodeSent(false); setDigits(Array(6).fill('')); setNeeds(null); setOtherId(''); setOtherCode(''); setDual(false); setError('') }
-  const switchMode = (m: Mode) => { setMode(m); setPassword(''); resetCode() }
 
-  const entering = mode === 'otp' && codeSent
-  const cta = busy ? 'Please wait…' : mode === 'otp' ? (codeSent ? 'Verify & sign in' : 'Send OTP') : 'Sign in'
+  const entering = codeSent
+  const cta = busy ? 'Please wait…' : codeSent ? 'Verify & sign in' : 'Send OTP'
 
   return (
     <div className="slm-overlay" onMouseDown={close}>
@@ -199,13 +186,6 @@ export default function AuthModal({ onClose }: { onClose: (reason?: 'done' | 'ca
               : 'Sign in or create your account to buy, renew and track your policies.'}
           </p>
 
-          {!entering && (
-            <div className="slm-seg" role="tablist" aria-label="Sign-in method">
-              <button type="button" role="tab" aria-selected={mode === 'otp'} className={mode === 'otp' ? 'on' : ''} onClick={() => switchMode('otp')}>OTP</button>
-              <button type="button" role="tab" aria-selected={mode === 'password'} className={mode === 'password' ? 'on' : ''} onClick={() => switchMode('password')}>Password</button>
-            </div>
-          )}
-
           <form onSubmit={submit} noValidate>
             {!entering && (
               <>
@@ -216,7 +196,7 @@ export default function AuthModal({ onClose }: { onClose: (reason?: 'done' | 'ca
                     placeholder="you@example.com or mobile" value={identifier}
                     onChange={(e) => { setIdentifier(e.target.value); setNeeds(null); setOtherId(''); setError('') }} />
                 </div>
-                {mode === 'otp' && needs && (
+                {needs && (
                   <>
                     <label className="slm-label" htmlFor="slm-other">{needs === 'email' ? 'Email address' : 'Mobile number'} (verified on first sign-in)</label>
                     <div className="slm-field">
@@ -228,20 +208,6 @@ export default function AuthModal({ onClose }: { onClose: (reason?: 'done' | 'ca
                     </div>
                   </>
                 )}
-              </>
-            )}
-
-            {mode === 'password' && (
-              <>
-                <label className="slm-label" htmlFor="slm-pw">Password</label>
-                <div className="slm-field">
-                  <span className="slm-ico">{Icon.lock}</span>
-                  <input id="slm-pw" className="slm-input" type={showPw ? 'text' : 'password'} autoComplete="current-password"
-                    placeholder="Enter your password" value={password} onChange={(e) => { setPassword(e.target.value); setError('') }} />
-                  <button type="button" className="slm-eye" aria-label={showPw ? 'Hide password' : 'Show password'} onClick={() => setShowPw((s) => !s)}>
-                    {showPw ? Icon.eyeOff : Icon.eye}
-                  </button>
-                </div>
               </>
             )}
 
@@ -310,11 +276,6 @@ const CSS = `
 .slm .slm-linkbtn{ background:var(--brand); border:none; border-radius:6px; padding:4px 8px; color:#fff; font:inherit; font-weight:500; cursor:pointer; }
 .slm .slm-linkbtn:hover:not(:disabled){ background:var(--brand-hover); } .slm .slm-linkbtn:disabled{ opacity:.5; cursor:default; }
 
-.slm-seg{ display:grid; grid-template-columns:1fr 1fr; gap:4px; padding:4px; margin-bottom:20px; border-radius:12px; background:#eff6ff; }
-.slm .slm-seg button{ border:1.5px solid transparent; background:transparent; padding:8px 6px; border-radius:9px; font:inherit; font-size:14px; font-weight:500; color:#475569; cursor:pointer; transition:background .15s, color .15s, box-shadow .15s; }
-.slm .slm-seg button:hover:not(.on){ background:#dbeafe; color:#1d4ed8; }
-.slm .slm-seg button.on{ background:#fff; border-color:#bfdbfe; color:#1d4ed8; font-weight:600; box-shadow:0 1px 3px rgba(29,78,216,.15); }
-
 .slm-label{ display:block; margin:0 0 7px; font-size:13px; font-weight:600; color:#2a3a52; }
 .slm-field{ position:relative; display:flex; align-items:center; margin-bottom:16px; border:1.5px solid var(--line); border-radius:12px; background:#fff; transition:border-color .15s, box-shadow .15s; }
 .slm-field:focus-within{ border-color:#1d4ed8; box-shadow:0 0 0 4px rgba(29,78,216,.16); }
@@ -323,8 +284,6 @@ const CSS = `
 .slm-input:focus-visible{ outline:none; }
 .slm-input::placeholder{ color:#64748b; }
 .slm-input:-webkit-autofill,.slm-input:-webkit-autofill:hover,.slm-input:-webkit-autofill:focus{ -webkit-box-shadow:0 0 0 1000px #fff inset; -webkit-text-fill-color:var(--ink); transition:background-color 9999s ease-out 0s; }
-.slm .slm-eye{ flex:none; width:44px; height:44px; margin-right:2px; border:none; background:var(--brand); color:#fff; cursor:pointer; display:grid; place-items:center; border-radius:10px; }
-.slm .slm-eye:hover{ background:var(--brand-hover); }
 
 .slm-otp{ display:grid; grid-template-columns:repeat(6,1fr); gap:10px; margin:2px 0 14px; }
 .slm-otp-box{ width:100%; aspect-ratio:1/1.12; text-align:center; font:inherit; font-size:24px; font-weight:700; color:var(--ink); border:1.5px solid var(--line); border-radius:12px; background:#fff; outline:none; transition:border-color .15s, box-shadow .15s; caret-color:#1d4ed8; }

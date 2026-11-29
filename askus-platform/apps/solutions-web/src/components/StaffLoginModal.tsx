@@ -288,12 +288,12 @@ function StatusNotice({ status, who, onRetry, onDone }: { status: 'PENDING' | 'R
 }
 
 // Staff sign-in dialog shared by the landing page and the site chrome.
-// Live (API) mode: one-time code to an email or mobile number, or a password.
+// Live (API) mode: one-time code (OTP) only, to an email or mobile number.
 // Demo mode (no API configured): the original username + password form.
 export default function StaffLoginModal({ open, onClose, contact }: { open: boolean; onClose: () => void; contact: ReactNode }) {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
-  const [mode, setMode] = useState<Mode>(USE_REAL_API ? 'otp' : 'password');
+  const mode: Mode = USE_REAL_API ? 'otp' : 'password';
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
@@ -325,7 +325,6 @@ export default function StaffLoginModal({ open, onClose, contact }: { open: bool
     setIdentifier(''); setPassword(''); setShowPw(false); setDigits(Array(6).fill(''));
     setCodeSent(false); setCooldown(0); setBusy(false); setError(''); setAccess(null); setBlocked(null);
     setNeeds(null); setOtherId(''); setOtherCode(''); setDual(false); setEmailHint('');
-    setMode(USE_REAL_API ? 'otp' : 'password');
   }, []);
 
   useEffect(() => { if (!open) reset(); }, [open, reset]);
@@ -413,10 +412,8 @@ export default function StaffLoginModal({ open, onClose, contact }: { open: bool
     }
     if (!validId()) return void setError(USE_REAL_API ? 'Enter a valid email address or 10-digit phone number' : 'Enter your username');
     if (!password) return void setError('Enter your password');
-    return void run(async () => { finish(await api.loginWithPassword(cleanId(), password)); });
+    return void run(async () => { finish(await api.verifyOTP(cleanId(), password, '')); });
   };
-
-  const switchMode = (m: Mode) => { setMode(m); setError(''); setCodeSent(false); setDigits(Array(6).fill('')); setPassword(''); setNeeds(null); setOtherId(''); setOtherCode(''); setDual(false); };
 
   if (!open) return null;
 
@@ -453,13 +450,6 @@ export default function StaffLoginModal({ open, onClose, contact }: { open: bool
               ? <>We sent a 6-digit code to <strong>{dual ? 'your mobile and email' : emailHint || cleanId()}</strong>. <button type="button" className="slm-linkbtn" onClick={() => { setCodeSent(false); setDigits(Array(6).fill('')); setNeeds(null); setOtherId(''); setOtherCode(''); setDual(false); setError(''); }}>Change</button></>
               : 'Access is provisioned by an Admin or Super Admin.'}
           </p>
-
-          {USE_REAL_API && !(mode === 'otp' && codeSent) && (
-            <div className="slm-seg" role="tablist" aria-label="Sign-in method">
-              <button type="button" role="tab" aria-selected={mode === 'otp'} className={mode === 'otp' ? 'on' : ''} onClick={() => switchMode('otp')}>OTP</button>
-              <button type="button" role="tab" aria-selected={mode === 'password'} className={mode === 'password' ? 'on' : ''} onClick={() => switchMode('password')}>Password</button>
-            </div>
-          )}
 
           <form onSubmit={submit} noValidate>
             {!(mode === 'otp' && codeSent) && (
@@ -569,11 +559,6 @@ const CSS = `
 .slm-sub strong{ color:var(--ink); word-break:break-all; }
 .slm-linkbtn{ background:var(--brand); border:none; border-radius:6px; padding:4px 8px; color:#fff; font:inherit; font-weight:500; cursor:pointer; }
 .slm-linkbtn:hover:not(:disabled){ background:var(--brand-hover); } .slm-linkbtn:disabled{ opacity:.5; cursor:default; }
-
-.slm-seg{ display:grid; grid-template-columns:1fr 1fr; gap:4px; padding:4px; margin-bottom:20px; border-radius:12px; background:#eff6ff; }
-.slm-seg button{ border:1.5px solid transparent; background:transparent; padding:8px 6px; border-radius:9px; font:inherit; font-size:14px; font-weight:500; color:#475569; cursor:pointer; transition:background .15s, color .15s, box-shadow .15s; }
-.slm-seg button:hover:not(.on){ background:#dbeafe; color:#1d4ed8; }
-.slm-seg button.on{ background:#fff; border-color:#bfdbfe; color:#1d4ed8; font-weight:600; box-shadow:0 1px 3px rgba(29,78,216,.15); }
 
 .slm-label{ display:block; margin:0 0 7px; font-size:13px; font-weight:600; color:#2a3a52; }
 .slm-field{ position:relative; display:flex; align-items:center; margin-bottom:16px; border:1.5px solid var(--line); border-radius:12px; background:#fff; transition:border-color .15s, box-shadow .15s; }

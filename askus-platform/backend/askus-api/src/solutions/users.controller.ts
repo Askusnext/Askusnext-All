@@ -45,12 +45,6 @@ class CreateStaffDto {
   @IsArray()
   @IsIn(PERMISSIONS, { each: true })
   permissions?: string[];
-
-  @IsOptional()
-  @IsString()
-  @MinLength(8)
-  @MaxLength(128)
-  password?: string;
 }
 
 class AadhaarUploadDto {
@@ -111,13 +105,6 @@ class ReviewDto {
   @IsArray()
   @IsIn(PERMISSIONS, { each: true })
   permissions?: string[];
-}
-
-class SetPasswordDto {
-  @IsString()
-  @MinLength(8)
-  @MaxLength(128)
-  password: string;
 }
 
 class UpdateStaffDto {
@@ -231,11 +218,6 @@ export class UsersController {
   @Put(':id/permissions')
   setPermissions(@CurrentUser() actor: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: PermissionsDto) {
     return this.users.setPermissions(actor, id, dto.permissions);
-  }
-
-  @Put(':id/password')
-  setPassword(@CurrentUser() actor: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: SetPasswordDto) {
-    return this.users.setPassword(actor, id, dto.password);
   }
 
   @Delete(':id')

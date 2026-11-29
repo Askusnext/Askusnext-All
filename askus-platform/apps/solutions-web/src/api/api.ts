@@ -4,7 +4,7 @@
 import type {
   Ticket, DashboardKPIs, PaginatedResponse, AuthResponse, User,
 } from '../types';
-import { BASE, STAFF_KEYS, authFetch, requestOtp, signInWithOtp, signInWithPassword, type OtherContact } from './session';
+import { BASE, STAFF_KEYS, authFetch, requestOtp, signInWithOtp, type OtherContact } from './session';
 import type { Me } from './session';
 
 // The code was valid but the person has no staff role yet. Carries the short-lived token (in memory
@@ -84,10 +84,6 @@ export const apiClient = {
     return toStaffAuth(token, me);
   },
 
-  loginWithPassword: async (identifier: string, password: string): Promise<AuthResponse> => {
-    const { token, me } = await signInWithPassword(STAFF_KEYS, identifier, password);
-    return toStaffAuth(token, me);
-  },
 
   // ── Dashboard ──────────────────────────────────────────────────────────────
   getKPIs: () =>
@@ -159,7 +155,7 @@ export const apiClient = {
   getUsers: () =>
     get<User[]>('/users'),
 
-  createUser: (data: { name: string; email: string; mobile: string; role: string; aadhaarKey: string; aadhaarBackKey: string; panNumber: string; panKey: string; panBackKey: string; permissions?: string[]; password?: string }) =>
+  createUser: (data: { name: string; email: string; mobile: string; role: string; aadhaarKey: string; aadhaarBackKey: string; panNumber: string; panKey: string; panBackKey: string; permissions?: string[] }) =>
     post<User>('/users', data),
 
   getAadhaarUploadUrl: (contentType: string, size: number) =>
@@ -186,8 +182,6 @@ export const apiClient = {
   setUserPermissions: (id: string, permissions: string[]) =>
     put<User>(`/users/${id}/permissions`, { permissions }),
 
-  setUserPassword: (id: string, password: string) =>
-    put<{ message: string }>(`/users/${id}/password`, { password }),
 
   updateUser: (id: string, data: { name?: string; mobile?: string; role?: string }) =>
     put<User>(`/users/${id}`, data),
