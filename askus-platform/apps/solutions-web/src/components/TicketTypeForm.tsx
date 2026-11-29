@@ -106,7 +106,7 @@ function InsuranceFields() {
           </Select>
         </Form.Item>
 
-        <Form.Item name="lastInsuranceAmount" label="Last Insurance Amount (INR)" style={{ marginBottom: 14 }}>
+        <Form.Item name="lastInsuranceAmount" label="Current Insurance Amount (INR)" style={{ marginBottom: 14 }}>
           <InputNumber style={fullWidth} min={0} placeholder="Optional" />
         </Form.Item>
       </div>

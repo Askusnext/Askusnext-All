@@ -260,7 +260,7 @@ export default function TicketDetailPage() {
           <VRow label="GST (18%)" value={`₹${ticket.policy.gst.toLocaleString('en-IN')}`} />
           <VRow label="Total Premium" value={<strong>₹{ticket.policy.totalPremium.toLocaleString('en-IN')}</strong>} />
           <VRow label="NCB %" value={`${ticket.policy.ncbPercent}%`} />
-          <VRow label="Last Insurance Amount" value={ticket.policy.lastInsuranceAmount ? `₹${ticket.policy.lastInsuranceAmount.toLocaleString('en-IN')}` : undefined} />
+          <VRow label="Current Insurance Amount" value={ticket.policy.lastInsuranceAmount ? `₹${ticket.policy.lastInsuranceAmount.toLocaleString('en-IN')}` : undefined} />
           <VRow label="Start Date" value={new Date(ticket.policy.startDate).toLocaleDateString('en-IN')} />
           <VRow label="Expiry Date" value={
             <span style={{ color: expiryDays <= 0 ? '#cf1322' : expiryDays <= 30 ? '#d46b08' : undefined, fontWeight: expiryDays <= 30 ? 600 : 400 }}>
@@ -279,7 +279,7 @@ export default function TicketDetailPage() {
         <div>
           <SectionTitle>💳 Payment Details</SectionTitle>
           <VRow label="Amount" value={`₹${ticket.payment.amount.toLocaleString('en-IN')}`} />
-          <VRow label="Status" value={<PaymentStatusTag status={ticket.payment.paymentStatus} />} />
+          {!isInsurance && <VRow label="Status" value={<PaymentStatusTag status={ticket.payment.paymentStatus} />} />}
           <VRow label="Mode" value={ticket.payment.paymentMode} />
           <VRow label="Transaction ID" value={ticket.payment.transactionId} />
           <VRow label="Paid On" value={ticket.payment.paidAt ? new Date(ticket.payment.paidAt).toLocaleDateString('en-IN') : undefined} />
@@ -482,7 +482,7 @@ export default function TicketDetailPage() {
       </div>
 
       <div style={grid2}>
-        <Form.Item name="lastInsuranceAmount" label={<span style={fl}>Last Insurance Amount (₹)</span>} style={{ marginBottom:12 }}>
+        <Form.Item name="lastInsuranceAmount" label={<span style={fl}>Current Insurance Amount (₹)</span>} style={{ marginBottom:12 }}>
           <InputNumber style={fw} min={0} placeholder="Optional" />
         </Form.Item>
       </div>
@@ -613,8 +613,8 @@ export default function TicketDetailPage() {
                 </span>
               </div>
               <div style={{ display:'flex', justifyContent:'space-between', padding:'5px 0' }}>
-                <span style={{ color:'#475569' }}>Payment</span>
-                <PaymentStatusTag status={ticket.payment.paymentStatus} />
+                <span style={{ color:'#475569' }}>Current amount</span>
+                <span style={{ fontWeight:600 }}>{ticket.policy.lastInsuranceAmount ? `₹${ticket.policy.lastInsuranceAmount.toLocaleString('en-IN')}` : '—'}</span>
               </div>
             </div>
           </Card>
