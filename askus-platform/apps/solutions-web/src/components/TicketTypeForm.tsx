@@ -1,5 +1,6 @@
 import React from 'react';
 import { DatePicker, Form, Input, InputNumber, Select } from 'antd';
+import dayjs from 'dayjs';
 import type { TicketType } from '../types';
 
 const labelStyle: React.CSSProperties = {
@@ -200,10 +201,6 @@ function GeneralFields() {
           </Select>
         </Form.Item>
 
-        <Form.Item name="generalAssignedTeam" label="Assigned Team" style={{ marginBottom: 14 }}>
-          <Input placeholder="Design, Accounts, Ops..." style={inputStyle} />
-        </Form.Item>
-
         <Form.Item name="generalRequestTitle" label="Request Title" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
           <Input placeholder="Short title" style={inputStyle} />
         </Form.Item>
@@ -216,32 +213,21 @@ function GeneralFields() {
           <Input placeholder="Name" style={inputStyle} />
         </Form.Item>
 
-        <Form.Item name="generalTargetDate" label="Target Date" style={{ marginBottom: 14 }}>
-          <DatePicker style={fullWidth} format="DD/MM/YYYY" />
-        </Form.Item>
-
         <Form.Item name="generalBudgetAmount" label="Budget (INR)" style={{ marginBottom: 14 }}>
           <InputNumber style={fullWidth} placeholder="0" />
         </Form.Item>
 
-        <Form.Item name="generalRemarks" label="Remarks" style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
-          <Input.TextArea rows={3} style={{ ...inputStyle, resize: 'none' }} placeholder="Additional remarks" />
-        </Form.Item>
       </div>
     </div>
   );
 }
 
-function DailyActivityFields() {
+function DailyActivityFields({ isEdit }: { isEdit: boolean }) {
   return (
     <div style={card}>
       <div style={cardTitle}>Daily Activity Details</div>
       <div style={grid2}>
-        <Form.Item name="dailyEmployeeName" label="Employee Name" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14 }}>
-          <Input placeholder="Employee name" style={inputStyle} />
-        </Form.Item>
-
-        <Form.Item name="dailyActivityDate" label="Activity Date" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14 }}>
+        <Form.Item name="dailyActivityDate" label="Activity Date" initialValue={isEdit ? undefined : dayjs()} rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14 }}>
           <DatePicker style={fullWidth} format="DD/MM/YYYY" />
         </Form.Item>
 
@@ -253,40 +239,18 @@ function DailyActivityFields() {
           <Input.TextArea rows={3} style={{ ...inputStyle, resize: 'none' }} placeholder="What work was assigned" />
         </Form.Item>
 
-        <Form.Item name="dailyExpectedCompletion" label="Expected Completion" style={{ marginBottom: 14 }}>
-          <DatePicker style={fullWidth} format="DD/MM/YYYY" />
-        </Form.Item>
+        {isEdit && (
+          <Form.Item name="dailyBlockers" label="Blockers" style={{ marginBottom: 14 }}>
+            <Input placeholder="Dependencies or issues" style={inputStyle} />
+          </Form.Item>
+        )}
 
-        <Form.Item name="dailyActualCompletion" label="Actual Completion" style={{ marginBottom: 14 }}>
-          <DatePicker style={fullWidth} format="DD/MM/YYYY" />
-        </Form.Item>
-
-        <Form.Item name="dailyWorkStatus" label="Work Status" style={{ marginBottom: 14 }}>
-          <Select placeholder="Select status" style={fullWidth}>
-            {[
-              ['NotStarted', 'Not Started'],
-              ['InProgress', 'In Progress'],
-              ['Completed', 'Completed'],
-              ['Blocked', 'Blocked'],
-            ].map(([value, label]) => (
-              <Select.Option key={value} value={value}>{label}</Select.Option>
-            ))}
-          </Select>
-        </Form.Item>
-
-        <Form.Item name="dailyBlockers" label="Blockers" style={{ marginBottom: 14 }}>
-          <Input placeholder="Dependencies or issues" style={inputStyle} />
-        </Form.Item>
-
-        <Form.Item name="dailyManagerNotes" label="Manager Notes" style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
-          <Input.TextArea rows={3} style={{ ...inputStyle, resize: 'none' }} placeholder="Completion notes" />
-        </Form.Item>
       </div>
     </div>
   );
 }
 
-function SupportFields() {
+function SupportFields({ isEdit }: { isEdit: boolean }) {
   return (
     <div style={card}>
       <div style={cardTitle}>Support Details</div>
@@ -325,31 +289,23 @@ function SupportFields() {
           <Input placeholder="Mobile or email" style={inputStyle} />
         </Form.Item>
 
-        <Form.Item name="supportSeverity" label="Severity" style={{ marginBottom: 14 }}>
-          <Select placeholder="Select severity" style={fullWidth}>
-            {['Low', 'Medium', 'High', 'Critical'].map((s) => (
-              <Select.Option key={s} value={s}>{s}</Select.Option>
-            ))}
-          </Select>
-        </Form.Item>
+        {isEdit && (
+          <Form.Item name="supportRootCause" label="Root Cause" style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
+            <Input.TextArea rows={2} style={{ ...inputStyle, resize: 'none' }} placeholder="What caused this issue" />
+          </Form.Item>
+        )}
 
-        <Form.Item name="supportResolvedAt" label="Resolved At" style={{ marginBottom: 14 }}>
-          <DatePicker style={fullWidth} format="DD/MM/YYYY" />
-        </Form.Item>
-
-        <Form.Item name="supportRootCause" label="Root Cause" style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
-          <Input.TextArea rows={2} style={{ ...inputStyle, resize: 'none' }} placeholder="What caused this issue" />
-        </Form.Item>
-
-        <Form.Item name="supportResolutionNotes" label="Resolution Notes" style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
-          <Input.TextArea rows={3} style={{ ...inputStyle, resize: 'none' }} placeholder="How it was resolved" />
-        </Form.Item>
+        {isEdit && (
+          <Form.Item name="supportResolutionNotes" label="Resolution Notes" style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
+            <Input.TextArea rows={3} style={{ ...inputStyle, resize: 'none' }} placeholder="How it was resolved" />
+          </Form.Item>
+        )}
       </div>
     </div>
   );
 }
 
-export function renderTicketTypeFields(ticketType: TicketType) {
+export function renderTicketTypeFields(ticketType: TicketType, isEdit = false) {
   switch (ticketType) {
     case 'Insurance':
       return <InsuranceFields />;
@@ -366,10 +322,10 @@ export function renderTicketTypeFields(ticketType: TicketType) {
       return <GeneralFields />;
     case 'DailyActivity':
     case 'Office':
-      return <DailyActivityFields />;
+      return <DailyActivityFields isEdit={isEdit} />;
     case 'Support':
     case 'Other':
-      return <SupportFields />;
+      return <SupportFields isEdit={isEdit} />;
     default:
       return <InsuranceFields />;
   }

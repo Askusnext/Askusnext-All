@@ -38,6 +38,8 @@ const EMPTY_POLICY = {
 
 const FILE_TYPES: Record<string, string> = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 
+const SELF_ASSIGNED_TYPES = ['DailyActivity', 'General', 'Support'];
+
 /** Which status a ticket may move to from each status. Reopened is for a ticket closed or resolved in error. */
 export const STATUS_FLOW: Record<TicketStatus, TicketStatus[]> = {
   Open: ['InProgress', 'AwaitingResponse', 'Resolved', 'Closed'],
@@ -233,7 +235,11 @@ export class TicketsService {
     const fields = pickWritable(body) as Record<string, any>;
     if (fields.status && !TICKET_STATUSES.includes(fields.status)) throw new BadRequestException('Unknown status');
     // Only an Admin may hand a ticket to someone else while creating it.
-    if (!isAdminOrSuper(user)) { delete fields.assignedToId; delete fields.assignedToName; }
+    if (!isAdminOrSuper(user)) {
+      delete fields.assignedToId; delete fields.assignedToName;
+      // Their own everyday work is recorded in their name, taken from the sign-in and never from the request.
+      if (SELF_ASSIGNED_TYPES.includes(fields.ticketType)) { fields.assignedToId = user.id; fields.assignedToName = user.name; }
+    }
     else await this.resolveAssignee(fields, user);
 
     return this.tickets.manager.transaction(async (m) => {

@@ -23,6 +23,9 @@ import type {
 } from '../types';
 import type { Dayjs } from 'dayjs';
 
+// Insurance and loan work is time-bound; everyday work starts at Medium so that High keeps its meaning.
+const defaultPriority = (type: TicketType) => (type === 'Insurance' || type === 'Loans' ? 'High' : 'Medium');
+
 export default function TicketFormPage() {
   const [form] = Form.useForm();
   const navigate = useNavigate();
@@ -43,7 +46,7 @@ export default function TicketFormPage() {
   useEffect(() => {
     if (isEdit) return;
     form.resetFields();
-    form.setFieldsValue({ ticketType: requested });
+    form.setFieldsValue({ ticketType: requested, priority: defaultPriority(requested) });
     setTicketType(requested);
   }, [requested, isEdit, form]);
 
@@ -233,15 +236,14 @@ export default function TicketFormPage() {
     }
 
     if (selectedType === 'General' || selectedType === 'Payment') {
+      // Starts from the saved record, so details this form no longer asks for are not lost on edit.
       const generalData: GeneralTicketData = {
+        ...saved?.generalTicketData,
         requestCategory: vals.generalRequestCategory as GeneralTicketData['requestCategory'],
         requestTitle: vals.generalRequestTitle as string,
         requestDescription: vals.generalRequestDescription as string,
         requestedBy: vals.generalRequestedBy as string,
-        assignedTeam: vals.generalAssignedTeam as string,
-        targetDate: (vals.generalTargetDate as Dayjs)?.format('YYYY-MM-DD'),
         budgetAmount: vals.generalBudgetAmount as number,
-        remarks: vals.generalRemarks as string,
       };
       basePayload.generalTicketData = generalData;
       basePayload.title = (vals.generalRequestTitle as string) || 'General Task';
@@ -249,15 +251,12 @@ export default function TicketFormPage() {
 
     if (selectedType === 'DailyActivity' || selectedType === 'Office') {
       const dailyData: DailyActivityTicketData = {
-        employeeName: vals.dailyEmployeeName as string,
+        ...saved?.dailyActivityTicketData,
         activityDate: (vals.dailyActivityDate as Dayjs)?.format('YYYY-MM-DD'),
         taskTitle: vals.dailyTaskTitle as string,
         taskDescription: vals.dailyTaskDescription as string,
-        expectedCompletion: (vals.dailyExpectedCompletion as Dayjs)?.format('YYYY-MM-DD'),
-        actualCompletion: (vals.dailyActualCompletion as Dayjs)?.format('YYYY-MM-DD'),
-        workStatus: vals.dailyWorkStatus as DailyActivityTicketData['workStatus'],
-        blockers: vals.dailyBlockers as string,
-        managerNotes: vals.dailyManagerNotes as string,
+        // Asked only while editing.
+        ...(isEdit ? { blockers: vals.dailyBlockers as string } : {}),
       };
       basePayload.dailyActivityTicketData = dailyData;
       basePayload.title = (vals.dailyTaskTitle as string) || 'Daily Activity';
@@ -265,15 +264,13 @@ export default function TicketFormPage() {
 
     if (selectedType === 'Support' || selectedType === 'Other') {
       const supportData: SupportTicketData = {
+        ...saved?.supportTicketData,
         channel: vals.supportChannel as SupportTicketData['channel'],
         issueCategory: vals.supportIssueCategory as SupportTicketData['issueCategory'],
         issueSummary: vals.supportIssueSummary as string,
         reporterName: vals.supportReporterName as string,
         reporterContact: vals.supportReporterContact as string,
-        severity: vals.supportSeverity as SupportTicketData['severity'],
-        rootCause: vals.supportRootCause as string,
-        resolutionNotes: vals.supportResolutionNotes as string,
-        resolvedAt: (vals.supportResolvedAt as Dayjs)?.format('YYYY-MM-DD'),
+        ...(isEdit ? { rootCause: vals.supportRootCause as string, resolutionNotes: vals.supportResolutionNotes as string } : {}),
       };
       basePayload.supportTicketData = supportData;
       basePayload.title = `Support - ${vals.supportIssueSummary ?? 'Issue'}`;
@@ -481,7 +478,7 @@ export default function TicketFormPage() {
       </div>
 
       <Form form={form} layout="vertical" onFinish={onFinish}
-        initialValues={{ priority:'High', status:'Open', ticketType: requested, ncb:0, insuranceStatus:'Active', paymentStatus:'Pending' }}>
+        initialValues={{ priority: defaultPriority(requested), status:'Open', ticketType: requested, ncb:0, insuranceStatus:'Active', paymentStatus:'Pending' }}>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 280px', gap: 16, alignItems: 'start' }}>
 
@@ -572,7 +569,7 @@ export default function TicketFormPage() {
               </Form.Item>
             </div>
 
-            {renderTicketTypeFields(ticketType)}
+            {renderTicketTypeFields(ticketType, isEdit)}
             {ticketType === 'Loans' && <LoanDetailsFields isEdit={isEdit} mandatory={!isEdit || !!saved?.loanDetails} />}
 
             {isInsurance && <InsuranceCoverFields isEdit={isEdit} mandatory={!isEdit} />}
