@@ -9,6 +9,7 @@ import LandingPage from './views/LandingPage';
 import AboutPage from './views/AboutPage';
 import ContactPage from './views/ContactPage';
 import CareersPage from './views/CareersPage';
+import EnquiryPage from './views/EnquiryPage';
 import ProductsPage from './views/ProductsPage';
 import O2TaxiPage from './views/O2TaxiPage';
 import AlphaaInsurancePage from './views/AlphaaInsurancePage';
@@ -149,6 +150,7 @@ export default function App() {
             <Route path="/about"                         element={<AboutPage />} />
             <Route path="/contact"                       element={<ContactPage />} />
             <Route path="/careers"                       element={<CareersPage />} />
+            <Route path="/enquiry"                       element={<EnquiryPage />} />
             <Route path="/products"                      element={<ProductsPage />} />
             <Route path="/products/ai-agents"             element={<AIAgentsPage />} />
             <Route path="/products/o2-taxi"               element={<O2TaxiPage />} />
