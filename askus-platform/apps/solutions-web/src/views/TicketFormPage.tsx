@@ -482,7 +482,7 @@ export default function TicketFormPage() {
       <Form form={form} layout="vertical" onFinish={onFinish}
         initialValues={{ priority: defaultPriority(requested), status:'Open', ticketType: requested, ncb:0, insuranceStatus:'Active', paymentStatus:'Pending' }}>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 280px', gap: 16, alignItems: 'start' }}>
+        <div className="tf-layout">
 
           {/* ── LEFT COLUMN ─────────────────────────────────────────── */}
           <div>
@@ -491,7 +491,7 @@ export default function TicketFormPage() {
             {isInsurance && (
             <div style={card}>
               <div style={cardTitle}>🚗 Current Insured Vehicle</div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 16px' }}>
+              <div className="tf-fields">
                 <Form.Item name="vehicleType" label="Vehicle Type" rules={isEdit ? [] : [{ required: true, message: 'Required' }]} style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
                   <Select style={fw} placeholder="Car, Bike, Auto or Commercial vehicle" options={VEHICLE_TYPES} />
                 </Form.Item>
@@ -543,7 +543,7 @@ export default function TicketFormPage() {
             {hasCustomer && (
             <div style={card}>
               <div style={cardTitle}>👤 Customer Details</div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 16px' }}>
+              <div className="tf-fields">
                 <Form.Item name="ownerName" label={isInsurance ? 'Owner Name' : 'Customer Name'} rules={[{ required:true, message:'Required' }]} style={{ marginBottom: 14 }}>
                   <Input placeholder="Full name" style={inp} />
                 </Form.Item>
