@@ -212,6 +212,8 @@ a.erp-stat:hover { box-shadow: 0 6px 16px rgba(15, 23, 42, .06); }
 .erp-bar-link:hover { background: #f5f8ff; }
 
 @media (max-width: 900px) {
+  /* Must follow the desktop sidebar width above, otherwise it wins and squeezes the page. */
+  .workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
   .workspace .workspace-sidebar { border-bottom: none; }
   .workspace .workspace-menu { background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.2); color: #fff; }
   .workspace .workspace-brand-row { border-bottom: none; padding-bottom: 6px; }
@@ -463,3 +465,10 @@ body.ws-app .action-button { border: none; border-radius: 12px !important; backg
 body.ws-app .action-button:hover:not(:disabled) { transform: translateY(-1px); background: linear-gradient(135deg, #0052cc, #4338ca); }
 body.ws-app .action-button.tf-ghost { background: #fff; color: #0f172a; border: 1px solid #dfe5ee; box-shadow: 0 1px 2px rgba(15,23,42,.05); }
 body.ws-app .action-button.tf-ghost:hover:not(:disabled) { background: #f8faff; border-color: #a5b4fc; color: #3730a3; }
+
+/* Work item form: fields beside a summary column on desktop, a single column on phones. */
+.tf-layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; align-items: start; }
+.tf-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+@media (max-width: 900px) { .tf-layout { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) { .tf-fields { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) { .action-button.tf-ghost { white-space: nowrap; } }

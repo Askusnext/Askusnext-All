@@ -21,12 +21,12 @@ export default function TicketsPage() {
 
   return (
     <div>
-      <div style={{ display:'flex', justifyContent:'space-between', marginBottom:16 }}>
+      <div style={{ display:'flex', justifyContent:'space-between', flexWrap:'wrap', gap:12, marginBottom:16 }}>
         <div>
           <h2 style={{ margin:0 }}>Work Items</h2>
           <p style={{ margin:0, color:'#475569', fontSize:13 }}>{filteredData?.total ?? 0} work items</p>
         </div>
-        <div style={{ display:'flex', gap:8 }}>
+        <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
           <Button>Export CSV</Button>
           <NewWorkItemButton />
         </div>
@@ -76,6 +76,7 @@ export default function TicketsPage() {
 
       <Card style={{ borderRadius:10 }} styles={{ body:{ padding:0 } }}>
         {loading ? <Spin style={{ display:'block', margin:40, textAlign:'center' }} /> : (
+          <div style={{ overflowX:'auto' }}>
           <table style={{ width:'100%', borderCollapse:'collapse' }}>
             <thead>
               <tr style={{ background:'#fafafa', borderBottom:'1px solid #f0f0f0' }}>
@@ -116,10 +117,11 @@ export default function TicketsPage() {
               ))}
             </tbody>
           </table>
+          </div>
         )}
-        <div style={{ padding:'12px 16px', display:'flex', justifyContent:'space-between', alignItems:'center', borderTop:'1px solid #f0f0f0' }}>
+        <div style={{ padding:'12px 16px', display:'flex', justifyContent:'space-between', alignItems:'center', flexWrap:'wrap', gap:8, borderTop:'1px solid #f0f0f0' }}>
           <span style={{ fontSize:12, color:'#475569' }}>Showing {filteredData?.data.length ?? 0} of {filteredData?.total ?? 0}</span>
-          <div style={{ display:'flex', gap:6 }}>
+          <div style={{ display:'flex', gap:6, flexWrap:'wrap' }}>
             <Button size="small" disabled={filters.page <= 1} onClick={() => setFilters(f => ({ ...f, page:f.page-1 }))}>← Prev</Button>
             <Button size="small" disabled={(filters.page * filters.pageSize) >= (filteredData?.total ?? 0)}
               onClick={() => setFilters(f => ({ ...f, page:f.page+1 }))}>Next →</Button>

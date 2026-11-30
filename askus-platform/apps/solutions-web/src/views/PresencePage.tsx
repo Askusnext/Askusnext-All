@@ -127,7 +127,7 @@ export default function PresencePage() {
           <Title level={3} style={{ margin: 0 }}>Team Presence</Title>
           <Text type="secondary">{isSuper ? 'All Admins, Employees and Agents' : 'Employees and Agents assigned to you'}</Text>
         </div>
-        <Space>
+        <Space wrap>
           <Tag data-testid="connection-tag" color={CONNECTION_TEXT[connection].color}>{CONNECTION_TEXT[connection].text}</Tag>
           <Button icon={<ReloadOutlined />} onClick={() => load()}>Refresh</Button>
           {isSuper && <Button type="primary" onClick={() => navigate('/users')}>Manage assignments</Button>}
