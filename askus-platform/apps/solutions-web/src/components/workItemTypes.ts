@@ -4,6 +4,8 @@ import type { TicketType } from '../types';
 export const WORK_ITEM_TYPES: { value: TicketType; label: string }[] = [
   { value: 'Insurance', label: 'Insurance' },
   { value: 'Loans', label: 'Loans' },
+  { value: 'CCBillPayment', label: 'Credit Card Bill Payment' },
+  { value: 'CCSwipe', label: 'Credit Card Swipe' },
   { value: 'DailyActivity', label: 'Daily Activity' },
   { value: 'General', label: 'General' },
   { value: 'Support', label: 'Support' },

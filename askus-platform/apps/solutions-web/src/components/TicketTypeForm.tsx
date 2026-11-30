@@ -305,6 +305,53 @@ function SupportFields({ isEdit }: { isEdit: boolean }) {
   );
 }
 
+/** One form for both credit card work items. It asks for the last 4 digits only, never the full number, CVV or OTP. */
+function CreditCardFields({ isSwipe }: { isSwipe: boolean }) {
+  const form = Form.useFormInstance();
+  const amount = Form.useWatch('ccAmount', form) as number | undefined;
+  const percent = Form.useWatch('ccChargePercent', form) as number | undefined;
+  const charge = amount != null && percent != null ? Math.round(amount * percent) / 100 : null;
+  const required = [{ required: true, message: 'Required' }];
+  return (
+    <div style={card}>
+      <div style={cardTitle}>{isSwipe ? 'Credit Card Swipe Details' : 'Credit Card Bill Payment Details'}</div>
+      <div style={grid2}>
+        <Form.Item name="ccBank" label="Card Bank" rules={required} style={{ marginBottom: 14 }}>
+          <Input maxLength={80} placeholder="HDFC Bank" style={inputStyle} />
+        </Form.Item>
+        <Form.Item name="ccLast4" label="Card Last 4 Digits" style={{ marginBottom: 14 }}
+          rules={[...required, { pattern: /^\d{4}$/, message: 'Enter only the last 4 digits' }]}
+          extra="Never enter the full card number, CVV or OTP.">
+          <Input maxLength={4} inputMode="numeric" autoComplete="off" placeholder="1234" style={inputStyle} />
+        </Form.Item>
+        <Form.Item name="ccAmount" label={isSwipe ? 'Swipe Amount (₹)' : 'Bill Amount (₹)'} rules={required} style={{ marginBottom: 14 }}>
+          <InputNumber min={1} max={100000000} precision={2} style={fullWidth} />
+        </Form.Item>
+        <Form.Item name="ccChargePercent" label="Charge (%)" rules={required} style={{ marginBottom: 14 }}
+          extra={charge == null ? undefined : `Charge amount: ₹${charge.toLocaleString('en-IN')}`}>
+          <InputNumber min={0} max={100} precision={2} style={fullWidth} />
+        </Form.Item>
+        {!isSwipe && (
+          <Form.Item name="ccBillDueDate" label="Bill Due Date" rules={required} style={{ marginBottom: 14 }}>
+            <DatePicker style={fullWidth} format="DD/MM/YYYY" />
+          </Form.Item>
+        )}
+        {isSwipe && (
+          <>
+            <Form.Item name="ccSwipeMachine" label="Swipe Machine" style={{ marginBottom: 14 }}>
+              <Input maxLength={80} placeholder="Machine name or ID" style={inputStyle} />
+            </Form.Item>
+            <Form.Item name="ccSwipeMode" label="Swipe Mode" rules={required} style={{ marginBottom: 14 }}>
+              <Select placeholder="Select mode" style={fullWidth}
+                options={['POS Machine', 'Payment Link', 'QR', 'Online Gateway', 'Other'].map((v) => ({ value: v, label: v }))} />
+            </Form.Item>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function renderTicketTypeFields(ticketType: TicketType, isEdit = false) {
   switch (ticketType) {
     case 'Insurance':
@@ -323,6 +370,9 @@ export function renderTicketTypeFields(ticketType: TicketType, isEdit = false) {
     case 'DailyActivity':
     case 'Office':
       return <DailyActivityFields isEdit={isEdit} />;
+    case 'CCBillPayment':
+    case 'CCSwipe':
+      return <CreditCardFields key={ticketType} isSwipe={ticketType === 'CCSwipe'} />;
     case 'Support':
     case 'Other':
       return <SupportFields isEdit={isEdit} />;

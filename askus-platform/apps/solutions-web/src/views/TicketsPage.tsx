@@ -40,6 +40,8 @@ export default function TicketsPage() {
             { key: 'all', label: '📋 All Work Items', children: null },
             { key: 'Insurance', label: '🛡️ Insurance', children: null },
             { key: 'Loans', label: '🏦 Loans', children: null },
+            { key: 'CCBillPayment', label: '💳 CC Bill Payment', children: null },
+            { key: 'CCSwipe', label: '💳 CC Swipe', children: null },
             { key: 'O2Taxi', label: '🚕 O2 Taxi', children: null },
             { key: 'General', label: '📌 General', children: null },
             { key: 'DailyActivity', label: '📅 Daily Activity', children: null },

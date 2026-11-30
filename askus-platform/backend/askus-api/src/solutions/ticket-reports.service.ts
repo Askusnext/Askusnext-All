@@ -15,6 +15,7 @@ const plusDays = (day: string, n: number) => new Date(new Date(`${day}T00:00:00Z
 export const CATEGORY_KEY: Record<TicketType, string> = {
   Insurance: 'insurance', O2Taxi: 'taxi', General: 'general', DailyActivity: 'daily_activity', Support: 'support',
   Payment: 'payment', Office: 'office', Other: 'other', Loans: 'loans', NewInsurance: 'new_insurance',
+  CCBillPayment: 'cc_bill_payment', CCSwipe: 'cc_swipe',
 };
 const CATEGORIES = Object.keys(CATEGORY_KEY) as TicketType[];
 const OPEN_STATES = ['Open', 'InProgress', 'AwaitingResponse', 'Reopened'];

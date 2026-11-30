@@ -63,7 +63,7 @@ export default function TicketDetailPage() {
   const expiryDays = Math.ceil((new Date(ticket.policy.expiryDate).getTime() - Date.now()) / 86400000);
   const isInsurance = ticket.ticketType === 'Insurance';
   // The saved details of a non-insurance item, whichever kind it is.
-  const typeData = (ticket.newInsuranceTicketData ?? ticket.loanTicketData ?? ticket.dailyActivityTicketData ?? ticket.generalTicketData ?? ticket.supportTicketData ?? ticket.o2TaxiTicketData) as Record<string, unknown> | null | undefined;
+  const typeData = (ticket.newInsuranceTicketData ?? ticket.loanTicketData ?? ticket.creditCardTicketData ?? ticket.dailyActivityTicketData ?? ticket.generalTicketData ?? ticket.supportTicketData ?? ticket.o2TaxiTicketData) as Record<string, unknown> | null | undefined;
   const fieldName = (k: string) => k.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase());
   const hasIns = ticket.documents.some(d => d.type === 'Insurance');
   const fileKinds: WorkItemFileKind[] = ticket.ticketType === 'Insurance' ? ['Insurance', 'RC', 'Aadhaar', 'PAN', 'VehiclePhoto']

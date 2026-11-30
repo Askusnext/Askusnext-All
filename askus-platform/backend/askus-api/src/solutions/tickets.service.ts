@@ -11,6 +11,7 @@ import { InsuranceDetails, InsuranceNominee } from './insurance-details.entities
 import { parseInsuranceDetails, type InsuranceDetailsDto } from './insurance-details.dto';
 import { LoanDetails } from './loan-details.entities';
 import { parseLoanDetails, type LoanDetailsDto } from './loan-details.dto';
+import { CREDIT_CARD_TYPES, parseCreditCardDetails } from './credit-card.dto';
 import { ActivityService } from '../activity/activity.service';
 import { StorageService } from '../storage/storage.service';
 import { TicketAccessService, isAdminOrSuper } from './ticket-access.service';
@@ -22,6 +23,7 @@ const WRITABLE_FIELDS = [
   'customerName', 'customerMobile', 'vehicleRegNo', 'vehicleName', 'policy', 'payment',
   'paymentTicketData', 'officeTicketData', 'otherTicketData', 'o2TaxiTicketData',
   'dailyActivityTicketData', 'supportTicketData', 'generalTicketData', 'loanTicketData', 'newInsuranceTicketData',
+  'creditCardTicketData',
 ] as const;
 
 function pickWritable(body: Record<string, unknown>) {
@@ -202,6 +204,7 @@ export class TicketsService {
     const loan = body.loanDetails && body.ticketType === 'Loans' ? parseLoanDetails(body.loanDetails) : null;
     // Checked before anything is written, so a bad value leaves no half-created work item behind.
     const insurance = body.insuranceDetails && body.ticketType === 'Insurance' ? parseInsuranceDetails(body.insuranceDetails) : null;
+    const card = CREDIT_CARD_TYPES.includes(body.ticketType) ? parseCreditCardDetails(body.creditCardTicketData) : null;
     const ticketNumber = await this.counter.nextTicketNumber();
 
     // Work items such as Daily Activity have no customer, so none is recorded for them.
@@ -235,6 +238,8 @@ export class TicketsService {
     }
 
     const fields = pickWritable(body) as Record<string, any>;
+    delete fields.creditCardTicketData;
+    if (card) fields.creditCardTicketData = card;
     if (fields.status && !TICKET_STATUSES.includes(fields.status)) throw new BadRequestException('Unknown status');
     // Only an Admin may hand a ticket to someone else while creating it, except General and Support work.
     if (!isAdminOrSuper(user)) {
@@ -274,6 +279,10 @@ export class TicketsService {
     const loan = loanDetails && (rest.ticketType ?? ticket.ticketType) === 'Loans' ? parseLoanDetails(loanDetails) : null;
     const insurance = insuranceDetails && (rest.ticketType ?? ticket.ticketType) === 'Insurance' ? parseInsuranceDetails(insuranceDetails) : null;
     const changes = pickWritable(rest) as Record<string, any>;
+    if (changes.creditCardTicketData !== undefined) {
+      if (CREDIT_CARD_TYPES.includes(changes.ticketType ?? ticket.ticketType)) changes.creditCardTicketData = parseCreditCardDetails(changes.creditCardTicketData);
+      else delete changes.creditCardTicketData;
+    }
     if (isAdminOrSuper(user)) {
       // Saving a form that did not change the person must not touch the assignment (older rows have only a name).
       if (changes.assignedToId !== undefined && (changes.assignedToId || null) === (ticket.assignedToId ?? null)) delete changes.assignedToId;
