@@ -30,6 +30,10 @@ export class LeaveType {
 
   @Column({ default: true })
   isActive: boolean;
+
+  /** Earned a twelfth at a time, month by month, instead of all on 1 January. */
+  @Column({ default: false })
+  accruesMonthly: boolean;
 }
 
 /** One person's entitlement for one leave type in one year. Remaining is always total - used. */

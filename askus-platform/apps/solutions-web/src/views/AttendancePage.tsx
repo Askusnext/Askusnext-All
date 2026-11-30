@@ -196,13 +196,20 @@ function LeavePanel() {
         {balances.map((b) => (
           <Card key={b.leaveTypeId} size="small" style={{ minWidth: 170 }}>
             <Statistic
-              title={`${b.leaveType} leave`}
+              title={/leave$/i.test(b.leaveType) ? b.leaveType : `${b.leaveType} leave`}
               value={b.isPaid ? b.remaining ?? 0 : b.used}
-              suffix={b.isPaid ? `/ ${b.totalAllotted}` : 'taken'}
+              suffix={b.isPaid ? (b.accruesMonthly ? 'available now' : `/ ${b.totalAllotted}`) : 'taken'}
             />
             <Text type="secondary" style={{ fontSize: 12 }}>
-              {b.isPaid ? `${b.used} used${b.pending ? `, ${b.pending} awaiting approval` : ''}` : 'No yearly limit'}
+              {b.isPaid ? `${b.used} used${b.pending ? `, ${b.pending} awaiting approval` : ''}` : 'Without salary · no yearly limit'}
             </Text>
+            {b.accruesMonthly && (
+              <div>
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  With salary: {(b.totalAllotted ?? 0) > 0 ? `earned ${b.earned} of ${b.totalAllotted} days in ${b.year}, 1.5 a month` : `nothing to earn in ${b.year}`}
+                </Text>
+              </div>
+            )}
           </Card>
         ))}
       </Space>
@@ -210,9 +217,9 @@ function LeavePanel() {
       <Card title="Apply for leave">
         <Form form={form} layout="vertical" onFinish={submit} style={{ maxWidth: 560 }}>
           <Form.Item name="leaveTypeId" label="Leave type" rules={[{ required: true, message: 'Choose a leave type' }]}>
-            <Select options={types.map((t) => ({ value: t.id, label: t.name }))} placeholder="Casual, Sick, Earned…" />
+            <Select options={types.map((t) => ({ value: t.id, label: t.name }))} placeholder="Paid or Unpaid leave" />
           </Form.Item>
-          <Form.Item name="range" label="Dates" rules={[{ required: true, message: 'Choose the dates' }]} extra="Holidays and week-offs inside the range are not counted.">
+          <Form.Item name="range" label="Dates" rules={[{ required: true, message: 'Choose the dates' }]} extra="Paid leave is 18 days a year, earned at 1.5 days a month; unused days build up until December. Holidays and week-offs inside the range are not counted.">
             <RangePicker style={{ width: '100%' }} />
           </Form.Item>
           <Form.Item name="reason" label="Reason" rules={[{ required: true, min: 3, message: 'Please give a reason' }]}>

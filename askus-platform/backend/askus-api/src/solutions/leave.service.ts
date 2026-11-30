@@ -9,14 +9,14 @@ import { User } from '../identity/identity.entities';
 import { NotificationService } from '../notification/notification.service';
 import { istDay } from './attendance.service';
 import { AttendanceRecordsService, assertDay } from './attendance-records.service';
+import { earnedBy } from './leave-rules';
 import { LeaveBalance, LeaveRequest, LeaveStatus, LeaveType } from './leave.entities';
 import { toTmsRole } from './users.service';
 
+/** 18 days a year with salary, earned at 1.5 a month; anything beyond that is without salary. */
 const DEFAULT_TYPES = [
-  { name: 'Casual', defaultDaysPerYear: 12, isPaid: true },
-  { name: 'Sick', defaultDaysPerYear: 12, isPaid: true },
-  { name: 'Earned', defaultDaysPerYear: 15, isPaid: true },
-  { name: 'Unpaid', defaultDaysPerYear: 0, isPaid: false },
+  { name: 'Paid Leave', defaultDaysPerYear: 18, isPaid: true, accruesMonthly: true },
+  { name: 'Unpaid', defaultDaysPerYear: 0, isPaid: false, accruesMonthly: false },
 ];
 
 const nameOf = (u: Pick<User, 'fullName' | 'email' | 'mobile' | 'id'>) => u.fullName ?? u.email ?? u.mobile ?? u.id;
@@ -37,7 +37,7 @@ export class LeaveService implements OnModuleInit {
     private readonly hierarchy: StaffHierarchyService,
   ) {}
 
-  /** The four standard leave types exist from the first start. Admins can change or add more. */
+  /** The standard leave types exist from the first start. Admins can change or add more. */
   async onModuleInit() {
     if ((await this.types.count()) === 0) await this.types.save(DEFAULT_TYPES.map((t) => this.types.create(t)));
   }
@@ -79,18 +79,48 @@ export class LeaveService implements OnModuleInit {
     return { types, rows };
   }
 
+  private async joinedDay(userId: string) {
+    const u = await this.users.findOneBy({ id: userId });
+    return istDay(u?.createdAt ?? new Date());
+  }
+
+  /**
+   * Days of this leave that can still be booked in a request ending in `month`. Leave already booked must stay
+   * covered too, so every month from then to December is checked.
+   */
+  private async available(userId: string, type: LeaveType, year: number, month: number, allotted: number, used: number, countPending: boolean) {
+    const joined = await this.joinedDay(userId);
+    const booked = await this.requests.find({ where: { userId, leaveTypeId: type.id, status: In(countPending ? ['approved', 'pending'] : ['approved']) } });
+    const ofYear = booked.filter((r) => r.fromDate.startsWith(`${year}`));
+    const committed = used + (countPending ? ofYear.filter((r) => r.status === 'pending').reduce((s, r) => s + r.days, 0) : 0);
+    let least = Infinity;
+    for (let m = month; m <= 12; m++) {
+      const later = ofYear.filter((r) => Number(r.toDate.slice(5, 7)) > m).reduce((s, r) => s + r.days, 0);
+      least = Math.min(least, earnedBy(allotted, type.accruesMonthly, year, m, joined) - (committed - later));
+    }
+    return Math.max(0, least);
+  }
+
   async balance(userId: string, year = Number(istDay(new Date()).slice(0, 4))) {
     const { types, rows } = await this.ensureBalances(userId, year);
     const pending = await this.requests.find({ where: { userId, status: 'pending' } });
+    const joined = await this.joinedDay(userId);
+    const today = istDay(new Date());
+    const thisYear = Number(today.slice(0, 4));
+    const monthNow = year < thisYear ? 12 : year > thisYear ? 0 : Number(today.slice(5, 7));
     return types.map((t) => {
       const b = rows.find((r) => r.leaveTypeId === t.id)!;
       const pendingDays = pending.filter((p) => p.leaveTypeId === t.id && p.fromDate.startsWith(`${year}`)).reduce((s, p) => s + p.days, 0);
+      const earned = earnedBy(b.totalAllotted, t.accruesMonthly, year, monthNow, joined);
       return {
-        leaveTypeId: t.id, leaveType: t.name, isPaid: t.isPaid, year,
-        totalAllotted: t.isPaid ? b.totalAllotted : null,
+        leaveTypeId: t.id, leaveType: t.name, isPaid: t.isPaid, accruesMonthly: t.accruesMonthly, year,
+        /** The most that can be earned in this year. */
+        totalAllotted: t.isPaid ? earnedBy(b.totalAllotted, t.accruesMonthly, year, 12, joined) : null,
+        /** What has been earned up to this month. */
+        earned: t.isPaid ? earned : null,
         used: b.used,
         pending: pendingDays,
-        remaining: t.isPaid ? b.totalAllotted - b.used : null,
+        remaining: t.isPaid ? Math.max(0, earned - b.used) : null,
       };
     });
   }
@@ -140,8 +170,13 @@ export class LeaveService implements OnModuleInit {
     if (type.isPaid) {
       const year = Number(dto.fromDate.slice(0, 4));
       const line = (await this.balance(user.id, year)).find((b) => b.leaveTypeId === type.id)!;
-      const available = (line.remaining ?? 0) - line.pending;
-      if (working.length > available) throw new BadRequestException(`Not enough ${type.name} leave: ${Math.max(0, available)} day(s) available, ${working.length} requested.`);
+      const row = await this.balances.findOneByOrFail({ userId: user.id, leaveTypeId: line.leaveTypeId, year });
+      const available = await this.available(user.id, type, year, Number(dto.toDate.slice(5, 7)), row.totalAllotted, row.used, true);
+      if (working.length > available) {
+        throw new BadRequestException(type.accruesMonthly
+          ? `Not enough ${type.name}: ${available} day(s) can be used by that month, ${working.length} requested. Apply for Unpaid leave for the rest.`
+          : `Not enough ${type.name} leave: ${available} day(s) available, ${working.length} requested.`);
+      }
     }
 
     const saved = await this.requests.save(this.requests.create({
@@ -204,7 +239,8 @@ export class LeaveService implements OnModuleInit {
           const year = Number(r.fromDate.slice(0, 4));
           let b = await m.getRepository(LeaveBalance).findOneBy({ userId: r.userId, leaveTypeId: r.leaveTypeId, year });
           if (!b) b = m.getRepository(LeaveBalance).create({ userId: r.userId, leaveTypeId: r.leaveTypeId, year, totalAllotted: type.defaultDaysPerYear, used: 0 });
-          if (b.used + r.days > b.totalAllotted) throw new BadRequestException(`${r.userName} does not have enough ${r.leaveTypeName} leave left to approve this.`);
+          const open = await this.available(r.userId, type, year, Number(r.toDate.slice(5, 7)), b.totalAllotted, b.used, false);
+          if (r.days > open) throw new BadRequestException(`${r.userName} does not have enough ${r.leaveTypeName} leave left to approve this.`);
           b.used += r.days;
           await m.getRepository(LeaveBalance).save(b);
         } else {

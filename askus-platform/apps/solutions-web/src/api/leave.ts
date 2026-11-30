@@ -56,6 +56,8 @@ export interface LeaveType { id: string; name: string; defaultDaysPerYear: numbe
 export interface LeaveBalance {
   leaveTypeId: string; leaveType: string; isPaid: boolean; year: number;
   totalAllotted: number | null; used: number; pending: number; remaining: number | null;
+  /** Monthly leave: what has been earned up to this month. */
+  accruesMonthly?: boolean; earned?: number | null;
 }
 
 export interface LeaveRequest {
