@@ -60,11 +60,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const outcome = await requestPhoneOtp(mobile, opts)
       if (outcome.needsEmail) return outcome // nothing sent yet: the screen asks for the email first
+      if (!outcome.sent) {
+        showToast({ type: 'error', title: 'Could not send code', message: 'We could not send a code to your email or mobile. Please try again in a few minutes.' })
+        return outcome
+      }
       const where = outcome.mobileChannel === 'whatsapp' ? 'on WhatsApp' : outcome.dual ? 'by SMS and email' : 'to your email'
       showToast({
         type: 'info',
-        title: outcome.whatsappFailed ? 'WhatsApp unavailable' : 'Verification code sent',
-        message: outcome.whatsappFailed ? `WhatsApp is not available right now, so we sent your code ${outcome.dual ? 'by SMS' : 'to your email'}.` : `We sent your 6-digit code ${where}.`,
+        title: outcome.whatsappFailed ? 'WhatsApp unavailable' : outcome.emailFailed ? 'Email unavailable' : 'Verification code sent',
+        message: outcome.whatsappFailed
+          ? `WhatsApp is not available right now, so we sent your code ${outcome.dual ? 'by SMS' : 'to your email'}.`
+          : outcome.emailFailed
+          ? `We could not email your code${outcome.mobileHint ? `, so we sent it by SMS to ${outcome.mobileHint} instead` : ''}.`
+          : `We sent your 6-digit code ${where}.`,
       })
       return outcome
     } catch (error) {

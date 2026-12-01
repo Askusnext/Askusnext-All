@@ -622,6 +622,7 @@ export const api: typeof mockImpl & {
           emailHint: r.emailHint,
           mobileHint: r.mobileHint,
           whatsappFailed: r.whatsappFailed,
+          emailFailed: r.emailFailed,
         };
       },
       verifyOTP: (identifier: string, code: string, _sessionId: string, other?: OtherContact) =>

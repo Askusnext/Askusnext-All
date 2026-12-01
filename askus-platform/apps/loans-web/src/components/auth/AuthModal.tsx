@@ -454,6 +454,9 @@ export const AuthModal: React.FC = () => {
               {outcome?.whatsappFailed && (
                 <p className="-mt-4 mb-5 text-xs text-amber-700">WhatsApp is not available right now, so we sent your code {outcome.dual ? 'by SMS' : 'to your email'} instead.</p>
               )}
+              {outcome?.emailFailed && (
+                <p className="-mt-4 mb-5 text-xs text-amber-700">We could not email your code{outcome.mobileChannel === 'sms' ? ', so we sent it by SMS instead' : ''}.</p>
+              )}
 
               {errorMessage && (
                 <div className="mb-4 rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs text-rose-700">

@@ -349,6 +349,8 @@ export interface OTPResponse {
   emailHint?: string;
   mobileHint?: string;
   whatsappFailed?: boolean;
+  /** The email provider could not deliver the code; it went by SMS instead if a mobile was on file. */
+  emailFailed?: boolean;
   sessionId: string;
   message: string;
 }
