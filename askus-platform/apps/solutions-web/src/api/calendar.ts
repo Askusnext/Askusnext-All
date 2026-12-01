@@ -97,7 +97,7 @@ export const calendarApi = {
   teams: () => call<TeamsView>('/calendar/teams'),
   setMember: (team: string, userId: string, member: boolean) => call<TeamsView>('/calendar/teams/members', 'PUT', { team, userId, member }),
   addMeeting: (m: {
-    title: string; startTime: string; endTime: string; employeeId?: string; visibilityScope?: 'private' | 'team'; meetingLink?: string;
+    title: string; startTime: string; endTime: string; employeeId?: string; attendeeIds?: string[]; visibilityScope?: 'private' | 'team'; meetingLink?: string;
     repeat?: RepeatKind; repeatUntil?: string; repeatInterval?: number; repeatWeekDays?: number[];
   }) => call<{ id: string; occurrences: number }>('/meetings/manual', 'POST', m),
   updateMeeting: (id: string, m: { title?: string; startTime?: string; endTime?: string; visibilityScope?: 'private' | 'team'; meetingLink?: string }) => call<unknown>(`/meetings/${id}`, 'PUT', m),

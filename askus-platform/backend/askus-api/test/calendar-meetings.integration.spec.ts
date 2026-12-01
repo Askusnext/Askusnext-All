@@ -1,0 +1,164 @@
+/**
+ * Meetings with several people, end to end against a real Postgres (database `askus_calendar_test`,
+ * dropped and recreated on every run) and the real Nest app.
+ */
+import 'reflect-metadata';
+import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import { join } from 'path';
+import { Client } from 'pg';
+import { DataSource } from 'typeorm';
+import { Role } from '../src/common/roles';
+import { User } from '../src/identity/identity.entities';
+import { Meeting, MeetingAttendee, TeamMember } from '../src/solutions/calendar.entities';
+
+require('dotenv').config({ path: join(__dirname, '..', '.env') });
+
+const TEST_DB = 'askus_calendar_test';
+const baseUrl = new URL(process.env.DATABASE_URL!);
+const testUrl = (() => {
+  const u = new URL(baseUrl.toString());
+  u.pathname = `/${TEST_DB}`;
+  return u.toString();
+})();
+
+let app: INestApplication;
+let base: string;
+let db: DataSource;
+const people: Record<string, { id: string; token: string; name: string }> = {};
+
+async function call(who: string, method: string, path: string, body?: unknown) {
+  const res = await fetch(`${base}${path}`, {
+    method,
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${people[who].token}` },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return { status: res.status, body: (await res.json()) as any };
+}
+
+const id = (who: string) => people[who].id;
+const DAY = '2026-12-07'; // a Monday
+const add = (who: string, title: string, owner: string, others: string[], extra: Record<string, unknown> = {}, hour = 10) =>
+  call(who, 'POST', '/meetings/manual', {
+    title, startTime: `${DAY}T${hour}:00:00+05:30`, endTime: `${DAY}T${hour}:30:00+05:30`,
+    employeeId: id(owner), attendeeIds: others.map(id), ...extra,
+  });
+const mine = async (who: string, day = DAY) => (await call(who, 'GET', `/calendar/my-events?from=${day}&to=${day}`)).body.cells[day]?.meetings ?? [];
+const gridCell = async (viewer: string, view: 'team-view' | 'org-view', who: string) =>
+  (await call(viewer, 'GET', `/calendar/${view}?from=${DAY}&to=${DAY}`)).body.rows.find((r: any) => r.userId === id(who))?.cells[DAY]?.meetings ?? [];
+const titled = (list: any[], title: string) => list.filter((m) => m.title === title);
+
+beforeAll(async () => {
+  const admin = new Client({ connectionString: new URL('/postgres', baseUrl).toString() });
+  await admin.connect();
+  await admin.query(`DROP DATABASE IF EXISTS ${TEST_DB} WITH (FORCE)`);
+  await admin.query(`CREATE DATABASE ${TEST_DB}`);
+  await admin.end();
+
+  Object.assign(process.env, { DATABASE_URL: testUrl, NODE_ENV: 'test', PRESENCE_DISABLE_EXPIRY: 'true', DISABLE_RATE_LIMIT: 'true', DUMMY_OTP_CODE: '', SUPER_ADMIN_IDENTIFIER: '', ADMIN_IDENTIFIER: '' });
+  const { ensureSchemas } = await import('../src/common/ensure-schemas');
+  await ensureSchemas(testUrl, false);
+  const { Test } = await import('@nestjs/testing');
+  const { AppModule } = await import('../src/app.module');
+  const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
+  app = mod.createNestApplication();
+  app.setGlobalPrefix('api');
+  app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
+  await app.init();
+  await app.listen(0);
+  base = `${await app.getUrl()}`.replace('[::1]', '127.0.0.1').replace('//[::]', '//127.0.0.1') + '/api';
+  db = app.get(DataSource);
+  const jwt = app.get(JwtService);
+  const users = app.get(getRepositoryToken(User));
+  for (const [key, name, role] of [
+    ['sa', 'Sam Super', Role.SuperAdmin], ['admin', 'Alice Admin', Role.Admin],
+    ['emp1', 'Eve Employee', Role.Employee], ['emp2', 'Eli Employee', Role.Employee],
+    ['agent', 'Ann Agent', Role.Agent], ['outsider', 'Omar Outsider', Role.Employee],
+  ] as const) {
+    const row = await users.save(users.create({ fullName: name, email: `${key}@test.local`, roles: [role], permissions: [], isActive: true, approvalStatus: 'APPROVED' }));
+    people[key] = { id: row.id, name, token: jwt.sign({ sub: row.id, roles: [role], permissions: [], name }) };
+  }
+  const members = db.getRepository(TeamMember);
+  await members.save(['admin', 'emp1', 'emp2', 'agent'].map((k) => members.create({ team: 'Software team', userId: id(k) })));
+}, 900_000);
+
+afterAll(async () => {
+  await app?.close();
+});
+
+describe('a meeting with several people', () => {
+  it('is saved once and shows once for each person picked, and for nobody else', async () => {
+    const r = await add('admin', 'Planning', 'emp1', ['emp2', 'agent']);
+    expect(r.status).toBe(200);
+    expect(await db.getRepository(Meeting).countBy({ title: 'Planning' })).toBe(1);
+    for (const who of ['emp1', 'emp2', 'agent']) {
+      const list = titled(await mine(who), 'Planning');
+      expect(list).toHaveLength(1);
+      expect(list[0].attendees.map((a: any) => a.name).sort()).toEqual(['Ann Agent', 'Eli Employee', 'Eve Employee']);
+      expect(titled(await gridCell('admin', 'team-view', who), 'Planning')).toHaveLength(1);
+      expect(titled(await gridCell('sa', 'org-view', who), 'Planning')).toHaveLength(1);
+    }
+    expect(titled(await mine('admin'), 'Planning')).toHaveLength(0);
+    expect(titled(await mine('outsider'), 'Planning')).toHaveLength(0);
+    // Only the owner among the non-admins may delete it.
+    expect(titled(await mine('emp1'), 'Planning')[0].editable).toBe(true);
+    expect(titled(await mine('emp2'), 'Planning')[0].editable).toBe(false);
+    expect((await call('emp2', 'DELETE', `/meetings/${r.body.id}`)).status).toBe(403);
+  });
+
+  it('private: the people in it see the title, everyone else sees Busy', async () => {
+    expect((await add('sa', 'Salary talk', 'emp1', ['emp2'], { visibilityScope: 'private' }, 11)).status).toBe(200);
+    expect(titled(await mine('emp1'), 'Salary talk')).toHaveLength(1);
+    expect(titled(await mine('emp2'), 'Salary talk')).toHaveLength(1);
+    for (const who of ['emp1', 'emp2']) {
+      const seen = await gridCell('admin', 'team-view', who);
+      expect(titled(seen, 'Salary talk')).toHaveLength(0);
+      expect(titled(seen, 'Busy')[0].attendees).toEqual([]);
+    }
+  });
+
+  it('repeats keep every person on every occurrence; editing and "this + later" delete still work', async () => {
+    const r = await add('admin', 'Standup', 'admin', ['emp1', 'emp2'], { repeat: 'daily', repeatUntil: '2026-12-09' }, 12);
+    expect(r.body.occurrences).toBe(3);
+    for (const day of [DAY, '2026-12-08', '2026-12-09']) {
+      for (const who of ['admin', 'emp1', 'emp2']) expect(titled(await mine(who, day), 'Standup')).toHaveLength(1);
+    }
+
+    expect((await call('admin', 'PUT', `/meetings/${r.body.id}`, { title: 'Daily standup' })).status).toBe(200);
+    expect(titled(await mine('emp2'), 'Daily standup')[0].attendees).toHaveLength(3);
+
+    const second = titled(await mine('admin', '2026-12-08'), 'Standup')[0];
+    expect((await call('admin', 'DELETE', `/meetings/${second.id}?scope=following`)).status).toBe(200);
+    expect(titled(await mine('emp1', '2026-12-08'), 'Standup')).toHaveLength(0);
+    expect(titled(await mine('emp1'), 'Daily standup')).toHaveLength(1);
+    expect(await db.getRepository(MeetingAttendee).countBy({ meetingId: second.id })).toBe(0);
+  });
+
+  it('a one-person meeting is stored as before, with no attendee rows', async () => {
+    const r = await add('admin', 'One to one', 'emp1', [], {}, 13);
+    expect(r.status).toBe(200);
+    expect(await db.getRepository(MeetingAttendee).countBy({ meetingId: r.body.id })).toBe(0);
+    expect(titled(await mine('emp1'), 'One to one')).toHaveLength(1);
+  });
+});
+
+describe('permission applies to every person picked', () => {
+  it('an Admin cannot include someone outside their team', async () => {
+    expect((await add('admin', 'Nope', 'emp1', ['outsider'], {}, 14)).status).toBe(403);
+    expect(await db.getRepository(Meeting).countBy({ title: 'Nope' })).toBe(0);
+  });
+
+  it('an Employee cannot put a meeting on other calendars', async () => {
+    expect((await add('emp1', 'Nope', 'emp1', ['emp2'], {}, 14)).status).toBe(403);
+  });
+
+  it('rejects someone who is not an active staff member instead of silently dropping them', async () => {
+    const res = await call('sa', 'POST', '/meetings/manual', {
+      title: 'Ghost', startTime: `${DAY}T15:00:00+05:30`, endTime: `${DAY}T15:30:00+05:30`,
+      employeeId: id('emp1'), attendeeIds: ['11111111-1111-4111-8111-111111111111'],
+    });
+    expect(res.status).toBe(400);
+    expect(await db.getRepository(Meeting).countBy({ title: 'Ghost' })).toBe(0);
+  });
+});
