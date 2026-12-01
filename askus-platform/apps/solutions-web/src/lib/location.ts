@@ -11,7 +11,7 @@ export function getFix(timeoutMs = 15000): Promise<Fix> {
           ? 'Location is blocked. Allow location for this site in your browser settings (the padlock next to the address), then try again.'
           : err.code === err.TIMEOUT
             ? 'Could not get your location in time. Check that location is turned on and try again.'
-            : 'Your location is not available right now.',
+            : 'Your device could not find its location. Turn on location for this browser in your device settings (on a Mac: System Settings > Privacy & Security > Location Services), keep Wi-Fi on, then quit and reopen the browser.',
       )),
       { enableHighAccuracy: true, timeout: timeoutMs, maximumAge: 10000 },
     );
