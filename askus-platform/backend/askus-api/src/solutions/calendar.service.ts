@@ -33,7 +33,7 @@ const isAdmin = (a: AuthUser) => isSuper(a) || a.roles.includes(Role.Admin);
 
 export interface MeetingView {
   id: string; title: string; start: string; end: string; source: 'synced' | 'manual'; private: boolean;
-  ownerId: string; attendees: { name: string | null; email: string | null }[]; editable: boolean;
+  ownerId: string; attendees: { name: string | null; email: string | null }[]; editable: boolean; meetingLink: string | null;
 }
 export interface Cell {
   status: { status: string; late: number } | null;
@@ -234,7 +234,7 @@ export class CalendarService implements OnModuleInit {
 
   // ───────────────────────── manual meetings ─────────────────────────
 
-  async createManual(actor: AuthUser, dto: { title: string; startTime: string; endTime: string; employeeId?: string; attendeeIds?: string[]; visibilityScope?: MeetingScope }) {
+  async createManual(actor: AuthUser, dto: { title: string; startTime: string; endTime: string; employeeId?: string; attendeeIds?: string[]; visibilityScope?: MeetingScope; meetingLink?: string }) {
     const owner = dto.employeeId ?? actor.id;
     await this.assertCanEdit(actor, owner);
     const start = new Date(dto.startTime), end = new Date(dto.endTime);
@@ -245,6 +245,7 @@ export class CalendarService implements OnModuleInit {
     const saved = await this.db.transaction(async (m) => {
       const meeting = await m.getRepository(Meeting).save(m.getRepository(Meeting).create({
         userId: owner, title: dto.title.trim(), startTime: start, endTime: end, source: 'manual', visibilityScope: dto.visibilityScope ?? 'team', provider: null, externalId: null, createdBy: actor.id,
+        meetingLink: dto.meetingLink?.trim() || null,
       }));
       if (invited.length) await m.getRepository(MeetingAttendee).save(invited.map((u) => m.getRepository(MeetingAttendee).create({ meetingId: meeting.id, employeeId: u.id, email: u.email?.toLowerCase() ?? null, name: nameOf(u) })));
       return meeting;
@@ -260,7 +261,7 @@ export class CalendarService implements OnModuleInit {
     return m;
   }
 
-  async updateManual(actor: AuthUser, id: string, dto: { title?: string; startTime?: string; endTime?: string; visibilityScope?: MeetingScope }) {
+  async updateManual(actor: AuthUser, id: string, dto: { title?: string; startTime?: string; endTime?: string; visibilityScope?: MeetingScope; meetingLink?: string }) {
     const m = await this.manualOrThrow(id);
     await this.assertCanEdit(actor, m.userId);
     const before = { title: m.title, start: m.startTime.toISOString(), end: m.endTime.toISOString() };
@@ -268,6 +269,8 @@ export class CalendarService implements OnModuleInit {
     if (dto.startTime) m.startTime = new Date(dto.startTime);
     if (dto.endTime) m.endTime = new Date(dto.endTime);
     if (dto.visibilityScope) m.visibilityScope = dto.visibilityScope;
+    // '' clears the link; the DTO already requires anything else to be a valid https URL.
+    if (dto.meetingLink !== undefined) m.meetingLink = dto.meetingLink.trim() || null;
     if (Number.isNaN(m.startTime.getTime()) || Number.isNaN(m.endTime.getTime()) || m.endTime < m.startTime) throw new BadRequestException('Give valid start and end times');
     await this.meetings.save(m);
     await this.activity.log(actor, { module: 'calendar', action: 'meeting.updated', entityType: 'meeting', entityId: m.id, entityLabel: m.title, summary: `Changed meeting "${m.title}"`, metadata: { owner: m.userId, before } });
@@ -434,6 +437,7 @@ export class CalendarService implements OnModuleInit {
           private: m.visibilityScope === 'private', ownerId: m.userId,
           attendees: hide ? [] : att.filter((a) => a.meetingId === m.id).slice(0, 30).map((a) => ({ name: a.name, email: a.email })),
           editable: m.source === 'manual' && (m.userId === viewer.id || isSuper(viewer) || isAdmin(viewer)),
+          meetingLink: hide ? null : m.meetingLink,
         });
       }
     }

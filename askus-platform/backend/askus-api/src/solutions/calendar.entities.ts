@@ -87,6 +87,10 @@ export class Meeting {
   @Column({ type: 'uuid', nullable: true })
   createdBy: string | null;
 
+  /** A video-call link (Google Meet, Teams, Zoom, ...) for a manual meeting. Never set for a synced one. */
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  meetingLink: string | null;
+
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;
 }

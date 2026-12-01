@@ -24,6 +24,7 @@ export interface MeetingItem {
   ownerId: string;
   attendees: { name: string | null; email: string | null }[];
   editable: boolean;
+  meetingLink: string | null;
 }
 
 export interface DayCell {
@@ -92,8 +93,8 @@ export const calendarApi = {
   sync: () => call<ConnectionsView & { results: { provider: string; imported?: number; error?: string }[] }>('/calendar/sync', 'POST'),
   teams: () => call<TeamsView>('/calendar/teams'),
   setMember: (team: string, userId: string, member: boolean) => call<TeamsView>('/calendar/teams/members', 'PUT', { team, userId, member }),
-  addMeeting: (m: { title: string; startTime: string; endTime: string; employeeId?: string; visibilityScope?: 'private' | 'team' }) =>
+  addMeeting: (m: { title: string; startTime: string; endTime: string; employeeId?: string; visibilityScope?: 'private' | 'team'; meetingLink?: string }) =>
     call<{ id: string }>('/meetings/manual', 'POST', m),
-  updateMeeting: (id: string, m: { title?: string; startTime?: string; endTime?: string; visibilityScope?: 'private' | 'team' }) => call<unknown>(`/meetings/${id}`, 'PUT', m),
+  updateMeeting: (id: string, m: { title?: string; startTime?: string; endTime?: string; visibilityScope?: 'private' | 'team'; meetingLink?: string }) => call<unknown>(`/meetings/${id}`, 'PUT', m),
   deleteMeeting: (id: string) => call<unknown>(`/meetings/${id}`, 'DELETE'),
 };
