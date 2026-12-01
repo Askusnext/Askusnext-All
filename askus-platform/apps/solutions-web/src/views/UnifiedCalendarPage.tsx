@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Badge, Button, Card, Checkbox, Empty, Input, Modal, Popconfirm, Segmented, Select, Space, Spin, Table, Tabs, Tag, Tooltip, Typography, message } from 'antd';
-import { ApiOutlined, LeftOutlined, PlusOutlined, ReloadOutlined, RightOutlined } from '@ant-design/icons';
+import { ApiOutlined, LeftOutlined, PlusOutlined, ReloadOutlined, RightOutlined, VideoCameraOutlined } from '@ant-design/icons';
 import { useAppSelector } from '../store';
 import { hasPermission, isAdminRole } from '../access';
 import {
@@ -60,6 +60,7 @@ function CellBlocks({ cell, compact }: { cell: DayCell | undefined; compact?: bo
       )}
       {meetings.slice(0, compact ? 1 : 3).map((m) => (
         <div key={m.id} style={{ fontSize: 11, padding: '1px 6px', borderRadius: 4, background: m.private ? '#f0f0f0' : '#f0f5ff', borderLeft: `3px solid ${m.source === 'synced' ? '#2f54eb' : '#13c2c2'}`, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {m.meetingLink && <VideoCameraOutlined style={{ marginRight: 4 }} />}
           {compact ? `${meetings.length} mtg` : `${timeOf(m.start)} ${m.title}`}
         </div>
       ))}
@@ -142,16 +143,19 @@ function AddMeetingModal({ open, date, staff, ownerId, onClose, onSaved }: {
   const [end, setEnd] = useState(`${date}T11:00`);
   const [priv, setPriv] = useState(false);
   const [who, setWho] = useState<string | undefined>(ownerId);
+  const [link, setLink] = useState('');
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => { if (open) { setStart(`${date}T10:00`); setEnd(`${date}T11:00`); setTitle(''); setPriv(false); setWho(ownerId); } }, [open, date, ownerId]);
+  useEffect(() => { if (open) { setStart(`${date}T10:00`); setEnd(`${date}T11:00`); setTitle(''); setPriv(false); setWho(ownerId); setLink(''); } }, [open, date, ownerId]);
 
   const save = async () => {
     if (!title.trim()) return message.warning('Give the meeting a title');
     if (end <= start) return message.warning('The end must be after the start');
+    const meetingLink = link.trim();
+    if (meetingLink && !/^https:\/\//i.test(meetingLink)) return message.warning('The meeting link must start with https://');
     setSaving(true);
     try {
-      await calendarApi.addMeeting({ title: title.trim(), startTime: ist(start), endTime: ist(end), employeeId: who, visibilityScope: priv ? 'private' : 'team' });
+      await calendarApi.addMeeting({ title: title.trim(), startTime: ist(start), endTime: ist(end), employeeId: who, visibilityScope: priv ? 'private' : 'team', meetingLink: meetingLink || undefined });
       message.success('Meeting added');
       onSaved();
       onClose();
@@ -170,6 +174,7 @@ function AddMeetingModal({ open, date, staff, ownerId, onClose, onSaved }: {
           <span>Start <Input type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} style={{ width: 210 }} /></span>
           <span>End <Input type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} style={{ width: 210 }} /></span>
         </Space>
+        <Input placeholder="Meeting link (Google Meet, Teams, Zoom...) — optional" value={link} maxLength={500} onChange={(e) => setLink(e.target.value)} prefix={<VideoCameraOutlined />} />
         <Checkbox checked={priv} onChange={(e) => setPriv(e.target.checked)}>Private — others see only "Busy"</Checkbox>
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>Times are India time (IST).</Typography.Text>
       </Space>
@@ -195,7 +200,14 @@ function DayModal({ detail, onClose, onChanged, onAdd }: { detail: Detail | null
             <Card key={m.id} size="small" title={<>{m.title} {m.private && <Tag>private</Tag>}</>} extra={<Tag color={m.source === 'synced' ? 'geekblue' : 'cyan'}>{m.source}</Tag>}>
               <div>{timeOf(m.start)} – {timeOf(m.end)} IST</div>
               {m.attendees.length > 0 && <div style={{ marginTop: 4 }}><Typography.Text type="secondary">With: </Typography.Text>{m.attendees.map((a) => a.name || a.email).join(', ')}</div>}
-              {m.editable && <Popconfirm title="Delete this meeting?" onConfirm={() => remove(m)}><Button size="small" danger style={{ marginTop: 8 }}>Delete</Button></Popconfirm>}
+              <Space style={{ marginTop: 8 }}>
+                {m.meetingLink && (
+                  <Button size="small" type="primary" icon={<VideoCameraOutlined />} href={m.meetingLink} target="_blank" rel="noopener noreferrer">
+                    Join
+                  </Button>
+                )}
+                {m.editable && <Popconfirm title="Delete this meeting?" onConfirm={() => remove(m)}><Button size="small" danger>Delete</Button></Popconfirm>}
+              </Space>
             </Card>
           ))}
         </Space>
