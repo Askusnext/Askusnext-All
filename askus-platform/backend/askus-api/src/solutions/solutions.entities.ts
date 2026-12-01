@@ -7,7 +7,7 @@ export type PaymentStatus = 'Pending' | 'Paid' | 'Partial' | 'Refunded';
 export type TicketStatus = 'Open' | 'InProgress' | 'AwaitingResponse' | 'Resolved' | 'Closed' | 'Reopened';
 export const TICKET_STATUSES: TicketStatus[] = ['Open', 'InProgress', 'AwaitingResponse', 'Resolved', 'Closed', 'Reopened'];
 export type Priority = 'Critical' | 'High' | 'Medium' | 'Low';
-export type TicketType = 'Insurance' | 'O2Taxi' | 'General' | 'DailyActivity' | 'Support' | 'Payment' | 'Office' | 'Other' | 'Loans' | 'NewInsurance';
+export type TicketType = 'Insurance' | 'O2Taxi' | 'General' | 'DailyActivity' | 'Support' | 'Payment' | 'Office' | 'Other' | 'Loans' | 'NewInsurance' | 'CCBillPayment' | 'CCSwipe';
 export type KBCategory = 'O2Taxi' | 'AlphaaInsurance' | 'AlphaaLoans' | 'General';
 export type AttendanceStatus = 'Present' | 'Absent' | 'Half Day' | 'Holiday' | 'Leave';
 export type FuelType = 'Petrol' | 'Diesel' | 'Electric' | 'CNG' | 'Hybrid';
@@ -263,6 +263,9 @@ export class Ticket {
 
   @Column({ type: 'jsonb', nullable: true })
   loanTicketData: Record<string, unknown> | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  creditCardTicketData: Record<string, unknown> | null;
 
   @Column({ type: 'jsonb', nullable: true })
   newInsuranceTicketData: Record<string, unknown> | null;

@@ -17,7 +17,7 @@ const COLS: { key: TicketStatus; label: string; dot: string }[] = [
 ];
 
 const CATEGORIES: { value: TicketType; label: string }[] = [
-  { value: 'Insurance', label: 'Insurance' }, { value: 'Loans', label: 'Loans' }, { value: 'O2Taxi', label: 'O2 Taxi' }, { value: 'General', label: 'General' },
+  { value: 'Insurance', label: 'Insurance' }, { value: 'Loans', label: 'Loans' }, { value: 'CCBillPayment', label: 'CC Bill Payment' }, { value: 'CCSwipe', label: 'CC Swipe' }, { value: 'O2Taxi', label: 'O2 Taxi' }, { value: 'General', label: 'General' },
   { value: 'DailyActivity', label: 'Daily activity' }, { value: 'Support', label: 'Support' },
 ];
 

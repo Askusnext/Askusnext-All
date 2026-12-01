@@ -11,6 +11,8 @@ import { CalendarController, CalendarPublicController, MeetingsController } from
 import { ActivityFeedItem, CalendarConnection, Meeting, MeetingAttendee, TeamMember } from './calendar.entities';
 import { CalendarService } from './calendar.service';
 import { LeadsController, LeadsPublicController } from './leads.controller';
+import { PublicEnquiryController } from './public-enquiry.controller';
+import { PublicEnquiryService } from './public-enquiry.service';
 import { CommissionRule, Lead, LeadDocument, LeadEvent, LeadNotification } from './leads.entities';
 import { LeadsNotifyService } from './leads-notify.service';
 import { LeadsService } from './leads.service';
@@ -61,6 +63,7 @@ import { UsersService } from './users.service';
     TicketReportsController,
     LeadsController,
     LeadsPublicController,
+    PublicEnquiryController,
     CustomerTicketsController,
     DashboardController,
     TimesheetController,
@@ -86,6 +89,7 @@ import { UsersService } from './users.service';
     TicketReportsService,
     LeadsService,
     LeadsNotifyService,
+    PublicEnquiryService,
     CustomerTicketsService,
     DashboardService,
     TimesheetService,

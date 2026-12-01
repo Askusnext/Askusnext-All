@@ -10,7 +10,9 @@ export type TicketType =
   | 'Office'
   | 'Other'
   | 'Loans'
-  | 'NewInsurance';
+  | 'NewInsurance'
+  | 'CCBillPayment'
+  | 'CCSwipe';
 export type FuelType = 'Petrol' | 'Diesel' | 'Electric' | 'CNG' | 'Hybrid';
 export type PolicyType = 'Comprehensive' | 'ThirdParty' | 'OwnDamage' | 'ZeroDep' | 'Bundled';
 export type PaymentStatus = 'Pending' | 'Paid' | 'Partial' | 'Refunded';
@@ -281,6 +283,7 @@ export interface Ticket {
   otherTicketData?: OtherTicketData;
   o2TaxiTicketData?: O2TaxiTicketData;
   loanTicketData?: LoanTicketData;
+  creditCardTicketData?: CreditCardTicketData;
   loanDetails?: (LoanDetails & { ticketId?: string }) | null;
   insuranceDetails?: InsuranceDetails | null;
   /** List rows of insurance items only. */
@@ -291,6 +294,18 @@ export interface Ticket {
   generalTicketData?: GeneralTicketData;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface CreditCardTicketData {
+  bank: string;
+  /** Only the last 4 digits are ever stored. */
+  cardLast4: string;
+  amount: number;
+  chargePercent: number;
+  chargeAmount?: number;
+  billDueDate?: string;
+  swipeMachine?: string;
+  swipeMode?: string;
 }
 
 export interface DashboardKPIs {

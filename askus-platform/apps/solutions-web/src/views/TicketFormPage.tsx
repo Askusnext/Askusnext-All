@@ -23,6 +23,8 @@ import type {
 } from '../types';
 import type { Dayjs } from 'dayjs';
 
+const isCreditCard = (type: TicketType) => type === 'CCBillPayment' || type === 'CCSwipe';
+
 // Insurance and loan work is time-bound; everyday work starts at Medium so that High keeps its meaning.
 const defaultPriority = (type: TicketType) => (type === 'Insurance' || type === 'Loans' ? 'High' : 'Medium');
 
@@ -42,7 +44,7 @@ export default function TicketFormPage() {
   // For new General and Support work, anyone creating it chooses who will do it (the API allows the same).
   const showAssign = canAssign || (!isEdit && (ticketType === 'General' || ticketType === 'Support'));
   // Loans ask for the customer inside their own application page.
-  const hasCustomer = isInsurance;
+  const hasCustomer = isInsurance || isCreditCard(ticketType);
 
   // Choosing another kind from the menu while already on this page starts a fresh form.
   useEffect(() => {
@@ -140,6 +142,17 @@ export default function TicketFormPage() {
           generalRemarks: t.generalTicketData.remarks,
         } : {};
 
+        const cc = t.creditCardTicketData;
+        const cardValues = cc ? {
+          ccBank: cc.bank,
+          ccLast4: cc.cardLast4,
+          ccAmount: cc.amount,
+          ccChargePercent: cc.chargePercent,
+          ccBillDueDate: cc.billDueDate ? dayjs(cc.billDueDate) : undefined,
+          ccSwipeMachine: cc.swipeMachine,
+          ccSwipeMode: cc.swipeMode,
+        } : {};
+
         const loanValues = t.ticketType === 'Loans' ? fromLoan(t) : {};
 
         setSaved(t);
@@ -153,6 +166,7 @@ export default function TicketFormPage() {
           ...dailyValues,
           ...supportValues,
           ...generalValues,
+          ...cardValues,
         });
       } catch {
         message.error('Failed to load work item');
@@ -284,17 +298,36 @@ export default function TicketFormPage() {
       basePayload.title = `${vals.loanType} Loan - ${vals.ownerName}`;
     }
 
-    // Only insurance work has a policy and a vehicle; only insurance and loans have a customer.
+    if (isCreditCard(selectedType)) {
+      const swipe = selectedType === 'CCSwipe';
+      basePayload.creditCardTicketData = {
+        bank: vals.ccBank as string,
+        cardLast4: vals.ccLast4 as string,
+        amount: vals.ccAmount as number,
+        chargePercent: vals.ccChargePercent as number,
+        ...(swipe
+          ? { swipeMachine: (vals.ccSwipeMachine as string) || undefined, swipeMode: vals.ccSwipeMode as string }
+          : { billDueDate: (vals.ccBillDueDate as Dayjs)?.format('YYYY-MM-DD') }),
+      };
+      basePayload.title = `${typeLabel(selectedType)} - ${vals.ownerName}`;
+    }
+
+    // Only insurance work has a policy and a vehicle; General, Support and Daily Activity have no customer.
     if (selectedType !== 'Insurance') {
       delete basePayload.policy;
       delete basePayload.payment;
       delete basePayload.vehicleRegNo;
       delete basePayload.vehicleName;
-      if (selectedType !== 'Loans') {
+      if (selectedType !== 'Loans' && !isCreditCard(selectedType)) {
         delete basePayload.customerName;
         delete basePayload.customerMobile;
       }
-      if (!isEdit) basePayload.payment = { amount: (vals.generalBudgetAmount as number) ?? 0, paymentStatus: 'Pending' };
+      // For credit card work the payment tracked is the charge collected from the customer.
+      const amount = isCreditCard(selectedType)
+        ? Math.round((vals.ccAmount as number) * (vals.ccChargePercent as number)) / 100
+        : (vals.generalBudgetAmount as number) ?? 0;
+      const paymentStatus = isCreditCard(selectedType) ? (vals.ccPaymentStatus as Ticket['payment']['paymentStatus']) : 'Pending';
+      if (!isEdit) basePayload.payment = { amount, paymentStatus };
     }
 
     if (canAssign || (!isEdit && (selectedType === 'General' || selectedType === 'Support'))) {
@@ -602,6 +635,11 @@ export default function TicketFormPage() {
                     <Select.Option key={s} value={s}>{s === 'InProgress' ? 'In Progress' : s}</Select.Option>)}
                 </Select>
               </Form.Item>
+              {!isEdit && isCreditCard(ticketType) && (
+              <Form.Item name="ccPaymentStatus" label="Charge Payment Status" initialValue="Pending" style={{ marginBottom: 14 }}>
+                <Select style={fw} options={['Pending', 'Partial', 'Paid'].map((v) => ({ value: v, label: v }))} />
+              </Form.Item>
+              )}
               <Form.Item name="dueDate" label="Due Date" style={{ marginBottom: 8 }}>
                 <DatePicker style={fw} format="DD/MM/YYYY" />
               </Form.Item>
