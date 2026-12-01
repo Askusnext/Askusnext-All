@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsISO8601, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsISO8601, IsOptional, IsString, IsUUID, IsUrl, Matches, MaxLength, MinLength, ValidateIf } from 'class-validator';
 import type { Response } from 'express';
 import { AccessGuard, AuthUser, CurrentUser, JwtAuthGuard, Roles } from '../common/access';
 import { Role } from '../common/roles';
@@ -23,12 +23,15 @@ class ManualDto {
   @IsOptional() @IsUUID() employeeId?: string;
   @IsOptional() @IsArray() @ArrayMaxSize(50) @IsUUID('all', { each: true }) attendeeIds?: string[];
   @IsOptional() @IsIn(['private', 'team']) visibilityScope?: MeetingScope;
+  @IsOptional() @IsUrl({ protocols: ['https'], require_protocol: true }, { message: 'The meeting link must be a valid https link' }) @MaxLength(500) meetingLink?: string;
 }
 class UpdateMeetingDto {
   @IsOptional() @IsString() @MinLength(1) @MaxLength(300) title?: string;
   @IsOptional() @IsISO8601() startTime?: string;
   @IsOptional() @IsISO8601() endTime?: string;
   @IsOptional() @IsIn(['private', 'team']) visibilityScope?: MeetingScope;
+  // '' clears a link that was set earlier; a real link must still be https.
+  @IsOptional() @IsString() @ValidateIf((o) => o.meetingLink !== '') @IsUrl({ protocols: ['https'], require_protocol: true }, { message: 'The meeting link must be a valid https link' }) @MaxLength(500) meetingLink?: string;
 }
 class MemberDto {
   @IsIn([...TEAMS]) team: Team;
