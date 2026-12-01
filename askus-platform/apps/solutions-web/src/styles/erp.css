@@ -448,7 +448,13 @@ body.ws-app .workspace-content .ant-card-head { border-bottom: 1px dashed #e2e8f
 body.ws-app .workspace-content .ant-card-head-title { font-size: 16px; font-weight: 800; letter-spacing: -.01em; }
 body.ws-app .workspace-content h2 { font-weight: 800; letter-spacing: -.02em; }
 body.ws-app .ant-form-item { margin-bottom: 18px; }
-body.ws-app .ant-form-item-label > label { font-size: 12.5px !important; color: #334155 !important; }
+body.ws-app .ant-form-item-label > label { font-size: 13px !important; font-weight: 700 !important; color: #0f172a !important; }
+/* Entered values are dark and placeholders light grey, so an empty field never looks filled. */
+body.ws-app .ant-input, body.ws-app .ant-input-number-input, body.ws-app .ant-picker-input > input,
+body.ws-app .ant-select-selection-item { color: #0f172a !important; font-weight: 500; }
+body.ws-app .ant-select-open.ant-select-single .ant-select-selection-item { color: #94a3b8 !important; }
+body.ws-app input::placeholder, body.ws-app textarea::placeholder { color: #94a3b8 !important; font-weight: 400; opacity: 1; }
+body.ws-app .ant-select-selection-placeholder { color: #94a3b8 !important; font-weight: 400; }
 body.ws-app .ant-form-item-required::before { color: #e11d48 !important; }
 body.ws-app .ant-input, body.ws-app .ant-picker, body.ws-app .ant-input-number, body.ws-app .ant-input-affix-wrapper,
 body.ws-app .ant-select:not(.ant-select-customize-input) .ant-select-selector { background: #fbfcfe !important; min-height: 40px; }
