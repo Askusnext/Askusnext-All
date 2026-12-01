@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Badge, Button, Card, Checkbox, Empty, Input, Modal, Popconfirm, Segmented, Select, Space, Spin, Table, Tabs, Tag, Tooltip, Typography, message } from 'antd';
+import { Alert, Badge, Button, Card, Checkbox, Col, Empty, Form, Input, Modal, Popconfirm, Row, Segmented, Select, Space, Spin, Table, Tabs, Tag, Tooltip, Typography, message } from 'antd';
 import { ApiOutlined, LeftOutlined, PlusOutlined, ReloadOutlined, RightOutlined, VideoCameraOutlined } from '@ant-design/icons';
 import { useAppSelector } from '../store';
 import { hasPermission, isAdminRole } from '../access';
@@ -190,43 +190,76 @@ function AddMeetingModal({ open, date, staff, ownerId, onClose, onSaved }: {
   const intervalUnit = repeat === 'weekly' ? 'week(s)' : repeat === 'monthly' ? 'month(s)' : 'day(s)';
 
   return (
-    <Modal open={open} title="Add a meeting" onCancel={onClose} onOk={save} okText="Add meeting" confirmLoading={saving} destroyOnClose>
-      <Space direction="vertical" style={{ width: '100%' }}>
+    <Modal open={open} title="Add a meeting" onCancel={onClose} onOk={save} okText="Add meeting" confirmLoading={saving} destroyOnClose
+      centered width={600} styles={{ body: { maxHeight: 'calc(100vh - 200px)', overflowY: 'auto', overflowX: 'hidden', padding: '12px 4px 0' } }}>
+      <Form layout="vertical" component="div">
         {staff && (
-          <Select mode="multiple" style={{ width: '100%' }} value={who} onChange={setWho} placeholder="For: pick one or more people (empty = you)" allowClear showSearch optionFilterProp="label"
-            options={staff.map((s) => ({ value: s.userId, label: s.name }))} />
+          <Form.Item label={who.length > 1 ? `People (${who.length} selected)` : 'People'} htmlFor="meeting-people" extra="Pick one or more people. Leave empty to add it only for yourself.">
+            <Select id="meeting-people" mode="multiple" style={{ width: '100%' }} value={who} onChange={setWho} placeholder="Search and select people" allowClear showSearch optionFilterProp="label"
+              options={staff.map((s) => ({ value: s.userId, label: s.name }))} />
+          </Form.Item>
         )}
-        <Input placeholder="Title" value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} />
-        <Space wrap>
-          <span>Start <Input type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} style={{ width: 210 }} /></span>
-          <span>End <Input type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} style={{ width: 210 }} /></span>
-        </Space>
-        <Input placeholder="Meeting link (Google Meet, Teams, Zoom...) — optional" value={link} maxLength={500} onChange={(e) => setLink(e.target.value)} prefix={<VideoCameraOutlined />} />
-        <Checkbox checked={priv} onChange={(e) => setPriv(e.target.checked)}>Private — others see only "Busy"</Checkbox>
-        <Space wrap>
-          <span>Repeat <Select value={repeat} onChange={setRepeat} style={{ width: 200 }} options={[
-            { value: 'none', label: 'Does not repeat' },
-            { value: 'daily', label: 'Daily' },
-            { value: 'weekdays', label: 'Every weekday (Mon–Fri)' },
-            { value: 'weekly', label: 'Weekly' },
-            { value: 'monthly', label: 'Monthly' },
-          ]} /></span>
+        <Form.Item label="Title" htmlFor="meeting-title" required>
+          <Input id="meeting-title" placeholder="What is the meeting about?" value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} />
+        </Form.Item>
+        <Row gutter={12}>
+          <Col xs={24} sm={12}>
+            <Form.Item label="Starts" htmlFor="meeting-start" required>
+              <Input id="meeting-start" type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} />
+            </Form.Item>
+          </Col>
+          <Col xs={24} sm={12}>
+            <Form.Item label="Ends" htmlFor="meeting-end" required>
+              <Input id="meeting-end" type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} />
+            </Form.Item>
+          </Col>
+        </Row>
+        <Form.Item label="Meeting link (optional)" htmlFor="meeting-link">
+          <Input id="meeting-link" type="url" placeholder="https:// Google Meet, Teams, Zoom..." value={link} maxLength={500} onChange={(e) => setLink(e.target.value)} />
+        </Form.Item>
+        <Row gutter={12}>
+          <Col xs={24} sm={repeat === 'none' ? 24 : 10}>
+            <Form.Item label="Repeat" htmlFor="meeting-repeat">
+              <Select id="meeting-repeat" value={repeat} onChange={setRepeat} style={{ width: '100%' }} options={[
+                { value: 'none', label: 'Does not repeat' },
+                { value: 'daily', label: 'Daily' },
+                { value: 'weekdays', label: 'Every weekday (Mon–Fri)' },
+                { value: 'weekly', label: 'Weekly' },
+                { value: 'monthly', label: 'Monthly' },
+              ]} />
+            </Form.Item>
+          </Col>
           {repeat !== 'none' && repeat !== 'weekdays' && (
-            <span>Every <Input type="number" min={1} max={12} value={interval} onChange={(e) => setInterval_(Math.min(12, Math.max(1, Number(e.target.value) || 1)))} style={{ width: 60 }} /> {intervalUnit}</span>
+            <Col xs={24} sm={6}>
+              <Form.Item label={`Every (${intervalUnit})`} htmlFor="meeting-interval">
+                <Input id="meeting-interval" type="number" min={1} max={12} value={interval} onChange={(e) => setInterval_(Math.min(12, Math.max(1, Number(e.target.value) || 1)))} />
+              </Form.Item>
+            </Col>
           )}
-          {repeat !== 'none' && <span>Until <Input type="date" value={until} min={start.slice(0, 10)} onChange={(e) => setUntil(e.target.value)} style={{ width: 150 }} /></span>}
-        </Space>
+          {repeat !== 'none' && (
+            <Col xs={24} sm={repeat === 'weekdays' ? 14 : 8}>
+              <Form.Item label="Until" htmlFor="meeting-until">
+                <Input id="meeting-until" type="date" value={until} min={start.slice(0, 10)} onChange={(e) => setUntil(e.target.value)} />
+              </Form.Item>
+            </Col>
+          )}
+        </Row>
         {repeat === 'weekly' && (
-          <Checkbox.Group value={weekDays} onChange={(v) => setWeekDays(v as number[])}
-            options={WEEKDAY_LABELS.map((label, value) => ({ label, value }))} />
+          <Form.Item label="On these days">
+            <Checkbox.Group value={weekDays} onChange={(v) => setWeekDays(v as number[])}
+              options={WEEKDAY_LABELS.map((label, value) => ({ label, value }))} />
+          </Form.Item>
         )}
         {repeat === 'monthly' && (
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          <Typography.Paragraph type="secondary" style={{ fontSize: 12 }}>
             Repeats on day {start.slice(8, 10)} of the month (the last day of a shorter month).
-          </Typography.Text>
+          </Typography.Paragraph>
         )}
+        <Form.Item style={{ marginBottom: 8 }}>
+          <Checkbox checked={priv} onChange={(e) => setPriv(e.target.checked)}>Private — others see only "Busy"</Checkbox>
+        </Form.Item>
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>Times are India time (IST). A repeat creates one meeting per occurrence (up to 180).</Typography.Text>
-      </Space>
+      </Form>
     </Modal>
   );
 }
