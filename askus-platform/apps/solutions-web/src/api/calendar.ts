@@ -25,6 +25,7 @@ export interface MeetingItem {
   attendees: { name: string | null; email: string | null }[];
   editable: boolean;
   meetingLink: string | null;
+  recurring: boolean;
 }
 
 export interface DayCell {
@@ -93,8 +94,10 @@ export const calendarApi = {
   sync: () => call<ConnectionsView & { results: { provider: string; imported?: number; error?: string }[] }>('/calendar/sync', 'POST'),
   teams: () => call<TeamsView>('/calendar/teams'),
   setMember: (team: string, userId: string, member: boolean) => call<TeamsView>('/calendar/teams/members', 'PUT', { team, userId, member }),
-  addMeeting: (m: { title: string; startTime: string; endTime: string; employeeId?: string; visibilityScope?: 'private' | 'team'; meetingLink?: string }) =>
-    call<{ id: string }>('/meetings/manual', 'POST', m),
+  addMeeting: (m: {
+    title: string; startTime: string; endTime: string; employeeId?: string; visibilityScope?: 'private' | 'team'; meetingLink?: string;
+    repeat?: 'daily' | 'weekdays'; repeatUntil?: string;
+  }) => call<{ id: string; occurrences: number }>('/meetings/manual', 'POST', m),
   updateMeeting: (id: string, m: { title?: string; startTime?: string; endTime?: string; visibilityScope?: 'private' | 'team'; meetingLink?: string }) => call<unknown>(`/meetings/${id}`, 'PUT', m),
-  deleteMeeting: (id: string) => call<unknown>(`/meetings/${id}`, 'DELETE'),
+  deleteMeeting: (id: string, scope?: 'this' | 'following') => call<unknown>(`/meetings/${id}${scope === 'following' ? '?scope=following' : ''}`, 'DELETE'),
 };

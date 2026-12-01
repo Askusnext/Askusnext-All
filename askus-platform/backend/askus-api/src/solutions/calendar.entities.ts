@@ -91,6 +91,11 @@ export class Meeting {
   @Column({ type: 'varchar', length: 500, nullable: true })
   meetingLink: string | null;
 
+  /** Shared by every occurrence a "repeat daily/weekdays" add created, so they can be told apart and bulk-deleted. Null for a one-off meeting. */
+  @Index()
+  @Column({ type: 'uuid', nullable: true })
+  recurrenceId: string | null;
+
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;
 }

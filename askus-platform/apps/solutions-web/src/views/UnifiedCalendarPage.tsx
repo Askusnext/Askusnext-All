@@ -144,19 +144,25 @@ function AddMeetingModal({ open, date, staff, ownerId, onClose, onSaved }: {
   const [priv, setPriv] = useState(false);
   const [who, setWho] = useState<string | undefined>(ownerId);
   const [link, setLink] = useState('');
+  const [repeat, setRepeat] = useState<'none' | 'daily' | 'weekdays'>('none');
+  const [until, setUntil] = useState(date);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => { if (open) { setStart(`${date}T10:00`); setEnd(`${date}T11:00`); setTitle(''); setPriv(false); setWho(ownerId); setLink(''); } }, [open, date, ownerId]);
+  useEffect(() => { if (open) { setStart(`${date}T10:00`); setEnd(`${date}T11:00`); setTitle(''); setPriv(false); setWho(ownerId); setLink(''); setRepeat('none'); setUntil(date); } }, [open, date, ownerId]);
 
   const save = async () => {
     if (!title.trim()) return message.warning('Give the meeting a title');
     if (end <= start) return message.warning('The end must be after the start');
     const meetingLink = link.trim();
     if (meetingLink && !/^https:\/\//i.test(meetingLink)) return message.warning('The meeting link must start with https://');
+    if (repeat !== 'none' && until < start.slice(0, 10)) return message.warning('The repeat end date must be on or after the start date');
     setSaving(true);
     try {
-      await calendarApi.addMeeting({ title: title.trim(), startTime: ist(start), endTime: ist(end), employeeId: who, visibilityScope: priv ? 'private' : 'team', meetingLink: meetingLink || undefined });
-      message.success('Meeting added');
+      const r = await calendarApi.addMeeting({
+        title: title.trim(), startTime: ist(start), endTime: ist(end), employeeId: who, visibilityScope: priv ? 'private' : 'team',
+        meetingLink: meetingLink || undefined, repeat: repeat === 'none' ? undefined : repeat, repeatUntil: repeat === 'none' ? undefined : until,
+      });
+      message.success(r.occurrences > 1 ? `Added ${r.occurrences} meetings` : 'Meeting added');
       onSaved();
       onClose();
     } catch (e) { message.error(errText(e)); } finally { setSaving(false); }
@@ -176,7 +182,15 @@ function AddMeetingModal({ open, date, staff, ownerId, onClose, onSaved }: {
         </Space>
         <Input placeholder="Meeting link (Google Meet, Teams, Zoom...) — optional" value={link} maxLength={500} onChange={(e) => setLink(e.target.value)} prefix={<VideoCameraOutlined />} />
         <Checkbox checked={priv} onChange={(e) => setPriv(e.target.checked)}>Private — others see only "Busy"</Checkbox>
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>Times are India time (IST).</Typography.Text>
+        <Space wrap>
+          <span>Repeat <Select value={repeat} onChange={setRepeat} style={{ width: 170 }} options={[
+            { value: 'none', label: 'Does not repeat' },
+            { value: 'daily', label: 'Every day' },
+            { value: 'weekdays', label: 'Every weekday (Mon–Fri)' },
+          ]} /></span>
+          {repeat !== 'none' && <span>Until <Input type="date" value={until} min={start.slice(0, 10)} onChange={(e) => setUntil(e.target.value)} style={{ width: 150 }} /></span>}
+        </Space>
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>Times are India time (IST). A repeat adds one meeting for each day in the range (up to 180).</Typography.Text>
       </Space>
     </Modal>
   );
@@ -187,8 +201,12 @@ function AddMeetingModal({ open, date, staff, ownerId, onClose, onSaved }: {
 function DayModal({ detail, onClose, onChanged, onAdd }: { detail: Detail | null; onClose: () => void; onChanged: () => void; onAdd: () => void }) {
   if (!detail) return null;
   const { cell } = detail;
-  const remove = async (m: MeetingItem) => {
-    try { await calendarApi.deleteMeeting(m.id); message.success('Meeting deleted'); onChanged(); onClose(); } catch (e) { message.error(errText(e)); }
+  const remove = async (m: MeetingItem, scope?: 'this' | 'following') => {
+    try {
+      const r = await calendarApi.deleteMeeting(m.id, scope) as { message?: string };
+      message.success(r?.message || 'Meeting deleted');
+      onChanged(); onClose();
+    } catch (e) { message.error(errText(e)); }
   };
   return (
     <Modal open title={`${detail.person} · ${dayLabel(detail.date, true)}`} onCancel={onClose} footer={<Button icon={<PlusOutlined />} onClick={onAdd}>Add a meeting</Button>}>
@@ -206,7 +224,15 @@ function DayModal({ detail, onClose, onChanged, onAdd }: { detail: Detail | null
                     Join
                   </Button>
                 )}
-                {m.editable && <Popconfirm title="Delete this meeting?" onConfirm={() => remove(m)}><Button size="small" danger>Delete</Button></Popconfirm>}
+                {m.editable && !m.recurring && (
+                  <Popconfirm title="Delete this meeting?" onConfirm={() => remove(m)}><Button size="small" danger>Delete</Button></Popconfirm>
+                )}
+                {m.editable && m.recurring && (
+                  <>
+                    <Popconfirm title="Delete just this one?" onConfirm={() => remove(m, 'this')}><Button size="small" danger>Delete this</Button></Popconfirm>
+                    <Popconfirm title="Delete this and every later meeting in this series?" onConfirm={() => remove(m, 'following')}><Button size="small" danger>Delete this + later</Button></Popconfirm>
+                  </>
+                )}
               </Space>
             </Card>
           ))}

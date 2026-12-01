@@ -24,6 +24,9 @@ class ManualDto {
   @IsOptional() @IsArray() @ArrayMaxSize(50) @IsUUID('all', { each: true }) attendeeIds?: string[];
   @IsOptional() @IsIn(['private', 'team']) visibilityScope?: MeetingScope;
   @IsOptional() @IsUrl({ protocols: ['https'], require_protocol: true }, { message: 'The meeting link must be a valid https link' }) @MaxLength(500) meetingLink?: string;
+  @IsOptional() @IsIn(['daily', 'weekdays']) repeat?: 'daily' | 'weekdays';
+  // Required together with `repeat`; checked in the service, which also knows the real "today" (IST).
+  @IsOptional() @Matches(DAY) repeatUntil?: string;
 }
 class UpdateMeetingDto {
   @IsOptional() @IsString() @MinLength(1) @MaxLength(300) title?: string;
@@ -149,8 +152,9 @@ export class MeetingsController {
     return this.calendar.updateManual(user, id, dto);
   }
 
+  /** `scope=following` also deletes this meeting's later occurrences in the same repeat series (anything else behaves as 'this'). */
   @Delete(':id')
-  remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
-    return this.calendar.deleteManual(user, id);
+  remove(@Param('id', ParseUUIDPipe) id: string, @Query('scope') scope: string | undefined, @CurrentUser() user: AuthUser) {
+    return this.calendar.deleteManual(user, id, scope === 'following' ? 'following' : 'this');
   }
 }
