@@ -4,8 +4,8 @@ import { ApiOutlined, LeftOutlined, PlusOutlined, ReloadOutlined, RightOutlined,
 import { useAppSelector } from '../store';
 import { hasPermission, isAdminRole } from '../access';
 import {
-  calendarApi, TEAM_NAMES, teamLabel,
-  type CalendarProvider, type DayCell, type Grid, type GridRow, type MeetingItem, type MyEvents, type NowState, type TeamsView,
+  calendarApi, TEAM_NAMES, teamLabel, WEEKDAY_LABELS,
+  type CalendarProvider, type DayCell, type Grid, type GridRow, type MeetingItem, type MyEvents, type NowState, type RepeatKind, type TeamsView,
 } from '../api/calendar';
 import CalendarPage from './CalendarPage';
 
@@ -144,29 +144,45 @@ function AddMeetingModal({ open, date, staff, ownerId, onClose, onSaved }: {
   const [priv, setPriv] = useState(false);
   const [who, setWho] = useState<string | undefined>(ownerId);
   const [link, setLink] = useState('');
-  const [repeat, setRepeat] = useState<'none' | 'daily' | 'weekdays'>('none');
+  const [repeat, setRepeat] = useState<'none' | RepeatKind>('none');
+  const [interval, setInterval_] = useState(1);
+  const [weekDays, setWeekDays] = useState<number[]>([]);
   const [until, setUntil] = useState(date);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => { if (open) { setStart(`${date}T10:00`); setEnd(`${date}T11:00`); setTitle(''); setPriv(false); setWho(ownerId); setLink(''); setRepeat('none'); setUntil(date); } }, [open, date, ownerId]);
+  useEffect(() => {
+    if (!open) return;
+    setStart(`${date}T10:00`); setEnd(`${date}T11:00`); setTitle(''); setPriv(false); setWho(ownerId); setLink('');
+    setRepeat('none'); setInterval_(1); setUntil(date);
+    setWeekDays([new Date(`${date}T00:00:00Z`).getUTCDay()]);
+  }, [open, date, ownerId]);
 
   const save = async () => {
     if (!title.trim()) return message.warning('Give the meeting a title');
     if (end <= start) return message.warning('The end must be after the start');
     const meetingLink = link.trim();
     if (meetingLink && !/^https:\/\//i.test(meetingLink)) return message.warning('The meeting link must start with https://');
-    if (repeat !== 'none' && until < start.slice(0, 10)) return message.warning('The repeat end date must be on or after the start date');
+    if (repeat !== 'none') {
+      if (until < start.slice(0, 10)) return message.warning('The repeat end date must be on or after the start date');
+      if (repeat === 'weekly' && weekDays.length === 0) return message.warning('Pick at least one day of the week');
+    }
     setSaving(true);
     try {
       const r = await calendarApi.addMeeting({
         title: title.trim(), startTime: ist(start), endTime: ist(end), employeeId: who, visibilityScope: priv ? 'private' : 'team',
-        meetingLink: meetingLink || undefined, repeat: repeat === 'none' ? undefined : repeat, repeatUntil: repeat === 'none' ? undefined : until,
+        meetingLink: meetingLink || undefined,
+        ...(repeat === 'none' ? {} : {
+          repeat, repeatUntil: until, repeatInterval: repeat === 'weekdays' ? undefined : interval,
+          repeatWeekDays: repeat === 'weekly' ? weekDays : undefined,
+        }),
       });
       message.success(r.occurrences > 1 ? `Added ${r.occurrences} meetings` : 'Meeting added');
       onSaved();
       onClose();
     } catch (e) { message.error(errText(e)); } finally { setSaving(false); }
   };
+
+  const intervalUnit = repeat === 'weekly' ? 'week(s)' : repeat === 'monthly' ? 'month(s)' : 'day(s)';
 
   return (
     <Modal open={open} title="Add a meeting" onCancel={onClose} onOk={save} okText="Add meeting" confirmLoading={saving} destroyOnClose>
@@ -183,14 +199,28 @@ function AddMeetingModal({ open, date, staff, ownerId, onClose, onSaved }: {
         <Input placeholder="Meeting link (Google Meet, Teams, Zoom...) — optional" value={link} maxLength={500} onChange={(e) => setLink(e.target.value)} prefix={<VideoCameraOutlined />} />
         <Checkbox checked={priv} onChange={(e) => setPriv(e.target.checked)}>Private — others see only "Busy"</Checkbox>
         <Space wrap>
-          <span>Repeat <Select value={repeat} onChange={setRepeat} style={{ width: 170 }} options={[
+          <span>Repeat <Select value={repeat} onChange={setRepeat} style={{ width: 200 }} options={[
             { value: 'none', label: 'Does not repeat' },
-            { value: 'daily', label: 'Every day' },
+            { value: 'daily', label: 'Daily' },
             { value: 'weekdays', label: 'Every weekday (Mon–Fri)' },
+            { value: 'weekly', label: 'Weekly' },
+            { value: 'monthly', label: 'Monthly' },
           ]} /></span>
+          {repeat !== 'none' && repeat !== 'weekdays' && (
+            <span>Every <Input type="number" min={1} max={12} value={interval} onChange={(e) => setInterval_(Math.min(12, Math.max(1, Number(e.target.value) || 1)))} style={{ width: 60 }} /> {intervalUnit}</span>
+          )}
           {repeat !== 'none' && <span>Until <Input type="date" value={until} min={start.slice(0, 10)} onChange={(e) => setUntil(e.target.value)} style={{ width: 150 }} /></span>}
         </Space>
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>Times are India time (IST). A repeat adds one meeting for each day in the range (up to 180).</Typography.Text>
+        {repeat === 'weekly' && (
+          <Checkbox.Group value={weekDays} onChange={(v) => setWeekDays(v as number[])}
+            options={WEEKDAY_LABELS.map((label, value) => ({ label, value }))} />
+        )}
+        {repeat === 'monthly' && (
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            Repeats on day {start.slice(8, 10)} of the month (the last day of a shorter month).
+          </Typography.Text>
+        )}
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>Times are India time (IST). A repeat creates one meeting per occurrence (up to 180).</Typography.Text>
       </Space>
     </Modal>
   );

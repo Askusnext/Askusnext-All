@@ -3,6 +3,8 @@ import { STAFF_KEYS, authFetch } from './session';
 /** Unified calendar: synced + manual meetings, leave and status, scoped by role on the server. */
 
 export type CalendarProvider = 'google' | 'microsoft';
+export type RepeatKind = 'daily' | 'weekdays' | 'weekly' | 'monthly';
+export const WEEKDAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export const TEAM_NAMES = ['AskUs Taxi', 'Alphaa Insurance', 'Alphaa Loans', 'Organic Port', 'Software team'] as const;
 
 // Team values are persisted identifiers; rebranding only changes their UI labels.
@@ -96,7 +98,7 @@ export const calendarApi = {
   setMember: (team: string, userId: string, member: boolean) => call<TeamsView>('/calendar/teams/members', 'PUT', { team, userId, member }),
   addMeeting: (m: {
     title: string; startTime: string; endTime: string; employeeId?: string; visibilityScope?: 'private' | 'team'; meetingLink?: string;
-    repeat?: 'daily' | 'weekdays'; repeatUntil?: string;
+    repeat?: RepeatKind; repeatUntil?: string; repeatInterval?: number; repeatWeekDays?: number[];
   }) => call<{ id: string; occurrences: number }>('/meetings/manual', 'POST', m),
   updateMeeting: (id: string, m: { title?: string; startTime?: string; endTime?: string; visibilityScope?: 'private' | 'team'; meetingLink?: string }) => call<unknown>(`/meetings/${id}`, 'PUT', m),
   deleteMeeting: (id: string, scope?: 'this' | 'following') => call<unknown>(`/meetings/${id}${scope === 'following' ? '?scope=following' : ''}`, 'DELETE'),

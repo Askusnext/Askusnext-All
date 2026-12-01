@@ -36,8 +36,41 @@ export interface MeetingView {
   ownerId: string; attendees: { name: string | null; email: string | null }[]; editable: boolean; meetingLink: string | null;
   recurring: boolean;
 }
-/** How many occurrences one "repeat daily/weekdays" add may create in one go. */
+export type RepeatKind = 'daily' | 'weekdays' | 'weekly' | 'monthly';
+/** How many occurrences one repeat add may create in one go. */
 const MAX_REPEAT_OCCURRENCES = 180;
+const weekdayOf = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay(); // 0=Sun..6=Sat; the calendar date alone decides this, never a timezone.
+const addDaysStr = (day: string, n: number) => new Date(new Date(`${day}T00:00:00Z`).getTime() + n * DAY_MS).toISOString().slice(0, 10);
+
+/**
+ * The calendar days (IST, "YYYY-MM-DD") an occurrence falls on, for each repeat kind:
+ *  - daily: every `interval`th day from `firstDay`
+ *  - weekdays: every Mon–Fri (interval is not used)
+ *  - weekly: `weekDays` (0=Sun..6=Sat), but only in every `interval`th week counted from `firstDay`'s week
+ *  - monthly: the same day-of-month as `firstDay`, every `interval` months (clamped to the last day of a shorter month)
+ */
+function recurrenceDays(kind: RepeatKind, firstDay: string, until: string, interval: number, weekDays: number[]): string[] {
+  if (kind === 'monthly') {
+    const [y0, m0, d0] = firstDay.split('-').map(Number);
+    const out: string[] = [];
+    for (let i = 0; out.length <= MAX_REPEAT_OCCURRENCES; i++) {
+      const total = (m0 - 1) + i * interval;
+      const y = y0 + Math.floor(total / 12);
+      const m = (total % 12) + 1;
+      const lastDayOfMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+      const day = `${y}-${String(m).padStart(2, '0')}-${String(Math.min(d0, lastDayOfMonth)).padStart(2, '0')}`;
+      if (day > until) break;
+      out.push(day);
+    }
+    return out;
+  }
+  const all = datesBetween(firstDay, until);
+  if (kind === 'daily') return interval <= 1 ? all : all.filter((_, i) => i % interval === 0);
+  if (kind === 'weekdays') return all.filter((d) => ![0, 6].includes(weekdayOf(d)));
+  // weekly: the week containing firstDay is week 0, counting Sunday-to-Saturday weeks.
+  const weekStart = addDaysStr(firstDay, -weekdayOf(firstDay));
+  return all.filter((d) => weekDays.includes(weekdayOf(d)) && Math.floor((new Date(`${d}T00:00:00Z`).getTime() - new Date(`${weekStart}T00:00:00Z`).getTime()) / (7 * DAY_MS)) % interval === 0);
+}
 export interface Cell {
   status: { status: string; late: number } | null;
   leave: { id: string; leaveType: string; state: 'pending' | 'approved'; from: string; to: string } | null;
@@ -239,7 +272,7 @@ export class CalendarService implements OnModuleInit {
 
   async createManual(actor: AuthUser, dto: {
     title: string; startTime: string; endTime: string; employeeId?: string; attendeeIds?: string[]; visibilityScope?: MeetingScope;
-    meetingLink?: string; repeat?: 'daily' | 'weekdays'; repeatUntil?: string;
+    meetingLink?: string; repeat?: RepeatKind; repeatUntil?: string; repeatInterval?: number; repeatWeekDays?: number[];
   }) {
     const owner = dto.employeeId ?? actor.id;
     await this.assertCanEdit(actor, owner);
@@ -256,9 +289,10 @@ export class CalendarService implements OnModuleInit {
     if (dto.repeat) {
       if (!dto.repeatUntil) throw new BadRequestException('Give an end date for the repeat');
       if (dto.repeatUntil < firstDay) throw new BadRequestException('The repeat end date must be on or after the start date');
-      days = datesBetween(firstDay, dto.repeatUntil);
-      if (dto.repeat === 'weekdays') days = days.filter((d) => ![0, 6].includes(new Date(`${d}T00:00:00Z`).getUTCDay()));
-      if (!days.length) throw new BadRequestException('No weekdays fall in that range');
+      const interval = Math.min(12, Math.max(1, dto.repeatInterval ?? 1));
+      if (dto.repeat === 'weekly' && !dto.repeatWeekDays?.length) throw new BadRequestException('Pick at least one day of the week to repeat on');
+      days = recurrenceDays(dto.repeat, firstDay, dto.repeatUntil, interval, dto.repeatWeekDays ?? []);
+      if (!days.length) throw new BadRequestException('No meetings fall in that range with this repeat');
       if (days.length > MAX_REPEAT_OCCURRENCES) throw new BadRequestException(`A repeat can create at most ${MAX_REPEAT_OCCURRENCES} meetings — pick a nearer end date`);
     }
     const recurrenceId = days.length > 1 ? randomUUID() : null;
@@ -279,8 +313,9 @@ export class CalendarService implements OnModuleInit {
       return created;
     });
     const first = saved[0];
+    const REPEAT_LABEL: Record<RepeatKind, string> = { daily: 'every day', weekdays: 'every weekday', weekly: 'weekly', monthly: 'monthly' };
     const summary = saved.length > 1
-      ? `Added "${first.title}" (${dto.repeat === 'weekdays' ? 'every weekday' : 'every day'}, ${saved.length} meetings)${owner !== actor.id ? ' for a team member' : ''}`
+      ? `Added "${first.title}" (${REPEAT_LABEL[dto.repeat!]}, ${saved.length} meetings)${owner !== actor.id ? ' for a team member' : ''}`
       : `Added meeting "${first.title}"${owner !== actor.id ? ' for a team member' : ''}`;
     await this.activity.log(actor, { module: 'calendar', action: 'meeting.created', entityType: 'meeting', entityId: first.id, entityLabel: first.title, summary, metadata: { owner, occurrences: saved.length } });
     return { id: first.id, occurrences: saved.length };
