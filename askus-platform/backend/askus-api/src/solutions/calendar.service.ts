@@ -275,7 +275,8 @@ export class CalendarService implements OnModuleInit {
     meetingLink?: string; repeat?: RepeatKind; repeatUntil?: string; repeatInterval?: number; repeatWeekDays?: number[];
   }) {
     const owner = dto.employeeId ?? actor.id;
-    await this.assertCanEdit(actor, owner);
+    const others = [...new Set(dto.attendeeIds ?? [])].filter((id) => id !== owner);
+    await this.assertCanEdit(actor, owner, ...others);
     const start = new Date(dto.startTime), end = new Date(dto.endTime);
     if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) throw new BadRequestException('Give valid start and end times');
     if (end.getTime() < start.getTime()) throw new BadRequestException('The meeting ends before it starts');
@@ -297,7 +298,9 @@ export class CalendarService implements OnModuleInit {
     }
     const recurrenceId = days.length > 1 ? randomUUID() : null;
 
-    const invited = dto.attendeeIds?.length ? await this.attendance.staffList([...new Set(dto.attendeeIds)]) : [];
+    // One shared row per occurrence. With more than one person the owner is listed too, so "With:" names everybody.
+    const invited = others.length ? await this.attendance.staffList([owner, ...others]) : [];
+    if (others.length && invited.length !== others.length + 1) throw new BadRequestException('One of the people picked is not an active staff member');
     const saved = await this.db.transaction(async (m) => {
       const created: Meeting[] = [];
       for (const day of days) {
@@ -314,10 +317,11 @@ export class CalendarService implements OnModuleInit {
     });
     const first = saved[0];
     const REPEAT_LABEL: Record<RepeatKind, string> = { daily: 'every day', weekdays: 'every weekday', weekly: 'weekly', monthly: 'monthly' };
+    const forWhom = others.length ? ` for ${others.length + 1} people` : owner !== actor.id ? ' for a team member' : '';
     const summary = saved.length > 1
-      ? `Added "${first.title}" (${REPEAT_LABEL[dto.repeat!]}, ${saved.length} meetings)${owner !== actor.id ? ' for a team member' : ''}`
-      : `Added meeting "${first.title}"${owner !== actor.id ? ' for a team member' : ''}`;
-    await this.activity.log(actor, { module: 'calendar', action: 'meeting.created', entityType: 'meeting', entityId: first.id, entityLabel: first.title, summary, metadata: { owner, occurrences: saved.length } });
+      ? `Added "${first.title}" (${REPEAT_LABEL[dto.repeat!]}, ${saved.length} meetings)${forWhom}`
+      : `Added meeting "${first.title}"${forWhom}`;
+    await this.activity.log(actor, { module: 'calendar', action: 'meeting.created', entityType: 'meeting', entityId: first.id, entityLabel: first.title, summary, metadata: { owner, attendees: others, occurrences: saved.length } });
     return { id: first.id, occurrences: saved.length };
   }
 
@@ -383,12 +387,14 @@ export class CalendarService implements OnModuleInit {
     return this.attendance.staffList([...ids]);
   }
 
-  /** Whether the actor may add or change entries for this person. */
-  private async assertCanEdit(actor: AuthUser, ownerId: string) {
-    if (ownerId === actor.id || isSuper(actor)) return;
+  /** Whether the actor may add or change entries for all of these people. */
+  private async assertCanEdit(actor: AuthUser, ...userIds: string[]) {
+    const notSelf = userIds.filter((id) => id !== actor.id);
+    if (!notSelf.length || isSuper(actor)) return;
     if (!isAdmin(actor)) throw new ForbiddenException('You can only change your own entries.');
     const visible = await this.scope(actor, 'team');
-    if (!visible.some((u) => u.id === ownerId)) throw new ForbiddenException('That person is not on your team.');
+    const onTeam = new Set(visible.map((u) => u.id));
+    if (!notSelf.every((id) => onTeam.has(id))) throw new ForbiddenException('That person is not on your team.');
   }
 
   // ───────────────────────── teams ─────────────────────────

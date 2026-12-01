@@ -142,7 +142,8 @@ function AddMeetingModal({ open, date, staff, ownerId, onClose, onSaved }: {
   const [start, setStart] = useState(`${date}T10:00`);
   const [end, setEnd] = useState(`${date}T11:00`);
   const [priv, setPriv] = useState(false);
-  const [who, setWho] = useState<string | undefined>(ownerId);
+  const [who, setWho] = useState<string[]>(ownerId ? [ownerId] : []);
+  const myId = useAppSelector((s) => s.auth.user?.id);
   const [link, setLink] = useState('');
   const [repeat, setRepeat] = useState<'none' | RepeatKind>('none');
   const [interval, setInterval_] = useState(1);
@@ -152,7 +153,7 @@ function AddMeetingModal({ open, date, staff, ownerId, onClose, onSaved }: {
 
   useEffect(() => {
     if (!open) return;
-    setStart(`${date}T10:00`); setEnd(`${date}T11:00`); setTitle(''); setPriv(false); setWho(ownerId); setLink('');
+    setStart(`${date}T10:00`); setEnd(`${date}T11:00`); setTitle(''); setPriv(false); setWho(ownerId ? [ownerId] : []); setLink('');
     setRepeat('none'); setInterval_(1); setUntil(date);
     setWeekDays([new Date(`${date}T00:00:00Z`).getUTCDay()]);
   }, [open, date, ownerId]);
@@ -166,10 +167,14 @@ function AddMeetingModal({ open, date, staff, ownerId, onClose, onSaved }: {
       if (until < start.slice(0, 10)) return message.warning('The repeat end date must be on or after the start date');
       if (repeat === 'weekly' && weekDays.length === 0) return message.warning('Pick at least one day of the week');
     }
+    if (who.length > 50) return message.warning('Pick at most 50 people');
+    // The meeting is yours if you are one of the people (or nobody is picked); otherwise the first person picked owns it.
+    const owner = myId && who.includes(myId) ? myId : who[0];
+    const others = who.filter((id) => id !== owner);
     setSaving(true);
     try {
       const r = await calendarApi.addMeeting({
-        title: title.trim(), startTime: ist(start), endTime: ist(end), employeeId: who, visibilityScope: priv ? 'private' : 'team',
+        title: title.trim(), startTime: ist(start), endTime: ist(end), employeeId: owner, attendeeIds: others.length ? others : undefined, visibilityScope: priv ? 'private' : 'team',
         meetingLink: meetingLink || undefined,
         ...(repeat === 'none' ? {} : {
           repeat, repeatUntil: until, repeatInterval: repeat === 'weekdays' ? undefined : interval,
@@ -188,7 +193,7 @@ function AddMeetingModal({ open, date, staff, ownerId, onClose, onSaved }: {
     <Modal open={open} title="Add a meeting" onCancel={onClose} onOk={save} okText="Add meeting" confirmLoading={saving} destroyOnClose>
       <Space direction="vertical" style={{ width: '100%' }}>
         {staff && (
-          <Select style={{ width: '100%' }} value={who} onChange={setWho} placeholder="For" allowClear showSearch optionFilterProp="label"
+          <Select mode="multiple" style={{ width: '100%' }} value={who} onChange={setWho} placeholder="For: pick one or more people (empty = you)" allowClear showSearch optionFilterProp="label"
             options={staff.map((s) => ({ value: s.userId, label: s.name }))} />
         )}
         <Input placeholder="Title" value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} />
@@ -228,6 +233,8 @@ function AddMeetingModal({ open, date, staff, ownerId, onClose, onSaved }: {
 
 // ───────────────────────────── day detail ─────────────────────────────
 
+const sharedNote = (m: MeetingItem) => (m.attendees.length > 1 ? 'This removes it for everyone in the meeting.' : undefined);
+
 function DayModal({ detail, onClose, onChanged, onAdd }: { detail: Detail | null; onClose: () => void; onChanged: () => void; onAdd: () => void }) {
   if (!detail) return null;
   const { cell } = detail;
@@ -255,12 +262,12 @@ function DayModal({ detail, onClose, onChanged, onAdd }: { detail: Detail | null
                   </Button>
                 )}
                 {m.editable && !m.recurring && (
-                  <Popconfirm title="Delete this meeting?" onConfirm={() => remove(m)}><Button size="small" danger>Delete</Button></Popconfirm>
+                  <Popconfirm title="Delete this meeting?" description={sharedNote(m)} onConfirm={() => remove(m)}><Button size="small" danger>Delete</Button></Popconfirm>
                 )}
                 {m.editable && m.recurring && (
                   <>
-                    <Popconfirm title="Delete just this one?" onConfirm={() => remove(m, 'this')}><Button size="small" danger>Delete this</Button></Popconfirm>
-                    <Popconfirm title="Delete this and every later meeting in this series?" onConfirm={() => remove(m, 'following')}><Button size="small" danger>Delete this + later</Button></Popconfirm>
+                    <Popconfirm title="Delete just this one?" description={sharedNote(m)} onConfirm={() => remove(m, 'this')}><Button size="small" danger>Delete this</Button></Popconfirm>
+                    <Popconfirm title="Delete this and every later meeting in this series?" description={sharedNote(m)} onConfirm={() => remove(m, 'following')}><Button size="small" danger>Delete this + later</Button></Popconfirm>
                   </>
                 )}
               </Space>
