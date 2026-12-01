@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, OnModuleInit, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { timingSafeEqual } from 'crypto';
+import { randomUUID, timingSafeEqual } from 'crypto';
 import { Brackets, DataSource, In, Repository } from 'typeorm';
 import { ActivityService } from '../activity/activity.service';
 import { AuthUser } from '../common/access';
@@ -34,7 +34,10 @@ const isAdmin = (a: AuthUser) => isSuper(a) || a.roles.includes(Role.Admin);
 export interface MeetingView {
   id: string; title: string; start: string; end: string; source: 'synced' | 'manual'; private: boolean;
   ownerId: string; attendees: { name: string | null; email: string | null }[]; editable: boolean; meetingLink: string | null;
+  recurring: boolean;
 }
+/** How many occurrences one "repeat daily/weekdays" add may create in one go. */
+const MAX_REPEAT_OCCURRENCES = 180;
 export interface Cell {
   status: { status: string; late: number } | null;
   leave: { id: string; leaveType: string; state: 'pending' | 'approved'; from: string; to: string } | null;
@@ -234,24 +237,53 @@ export class CalendarService implements OnModuleInit {
 
   // ───────────────────────── manual meetings ─────────────────────────
 
-  async createManual(actor: AuthUser, dto: { title: string; startTime: string; endTime: string; employeeId?: string; attendeeIds?: string[]; visibilityScope?: MeetingScope; meetingLink?: string }) {
+  async createManual(actor: AuthUser, dto: {
+    title: string; startTime: string; endTime: string; employeeId?: string; attendeeIds?: string[]; visibilityScope?: MeetingScope;
+    meetingLink?: string; repeat?: 'daily' | 'weekdays'; repeatUntil?: string;
+  }) {
     const owner = dto.employeeId ?? actor.id;
     await this.assertCanEdit(actor, owner);
     const start = new Date(dto.startTime), end = new Date(dto.endTime);
     if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) throw new BadRequestException('Give valid start and end times');
     if (end.getTime() < start.getTime()) throw new BadRequestException('The meeting ends before it starts');
     if (end.getTime() - start.getTime() > 3 * DAY_MS) throw new BadRequestException('A meeting cannot be longer than 3 days');
+
+    // Each occurrence keeps the same time of day and duration; only the calendar day moves.
+    const firstDay = istDay(start);
+    const timeOfDayMs = start.getTime() - dayStart(firstDay).getTime();
+    const durationMs = end.getTime() - start.getTime();
+    let days = [firstDay];
+    if (dto.repeat) {
+      if (!dto.repeatUntil) throw new BadRequestException('Give an end date for the repeat');
+      if (dto.repeatUntil < firstDay) throw new BadRequestException('The repeat end date must be on or after the start date');
+      days = datesBetween(firstDay, dto.repeatUntil);
+      if (dto.repeat === 'weekdays') days = days.filter((d) => ![0, 6].includes(new Date(`${d}T00:00:00Z`).getUTCDay()));
+      if (!days.length) throw new BadRequestException('No weekdays fall in that range');
+      if (days.length > MAX_REPEAT_OCCURRENCES) throw new BadRequestException(`A repeat can create at most ${MAX_REPEAT_OCCURRENCES} meetings — pick a nearer end date`);
+    }
+    const recurrenceId = days.length > 1 ? randomUUID() : null;
+
     const invited = dto.attendeeIds?.length ? await this.attendance.staffList([...new Set(dto.attendeeIds)]) : [];
     const saved = await this.db.transaction(async (m) => {
-      const meeting = await m.getRepository(Meeting).save(m.getRepository(Meeting).create({
-        userId: owner, title: dto.title.trim(), startTime: start, endTime: end, source: 'manual', visibilityScope: dto.visibilityScope ?? 'team', provider: null, externalId: null, createdBy: actor.id,
-        meetingLink: dto.meetingLink?.trim() || null,
-      }));
-      if (invited.length) await m.getRepository(MeetingAttendee).save(invited.map((u) => m.getRepository(MeetingAttendee).create({ meetingId: meeting.id, employeeId: u.id, email: u.email?.toLowerCase() ?? null, name: nameOf(u) })));
-      return meeting;
+      const created: Meeting[] = [];
+      for (const day of days) {
+        const occStart = new Date(dayStart(day).getTime() + timeOfDayMs);
+        const meeting = await m.getRepository(Meeting).save(m.getRepository(Meeting).create({
+          userId: owner, title: dto.title.trim(), startTime: occStart, endTime: new Date(occStart.getTime() + durationMs), source: 'manual',
+          visibilityScope: dto.visibilityScope ?? 'team', provider: null, externalId: null, createdBy: actor.id,
+          meetingLink: dto.meetingLink?.trim() || null, recurrenceId,
+        }));
+        if (invited.length) await m.getRepository(MeetingAttendee).save(invited.map((u) => m.getRepository(MeetingAttendee).create({ meetingId: meeting.id, employeeId: u.id, email: u.email?.toLowerCase() ?? null, name: nameOf(u) })));
+        created.push(meeting);
+      }
+      return created;
     });
-    await this.activity.log(actor, { module: 'calendar', action: 'meeting.created', entityType: 'meeting', entityId: saved.id, entityLabel: saved.title, summary: `Added meeting "${saved.title}"${owner !== actor.id ? ' for a team member' : ''}`, metadata: { owner } });
-    return { id: saved.id };
+    const first = saved[0];
+    const summary = saved.length > 1
+      ? `Added "${first.title}" (${dto.repeat === 'weekdays' ? 'every weekday' : 'every day'}, ${saved.length} meetings)${owner !== actor.id ? ' for a team member' : ''}`
+      : `Added meeting "${first.title}"${owner !== actor.id ? ' for a team member' : ''}`;
+    await this.activity.log(actor, { module: 'calendar', action: 'meeting.created', entityType: 'meeting', entityId: first.id, entityLabel: first.title, summary, metadata: { owner, occurrences: saved.length } });
+    return { id: first.id, occurrences: saved.length };
   }
 
   private async manualOrThrow(id: string) {
@@ -277,15 +309,22 @@ export class CalendarService implements OnModuleInit {
     return { id: m.id };
   }
 
-  async deleteManual(actor: AuthUser, id: string) {
+  /** `scope: 'following'` also removes this meeting's later occurrences in the same repeat series (same owner, same series). */
+  async deleteManual(actor: AuthUser, id: string, scope: 'this' | 'following' = 'this') {
     const m = await this.manualOrThrow(id);
     await this.assertCanEdit(actor, m.userId);
+    let ids = [m.id];
+    if (scope === 'following' && m.recurrenceId) {
+      const rest = await this.meetings.find({ where: { recurrenceId: m.recurrenceId, userId: m.userId } });
+      ids = rest.filter((r) => r.startTime.getTime() >= m.startTime.getTime()).map((r) => r.id);
+    }
     await this.db.transaction(async (x) => {
-      await x.getRepository(MeetingAttendee).delete({ meetingId: id });
-      await x.getRepository(Meeting).delete({ id });
+      await x.getRepository(MeetingAttendee).delete({ meetingId: In(ids) });
+      await x.getRepository(Meeting).delete({ id: In(ids) });
     });
-    await this.activity.log(actor, { module: 'calendar', action: 'meeting.deleted', entityType: 'meeting', entityId: id, entityLabel: m.title, summary: `Deleted meeting "${m.title}"`, metadata: { owner: m.userId } });
-    return { message: 'Meeting deleted' };
+    const summary = ids.length > 1 ? `Deleted "${m.title}" and ${ids.length - 1} later occurrence(s)` : `Deleted meeting "${m.title}"`;
+    await this.activity.log(actor, { module: 'calendar', action: 'meeting.deleted', entityType: 'meeting', entityId: id, entityLabel: m.title, summary, metadata: { owner: m.userId, count: ids.length } });
+    return { message: ids.length > 1 ? `Deleted ${ids.length} meetings` : 'Meeting deleted' };
   }
 
   // ───────────────────────── who can see and edit whom ─────────────────────────
@@ -438,6 +477,7 @@ export class CalendarService implements OnModuleInit {
           attendees: hide ? [] : att.filter((a) => a.meetingId === m.id).slice(0, 30).map((a) => ({ name: a.name, email: a.email })),
           editable: m.source === 'manual' && (m.userId === viewer.id || isSuper(viewer) || isAdmin(viewer)),
           meetingLink: hide ? null : m.meetingLink,
+          recurring: !!m.recurrenceId,
         });
       }
     }
