@@ -42,11 +42,19 @@ export default function LoginPage() {
         message.error(res.status === 'PENDING' ? 'Your account is awaiting approval' : 'Your access request was declined');
         return;
       }
+      if (!res.success) {
+        message.error('Could not send the verification code. Please try again in a few minutes.');
+        return;
+      }
       setSessionId(res.sessionId);
       setDual(res.channels?.length === 2);
       setEmailHint(res.emailHint ?? '');
       setCodeSent(true);
-      message.success(res.channels?.length === 2 ? 'Codes sent to your mobile and email' : 'Verification code sent to your email');
+      if (res.emailFailed) {
+        message.warning(res.mobileHint ? `We could not email your code, so we sent it by SMS to ${res.mobileHint}.` : 'We could not email your code.');
+      } else {
+        message.success(res.channels?.length === 2 ? 'Codes sent to your mobile and email' : 'Verification code sent to your email');
+      }
     } catch (err: unknown) {
       message.error(err instanceof Error ? err.message : 'Could not send code');
     } finally {

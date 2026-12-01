@@ -110,13 +110,21 @@ export class IdentityService implements OnApplicationBootstrap {
           return { sent: true, channels: ['whatsapp'] as ('sms' | 'email' | 'whatsapp')[], mobileHint: maskMobile(existing.mobile) };
         }
       }
-      await this.sendOtp(identifier, 'email', existing.email);
-      return {
-        sent: true,
-        channels: ['email'] as ('sms' | 'email' | 'whatsapp')[],
-        emailHint: maskEmail(existing.email),
-        ...(wantsWhatsApp ? { whatsappFailed: true } : {}),
-      };
+      const emailOk = await this.sendOtp(identifier, 'email', existing.email);
+      if (emailOk) {
+        return {
+          sent: true,
+          channels: ['email'] as ('sms' | 'email' | 'whatsapp')[],
+          emailHint: maskEmail(existing.email),
+          ...(wantsWhatsApp ? { whatsappFailed: true } : {}),
+        };
+      }
+      // The code is checked against `identifier`, not against the address it was sent to, so it can go out
+      // on a different channel without the person having to start over. Falls back to the mobile on file.
+      if (existing.mobile && (await this.sendOtp(identifier, 'sms', existing.mobile))) {
+        return { sent: true, channels: ['sms'] as ('sms' | 'email' | 'whatsapp')[], mobileHint: maskMobile(existing.mobile), emailFailed: true };
+      }
+      return { sent: false, emailFailed: true };
     }
 
     const other = await this.resolveOtherContact(identifier, existing, rawOther);
@@ -125,13 +133,15 @@ export class IdentityService implements OnApplicationBootstrap {
     // First sign-in: one code to the mobile (WhatsApp or SMS) and one to the email.
     const mobile = identifier.includes('@') ? other : identifier;
     const email = identifier.includes('@') ? identifier : other;
-    // Each code is stored under the contact it was sent to, which is what verifyOtp checks it against.
+    // Each code is stored under the contact it was sent to, which is what verifyOtp checks it against. There is
+    // no channel to fall back to for the email code here: proving that contact is the whole point of sending it.
     const mobileChannel = await this.sendMobileOtp(mobile, mobile, wantsWhatsApp);
-    await this.sendOtp(email, 'email', email);
+    const emailOk = await this.sendOtp(email, 'email', email);
     return {
       sent: true,
-      channels: [mobileChannel.channel, 'email'] as ('sms' | 'email' | 'whatsapp')[],
+      channels: [mobileChannel.channel, ...(emailOk ? (['email'] as const) : [])] as ('sms' | 'email' | 'whatsapp')[],
       ...(wantsWhatsApp && mobileChannel.channel !== 'whatsapp' ? { whatsappFailed: true } : {}),
+      ...(emailOk ? {} : { emailFailed: true }),
     };
   }
 

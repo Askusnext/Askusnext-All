@@ -56,6 +56,8 @@ async function loadProfile(): Promise<UserProfile | null> {
 
 /** What a code request did, in the terms the sign-in screen needs. */
 export interface OtpOutcome {
+  /** False only when no code could be delivered on any channel (email failed, and there was no mobile to fall back to). */
+  sent: boolean
   /** First sign-in: the email address is still needed before any code is sent. */
   needsEmail: boolean
   /** First sign-in: two codes were sent (mobile and email) and both must be entered. */
@@ -63,10 +65,12 @@ export interface OtpOutcome {
   /** Where the code for the mobile number went; null when a verified account's code went to email only. */
   mobileChannel: 'whatsapp' | 'sms' | null
   emailHint?: string
-  /** Masked number a WhatsApp code went to (verified accounts). */
+  /** Masked number a WhatsApp code (or an email-delivery fallback) went to. */
   mobileHint?: string
   /** WhatsApp was asked for but could not be used, so the code was sent by SMS or email instead. */
   whatsappFailed: boolean
+  /** The email provider could not deliver the code; it went by SMS instead if a mobile was on file. */
+  emailFailed: boolean
 }
 
 interface OtpResponse {
@@ -76,15 +80,18 @@ interface OtpResponse {
   emailHint?: string
   mobileHint?: string
   whatsappFailed?: boolean
+  emailFailed?: boolean
 }
 
 const toOutcome = (r: OtpResponse): OtpOutcome => ({
+  sent: r.sent,
   needsEmail: r.needs === 'email',
   dual: (r.channels?.length ?? 0) === 2,
   mobileChannel: r.channels?.includes('whatsapp') ? 'whatsapp' : r.channels?.includes('sms') ? 'sms' : null,
   emailHint: r.emailHint,
   mobileHint: r.mobileHint,
   whatsappFailed: Boolean(r.whatsappFailed),
+  emailFailed: Boolean(r.emailFailed),
 })
 
 let whatsappOffered = false
@@ -163,8 +170,11 @@ export async function requestAdminOtp(email: string) {
   } catch (error) {
     throw new Error(friendly(error, 'Could not send the code.'))
   }
-  // A staff account that has never completed its first sign-in needs a mobile number too; do that once on the Solutions site.
-  if (!res.sent) throw new Error('No code was sent. Complete your first sign-in on the Solutions site (it verifies your mobile and email), then come back.')
+  if (!res.sent) {
+    if (res.emailFailed) throw new Error('We could not send a code to this email right now. Please try again in a few minutes.')
+    // A staff account that has never completed its first sign-in needs a mobile number too; do that once on the Solutions site.
+    throw new Error('No code was sent. Complete your first sign-in on the Solutions site (it verifies your mobile and email), then come back.')
+  }
 }
 
 /** Signs a staff member in. Rejects (and signs out) any account without loans access. */

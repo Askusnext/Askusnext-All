@@ -34,10 +34,18 @@ export default function CustomerLoginPage() {
 				message.info(`First sign-in: add your ${res.needs === 'email' ? 'email address' : 'mobile number'} to verify`);
 				return;
 			}
+			if (!res.sent) {
+				message.error('Could not send the verification code. Please try again in a few minutes.');
+				return;
+			}
 			setDual(res.channels?.length === 2);
 			setEmailHint(res.emailHint ?? '');
 			setCodeSent(true);
-			message.success(res.channels?.length === 2 ? 'Codes sent to your mobile and email' : 'Verification code sent to your email');
+			if (res.emailFailed) {
+				message.warning(res.mobileHint ? `We could not email your code, so we sent it by SMS to ${res.mobileHint}.` : 'We could not email your code.');
+			} else {
+				message.success(res.channels?.length === 2 ? 'Codes sent to your mobile and email' : 'Verification code sent to your email');
+			}
 		} catch (err) {
 			message.error((err as Error).message || 'Could not send code');
 		} finally {

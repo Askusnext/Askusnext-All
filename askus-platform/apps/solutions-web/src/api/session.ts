@@ -52,6 +52,8 @@ export interface OtpResult {
   mobileHint?: string;
   /** WhatsApp was asked for but could not be used; the code went by SMS or email instead. */
   whatsappFailed?: boolean;
+  /** The email provider could not deliver the code; it went by SMS instead if a mobile was on file. */
+  emailFailed?: boolean;
 }
 
 /** Second contact of a first sign-in; `identifier` is omitted when the account already has it. */
