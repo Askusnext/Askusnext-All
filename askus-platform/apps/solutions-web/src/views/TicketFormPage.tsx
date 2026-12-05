@@ -38,7 +38,11 @@ export default function TicketFormPage() {
   const canAssign = isAdminRole(useAppSelector((s) => s.auth.user?.role));
   // The saved record while editing, so values this form does not show are not lost.
   const [saved, setSaved] = useState<Ticket | null>(null);
-  const requested = WORK_ITEM_TYPES.find((t) => t.value === params.get('type'))?.value ?? 'Insurance';
+  // The global menu's "Credit Card" entry opens straight into the form, letting the Bill Payment / Swipe
+  // choice happen there instead of as two separate menu entries.
+  const rawType = params.get('type');
+  const isCreditCardPick = !isEdit && rawType === 'CreditCard';
+  const requested = isCreditCardPick ? 'CCBillPayment' : (WORK_ITEM_TYPES.find((t) => t.value === rawType)?.value ?? 'Insurance');
   const [ticketType, setTicketType] = useState<TicketType>(requested);
   const isInsurance = ticketType === 'Insurance';
   // For new General and Support work, anyone creating it chooses who will do it (the API allows the same).
@@ -522,6 +526,17 @@ export default function TicketFormPage() {
 
           {/* ── LEFT COLUMN ─────────────────────────────────────────── */}
           <div>
+
+            {/* Picked "Credit Card" from the menu: choose which kind before anything else. */}
+            {isCreditCardPick && (
+            <div style={{ ...card, marginBottom: 14 }}>
+              <div style={cardTitle}>💳 Credit Card Work Type</div>
+              <Form.Item name="ticketType" label="Choose one" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 0 }}>
+                <Select style={fw} onChange={(v: TicketType) => setTicketType(v)}
+                  options={[{ value: 'CCBillPayment', label: 'Credit Card Bill Payment' }, { value: 'CCSwipe', label: 'Credit Card Swipe' }]} />
+              </Form.Item>
+            </div>
+            )}
 
             {/* Vehicle details */}
             {isInsurance && (
