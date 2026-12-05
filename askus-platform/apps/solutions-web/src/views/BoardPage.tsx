@@ -5,6 +5,8 @@ import { useTickets } from '../hooks';
 import { api } from '../api/mockApi';
 import { PriorityTag } from '../components/shared';
 import NewWorkItemButton from '../components/NewWorkItemButton';
+import { isAdminRole } from '../access';
+import { useAppSelector } from '../store';
 import type { TicketStatus, TicketType } from '../types';
 
 const COLS: { key: TicketStatus; label: string; dot: string }[] = [
@@ -22,6 +24,7 @@ const CATEGORIES: { value: TicketType; label: string }[] = [
 ];
 
 export default function BoardPage() {
+  const isAdmin = isAdminRole(useAppSelector((s) => s.auth.user?.role));
   const [agentFilter, setAgentFilter] = useState('');
   const [category, setCategory] = useState<TicketType | ''>('');
   const { data, loading, refetch } = useTickets({ pageSize: 100, ...(category ? { ticketType: category } : {}) });
@@ -41,6 +44,7 @@ export default function BoardPage() {
     setDragging(null); setOverCol(null);
     const t = tickets.find(x => x.id === id);
     if (!id || !t || t.status === status) return;
+    if (status === 'Closed' && !isAdmin) { message.error('Only an Admin or Super Admin can close a work item.'); return; }
     setMoved(m => ({ ...m, [id]: status }));
     try {
       await api.updateTicketStatus(id, status);
