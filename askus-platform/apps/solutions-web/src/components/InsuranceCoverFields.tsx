@@ -67,10 +67,12 @@ export default function InsuranceCoverFields({ isEdit, mandatory }: { isEdit: bo
   const isCompany = Form.useWatch('ownerType', form) === 'Corporate';
   const nomineeName = Form.useWatch('nomineeName', form) as string | undefined;
   const expired = isPolicyExpired(Form.useWatch('expiryDate', form) as Dayjs | undefined);
+  const ownershipChanged = Form.useWatch('ownershipTransfer', form) === 'Yes';
   // Older items have no cover or nominee yet: editing them does not force these until one is started.
   const needed = mandatory || !!cover || !!nomineeName;
   const rules = needed ? [{ required: true, message: 'Required' }] : [];
   const nomineeRules = rules;
+  const previousOwnerRules = ownershipChanged ? [{ required: true, message: 'Required' }] : [];
 
   return (
     <>
@@ -113,6 +115,17 @@ export default function InsuranceCoverFields({ isEdit, mandatory }: { isEdit: bo
           <Form.Item name="nomineeName" label="Nominee Name" rules={nomineeRules} style={item}><Input maxLength={80} placeholder="Full name" /></Form.Item>
           <Form.Item name="nomineeRelationship" label="Relationship" rules={nomineeRules} style={item}><Select options={opts(RELATIONSHIPS)} placeholder="Select" /></Form.Item>
           <Form.Item name="nomineeAge" label="Nominee Age" rules={[...nomineeRules, { type: 'integer', min: 1, max: 120, message: 'Enter an age from 1 to 120' }]} style={item}><InputNumber style={full} placeholder="Age" /></Form.Item>
+        </Card>
+      )}
+
+      {/* Ownership transfer means the vehicle is used: the previous owner's details must be on record. */}
+      {ownershipChanged && (
+        <Card heading="🔁 Previous Owner Details">
+          <Form.Item name="previousOwnerName" label="Previous Owner Name" rules={previousOwnerRules} style={item}><Input maxLength={80} placeholder="Full name" /></Form.Item>
+          <Form.Item name="previousOwnerPhone" label="Previous Owner Phone" rules={[...previousOwnerRules, { pattern: /^\d{10}$/, message: 'Enter a 10-digit phone number' }]} style={item}><Input maxLength={10} placeholder="9876543210" /></Form.Item>
+          <Form.Item name="previousOwnerAddress" label="Previous Owner Address" rules={previousOwnerRules} style={wide}><Input maxLength={300} placeholder="Address" /></Form.Item>
+          <Form.Item name="previousOwnerCity" label="Previous Owner City" rules={previousOwnerRules} style={item}><Input maxLength={60} placeholder="City" /></Form.Item>
+          <Form.Item name="previousOwnerPincode" label="Previous Owner Pincode" rules={[...previousOwnerRules, { pattern: /^\d{6}$/, message: 'Enter a 6-digit pincode' }]} style={item}><Input maxLength={6} placeholder="600001" /></Form.Item>
         </Card>
       )}
 
@@ -161,6 +174,11 @@ export function toInsuranceDetails(v: Record<string, any>): InsuranceDetails | n
     claimMade: yesNo(v.claimMade),
     ownerType: v.ownerType || undefined,
     ownershipTransfer: yesNo(v.ownershipTransfer),
+    previousOwnerName: v.ownershipTransfer === 'Yes' ? text(v.previousOwnerName) : undefined,
+    previousOwnerAddress: v.ownershipTransfer === 'Yes' ? text(v.previousOwnerAddress) : undefined,
+    previousOwnerCity: v.ownershipTransfer === 'Yes' ? text(v.previousOwnerCity) : undefined,
+    previousOwnerPincode: v.ownershipTransfer === 'Yes' ? text(v.previousOwnerPincode) : undefined,
+    previousOwnerPhone: v.ownershipTransfer === 'Yes' ? text(v.previousOwnerPhone) : undefined,
     planDurationYears: isBike ? v.planDurationYears ?? 1 : undefined,
     vehicleYear: Number.isInteger(year) && year > 0 ? year : undefined,
     fuelType: v.fuelType || undefined,
@@ -187,6 +205,8 @@ export function fromInsuranceDetails(d: InsuranceDetails): Record<string, unknow
     accessoryCovers: d.accessoryCovers ?? [], vehicleUsage: d.vehicleUsage ?? undefined, variant: d.variant ?? undefined,
     registrationDate: asDate(d.registrationDate), manufactureMonth: asDate(d.manufactureMonth ? `${d.manufactureMonth}-01` : null),
     tpExpiryDate: asDate(d.tpExpiryDate), claimMade: asYesNo(d.claimMade), ownerType: d.ownerType ?? undefined, ownershipTransfer: asYesNo(d.ownershipTransfer),
+    previousOwnerName: d.previousOwnerName ?? undefined, previousOwnerAddress: d.previousOwnerAddress ?? undefined,
+    previousOwnerCity: d.previousOwnerCity ?? undefined, previousOwnerPincode: d.previousOwnerPincode ?? undefined, previousOwnerPhone: d.previousOwnerPhone ?? undefined,
     vehicleType: d.vehicleType ?? undefined, accidentCovers: d.accidentCovers ?? [], planDurationYears: d.planDurationYears ?? 1,
     year: d.vehicleYear ?? undefined, fuelType: d.fuelType ?? undefined, colour: d.vehicleColour ?? undefined,
     chassisNo: d.chassisNumber ?? undefined, engineNo: d.engineNumber ?? undefined, address: d.ownerAddress ?? undefined,
