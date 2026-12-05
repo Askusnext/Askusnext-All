@@ -26,6 +26,12 @@ export class InsuranceDetailsDto {
   @IsOptional() @IsBoolean() claimMade?: boolean;
   @IsOptional() @IsIn(OWNER_TYPES as unknown as string[]) ownerType?: string;
   @IsOptional() @IsBoolean() ownershipTransfer?: boolean;
+  // Required only when the vehicle changed hands: the previous owner's details.
+  @ValidateIf((o) => o.ownershipTransfer === true) @IsString() @IsNotEmpty() @MaxLength(80) previousOwnerName?: string;
+  @ValidateIf((o) => o.ownershipTransfer === true) @IsString() @IsNotEmpty() @MaxLength(300) previousOwnerAddress?: string;
+  @ValidateIf((o) => o.ownershipTransfer === true) @IsString() @IsNotEmpty() @MaxLength(60) previousOwnerCity?: string;
+  @ValidateIf((o) => o.ownershipTransfer === true) @Matches(/^\d{6}$/, { message: 'previousOwnerPincode must be 6 digits' }) previousOwnerPincode?: string;
+  @ValidateIf((o) => o.ownershipTransfer === true) @Matches(/^\d{10}$/, { message: 'previousOwnerPhone must be 10 digits' }) previousOwnerPhone?: string;
   @IsOptional() @IsIn([1, 2, 3]) planDurationYears?: number;
   @IsOptional() @IsInt() @Min(1950) @Max(2100) vehicleYear?: number;
   @IsOptional() @IsIn(FUEL_TYPES as unknown as string[]) fuelType?: string;

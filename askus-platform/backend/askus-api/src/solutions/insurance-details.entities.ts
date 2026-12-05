@@ -111,6 +111,21 @@ export class InsuranceDetails {
   @Column({ type: 'boolean', nullable: true })
   ownershipTransfer: boolean | null;
 
+  @Column({ type: 'varchar', length: 80, nullable: true })
+  previousOwnerName: string | null;
+
+  @Column({ type: 'varchar', length: 300, nullable: true })
+  previousOwnerAddress: string | null;
+
+  @Column({ type: 'varchar', length: 60, nullable: true })
+  previousOwnerCity: string | null;
+
+  @Column({ type: 'varchar', length: 6, nullable: true })
+  previousOwnerPincode: string | null;
+
+  @Column({ type: 'varchar', length: 15, nullable: true })
+  previousOwnerPhone: string | null;
+
   @Column({ type: 'smallint', nullable: true })
   planDurationYears: number | null;
 
