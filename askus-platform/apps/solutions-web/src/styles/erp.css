@@ -381,7 +381,10 @@ body.ws-app .dash-kpi-value { font-weight: 800; letter-spacing: -.03em; }
 .counters-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
 .counters-head h2 { margin: 0 0 4px; font-size: 18px; font-weight: 800; letter-spacing: -.02em; }
 .counters-head p { color: #64748b; font-size: 12.5px; max-width: 620px; }
-.counters-asof { padding: 5px 12px; border-radius: 999px; background: #f1f5f9; color: #475569; font-size: 12px; font-weight: 600; }
+.counters-asof { display: inline-flex; align-items: center; gap: 8px; padding: 5px 8px 5px 12px; border-radius: 999px; background: #f1f5f9; color: #475569; font-size: 12px; font-weight: 600; }
+.counters-refresh { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: #475569; cursor: pointer; }
+.counters-refresh:hover { background: #e2e8f0; }
+.counters-refresh:disabled { cursor: default; opacity: .7; }
 .counters-totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
 .counters-total { display: flex; align-items: baseline; gap: 10px; padding: 12px 16px; border-radius: 14px; background: var(--tone-soft); }
 .counters-total strong { font-size: 24px; font-weight: 800; color: var(--tone-ink); letter-spacing: -.03em; }
