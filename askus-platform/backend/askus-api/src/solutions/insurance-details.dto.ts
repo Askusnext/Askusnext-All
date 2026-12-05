@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { plainToInstance, Type } from 'class-transformer';
 import {
-  ArrayMaxSize, IsArray, IsBoolean, IsDefined, IsIn, IsISO8601, Matches, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, Max, MaxLength, Min,
+  ArrayMaxSize, IsArray, IsBoolean, IsIn, IsISO8601, Matches, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, Max, MaxLength, Min,
   ValidateIf, ValidateNested, validateSync, type ValidationError,
 } from 'class-validator';
 import { COVER_TYPES, FUEL_TYPES, NOMINEE_RELATIONSHIPS, OWNER_TYPES, VEHICLE_TYPES, VEHICLE_USAGES } from './insurance-details.entities';
@@ -51,9 +51,9 @@ export class InsuranceDetailsDto {
   @IsOptional() @IsArray() @ArrayMaxSize(30) @IsString({ each: true }) @MaxLength(80, { each: true }) preferredInsurers?: string[];
   @IsOptional() @IsArray() @ArrayMaxSize(30) @IsString({ each: true }) @MaxLength(80, { each: true }) addOns?: string[];
 
-  // A company has no nominee.
-  @ValidateIf((o) => o.ownerType !== 'Corporate' || o.nominee != null)
-  @IsDefined() @ValidateNested() @Type(() => NomineeDto) nominee?: NomineeDto;
+  // Nominee details are optional; when given, they must be complete and valid.
+  @ValidateIf((o) => o.nominee != null)
+  @ValidateNested() @Type(() => NomineeDto) nominee?: NomineeDto;
 }
 
 const messages = (errors: ValidationError[], path = ''): string[] => errors.flatMap((e) => [

@@ -65,13 +65,12 @@ export default function InsuranceCoverFields({ isEdit, mandatory }: { isEdit: bo
   const accidentChoices = accidentCoversFor(vehicleType);
   const accessoryChoices = accessoryCoversFor(vehicleType, cover);
   const isCompany = Form.useWatch('ownerType', form) === 'Corporate';
-  const nomineeName = Form.useWatch('nomineeName', form) as string | undefined;
   const expired = isPolicyExpired(Form.useWatch('expiryDate', form) as Dayjs | undefined);
   const ownershipChanged = Form.useWatch('ownershipTransfer', form) === 'Yes';
-  // Older items have no cover or nominee yet: editing them does not force these until one is started.
-  const needed = mandatory || !!cover || !!nomineeName;
+  // Older items have no cover yet: editing them does not force this until one is started. Nominee details are optional.
+  const needed = mandatory || !!cover;
   const rules = needed ? [{ required: true, message: 'Required' }] : [];
-  const nomineeRules = rules;
+  const nomineeRules: { required: boolean; message: string }[] = [];
   const previousOwnerRules = ownershipChanged ? [{ required: true, message: 'Required' }] : [];
 
   return (
@@ -193,7 +192,8 @@ export function toInsuranceDetails(v: Record<string, any>): InsuranceDetails | n
     newIdv: v.newCoverType === 'Third Party' ? undefined : v.newIdv,
     preferredInsurers: v.preferredInsurers ?? [],
     addOns: (v.addOns ?? []).filter((a: string) => allowed.includes(a)),
-    nominee: v.ownerType === 'Corporate' ? null : { fullName: text(v.nomineeName) ?? '', relationship: v.nomineeRelationship, age: v.nomineeAge },
+    // The nominee is optional: omit it unless at least the name was entered.
+    nominee: text(v.nomineeName) ? { fullName: text(v.nomineeName) ?? '', relationship: v.nomineeRelationship, age: v.nomineeAge } : null,
   };
 }
 
