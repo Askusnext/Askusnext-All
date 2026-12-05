@@ -33,6 +33,9 @@ export class InsuranceDetailsDto {
   @IsOptional() @IsString() @MaxLength(30) chassisNumber?: string;
   @IsOptional() @IsString() @MaxLength(30) engineNumber?: string;
   @IsOptional() @IsString() @MaxLength(300) ownerAddress?: string;
+  @IsOptional() @IsString() @MaxLength(60) ownerCity?: string;
+  @IsOptional() @Matches(/^\d{6}$/, { message: 'ownerPincode must be 6 digits' }) ownerPincode?: string;
+  @IsOptional() @IsIn(['Pending', 'Verified']) kycStatus?: string;
 
   @IsIn(COVER_TYPES as unknown as string[]) newCoverType: string;
 

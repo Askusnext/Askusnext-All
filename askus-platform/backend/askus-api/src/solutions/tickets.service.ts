@@ -168,6 +168,7 @@ export class TicketsService {
       claimMade: d.claimMade ?? null, ownerType: d.ownerType ?? null, ownershipTransfer: d.ownershipTransfer ?? null,
       vehicleYear: d.vehicleYear ?? null, fuelType: d.fuelType ?? null, vehicleColour: d.vehicleColour || null,
       chassisNumber: d.chassisNumber?.toUpperCase() || null, engineNumber: d.engineNumber?.toUpperCase() || null, ownerAddress: d.ownerAddress || null,
+      ownerCity: d.ownerCity || null, ownerPincode: d.ownerPincode || null, kycStatus: d.kycStatus ?? null,
       newCoverType: d.newCoverType, newIdv: d.newCoverType === 'Third Party' ? null : d.newIdv!,
       preferredInsurers: d.preferredInsurers ?? [], addOns: d.addOns ?? [],
     });

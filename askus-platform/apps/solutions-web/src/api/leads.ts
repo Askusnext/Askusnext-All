@@ -55,7 +55,6 @@ export interface StatusChange {
 
 export interface Rule { id: string; vertical: LeadVertical; partner: string; kind: 'percent' | 'flat'; value: number }
 
-export const INSURERS = ['HDFC Ergo', 'ICICI Lombard', 'Bajaj Allianz', 'Tata AIG', 'New India Assurance', 'Digit', 'Other'];
 export const LENDERS = ['HDFC Bank', 'ICICI Bank', 'SBI', 'Axis Bank', 'Bajaj Finserv', 'Tata Capital', 'Other'];
 export const LOAN_TYPES = ['Personal', 'Business', 'Vehicle', 'Home', 'Education', 'Other'];
 

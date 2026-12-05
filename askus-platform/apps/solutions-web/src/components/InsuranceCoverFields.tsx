@@ -4,27 +4,29 @@ import dayjs, { type Dayjs } from 'dayjs';
 import FileField from './FileField';
 import { MIN_EXPIRED_PHOTOS } from '../api/workItemFiles';
 import type { InsuranceDetails } from '../types';
+import { insurerOptions } from '../lib/insurers';
 
 // These lists match what the database accepts.
 const COVERS = [{ value: 'Comprehensive', label: 'Comprehensive' }, { value: 'Third Party', label: 'Third Party' }, { value: 'Standalone OD', label: 'Standalone Own Damage (SAOD)' }];
 const RELATIONSHIPS = ['Spouse', 'Son', 'Daughter', 'Father', 'Mother', 'Brother', 'Sister', 'Other'];
-const INSURERS = [
-  'Acko General', 'Bajaj Allianz', 'Cholamandalam MS', 'Digit', 'Future Generali', 'HDFC ERGO', 'ICICI Lombard',
-  'IFFCO Tokio', 'Kotak General', 'Liberty General', 'National Insurance', 'New India Assurance', 'Oriental Insurance',
-  'Raheja QBE', 'Reliance General', 'Royal Sundaram', 'SBI General', 'Shriram General', 'Tata AIG', 'United India',
-  'Universal Sompo', 'Zuno General', 'Other / not sure',
-];
 const ADDONS = ['Zero Depreciation', '24x7 Roadside Assistance', 'Engine Protection Cover', 'Consumables', 'Personal Accident Cover'];
 const BIKE_ADDONS = ['Zero Depreciation', '24x7 Roadside Assistance', 'Engine Protection Cover', 'Consumables', 'Invoice Price Cover'];
 const BIKE_ACCIDENT_COVERS = ['Owner-Driver PA Cover', 'Paid Driver Cover', 'TPPD Cover'];
-const CAR_ADDONS = ['Zero Depreciation', '24x7 Roadside Assistance', 'Engine Protection Cover', 'Consumables', 'Key & Lock Replacement'];
-const CAR_ACCIDENT_COVERS = ['Owner-Driver PA Cover'];
+const CAR_ADDONS = ['Zero Depreciation', '24x7 Roadside Assistance', 'Engine Protection Cover', 'Consumables', 'Key & Lock Replacement', 'Tyre Protector', 'Loss of Personal Belongings'];
+const PASSENGER_COVERS = ['₹1 Lac Unnamed Passenger Cover', '₹2 Lac Unnamed Passenger Cover'];
+const CAR_ACCIDENT_COVERS = ['Owner-Driver PA Cover', 'Paid Driver Cover', ...PASSENGER_COVERS];
 const CAR_ACCESSORY_COVERS = ['Bi-Fuel Kit Cover', 'Electrical Accessories', 'Non-Electrical Accessories'];
 
 /** Cars and bikes have their own tick-box lists; other vehicles keep the general add-on list. */
 const accidentCoversFor = (vehicleType?: string) => (vehicleType === 'Bike' ? BIKE_ACCIDENT_COVERS : vehicleType === 'Car' ? CAR_ACCIDENT_COVERS : []);
 const accessoryCoversFor = (vehicleType?: string, cover?: string) => (vehicleType === 'Car' && cover !== 'Third Party' ? CAR_ACCESSORY_COVERS : []);
 const hasTickLists = (vehicleType?: string) => vehicleType === 'Bike' || vehicleType === 'Car';
+
+/** Only one passenger cover amount applies: ticking the other replaces the earlier one. */
+export const onePassengerCover = (next: string[] = [], previous: string[] = []) => {
+  const added = next.find((c) => PASSENGER_COVERS.includes(c) && !previous.includes(c));
+  return added ? next.filter((c) => c === added || !PASSENGER_COVERS.includes(c)) : next;
+};
 
 export const VEHICLE_TYPES = [
   { value: 'Car', label: 'Car' }, { value: 'Bike', label: 'Bike' }, { value: 'Auto', label: 'Auto' }, { value: 'Commercial', label: 'Commercial vehicle' },
@@ -76,7 +78,8 @@ export default function InsuranceCoverFields({ isEdit, mandatory }: { isEdit: bo
         {cover !== 'Third Party' && (
           <Form.Item name="newIdv" label="New IDV (INR)" rules={[...rules, { type: 'number', min: 10000, message: 'IDV must be at least 10,000' }]} style={item}><InputNumber style={full} placeholder="500000" /></Form.Item>
         )}
-        <Form.Item name="preferredInsurers" label="Preferred Insurers" style={wide}><Select mode="multiple" options={opts(INSURERS)} placeholder="Any insurer" /></Form.Item>
+        <Form.Item name="netPremium" label="Net Premium (INR)" rules={[{ required: true, message: 'Required' }]} style={item}><InputNumber style={full} placeholder="15000" /></Form.Item>
+        <Form.Item name="preferredInsurers" label="Preferred Insurers" style={wide}><Select mode="multiple" options={insurerOptions('Other / not sure')} placeholder="Any insurer" /></Form.Item>
         {!hasTickLists(vehicleType) && (
           <Form.Item name="addOns" label="Add-ons" style={wide}>
             <Select mode="multiple" options={opts(addOnChoices)} placeholder="Optional" />
@@ -88,7 +91,7 @@ export default function InsuranceCoverFields({ isEdit, mandatory }: { isEdit: bo
           </Form.Item>
         )}
         {accidentChoices.length > 0 && (
-          <Form.Item name="accidentCovers" label="Accident Covers" extra={vehicleType === 'Car' ? 'Owner-Driver PA is a mandatory cover as per IRDAI guidelines.' : undefined} style={vehicleType === 'Car' ? wide : item}>
+          <Form.Item name="accidentCovers" label="Accident Covers" normalize={onePassengerCover} extra={vehicleType === 'Car' ? 'Owner-Driver PA is a mandatory cover as per IRDAI guidelines.' : undefined} style={vehicleType === 'Car' ? wide : item}>
             <Checkbox.Group options={opts(accidentChoices)} style={{ flexDirection: 'column', gap: 8 }} />
           </Form.Item>
         )}
@@ -163,6 +166,9 @@ export function toInsuranceDetails(v: Record<string, any>): InsuranceDetails | n
     chassisNumber: text(v.chassisNo),
     engineNumber: text(v.engineNo),
     ownerAddress: text(v.address),
+    ownerCity: text(v.city),
+    ownerPincode: text(v.pincode),
+    kycStatus: v.kycStatus || undefined,
     newCoverType: v.newCoverType,
     newIdv: v.newCoverType === 'Third Party' ? undefined : v.newIdv,
     preferredInsurers: v.preferredInsurers ?? [],
@@ -182,6 +188,7 @@ export function fromInsuranceDetails(d: InsuranceDetails): Record<string, unknow
     vehicleType: d.vehicleType ?? undefined, accidentCovers: d.accidentCovers ?? [], planDurationYears: d.planDurationYears ?? 1,
     year: d.vehicleYear ?? undefined, fuelType: d.fuelType ?? undefined, colour: d.vehicleColour ?? undefined,
     chassisNo: d.chassisNumber ?? undefined, engineNo: d.engineNumber ?? undefined, address: d.ownerAddress ?? undefined,
+    city: d.ownerCity ?? undefined, pincode: d.ownerPincode ?? undefined, kycStatus: d.kycStatus ?? undefined,
     newCoverType: d.newCoverType, newIdv: d.newIdv ?? undefined, preferredInsurers: d.preferredInsurers, addOns: d.addOns,
     nomineeName: d.nominee?.fullName, nomineeRelationship: d.nominee?.relationship, nomineeAge: d.nominee?.age,
   };

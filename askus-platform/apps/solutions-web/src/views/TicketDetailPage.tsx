@@ -169,6 +169,9 @@ export default function TicketDetailPage() {
           <VRow label="Owner Name" value={ticket.customerName} />
           <VRow label="Mobile" value={ticket.customerMobile} />
           <VRow label="Address" value={details?.ownerAddress ?? undefined} />
+          <VRow label="City" value={details?.ownerCity ?? undefined} />
+          <VRow label="Pincode" value={details?.ownerPincode ?? undefined} />
+          <VRow label="KYC Status" value={details?.kycStatus ?? undefined} />
         </div>
       ),
     },
@@ -181,9 +184,6 @@ export default function TicketDetailPage() {
           <VRow label="Policy Type" value={ticket.policy.policyType} />
           <VRow label="Policy No." value={ticket.policy.policyNumber} />
           <VRow label="IDV" value={ticket.policy.idv ? `₹${ticket.policy.idv.toLocaleString('en-IN')}` : undefined} />
-          <VRow label="Net Premium" value={`₹${ticket.policy.netPremium.toLocaleString('en-IN')}`} />
-          <VRow label="GST (18%)" value={`₹${ticket.policy.gst.toLocaleString('en-IN')}`} />
-          <VRow label="Total Premium" value={<strong>₹{ticket.policy.totalPremium.toLocaleString('en-IN')}</strong>} />
           <VRow label="NCB %" value={`${ticket.policy.ncbPercent}%`} />
           <VRow label="Current Insurance Amount" value={ticket.policy.lastInsuranceAmount ? `₹${ticket.policy.lastInsuranceAmount.toLocaleString('en-IN')}` : undefined} />
           <VRow label="Start Date" value={new Date(ticket.policy.startDate).toLocaleDateString('en-IN')} />
@@ -326,6 +326,9 @@ export default function TicketDetailPage() {
         {!details && <div style={{ fontSize:13, color:'#475569', marginBottom:12 }}>Not filled in yet. Use Edit to add them.</div>}
         <VRow label="Cover Type" value={details?.newCoverType} />
         <VRow label="New IDV" value={details?.newIdv ? `₹${details.newIdv.toLocaleString('en-IN')}` : undefined} />
+        <VRow label="Net Premium" value={`₹${ticket.policy.netPremium.toLocaleString('en-IN')}`} />
+        <VRow label="GST (18%)" value={`₹${ticket.policy.gst.toLocaleString('en-IN')}`} />
+        <VRow label="Total Premium" value={<strong>₹{ticket.policy.totalPremium.toLocaleString('en-IN')}</strong>} />
         <VRow label="Preferred Insurers" value={details?.preferredInsurers.join(', ') || undefined} />
         <VRow label="Add-ons" value={details?.addOns.join(', ') || undefined} />
         <VRow label="Accident Covers" value={details?.accidentCovers?.join(', ') || undefined} />

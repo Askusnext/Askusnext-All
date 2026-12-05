@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { insurerOptions } from '../lib/insurers';
 import { Card, Select, Button, Input, Tag, Spin, Tabs } from 'antd';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTickets } from '../hooks';
@@ -68,10 +69,7 @@ export default function TicketsPage() {
             </Select>
           )}
           {activeTab === 'Insurance' && (
-            <Select placeholder="Insurer" allowClear style={{ width:150 }} onChange={v => set('insurer', v ?? '')}>
-              {['HDFC Ergo','Bajaj Allianz','ICICI Lombard','New India','Oriental'].map(i =>
-                <Select.Option key={i} value={i}>{i}</Select.Option>)}
-            </Select>
+            <Select placeholder="Insurer" allowClear showSearch style={{ width:150 }} onChange={v => set('insurer', v ?? '')} options={insurerOptions('Other')} />
           )}
         </div>
       </Card>

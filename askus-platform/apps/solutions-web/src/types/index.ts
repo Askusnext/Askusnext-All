@@ -174,7 +174,7 @@ export interface InsuranceDetails {
   accessoryCovers?: string[]; vehicleUsage?: string | null; variant?: string | null; registrationDate?: string | null;
   manufactureMonth?: string | null; tpExpiryDate?: string | null; claimMade?: boolean | null; ownerType?: string | null; ownershipTransfer?: boolean | null;
   vehicleYear?: number | null; fuelType?: string | null; vehicleColour?: string | null; chassisNumber?: string | null;
-  engineNumber?: string | null; ownerAddress?: string | null; newCoverType: string; newIdv?: number | null;
+  engineNumber?: string | null; ownerAddress?: string | null; ownerCity?: string | null; ownerPincode?: string | null; kycStatus?: string | null; newCoverType: string; newIdv?: number | null;
   preferredInsurers: string[]; addOns: string[];
   nominee: { fullName: string; relationship: string; age: number } | null;
 }

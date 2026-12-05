@@ -193,14 +193,16 @@ function makeModelOf(maker?: string, model?: string) {
 
 /** Canonical names match the "Previous insurer" options in the form. */
 const INSURER_ALIASES: [RegExp, string][] = [
-  [/acko\s*general|\backo\b/i, 'Acko General'], [/bajaj\s*allianz|bajaj\s*general/i, 'Bajaj Allianz'], [/cholamandalam|\bchola\b/i, 'Cholamandalam MS'],
+  [/bajaj\s*allianz|bajaj\s*general/i, 'Bajaj Allianz'], [/cholamandalam|\bchola\b/i, 'Cholamandalam MS'],
   [/go\s*digit|digit\s*general/i, 'Digit'], [/future\s*generali|generali\s*central/i, 'Future Generali'], [/hdfc\s*ergo/i, 'HDFC ERGO'],
   [/icici\s*lombard/i, 'ICICI Lombard'], [/iffco[\s-]*tokio/i, 'IFFCO Tokio'], [/kotak\s*(?:mahindra\s*)?general/i, 'Kotak General'],
   [/liberty\s*(?:videocon\s*)?general/i, 'Liberty General'], [/national\s*insurance/i, 'National Insurance'],
   [/new\s*india\s*assurance/i, 'New India Assurance'], [/oriental\s*insurance/i, 'Oriental Insurance'], [/raheja\s*qbe/i, 'Raheja QBE'],
-  [/reliance\s*general/i, 'Reliance General'], [/royal\s*sundaram/i, 'Royal Sundaram'], [/sbi\s*general/i, 'SBI General'],
+  [/reliance\s*general|indusind\s*general/i, 'Reliance General'], [/royal\s*sundaram/i, 'Royal Sundaram'], [/sbi\s*general/i, 'SBI General'],
   [/shriram\s*general/i, 'Shriram General'], [/tata\s*aig/i, 'Tata AIG'], [/united\s*india/i, 'United India'],
   [/universal\s*sompo/i, 'Universal Sompo'], [/zuno|edelweiss\s*general/i, 'Zuno General'],
+  [/kiwi\s*general/i, 'Kiwi General'], [/kshema\s*general/i, 'Kshema General'], [/magma\s*(?:hdi|general)/i, 'Magma General'],
+  [/navi\s*general/i, 'Navi General'],
 ]
 export const INSURER_NAMES = INSURER_ALIASES.map(([, n]) => n)
 const insurerOf = (s: string) => INSURER_ALIASES.find(([re]) => re.test(s))?.[1]

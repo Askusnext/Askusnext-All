@@ -2,6 +2,7 @@ import React from 'react';
 import { DatePicker, Form, Input, InputNumber, Select } from 'antd';
 import dayjs from 'dayjs';
 import type { TicketType } from '../types';
+import { insurerOptions } from '../lib/insurers';
 
 const labelStyle: React.CSSProperties = {
   fontSize: 11,
@@ -49,17 +50,14 @@ const grid2: React.CSSProperties = {
 
 const fullWidth = { width: '100%' };
 
-function InsuranceFields() {
+// Insurance work items take Net Premium in the New Cover section, as it is the new quote amount.
+function InsuranceFields({ withPremium = false }: { withPremium?: boolean }) {
   return (
     <div style={card}>
       <div style={cardTitle}>Current Insurance Details</div>
       <div style={grid2}>
         <Form.Item name="insurer" label="Insurer" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14 }}>
-          <Select placeholder="Select insurer" style={fullWidth}>
-            {['HDFC Ergo', 'Bajaj Allianz', 'ICICI Lombard', 'New India Assurance', 'Oriental Insurance', 'United India', 'Reliance General', 'Tata AIG'].map((i) => (
-              <Select.Option key={i} value={i}>{i}</Select.Option>
-            ))}
-          </Select>
+          <Select showSearch placeholder="Select insurer" style={fullWidth} options={insurerOptions('Other')} />
         </Form.Item>
 
         <Form.Item name="policyType" label="Policy Type" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14 }}>
@@ -78,9 +76,11 @@ function InsuranceFields() {
           <InputNumber style={fullWidth} placeholder="920000" />
         </Form.Item>
 
+        {withPremium && (
         <Form.Item name="netPremium" label="Net Premium (INR)" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 14 }}>
           <InputNumber style={fullWidth} placeholder="15000" />
         </Form.Item>
+        )}
 
         <Form.Item name="ncb" label="NCB %" style={{ marginBottom: 14 }}>
           <Select placeholder="Select NCB" style={fullWidth}>
@@ -377,6 +377,6 @@ export function renderTicketTypeFields(ticketType: TicketType, isEdit = false) {
     case 'Other':
       return <SupportFields isEdit={isEdit} />;
     default:
-      return <InsuranceFields />;
+      return <InsuranceFields withPremium />;
   }
 }
