@@ -44,9 +44,9 @@ export function PdfCanvas({ url }: { url: string }) {
     (async () => {
       try {
         const pdfjs = await import('pdfjs-dist');
-        if (!pdfjs.GlobalWorkerOptions.workerSrc) {
-          pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
-        }
+        // The static copy in public/ (see scripts/build-reader.mjs), not a webpack-bundled import: the worker is an ES
+        // module using import.meta, which breaks the production Terser minifier when webpack pulls it into a chunk.
+        if (!pdfjs.GlobalWorkerOptions.workerSrc) pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
         const task = pdfjs.getDocument({ url });
         doc = task;
         const pdf = await task.promise;
