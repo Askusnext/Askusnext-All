@@ -10,6 +10,7 @@ import { AdminModule } from './admin/admin.module';
 import { AuditModule } from './audit/audit.module';
 import { BusinessModule } from './business/business.module';
 import { CustomerModule } from './customer/customer.module';
+import { DocumentsModule } from './documents/documents.module';
 import { IdentityModule } from './identity/identity.module';
 import { InsuranceModule } from './insurance/insurance.module';
 import { LoansModule } from './loans/loans.module';
@@ -64,6 +65,7 @@ class HealthController {
     ReportingModule,
     SolutionsModule,
     BusinessModule,
+    DocumentsModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

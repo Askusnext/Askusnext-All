@@ -38,9 +38,11 @@ import PresencePage from './views/PresencePage';
 import LoansPage from './views/LoansPage';
 import InsuranceRequestsPage from './views/InsuranceRequestsPage';
 import ActivityPage from './views/ActivityPage';
+import DocumentsPage from './views/DocumentsPage';
+import DocumentViewerPage from './views/DocumentViewerPage';
 import { erpRoutes } from './erp/routes';
 import type { Permission } from './types';
-import { hasPermission, homePath, isAdminRole } from './access';
+import { canUseDocuments, hasPermission, homePath, isAdminRole } from './access';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const token = localStorage.getItem('tms_token');
@@ -53,9 +55,9 @@ function storedUser() {
 }
 
 // Admin-only routes use adminOnly; everything else is gated by the permission an Admin granted.
-function RoleRoute({ permission, adminOnly, children }: { permission?: Permission; adminOnly?: boolean; children: React.ReactNode }) {
+function RoleRoute({ permission, adminOnly, staffOnly, children }: { permission?: Permission; adminOnly?: boolean; staffOnly?: boolean; children: React.ReactNode }) {
   const user = storedUser();
-  const allowed = adminOnly ? isAdminRole(user?.role) : hasPermission(user, permission);
+  const allowed = staffOnly ? canUseDocuments(user?.role) : adminOnly ? isAdminRole(user?.role) : hasPermission(user, permission);
   if (!allowed) {
     const home = homePath(user);
     return home ? <Navigate to={home} replace /> : <NoAccess />;
@@ -257,6 +259,16 @@ export default function App() {
                 </RoleRoute></ProtectedRoute>
               } />
               {erpRoutes()}
+              <Route path="documents" element={
+                <ProtectedRoute><RoleRoute staffOnly>
+                  <DocumentsPage />
+                </RoleRoute></ProtectedRoute>
+              } />
+              <Route path="documents/item/:id" element={
+                <ProtectedRoute><RoleRoute staffOnly>
+                  <DocumentViewerPage />
+                </RoleRoute></ProtectedRoute>
+              } />
               <Route path="users" element={
                 <ProtectedRoute><RoleRoute adminOnly>
                   <UserManagementPage />
