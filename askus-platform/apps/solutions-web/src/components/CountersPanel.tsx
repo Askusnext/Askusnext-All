@@ -46,7 +46,7 @@ export default function CountersPanel({ userId }: { userId?: string }) {
   useLiveRefresh(() => load(true));
 
   if (failed) return null; // e.g. no "reports" permission: the other cards still show
-  const rows = (data?.categories ?? []).filter((c) => c.queue || c.open || c.expiring || c.expired || c.category in LOOK);
+  const rows = (data?.categories ?? []).filter((c) => c.total || c.queue || c.open || c.expiring || c.expired || c.category in LOOK);
   const open = (type?: string) => navigate(type ? `/tickets?type=${type}` : '/tickets');
 
   return (
@@ -72,6 +72,7 @@ export default function CountersPanel({ userId }: { userId?: string }) {
         <>
           <div className="counters-totals" role="list" aria-label="Totals">
             {[
+              { k: 'Total', v: data.totals.total, t: 'slate' },
               { k: 'Waiting', v: data.totals.queue, t: 'blue' },
               { k: 'Open', v: data.totals.open, t: 'amber' },
               { k: 'Expiring in 30 days', v: data.totals.expiring, t: 'pink' },
@@ -86,12 +87,13 @@ export default function CountersPanel({ userId }: { userId?: string }) {
               const insurance = c.category === 'insurance';
               return (
                 <button key={c.category} type="button" className={`counter-card tone-${look.tone}`} onClick={() => open(look.type)}
-                  aria-label={`${CATEGORY_LABEL[c.category] ?? c.category}: ${c.queue} waiting, ${c.open} open. Open work items`}>
+                  aria-label={`${CATEGORY_LABEL[c.category] ?? c.category}: ${c.total} total, ${c.queue} waiting, ${c.open} open. Open work items`}>
                   <span className="counter-card-top">
                     <span className="counter-card-icon" aria-hidden>{look.icon}</span>
                     <span className="counter-card-name">{CATEGORY_LABEL[c.category] ?? c.category}</span>
                   </span>
                   <span className="counter-card-stats">
+                    <span><em>{c.total}</em>Total</span>
                     <span><em>{c.queue}</em>Waiting</span>
                     <span><em>{c.open}</em>Open</span>
                     {insurance && <span className={c.expiring ? 'is-warn' : ''}><em>{c.expiring}</em>Expiring</span>}

@@ -5,6 +5,7 @@ import { STAFF_KEYS, authFetch } from './session';
 export interface CategoryCounter {
   category: string;
   ticketType: string;
+  total: number;
   queue: number;
   open: number;
   expiring: number;
@@ -14,7 +15,7 @@ export interface CategoryCounter {
 export interface Counters {
   asOf: string;
   categories: CategoryCounter[];
-  totals: { queue: number; open: number; expiring: number; expired: number };
+  totals: { total: number; queue: number; open: number; expiring: number; expired: number };
 }
 
 export interface TicketVolume {

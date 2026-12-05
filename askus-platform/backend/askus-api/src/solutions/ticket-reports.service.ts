@@ -60,14 +60,17 @@ export class TicketReportsService implements OnModuleInit {
   // ───────────────────────── dashboard counters ─────────────────────────
 
   /**
-   * Per category: queue (open or reopened and not yet picked up), open (anything still in progress),
-   * and, for insurance, policies expiring within 30 days and already expired.
+   * Per category: total (every ticket of that type, open or closed — what the Work Items tab for it shows),
+   * queue (open or reopened and not yet picked up), open (anything still in progress), and, for insurance,
+   * policies expiring within 30 days and already expired. `total` is shown alongside the others so a category
+   * that is all resolved doesn't look empty just because queue/open are zero.
    */
   async counters(user: AuthUser, ownerId?: string) {
     const today = istDay();
     const in30 = plusDays(today, 30);
     const base = () => this.visible(user, ownerId);
-    const [queue, open, expiring, expired] = await Promise.all([
+    const [all, queue, open, expiring, expired] = await Promise.all([
+      (await base()).select('t.ticketType', 'type').addSelect('COUNT(*)', 'n').groupBy('t.ticketType').getRawMany<{ type: TicketType; n: string }>(),
       (await base()).select('t.ticketType', 'type').addSelect('COUNT(*)', 'n').andWhere(`t.status IN ('Open','Reopened') AND t.assignedToId IS NULL`).groupBy('t.ticketType').getRawMany<{ type: TicketType; n: string }>(),
       (await base()).select('t.ticketType', 'type').addSelect('COUNT(*)', 'n').andWhere('t.status IN (:...open)', { open: OPEN_STATES }).groupBy('t.ticketType').getRawMany<{ type: TicketType; n: string }>(),
       (await base()).andWhere(LIVE_POLICY).andWhere(`t.ticketType = 'Insurance' AND t.policy ->> 'expiryDate' >= :today AND t.policy ->> 'expiryDate' <= :in30`, { today, in30 }).getCount(),
@@ -75,11 +78,11 @@ export class TicketReportsService implements OnModuleInit {
     ]);
     const n = (rows: { type: TicketType; n: string }[], c: TicketType) => Number(rows.find((r) => r.type === c)?.n ?? 0);
     const categories = CATEGORIES.map((c) => ({
-      category: CATEGORY_KEY[c], ticketType: c, queue: n(queue, c), open: n(open, c),
+      category: CATEGORY_KEY[c], ticketType: c, total: n(all, c), queue: n(queue, c), open: n(open, c),
       expiring: c === 'Insurance' ? expiring : 0, expired: c === 'Insurance' ? expired : 0,
     }));
-    const sum = (k: 'queue' | 'open' | 'expiring' | 'expired') => categories.reduce((a, c) => a + c[k], 0);
-    return { asOf: today, categories, totals: { queue: sum('queue'), open: sum('open'), expiring: sum('expiring'), expired: sum('expired') } };
+    const sum = (k: 'total' | 'queue' | 'open' | 'expiring' | 'expired') => categories.reduce((a, c) => a + c[k], 0);
+    return { asOf: today, categories, totals: { total: sum('total'), queue: sum('queue'), open: sum('open'), expiring: sum('expiring'), expired: sum('expired') } };
   }
 
   // ───────────────────────── analytics ─────────────────────────

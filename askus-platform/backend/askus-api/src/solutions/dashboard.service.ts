@@ -78,9 +78,8 @@ export class DashboardService {
       (await base()).andWhere('t.createdAt >= :weekAgo', { weekAgo }).getCount(),
       (await policies()).andWhere(`t.policy ->> 'expiryDate' >= :today AND t.policy ->> 'expiryDate' <= :in30`, { today, in30 }).getCount(),
       (await policies()).andWhere(`t.policy ->> 'expiryDate' < :today`, { today }).getCount(),
-      // Open only: matches "openTickets" above and the per-category Open counts on the counters panel,
-      // so the same category never shows two different figures on one screen.
-      (await base()).andWhere('t.status IN (:...s)', { s: OPEN_STATES }).select('t.ticketType', 'type').addSelect('COUNT(*)', 'count').groupBy('t.ticketType').getRawMany<{ type: string; count: string }>(),
+      // Every ticket of that type, open or closed — matches what the Work Items tab for that type shows.
+      (await base()).select('t.ticketType', 'type').addSelect('COUNT(*)', 'count').groupBy('t.ticketType').getRawMany<{ type: string; count: string }>(),
       sumPayments(['Paid']),
       sumPayments(['Pending', 'Partial']),
     ]);
