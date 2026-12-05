@@ -19,3 +19,16 @@ describe('who gets the Team Presence page', () => {
     expect(canOpen({ role: 'Agent', permissions: everything }, item)).toBe(false);
   });
 });
+
+describe('who gets the Documents library', () => {
+  const item = NAV_ITEMS.find((i) => i.to === '/documents')!;
+  it('Employees, Admins and Super Admins, even with no permissions granted', () => {
+    for (const role of ['SuperAdmin', 'Admin', 'Employee']) expect(canOpen({ role: role as never, permissions: [] }, item)).toBe(true);
+  });
+
+  it('never Agents, customers or a signed-out visitor, whatever permissions they hold', () => {
+    const everything = ['tickets', 'payments', 'timesheet', 'kb', 'users', 'reports', 'loans', 'insurance'];
+    for (const role of ['Agent', 'Customer', undefined]) expect(canOpen({ role: role as never, permissions: everything }, item)).toBe(false);
+    expect(canOpen(null, item)).toBe(false);
+  });
+});

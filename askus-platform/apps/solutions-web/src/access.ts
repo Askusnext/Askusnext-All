@@ -8,7 +8,10 @@ export const isAdminRole = (role?: UserRole) => role === 'SuperAdmin' || role ==
 export const hasPermission = (user: Session, permission?: Permission) =>
   !permission || isAdminRole(user?.role) || Boolean(user?.permissions?.includes(permission));
 
-export const NAV_ITEMS: { to: string; label: string; permission?: Permission; adminOnly?: boolean }[] = [
+/** The staff Documents library: Employees, Admins and Super Admins only (never Agents, customers or the public). */
+export const canUseDocuments = (role?: UserRole | string) => role === 'SuperAdmin' || role === 'Admin' || role === 'Employee';
+
+export const NAV_ITEMS: { to: string; label: string; permission?: Permission; adminOnly?: boolean; staffOnly?: boolean }[] = [
   { to: '/dashboard', label: 'Dashboard', permission: 'reports' },
   { to: '/board', label: 'Board', permission: 'tickets' },
   { to: '/tickets', label: 'Work Items', permission: 'tickets' },
@@ -25,13 +28,14 @@ export const NAV_ITEMS: { to: string; label: string; permission?: Permission; ad
   { to: '/loans', label: 'Askus Financial Services', permission: 'loans' },
   { to: '/activity', label: 'Activity' },
   { to: '/renewals', label: 'Renewals', permission: 'tickets' },
+  { to: '/documents', label: 'Documents', staffOnly: true },
   { to: '/users', label: 'User Management', adminOnly: true },
 ];
 
 export const isFieldStaff = (role?: UserRole) => role === 'Employee' || role === 'Agent';
 
 export const canOpen = (user: Session, item: (typeof NAV_ITEMS)[number]) =>
-  item.adminOnly ? isAdminRole(user?.role) : hasPermission(user, item.permission);
+  item.staffOnly ? canUseDocuments(user?.role) : item.adminOnly ? isAdminRole(user?.role) : hasPermission(user, item.permission);
 
 // First page the user is allowed to see; null when nothing has been granted yet.
 export const homePath = (user: Session) => NAV_ITEMS.find((i) => canOpen(user, i))?.to ?? null;
