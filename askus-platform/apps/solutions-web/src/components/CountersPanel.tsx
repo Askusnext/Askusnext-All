@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Skeleton, Tooltip } from 'antd';
 import { useNavigate } from 'react-router-dom';
-import { AppstoreOutlined, CalendarOutlined, CarOutlined, CustomerServiceOutlined, ReloadOutlined, SafetyOutlined } from '@ant-design/icons';
+import { AppstoreOutlined, CalendarOutlined, CarOutlined, CreditCardOutlined, CustomerServiceOutlined, ReloadOutlined, SafetyOutlined } from '@ant-design/icons';
 import { CATEGORY_LABEL, ticketingApi, type Counters } from '../api/ticketing';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
 
@@ -12,6 +12,8 @@ const LOOK: Record<string, { icon: ReactNode; tone: string; type: string }> = {
   general: { icon: <AppstoreOutlined />, tone: 'amber', type: 'General' },
   daily_activity: { icon: <CalendarOutlined />, tone: 'purple', type: 'DailyActivity' },
   support: { icon: <CustomerServiceOutlined />, tone: 'pink', type: 'Support' },
+  cc_bill_payment: { icon: <CreditCardOutlined />, tone: 'teal', type: 'CCBillPayment' },
+  cc_swipe: { icon: <CreditCardOutlined />, tone: 'red', type: 'CCSwipe' },
 };
 
 /**
