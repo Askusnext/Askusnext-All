@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { Checkbox, Form, Input, InputNumber, Radio, Select } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import FileField from './FileField';
+import RcMatchCheck from './RcMatchCheck';
 import { MIN_EXPIRED_PHOTOS } from '../api/workItemFiles';
 import type { InsuranceDetails } from '../types';
 import { insurerOptions } from '../lib/insurers';
@@ -123,6 +124,7 @@ export default function InsuranceCoverFields({ isEdit, mandatory }: { isEdit: bo
             <FileField name="docRC" label="RC" min={1} max={2} style={item} />
             <FileField name="docAadhaar" label="Aadhaar" min={1} max={2} style={item} />
             <FileField name="docPAN" label="PAN" min={1} style={item} />
+            <RcMatchCheck />
           </Card>
           {expired && (
             <Card heading="📷 Vehicle Photos (insurance expired)">

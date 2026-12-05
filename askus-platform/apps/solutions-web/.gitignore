@@ -4,3 +4,7 @@ dist/
 .env
 *.local
 askus-frontend-godaddy-*.zip
+
+# Built by scripts/build-reader.mjs
+public/ocr/
+public/pdf.worker.min.mjs
