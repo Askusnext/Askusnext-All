@@ -13,19 +13,21 @@ export default function TicketsPage() {
   const navigate = useNavigate();
   // Dashboard tiles link here with ?type= and ?status= to open a pre-filtered list.
   const [params] = useSearchParams();
-  const [activeTab, setActiveTab] = useState<string>(params.get('type') || 'all');
-  const [filters, setFilters] = useState({ search:'', status: params.get('status') || '', priority:'', insurer:'', ticketType:'', page:1, pageSize:20 });
+  const initialType = params.get('type') || 'all';
+  const [activeTab, setActiveTab] = useState<string>(initialType);
+  const [filters, setFilters] = useState({ search:'', status: params.get('status') || '', priority:'', insurer:'', ticketType: initialType === 'all' ? '' : initialType, page:1, pageSize:20 });
   const { data, loading, refetch } = useTickets(filters);
   const set = (k: string, v: string) => setFilters(f => ({ ...f, [k]: v, page:1 }));
-  
-  const filteredData = activeTab === 'all' ? data : { ...data, data: (data?.data || []).filter(t => t.ticketType === activeTab) };
+  // Tabs and the "Work item type" select both drive the same server-side filter, so every tab's
+  // count and pagination come straight from the backend instead of being re-filtered client-side.
+  const selectTab = (key: string) => { setActiveTab(key); set('ticketType', key === 'all' ? '' : key); };
 
   return (
     <div>
       <div style={{ display:'flex', justifyContent:'space-between', flexWrap:'wrap', gap:12, marginBottom:16 }}>
         <div>
           <h2 style={{ margin:0 }}>Work Items</h2>
-          <p style={{ margin:0, color:'#475569', fontSize:13 }}>{filteredData?.total ?? 0} work items</p>
+          <p style={{ margin:0, color:'#475569', fontSize:13 }}>{data?.total ?? 0} work items</p>
         </div>
         <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
           <Button>Export CSV</Button>
@@ -34,9 +36,9 @@ export default function TicketsPage() {
       </div>
 
       <Card style={{ marginBottom:14, borderRadius:10 }} styles={{ body:{ padding:'0' } }}>
-        <Tabs 
-          activeKey={activeTab} 
-          onChange={setActiveTab}
+        <Tabs
+          activeKey={activeTab}
+          onChange={selectTab}
           items={[
             { key: 'all', label: '📋 All Work Items', children: null },
             { key: 'Insurance', label: '🛡️ Insurance', children: null },
@@ -86,7 +88,7 @@ export default function TicketsPage() {
               </tr>
             </thead>
             <tbody>
-              {(filteredData?.data ?? []).map(t => (
+              {(data?.data ?? []).map(t => (
                 <tr key={t.id} style={{ borderBottom:'1px solid #f0f0f0', cursor:'pointer' }}
                   onMouseEnter={e => (e.currentTarget as HTMLTableRowElement).style.background='#fafafa'}
                   onMouseLeave={e => (e.currentTarget as HTMLTableRowElement).style.background=''}
@@ -120,10 +122,10 @@ export default function TicketsPage() {
           </div>
         )}
         <div style={{ padding:'12px 16px', display:'flex', justifyContent:'space-between', alignItems:'center', flexWrap:'wrap', gap:8, borderTop:'1px solid #f0f0f0' }}>
-          <span style={{ fontSize:12, color:'#475569' }}>Showing {filteredData?.data.length ?? 0} of {filteredData?.total ?? 0}</span>
+          <span style={{ fontSize:12, color:'#475569' }}>Showing {data?.data.length ?? 0} of {data?.total ?? 0}</span>
           <div style={{ display:'flex', gap:6, flexWrap:'wrap' }}>
             <Button size="small" disabled={filters.page <= 1} onClick={() => setFilters(f => ({ ...f, page:f.page-1 }))}>← Prev</Button>
-            <Button size="small" disabled={(filters.page * filters.pageSize) >= (filteredData?.total ?? 0)}
+            <Button size="small" disabled={(filters.page * filters.pageSize) >= (data?.total ?? 0)}
               onClick={() => setFilters(f => ({ ...f, page:f.page+1 }))}>Next →</Button>
           </div>
         </div>

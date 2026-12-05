@@ -11,6 +11,7 @@ import { LIVE_POLICY } from './ticket-reports.service';
 import { toTmsRole } from './users.service';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const OPEN_STATES = ['Open', 'InProgress', 'AwaitingResponse', 'Reopened'];
 const DAY_MS = 86_400_000;
 const istDay = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(d);
 const plusDays = (day: string, n: number) => new Date(new Date(`${day}T00:00:00Z`).getTime() + n * DAY_MS).toISOString().slice(0, 10);
@@ -73,11 +74,13 @@ export class DashboardService {
 
     const [total, open, newThisWeek, expiring, expired, byType, paid, pending] = await Promise.all([
       (await base()).getCount(),
-      (await base()).andWhere('t.status IN (:...s)', { s: ['Open', 'InProgress', 'AwaitingResponse', 'Reopened'] }).getCount(),
+      (await base()).andWhere('t.status IN (:...s)', { s: OPEN_STATES }).getCount(),
       (await base()).andWhere('t.createdAt >= :weekAgo', { weekAgo }).getCount(),
       (await policies()).andWhere(`t.policy ->> 'expiryDate' >= :today AND t.policy ->> 'expiryDate' <= :in30`, { today, in30 }).getCount(),
       (await policies()).andWhere(`t.policy ->> 'expiryDate' < :today`, { today }).getCount(),
-      (await base()).select('t.ticketType', 'type').addSelect('COUNT(*)', 'count').groupBy('t.ticketType').getRawMany<{ type: string; count: string }>(),
+      // Open only: matches "openTickets" above and the per-category Open counts on the counters panel,
+      // so the same category never shows two different figures on one screen.
+      (await base()).andWhere('t.status IN (:...s)', { s: OPEN_STATES }).select('t.ticketType', 'type').addSelect('COUNT(*)', 'count').groupBy('t.ticketType').getRawMany<{ type: string; count: string }>(),
       sumPayments(['Paid']),
       sumPayments(['Pending', 'Partial']),
     ]);
