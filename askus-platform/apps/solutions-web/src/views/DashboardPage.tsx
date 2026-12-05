@@ -60,10 +60,11 @@ const ALL_WORK_ITEMS = 'all';
 export default function DashboardPage() {
   const me = useAppSelector((s) => s.auth.user);
   const isAdmin = isAdminRole(me?.role);
-  // The dashboard is about yourself, unless an Admin picks someone they manage or all work items.
+  // The dashboard is about yourself, unless an Admin picks someone they manage or all work items. An Admin or
+  // Super Admin can already see every ticket, so their dashboard defaults to all of them, not just their own.
   const [picked, setPicked] = useState<string>();
   // No userId asks the server for every work item the caller is allowed to see.
-  const selected = picked ?? me?.id;
+  const selected = picked ?? (isAdmin ? ALL_WORK_ITEMS : me?.id);
   const userId = selected === ALL_WORK_ITEMS ? undefined : selected;
   const [people, setPeople] = useState<{ id: string; name: string; role: string }[]>([]);
   useEffect(() => {
