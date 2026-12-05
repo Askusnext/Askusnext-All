@@ -9,9 +9,10 @@ import type { ColumnsType } from 'antd/es/table';
 import { useAppSelector } from '../store';
 import { isAdminRole } from '../access';
 import {
-  DOC_LABEL, INSURERS, LENDERS, LOAN_TYPES, STAGES, STAGE_LABEL, leadsApi,
+  DOC_LABEL, LENDERS, LOAN_TYPES, STAGES, STAGE_LABEL, leadsApi,
   type DocKind, type Lead, type LeadDetail, type LeadStatus, type LeadVertical, type NewLead, type Rule,
 } from '../api/leads';
+import { insurerOptions } from '../lib/insurers';
 
 const asNum = (v: string | number | null) => (v === null || v === '' ? null : Number(v));
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong');
@@ -76,7 +77,7 @@ function NewLeadModal({ open, verticals, onClose, onCreated }: { open: boolean; 
                 <Form.Item name="vehicleType" label="Vehicle type" rules={[{ required: true }]}><Select style={{ width: 150 }} options={['Car', 'Bike', 'Commercial', 'Taxi', 'Other'].map((v) => ({ value: v, label: v }))} /></Form.Item>
               </Space>
               <Space style={{ width: '100%' }} size="middle" align="start">
-                <Form.Item name="insurer" label="Insurer" rules={[{ required: true }]}><Select style={{ width: 200 }} options={INSURERS.map((v) => ({ value: v, label: v }))} /></Form.Item>
+                <Form.Item name="insurer" label="Insurer" rules={[{ required: true }]}><Select style={{ width: 200 }} options={insurerOptions('Other')} /></Form.Item>
                 <Form.Item name="policyType" label="Policy type" rules={[{ required: true }]}><Select style={{ width: 170 }} options={['Comprehensive', 'Third-party', 'Renewal'].map((v) => ({ value: v, label: v }))} /></Form.Item>
               </Space>
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>A "Renewal" lead is treated as urgent and gets a much shorter deadline.</Typography.Text>

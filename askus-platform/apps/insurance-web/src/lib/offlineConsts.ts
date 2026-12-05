@@ -19,10 +19,11 @@ export const OFFLINE_VEHICLE: Record<OfflineType, { noun: string; vehicle: strin
 }
 
 export const INSURERS = [
-  'Acko General', 'Bajaj Allianz', 'Cholamandalam MS', 'Digit', 'Future Generali', 'HDFC ERGO', 'ICICI Lombard',
-  'IFFCO Tokio', 'Kotak General', 'Liberty General', 'National Insurance', 'New India Assurance', 'Oriental Insurance',
-  'Raheja QBE', 'Reliance General', 'Royal Sundaram', 'SBI General', 'Shriram General', 'Tata AIG', 'United India',
-  'Universal Sompo', 'Zuno General', 'Other / not sure',
+  'Bajaj Allianz', 'Cholamandalam MS', 'Digit', 'Future Generali', 'HDFC ERGO', 'ICICI Lombard', 'IFFCO Tokio',
+  'Kiwi General', 'Kotak General', 'Kshema General', 'Liberty General', 'Magma General', 'National Insurance',
+  'Navi General', 'New India Assurance', 'Oriental Insurance', 'Raheja QBE', 'Reliance General',
+  'Royal Sundaram', 'SBI General', 'Shriram General', 'Tata AIG', 'United India', 'Universal Sompo',
+  'Zuno General', 'Other / not sure',
 ]
 export const PREV_POLICY_TYPES = ['Comprehensive', 'Third Party', 'Own Damage only', 'Not sure']
 export const NCB_OPTIONS = ['0%', '20%', '25%', '35%', '45%', '50%']

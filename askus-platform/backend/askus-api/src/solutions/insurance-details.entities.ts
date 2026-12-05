@@ -60,6 +60,15 @@ export class InsuranceDetails {
   @Column({ type: 'varchar', length: 300, nullable: true })
   ownerAddress: string | null;
 
+  @Column({ type: 'varchar', length: 60, nullable: true })
+  ownerCity: string | null;
+
+  @Column({ type: 'varchar', length: 6, nullable: true })
+  ownerPincode: string | null;
+
+  @Column({ type: 'varchar', length: 10, nullable: true })
+  kycStatus: string | null;
+
   @Column({ type: 'varchar', length: 20 })
   newCoverType: string;
 

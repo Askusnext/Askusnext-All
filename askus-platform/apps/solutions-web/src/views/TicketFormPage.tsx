@@ -44,6 +44,8 @@ export default function TicketFormPage() {
   // For new General and Support work, anyone creating it chooses who will do it (the API allows the same).
   const showAssign = canAssign || (!isEdit && (ticketType === 'General' || ticketType === 'Support'));
   // Loans ask for the customer inside their own application page.
+  // Only new work items: older records may lack these details and must stay editable.
+  const newRequired = isEdit ? [] : [{ required: true, message: 'Required' }];
   const hasCustomer = isInsurance || isCreditCard(ticketType);
 
   // Choosing another kind from the menu while already on this page starts a fresh form.
@@ -525,19 +527,19 @@ export default function TicketFormPage() {
             <div style={card}>
               <div style={cardTitle}>🚗 Current Insured Vehicle</div>
               <div className="tf-fields">
-                <Form.Item name="vehicleType" label="Vehicle Type" rules={isEdit ? [] : [{ required: true, message: 'Required' }]} style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
+                <Form.Item name="vehicleType" label="Vehicle Type" rules={newRequired} style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
                   <Select style={fw} placeholder="Car, Bike, Auto or Commercial vehicle" options={VEHICLE_TYPES} />
                 </Form.Item>
-                <Form.Item name="vehicleUsage" label="Usage" style={{ marginBottom: 14 }}>
+                <Form.Item name="vehicleUsage" label="Usage" rules={newRequired} style={{ marginBottom: 14 }}>
                   <Select allowClear style={fw} placeholder="Private or Taxi" options={[{ value: 'Private', label: 'Private Vehicle' }, { value: 'Taxi', label: 'Taxi' }]} />
                 </Form.Item>
-                <Form.Item name="variant" label="Variant" style={{ marginBottom: 14 }}>
+                <Form.Item name="variant" label="Variant" rules={newRequired} style={{ marginBottom: 14 }}>
                   <Input maxLength={80} placeholder="MX2 Pro AT" style={inp} />
                 </Form.Item>
-                <Form.Item name="registrationDate" label="Registration Date" style={{ marginBottom: 14 }}>
+                <Form.Item name="registrationDate" label="Registration Date" rules={newRequired} style={{ marginBottom: 14 }}>
                   <DatePicker style={fw} format="DD/MM/YYYY" />
                 </Form.Item>
-                <Form.Item name="manufactureMonth" label="Manufacturing Month" style={{ marginBottom: 14 }}>
+                <Form.Item name="manufactureMonth" label="Manufacturing Month" rules={newRequired} style={{ marginBottom: 14 }}>
                   <DatePicker style={fw} picker="month" format="MM/YYYY" />
                 </Form.Item>
                 <Form.Item name="vehicleRegNo" label="Registration No." rules={[{ required:true, message:'Required' }]}
@@ -550,22 +552,22 @@ export default function TicketFormPage() {
                 <Form.Item name="model" label="Model" rules={[{ required:true, message:'Required' }]} style={{ marginBottom: 14 }}>
                   <Input placeholder="XUV3XO MX2 PRO" style={inp} />
                 </Form.Item>
-                <Form.Item name="year" label="Year" style={{ marginBottom: 14 }}>
+                <Form.Item name="year" label="Year" rules={newRequired} style={{ marginBottom: 14 }}>
                   <Input placeholder="2024" style={inp} />
                 </Form.Item>
-                <Form.Item name="fuelType" label="Fuel Type" style={{ marginBottom: 14 }}>
+                <Form.Item name="fuelType" label="Fuel Type" rules={newRequired} style={{ marginBottom: 14 }}>
                   <Select placeholder="Select…" style={fw}>
                     {['Petrol','Diesel','Electric','CNG','Hybrid'].map(f =>
                       <Select.Option key={f} value={f}>{f}</Select.Option>)}
                   </Select>
                 </Form.Item>
-                <Form.Item name="colour" label="Colour" style={{ marginBottom: 14 }}>
+                <Form.Item name="colour" label="Colour" rules={newRequired} style={{ marginBottom: 14 }}>
                   <Input placeholder="White" style={inp} />
                 </Form.Item>
-                <Form.Item name="chassisNo" label="Chassis No." style={{ marginBottom: 14 }}>
+                <Form.Item name="chassisNo" label="Chassis No." rules={newRequired} style={{ marginBottom: 14 }}>
                   <Input placeholder="MA1FT2…" style={inp} />
                 </Form.Item>
-                <Form.Item name="engineNo" label="Engine No." style={{ marginBottom: 14 }}>
+                <Form.Item name="engineNo" label="Engine No." rules={newRequired} style={{ marginBottom: 14 }}>
                   <Input placeholder="G15B…" style={inp} />
                 </Form.Item>
               </div>
@@ -591,6 +593,17 @@ export default function TicketFormPage() {
                 <Form.Item name="address" label="Address" style={{ marginBottom: 14, gridColumn: '1 / -1' }}>
                   <Input placeholder="Street, city, PIN" style={inp} />
                 </Form.Item>
+                {isInsurance && (<>
+                <Form.Item name="city" label="City" style={{ marginBottom: 14 }}>
+                  <Input maxLength={60} placeholder="Coimbatore" style={inp} />
+                </Form.Item>
+                <Form.Item name="pincode" label="Pincode" rules={[{ pattern: /^\d{6}$/, message: 'Enter a 6-digit pincode' }]} style={{ marginBottom: 14 }}>
+                  <Input maxLength={6} inputMode="numeric" placeholder="641001" style={inp} />
+                </Form.Item>
+                <Form.Item name="kycStatus" label="KYC Status" style={{ marginBottom: 14 }}>
+                  <Select allowClear style={fw} placeholder="Select" options={['Pending', 'Verified'].map((v) => ({ value: v, label: v }))} />
+                </Form.Item>
+                </>)}
               </div>
             </div>
             )}

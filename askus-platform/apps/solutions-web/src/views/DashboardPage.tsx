@@ -54,12 +54,16 @@ function KpiCard({ label, value, tone, icon, delta, up, loading, to }: {
   );
 }
 
+const ALL_WORK_ITEMS = 'all';
+
 export default function DashboardPage() {
   const me = useAppSelector((s) => s.auth.user);
   const isAdmin = isAdminRole(me?.role);
-  // The dashboard is about one person: yourself, unless an Admin picks someone they manage.
+  // The dashboard is about yourself, unless an Admin picks someone they manage or all work items.
   const [picked, setPicked] = useState<string>();
-  const userId = picked ?? me?.id;
+  // No userId asks the server for every work item the caller is allowed to see.
+  const selected = picked ?? me?.id;
+  const userId = selected === ALL_WORK_ITEMS ? undefined : selected;
   const [people, setPeople] = useState<{ id: string; name: string; role: string }[]>([]);
   useEffect(() => {
     if (isAdmin) apiClient.getDashboardUsers().then(setPeople).catch(() => setPeople([]));
@@ -241,12 +245,17 @@ export default function DashboardPage() {
       {/* Header */}
       <Space wrap style={{ marginBottom: 14, justifyContent: 'space-between', width: '100%' }}>
         <Typography.Text type="secondary">
-          Work items created by or assigned to {userId === me?.id ? 'you' : people.find((p) => p.id === userId)?.name ?? 'this person'}.
+          {selected === ALL_WORK_ITEMS
+            ? 'All work items you are allowed to see.'
+            : `Work items created by or assigned to ${selected === me?.id ? 'you' : people.find((p) => p.id === selected)?.name ?? 'this person'}.`}
         </Typography.Text>
         {isAdmin && (
           <Select
-            showSearch optionFilterProp="label" aria-label="Show the dashboard of" style={{ minWidth: 260 }} value={userId} onChange={setPicked}
-            options={people.map((p) => ({ value: p.id, label: p.id === me?.id ? `${p.name} (me)` : `${p.name} (${p.role})` }))}
+            showSearch optionFilterProp="label" aria-label="Show the dashboard of" style={{ minWidth: 260 }} value={selected} onChange={setPicked}
+            options={[
+              { value: ALL_WORK_ITEMS, label: 'All work items' },
+              ...people.map((p) => ({ value: p.id, label: p.id === me?.id ? `${p.name} (me)` : `${p.name} (${p.role})` })),
+            ]}
           />
         )}
       </Space>
