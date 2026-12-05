@@ -40,6 +40,7 @@ import InsuranceRequestsPage from './views/InsuranceRequestsPage';
 import ActivityPage from './views/ActivityPage';
 import DocumentsPage from './views/DocumentsPage';
 import DocumentViewerPage from './views/DocumentViewerPage';
+import PettyCashPage from './views/PettyCashPage';
 import { erpRoutes } from './erp/routes';
 import type { Permission } from './types';
 import { canUseDocuments, hasPermission, homePath, isAdminRole } from './access';
@@ -267,6 +268,11 @@ export default function App() {
               <Route path="documents/item/:id" element={
                 <ProtectedRoute><RoleRoute staffOnly>
                   <DocumentViewerPage />
+                </RoleRoute></ProtectedRoute>
+              } />
+              <Route path="petty-cash" element={
+                <ProtectedRoute><RoleRoute staffOnly>
+                  <PettyCashPage />
                 </RoleRoute></ProtectedRoute>
               } />
               <Route path="users" element={

@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { Modal } from 'antd';
 import {
 	AppstoreOutlined, BankOutlined, BarChartOutlined, CalendarOutlined, CheckSquareOutlined, ClockCircleOutlined, CloseOutlined, DownOutlined, ExportOutlined, FieldTimeOutlined, FolderOpenOutlined, FunnelPlotOutlined, HistoryOutlined, LayoutOutlined,
-	LogoutOutlined, MenuOutlined, ProfileOutlined, RightOutlined, SafetyOutlined, SyncOutlined, TeamOutlined, UserOutlined,
+	LogoutOutlined, MenuOutlined, ProfileOutlined, RightOutlined, SafetyOutlined, SyncOutlined, TeamOutlined, UserOutlined, WalletOutlined,
 	AppstoreAddOutlined,
 } from '@ant-design/icons';
 import { logout, useAppDispatch, useAppSelector } from '../store';
@@ -33,6 +33,7 @@ const NAV_ICONS: Record<string, ReactNode> = {
 	'/activity': <HistoryOutlined />,
 	'/renewals': <SyncOutlined />,
 	'/documents': <FolderOpenOutlined />,
+	'/petty-cash': <WalletOutlined />,
 	'/users': <UserOutlined />,
 };
 
