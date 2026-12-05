@@ -39,7 +39,10 @@ const EMPTY_POLICY = {
   startDate: '', expiryDate: '', insuranceStatus: 'NewPolicy' as const,
 };
 
-const FILE_TYPES: Record<string, string> = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+const FILE_TYPES: Record<string, string> = {
+  'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp',
+  'application/msword': 'doc', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+};
 
 const SELF_ASSIGNED_TYPES = ['DailyActivity', 'General', 'Support'];
 /** For these, whoever creates the work item may choose any staff member to do it. */
@@ -423,7 +426,7 @@ export class TicketsService {
   async addFile(id: string, body: { kind: ITicketDocument['type']; key: string; fileName: string; size: number }, user: AuthUser) {
     const { ticket } = await this.load(id, user);
     // Only a key issued for this work item, and not already attached.
-    if (!new RegExp(`^ticket-docs/${ticket.id}/[0-9a-f-]{36}\\.(pdf|jpg|png|webp)$`).test(body.key)) throw new BadRequestException('That file reference is not valid.');
+    if (!new RegExp(`^ticket-docs/${ticket.id}/[0-9a-f-]{36}\\.(pdf|jpg|png|webp|doc|docx)$`).test(body.key)) throw new BadRequestException('That file reference is not valid.');
     if ((ticket.documents ?? []).some((d) => d.storageKey === body.key)) throw new BadRequestException('That file is already attached.');
     const doc: ITicketDocument = { id: randomUUID(), type: body.kind, fileName: body.fileName.slice(0, 160), fileUrl: '', storageKey: body.key, fileSizeBytes: body.size, uploadedAt: new Date().toISOString() };
     await this.tickets.manager.transaction(async (m) => {
