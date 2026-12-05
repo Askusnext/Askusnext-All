@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { insurerOptions } from '../lib/insurers';
 import { Card, Select, Button, Input, Tag, Spin, Tabs } from 'antd';
+import { PlusOutlined } from '@ant-design/icons';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTickets } from '../hooks';
 import { apiClient } from '../api/api';
@@ -25,6 +26,8 @@ export default function TicketsPage() {
   // Tabs and the "Work item type" select both drive the same server-side filter, so every tab's
   // count and pagination come straight from the backend instead of being re-filtered client-side.
   const selectTab = (key: string) => { setActiveTab(key); set('ticketType', key === 'all' ? '' : key); };
+  // These two are created only from their own tab, not from the global "New work item" menu.
+  const isCcTab = activeTab === 'CCBillPayment' || activeTab === 'CCSwipe';
 
   // Who created each item, for the "Created by" filter — an Admin's own staff list, same as the dashboard's.
   const [people, setPeople] = useState<{ id: string; name: string; role: string }[]>([]);
@@ -41,7 +44,13 @@ export default function TicketsPage() {
         </div>
         <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
           <Button>Export CSV</Button>
-          <NewWorkItemButton />
+          {isCcTab ? (
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate(`/tickets/new?type=${activeTab}`)}>
+              New {typeLabel(activeTab)} work item
+            </Button>
+          ) : (
+            <NewWorkItemButton />
+          )}
         </div>
       </div>
 
