@@ -372,7 +372,9 @@ export default function TicketDetailPage() {
     ) },
   ] : null;
 
-  const tabs = loanTabs ? [...loanTabs, ...viewTabs.filter((t) => t.key !== 'vehicle' && t.key !== 'insurance')] : isInsurance ? [...viewTabs.slice(0, 2), coverTab, ...viewTabs.slice(2)] : [detailsTab, ...viewTabs.filter((t) => t.key !== 'vehicle' && t.key !== 'insurance')];
+  // General and Daily Activity work is never paid for, so there is nothing for a Payment tab to track.
+  const noPayment = ticket.ticketType === 'General' || ticket.ticketType === 'DailyActivity';
+  const tabs = loanTabs ? [...loanTabs, ...viewTabs.filter((t) => t.key !== 'vehicle' && t.key !== 'insurance')] : isInsurance ? [...viewTabs.slice(0, 2), coverTab, ...viewTabs.slice(2)] : [detailsTab, ...viewTabs.filter((t) => t.key !== 'vehicle' && t.key !== 'insurance' && !(noPayment && t.key === 'payment'))];
 
   /* ═══════════════════════════════════════════════════════════════════ */
   return (

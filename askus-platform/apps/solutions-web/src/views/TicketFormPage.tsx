@@ -329,7 +329,8 @@ export default function TicketFormPage() {
         ? Math.round((vals.ccAmount as number) * (vals.ccChargePercent as number)) / 100
         : (vals.generalBudgetAmount as number) ?? 0;
       const paymentStatus = isCreditCard(selectedType) ? (vals.ccPaymentStatus as Ticket['payment']['paymentStatus']) : 'Pending';
-      if (!isEdit) basePayload.payment = { amount, paymentStatus };
+      // General and Daily Activity work is never paid for, so it gets no payment tracking at all.
+      if (!isEdit && selectedType !== 'General' && selectedType !== 'DailyActivity') basePayload.payment = { amount, paymentStatus };
     }
 
     if (canAssign || (!isEdit && (selectedType === 'General' || selectedType === 'Support'))) {
