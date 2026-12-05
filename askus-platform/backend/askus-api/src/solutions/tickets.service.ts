@@ -5,6 +5,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'crypto';
 import { EntityManager, Repository, In } from 'typeorm';
 import { AuthUser } from '../common/access';
+import { User } from '../identity/identity.entities';
 import { CounterService } from './counter.service';
 import { IActivityLog, SolutionsCustomer, SolutionsVehicle, TICKET_STATUSES, Ticket, TicketStatus, ITicketDocument } from './solutions.entities';
 import { InsuranceDetails, InsuranceNominee } from './insurance-details.entities';
@@ -77,6 +78,7 @@ export class TicketsService {
     @InjectRepository(TicketComment) private readonly comments: Repository<TicketComment>,
     @InjectRepository(SolutionsCustomer) private readonly customers: Repository<SolutionsCustomer>,
     @InjectRepository(SolutionsVehicle) private readonly vehicles: Repository<SolutionsVehicle>,
+    @InjectRepository(User) private readonly users: Repository<User>,
     private readonly counter: CounterService,
     private readonly access: TicketAccessService,
     private readonly activity: ActivityService,
@@ -99,7 +101,7 @@ export class TicketsService {
 
   async findAll(user: AuthUser, query: {
     search?: string; status?: string; priority?: string; insurer?: string;
-    ticketType?: string; assignedToId?: string; page?: string; pageSize?: string;
+    ticketType?: string; assignedToId?: string; createdById?: string; page?: string; pageSize?: string;
   }) {
     const page = Math.max(1, parseInt(query.page || '1', 10) || 1);
     const pageSize = Math.min(100, Math.max(1, parseInt(query.pageSize || '20', 10) || 20));
@@ -110,6 +112,7 @@ export class TicketsService {
     if (query.priority) qb.andWhere('t.priority = :priority', { priority: query.priority });
     if (query.ticketType) qb.andWhere('t.ticketType = :ticketType', { ticketType: query.ticketType });
     if (query.assignedToId) qb.andWhere('t.assignedToId = :assignee', { assignee: query.assignedToId });
+    if (query.createdById) qb.andWhere('t.createdById = :creator', { creator: query.createdById });
     if (query.insurer) qb.andWhere(`t.policy ->> 'insurer' = :insurer`, { insurer: query.insurer });
     if (query.search) {
       qb.andWhere(
@@ -120,7 +123,8 @@ export class TicketsService {
     qb.orderBy('t.createdAt', 'DESC').skip((page - 1) * pageSize).take(pageSize);
 
     const [data, total] = await qb.getManyAndCount();
-    return { data: await this.withVehicleType(data.map((t) => this.format(t))), total, page, pageSize };
+    const withNames = await this.withCreatedByName(data.map((t) => this.format(t)));
+    return { data: await this.withVehicleType(withNames), total, page, pageSize };
   }
 
   /** Lets the list say which vehicle each insurance item is for. */
@@ -130,6 +134,16 @@ export class TicketsService {
     const rows = await this.tickets.manager.getRepository(InsuranceDetails).find({ where: { ticketId: In(ids) }, select: { ticketId: true, vehicleType: true } });
     const types = new Map(rows.map((r) => [r.ticketId, r.vehicleType]));
     return items.map((t) => ({ ...t, vehicleType: types.get(t.id) ?? null }));
+  }
+
+  /** Lets the list say who created each work item (null for customer-raised and pre-existing tickets). */
+  private async withCreatedByName<T extends { createdById: string | null }>(items: T[]) {
+    const ids = [...new Set(items.map((t) => t.createdById).filter((id): id is string => !!id))];
+    const names = ids.length
+      ? new Map((await this.users.find({ where: { id: In(ids) }, select: { id: true, fullName: true, email: true, mobile: true } }))
+          .map((u) => [u.id, u.fullName ?? u.email ?? u.mobile ?? u.id]))
+      : new Map<string, string>();
+    return items.map((t) => ({ ...t, createdByName: t.createdById ? names.get(t.createdById) ?? null : null }));
   }
 
   /** Full detail: the ticket plus one chronological log built from the old log, the change history and the comments. */
@@ -339,6 +353,7 @@ export class TicketsService {
       if (key === 'status') {
         if (!TICKET_STATUSES.includes(next)) throw new BadRequestException('Unknown status');
         if (!STATUS_FLOW[ticket.status]?.includes(next)) throw new BadRequestException(`A ${ticket.status} ticket cannot move to ${next}.`);
+        if (next === 'Closed' && !isAdminOrSuper(user)) throw new ForbiddenException('Only an admin can close a work item.');
         ticket.status = next;
         const now = new Date();
         if (next === 'Resolved') ticket.resolvedAt = now;

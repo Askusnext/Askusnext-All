@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Form, Input, Select, InputNumber, DatePicker, message, Spin } from 'antd';
-import { WhatsAppOutlined } from '@ant-design/icons';
+import { Form, Input, Select, InputNumber, DatePicker, message, Spin, Upload } from 'antd';
+import { WhatsAppOutlined, UploadOutlined } from '@ant-design/icons';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import dayjs from 'dayjs';
 import { api } from '../api/mockApi';
@@ -668,6 +668,21 @@ export default function TicketFormPage() {
               </Form.Item>
             </div>
 
+            {/* Documents — every kind of work item can carry images or PDFs, not only Insurance/Loans. */}
+            {!isEdit && (
+            <div style={{ ...card, marginBottom: 14 }}>
+              <div style={cardTitle}>📎 Documents</div>
+              <Form.Item name="docOther" valuePropName="fileList" getValueFromEvent={(e) => (Array.isArray(e) ? e : e?.fileList)} noStyle>
+                <Upload multiple beforeUpload={() => false} accept=".pdf,.jpg,.jpeg,.png" listType="text">
+                  <button type="button" className="action-button tf-ghost" style={ghostBtn}>
+                    <UploadOutlined style={{ marginRight: 6 }} />Upload images or PDFs
+                  </button>
+                </Upload>
+              </Form.Item>
+              <div style={{ ...fl, marginTop: 8 }}>Images (JPG/PNG) and PDFs, up to 10 MB each. More can be added later from its Documents tab.</div>
+            </div>
+            )}
+
             {/* Helper hint */}
             <div style={{
               background: '#eff6ff',
@@ -678,7 +693,7 @@ export default function TicketFormPage() {
               <div style={{ fontWeight: 700, color: '#1e40af', marginBottom: 4 }}>Required fields</div>
               Fields marked with * are required.
               <div style={{ marginTop: 8, color: '#475569' }}>
-                Documents are optional and can be uploaded anytime after the work item is created.
+                {isEdit ? 'Documents can be added or removed from its Documents tab.' : 'Any documents above upload once the work item is saved.'}
               </div>
             </div>
 

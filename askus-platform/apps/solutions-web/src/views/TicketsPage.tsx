@@ -1,8 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { insurerOptions } from '../lib/insurers';
 import { Card, Select, Button, Input, Tag, Spin, Tabs } from 'antd';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTickets } from '../hooks';
+import { apiClient } from '../api/api';
+import { isAdminRole } from '../access';
+import { useAppSelector } from '../store';
 import { StatusBadge, PriorityTag, ExpiryTag, STATUS_OPTIONS } from '../components/shared';
 import type { TicketStatus, Priority } from '../types';
 import DeleteWorkItemButton from '../components/DeleteWorkItemButton';
@@ -11,16 +14,23 @@ import { WORK_ITEM_TYPES, typeLabel } from '../components/workItemTypes';
 
 export default function TicketsPage() {
   const navigate = useNavigate();
+  const isAdmin = isAdminRole(useAppSelector((s) => s.auth.user?.role));
   // Dashboard tiles link here with ?type= and ?status= to open a pre-filtered list.
   const [params] = useSearchParams();
   const initialType = params.get('type') || 'all';
   const [activeTab, setActiveTab] = useState<string>(initialType);
-  const [filters, setFilters] = useState({ search:'', status: params.get('status') || '', priority:'', insurer:'', ticketType: initialType === 'all' ? '' : initialType, page:1, pageSize:20 });
+  const [filters, setFilters] = useState({ search:'', status: params.get('status') || '', priority:'', insurer:'', ticketType: initialType === 'all' ? '' : initialType, createdById:'', page:1, pageSize:20 });
   const { data, loading, refetch } = useTickets(filters);
   const set = (k: string, v: string) => setFilters(f => ({ ...f, [k]: v, page:1 }));
   // Tabs and the "Work item type" select both drive the same server-side filter, so every tab's
   // count and pagination come straight from the backend instead of being re-filtered client-side.
   const selectTab = (key: string) => { setActiveTab(key); set('ticketType', key === 'all' ? '' : key); };
+
+  // Who created each item, for the "Created by" filter — an Admin's own staff list, same as the dashboard's.
+  const [people, setPeople] = useState<{ id: string; name: string; role: string }[]>([]);
+  useEffect(() => {
+    if (isAdmin) apiClient.getDashboardUsers().then(setPeople).catch(() => setPeople([]));
+  }, [isAdmin]);
 
   return (
     <div>
@@ -73,6 +83,11 @@ export default function TicketsPage() {
           {activeTab === 'Insurance' && (
             <Select placeholder="Insurer" allowClear showSearch style={{ width:150 }} onChange={v => set('insurer', v ?? '')} options={insurerOptions('Other')} />
           )}
+          {isAdmin && (
+            <Select placeholder="Created by" allowClear showSearch optionFilterProp="label" style={{ width:170 }}
+              onChange={v => set('createdById', v ?? '')}
+              options={people.map(p => ({ value: p.id, label: p.name }))} />
+          )}
         </div>
       </Card>
 
@@ -82,7 +97,7 @@ export default function TicketsPage() {
           <table style={{ width:'100%', borderCollapse:'collapse' }}>
             <thead>
               <tr style={{ background:'#fafafa', borderBottom:'1px solid #f0f0f0' }}>
-                {['Work Item','Type','Details','Insurer','Expiry','Status','Priority','Actions'].map(h => (
+                {['Work Item','Type','Details','Created by','Insurer','Expiry','Status','Priority','Actions'].map(h => (
                   <th key={h} style={{ padding:'10px 14px', textAlign:'left', fontSize:11, fontWeight:600, color:'#475569', textTransform:'uppercase', letterSpacing:'.03em' }}>{h}</th>
                 ))}
               </tr>
@@ -103,6 +118,7 @@ export default function TicketsPage() {
                     <div style={{ fontWeight:500, fontSize:12 }}>{t.vehicleRegNo ? `${t.vehicleRegNo} · ${t.vehicleName}` : t.title}</div>
                     <div style={{ fontSize:11, color:'#475569' }}>{t.customerName}</div>
                   </td>
+                  <td style={{ padding:'10px 14px', fontSize:12 }}>{t.createdByName || '—'}</td>
                   <td style={{ padding:'10px 14px', fontSize:12 }}>{t.policy?.insurer || '—'}</td>
                   <td style={{ padding:'10px 14px' }}>{t.policy?.expiryDate ? <ExpiryTag date={t.policy.expiryDate} /> : '—'}</td>
                   <td style={{ padding:'10px 14px' }}><StatusBadge status={t.status as TicketStatus} /></td>

@@ -489,7 +489,7 @@ const mockImpl = {
     return months;
   },
 
-  getTickets: async (params: { search?: string; status?: string; priority?: string; insurer?: string; ticketType?: string; page?: number; pageSize?: number; assignedToId?: string }): Promise<PaginatedResponse<Ticket>> => {
+  getTickets: async (params: { search?: string; status?: string; priority?: string; insurer?: string; ticketType?: string; page?: number; pageSize?: number; assignedToId?: string; createdById?: string }): Promise<PaginatedResponse<Ticket>> => {
     await delay(350);
     let result = [...tickets];
     if (params.search) {
@@ -506,6 +506,7 @@ const mockImpl = {
     if (params.insurer)  result = result.filter(t => t.policy.insurer === params.insurer);
     if (params.ticketType) result = result.filter(t => t.ticketType === params.ticketType);
     if (params.assignedToId) result = result.filter(t => t.assignedToId === params.assignedToId);
+    if (params.createdById) result = result.filter(t => t.createdById === params.createdById);
     const page = params.page ?? 1;
     const pageSize = params.pageSize ?? 20;
     return { data: result.slice((page - 1) * pageSize, page * pageSize), total: result.length, page, pageSize };

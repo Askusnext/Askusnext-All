@@ -398,7 +398,7 @@ export default function TicketDetailPage() {
               </Button>
               )}
               <Select defaultValue={ticket.status} style={{ width:140 }} onChange={v => setNewStatus(v)}>
-                {STATUS_OPTS.map(o => <Select.Option key={o.value} value={o.value}>{o.label}</Select.Option>)}
+                {STATUS_OPTS.filter(o => o.value !== 'Closed' || canAssign || ticket.status === 'Closed').map(o => <Select.Option key={o.value} value={o.value}>{o.label}</Select.Option>)}
               </Select>
               <Button type="primary" loading={statusSaving} onClick={handleStatusSave}>Save status</Button>
               <DeleteWorkItemButton id={ticket.id} number={ticket.ticketNumber} onDeleted={() => navigate('/tickets')}>Delete</DeleteWorkItemButton>

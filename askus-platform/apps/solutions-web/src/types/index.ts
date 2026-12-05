@@ -267,6 +267,9 @@ export interface Ticket {
   ticketType: TicketType;
   assignedToId?: string;
   assignedToName?: string;
+  createdById?: string | null;
+  /** Who created it; null for customer-raised and pre-existing tickets. */
+  createdByName?: string | null;
   dueDate?: string;
   internalNotes?: string;
   customerId: string;
