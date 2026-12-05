@@ -1,8 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { Skeleton } from 'antd';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Skeleton, Tooltip } from 'antd';
 import { useNavigate } from 'react-router-dom';
-import { AppstoreOutlined, CalendarOutlined, CarOutlined, CustomerServiceOutlined, SafetyOutlined } from '@ant-design/icons';
+import { AppstoreOutlined, CalendarOutlined, CarOutlined, CustomerServiceOutlined, ReloadOutlined, SafetyOutlined } from '@ant-design/icons';
 import { CATEGORY_LABEL, ticketingApi, type Counters } from '../api/ticketing';
+import { useLiveRefresh } from '../hooks/useLiveRefresh';
 
 const LOOK: Record<string, { icon: ReactNode; tone: string; type: string }> = {
   insurance: { icon: <SafetyOutlined />, tone: 'blue', type: 'Insurance' },
@@ -13,19 +14,36 @@ const LOOK: Record<string, { icon: ReactNode; tone: string; type: string }> = {
   support: { icon: <CustomerServiceOutlined />, tone: 'pink', type: 'Support' },
 };
 
-/** Live per-category counters, straight from the ticket data the signed-in person may see. */
+/**
+ * Live per-category counters, straight from the ticket data the signed-in person may see. Refetched on an
+ * interval and whenever the tab regains focus, so counts never go stale while this page stays open — for example
+ * after a ticket is created in another tab, or this one is just left in the background.
+ */
 export default function CountersPanel({ userId }: { userId?: string }) {
   const [data, setData] = useState<Counters | null>(null);
   const [failed, setFailed] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const navigate = useNavigate();
+  const liveRef = useRef(true);
+
+  const load = useCallback((silent = false) => {
+    if (!silent) setData(null);
+    else setRefreshing(true);
+    setFailed(false);
+    ticketingApi.counters(userId)
+      .then((d) => { if (liveRef.current) setData(d); })
+      .catch(() => { if (liveRef.current) setFailed(true); })
+      .finally(() => { if (liveRef.current) setRefreshing(false); });
+  }, [userId]);
 
   useEffect(() => {
-    let live = true;
-    setData(null);
-    setFailed(false);
-    ticketingApi.counters(userId).then((d) => live && setData(d)).catch(() => live && setFailed(true));
-    return () => { live = false; };
+    liveRef.current = true;
+    load(false);
+    return () => { liveRef.current = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId]);
+
+  useLiveRefresh(() => load(true));
 
   if (failed) return null; // e.g. no "reports" permission: the other cards still show
   const rows = (data?.categories ?? []).filter((c) => c.queue || c.open || c.expiring || c.expired || c.category in LOOK);
@@ -38,7 +56,16 @@ export default function CountersPanel({ userId }: { userId?: string }) {
           <h2>Live work item counters</h2>
           <p>Waiting = open and not yet picked up. Expiring and expired count insurance policies nobody has renewed.</p>
         </div>
-        {data && <span className="counters-asof">Updated {data.asOf}</span>}
+        {data && (
+          <span className="counters-asof">
+            Updated {data.asOf}
+            <Tooltip title="Refresh now">
+              <button type="button" className="counters-refresh" aria-label="Refresh counters" onClick={() => load(true)} disabled={refreshing}>
+                <ReloadOutlined spin={refreshing} />
+              </button>
+            </Tooltip>
+          </span>
+        )}
       </header>
 
       {!data ? <Skeleton active paragraph={{ rows: 3 }} /> : (

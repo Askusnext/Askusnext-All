@@ -11,7 +11,7 @@ const ISO = /^\d{4}-\d{2}-\d{2}(T[\d:.]+Z?)?$/;
 
 class ListQuery {
   @IsOptional() @IsUUID() userId?: string;
-  @IsOptional() @IsIn(['loans', 'insurance', 'tickets', 'timesheet', 'tracking', 'auth', 'system']) module?: string;
+  @IsOptional() @IsIn(['loans', 'insurance', 'tickets', 'timesheet', 'tracking', 'auth', 'documents', 'system']) module?: string;
   @IsOptional() @IsString() @MaxLength(60) action?: string;
   @IsOptional() @IsString() @MaxLength(80) entityId?: string;
   @IsOptional() @IsString() @MaxLength(80) q?: string;

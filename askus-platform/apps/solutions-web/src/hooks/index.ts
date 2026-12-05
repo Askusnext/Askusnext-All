@@ -8,15 +8,17 @@ function useAsync<T>(fn: () => Promise<T>, deps: unknown[] = []) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const run = useCallback(async () => {
-    setLoading(true);
+  // `silent`: a background refetch (polling, or coming back to the tab) that should not flash the loading
+  // skeleton over data that is already on screen — only the first load, and a userId/filter change, show it.
+  const run = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     setError(null);
     try {
       setData(await fn());
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Error');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);

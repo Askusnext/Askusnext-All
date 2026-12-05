@@ -16,6 +16,7 @@ import {
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useKPIs, useExpiryAlerts, useMonthlyData } from '../hooks';
+import { useLiveRefresh } from '../hooks/useLiveRefresh';
 import { apiClient } from '../api/api';
 import { useAppSelector } from '../store';
 import { isAdminRole } from '../access';
@@ -69,9 +70,12 @@ export default function DashboardPage() {
     if (isAdmin) apiClient.getDashboardUsers().then(setPeople).catch(() => setPeople([]));
   }, [isAdmin]);
 
-  const { data: kpis, loading: kloading } = useKPIs(userId);
-  const { data: alerts } = useExpiryAlerts(60, userId);
-  const { data: monthly } = useMonthlyData(userId);
+  const { data: kpis, loading: kloading, refetch: refetchKpis } = useKPIs(userId);
+  const { data: alerts, refetch: refetchAlerts } = useExpiryAlerts(60, userId);
+  const { data: monthly, refetch: refetchMonthly } = useMonthlyData(userId);
+  // Keeps the dashboard honest while it stays open: a ticket created elsewhere (or in another tab) shows up here
+  // without the person having to leave the page and come back.
+  useLiveRefresh(() => { refetchKpis(true); refetchAlerts(true); refetchMonthly(true); });
   const navigate = useNavigate();
   const [viewMode, setViewMode] = useState<'list' | 'card'>('list');
 

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Modal } from 'antd';
 import {
-	AppstoreOutlined, BankOutlined, BarChartOutlined, CalendarOutlined, CheckSquareOutlined, ClockCircleOutlined, CloseOutlined, DownOutlined, ExportOutlined, FieldTimeOutlined, FunnelPlotOutlined, HistoryOutlined, LayoutOutlined,
+	AppstoreOutlined, BankOutlined, BarChartOutlined, CalendarOutlined, CheckSquareOutlined, ClockCircleOutlined, CloseOutlined, DownOutlined, ExportOutlined, FieldTimeOutlined, FolderOpenOutlined, FunnelPlotOutlined, HistoryOutlined, LayoutOutlined,
 	LogoutOutlined, MenuOutlined, ProfileOutlined, RightOutlined, SafetyOutlined, SyncOutlined, TeamOutlined, UserOutlined,
 	AppstoreAddOutlined,
 } from '@ant-design/icons';
@@ -32,6 +32,7 @@ const NAV_ICONS: Record<string, ReactNode> = {
 	'/loans': <BankOutlined />,
 	'/activity': <HistoryOutlined />,
 	'/renewals': <SyncOutlined />,
+	'/documents': <FolderOpenOutlined />,
 	'/users': <UserOutlined />,
 };
 
