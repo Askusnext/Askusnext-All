@@ -5,7 +5,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import dayjs from 'dayjs';
 import { api } from '../api/mockApi';
 import { useMutation } from '../hooks';
-import { renderTicketTypeFields } from '../components/TicketTypeForm';
+import { collectsDocumentsInline, renderTicketTypeFields } from '../components/TicketTypeForm';
 import { WORK_ITEM_TYPES, typeLabel } from '../components/workItemTypes';
 import InsuranceCoverFields, { VEHICLE_TYPES, fromInsuranceDetails, toInsuranceDetails } from '../components/InsuranceCoverFields';
 import { uploadWorkItemFile, type WorkItemFileKind } from '../api/workItemFiles';
@@ -699,7 +699,7 @@ export default function TicketFormPage() {
             </div>
 
             {/* Documents — every kind of work item can carry images, PDFs or Word docs, not only Insurance/Loans. */}
-            {!isEdit && (
+            {!isEdit && !collectsDocumentsInline(ticketType) && (
             <div style={{ ...card, marginBottom: 14 }}>
               <div style={cardTitle}>📎 Documents (optional)</div>
               <Form.Item name="docOther" valuePropName="fileList" getValueFromEvent={(e) => (Array.isArray(e) ? e : e?.fileList)} noStyle>

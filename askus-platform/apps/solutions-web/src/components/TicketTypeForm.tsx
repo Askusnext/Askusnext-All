@@ -3,6 +3,7 @@ import { DatePicker, Form, Input, InputNumber, Select } from 'antd';
 import dayjs from 'dayjs';
 import type { TicketType } from '../types';
 import { insurerOptions } from '../lib/insurers';
+import DocumentsUpload from './DocumentsUpload';
 import FileField from './FileField';
 
 const labelStyle: React.CSSProperties = {
@@ -183,7 +184,10 @@ function O2TaxiFields() {
   );
 }
 
-function GeneralFields() {
+/** These work items collect their supporting files on the create form itself. */
+export const collectsDocumentsInline = (type: TicketType) => ['General', 'Payment', 'DailyActivity', 'Office', 'Support', 'Other'].includes(type);
+
+function GeneralFields({ isEdit }: { isEdit: boolean }) {
   return (
     <div style={card}>
       <div style={cardTitle}>General Details</div>
@@ -218,6 +222,7 @@ function GeneralFields() {
           <InputNumber style={fullWidth} placeholder="0" />
         </Form.Item>
 
+        {!isEdit && <DocumentsUpload />}
       </div>
     </div>
   );
@@ -246,6 +251,7 @@ function DailyActivityFields({ isEdit }: { isEdit: boolean }) {
           </Form.Item>
         )}
 
+        {!isEdit && <DocumentsUpload />}
       </div>
     </div>
   );
@@ -301,6 +307,8 @@ function SupportFields({ isEdit }: { isEdit: boolean }) {
             <Input.TextArea rows={3} style={{ ...inputStyle, resize: 'none' }} placeholder="How it was resolved" />
           </Form.Item>
         )}
+
+        {!isEdit && <DocumentsUpload />}
       </div>
     </div>
   );
@@ -378,7 +386,7 @@ export function renderTicketTypeFields(ticketType: TicketType, isEdit = false) {
       return null;
     case 'General':
     case 'Payment':
-      return <GeneralFields />;
+      return <GeneralFields isEdit={isEdit} />;
     case 'DailyActivity':
     case 'Office':
       return <DailyActivityFields isEdit={isEdit} />;
