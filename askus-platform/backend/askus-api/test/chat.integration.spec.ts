@@ -229,6 +229,20 @@ describe('messages', () => {
   });
 });
 
+describe('searching inside a conversation', () => {
+  it('finds words in messages and file names, only for people in it', async () => {
+    const conv = (await call('emp1', 'POST', '/chat/conversations', { kind: 'direct', userId: id('admin') })).body.id;
+    await call('emp1', 'POST', `/chat/conversations/${conv}/messages`, { body: 'Canara bank visit at 4' });
+    await call('admin', 'POST', `/chat/conversations/${conv}/messages`, { body: 'Please send the quotation' });
+    const hit = await call('admin', 'GET', `/chat/conversations/${conv}/search?q=CANARA`);
+    expect(hit.body.messages.map((m: any) => m.body)).toEqual(['Canara bank visit at 4']);
+    expect((await call('admin', 'GET', `/chat/conversations/${conv}/search?q=zzzz`)).body.messages).toEqual([]);
+    expect((await call('admin', 'GET', `/chat/conversations/${conv}/search?q=a`)).body.messages).toEqual([]); // too short to search
+    expect((await call('emp2', 'GET', `/chat/conversations/${conv}/search?q=canara`)).status).toBe(404);
+    expect((await call('agent', 'GET', `/chat/conversations/${conv}/search?q=canara`)).status).toBe(403);
+  });
+});
+
 describe('sharing files', () => {
   let conv: string;
   const upload = async (who: string, contentType: string, bytes: Buffer, c = conv) => {

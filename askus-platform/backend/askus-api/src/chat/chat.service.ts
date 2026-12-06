@@ -263,6 +263,22 @@ export class ChatService {
     return { messages: rows.slice(0, take).reverse().map(messageView), hasMore: rows.length > take };
   }
 
+  /** Messages in one conversation whose text or file name contains the words typed, newest first. */
+  async search(actor: AuthUser, id: string, q: string, limit = 50) {
+    await this.viewer(actor);
+    await this.mine(id, actor.id);
+    const term = clean(q, 80);
+    if (term.length < 2) return { messages: [] as MessageView[] };
+    const like = `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    const rows = await this.messages.createQueryBuilder('m')
+      .where('m.conversationId = :id', { id })
+      .andWhere('m.deletedAt IS NULL')
+      .andWhere(`m.kind IN ('text', 'file')`)
+      .andWhere(`(m.body ILIKE :like OR m.attachment ->> 'fileName' ILIKE :like)`, { like })
+      .orderBy('m.createdAt', 'DESC').take(Math.min(100, Math.max(1, limit))).getMany();
+    return { messages: rows.map(messageView) };
+  }
+
   private async system(conversationId: string, body: string) {
     const m = await this.messages.save(this.messages.create({ conversationId, senderId: null, senderName: '', kind: 'system', body, attachment: null, meta: null }));
     await this.convs.update({ id: conversationId }, { lastMessageAt: m.createdAt });

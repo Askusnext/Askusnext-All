@@ -169,8 +169,10 @@ function AddMeetingModal({ open, date, staff, ownerId, onClose, onSaved }: {
     }
     if (who.length > 50) return message.warning('Pick at most 50 people');
     // The meeting is yours if you are one of the people (or nobody is picked); otherwise the first person picked owns it.
-    const owner = myId && who.includes(myId) ? myId : who[0];
-    const others = who.filter((id) => id !== owner);
+    // Whoever creates the meeting is in it, so it is always on their own calendar too.
+    const everyone = myId ? [myId, ...who.filter((id) => id !== myId)] : who;
+    const owner = everyone[0];
+    const others = everyone.filter((id) => id !== owner);
     setSaving(true);
     try {
       const r = await calendarApi.addMeeting({
@@ -195,7 +197,7 @@ function AddMeetingModal({ open, date, staff, ownerId, onClose, onSaved }: {
       centered width={600} styles={{ body: { maxHeight: 'calc(100vh - 200px)', overflowY: 'auto', overflowX: 'hidden', padding: '12px 4px 0' } }}>
       <Form layout="vertical" component="div">
         {staff && (
-          <Form.Item label={who.length > 1 ? `People (${who.length} selected)` : 'People'} htmlFor="meeting-people" extra="Pick one or more people. Leave empty to add it only for yourself.">
+          <Form.Item label={who.length > 1 ? `People (${who.length} selected)` : 'People'} htmlFor="meeting-people" extra="Pick one or more people. You are added to the meeting automatically.">
             <Select id="meeting-people" mode="multiple" style={{ width: '100%' }} value={who} onChange={setWho} placeholder="Search and select people" allowClear showSearch optionFilterProp="label"
               options={staff.map((s) => ({ value: s.userId, label: s.name }))} />
           </Form.Item>

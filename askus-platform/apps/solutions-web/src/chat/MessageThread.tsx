@@ -12,7 +12,9 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : 'Something wen
 export interface ThreadHandle { append: (m: ChatMessage) => void }
 
 /** The messages of one conversation: loads the latest, pages older ones in on scroll up, and follows live updates. */
-export default function MessageThread({ conversation, registerAppend }: { conversation: Conversation; registerAppend: (fn: (m: ChatMessage) => void) => void }) {
+export default function MessageThread({ conversation, registerAppend, focusId, onFocused }: {
+  conversation: Conversation; registerAppend: (fn: (m: ChatMessage) => void) => void; focusId?: string | null; onFocused?: () => void;
+}) {
   const { socket, meId } = useChat();
   const role = useAppSelector((s) => s.auth.user?.role);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -22,6 +24,7 @@ export default function MessageThread({ conversation, registerAppend }: { conver
   const stick = useRef(true); // keep the view at the bottom while the person has not scrolled up
   const restore = useRef<number | null>(null);
   const id = conversation.id;
+  const [flashId, setFlashId] = useState<string | null>(null);
 
   const append = useCallback((m: ChatMessage) => {
     setMessages((list) => (list.some((x) => x.id === m.id) ? list : [...list, m]));
@@ -60,6 +63,39 @@ export default function MessageThread({ conversation, registerAppend }: { conver
     if (stick.current) el.scrollTop = el.scrollHeight;
   }, [messages, loading]);
 
+  // Jump to a message picked from the search: page back until it is loaded, then scroll to it and flash it.
+  useEffect(() => {
+    if (!focusId || loading) return;
+    let cancelled = false;
+    const show = () => {
+      const el = box.current?.querySelector(`[data-mid="${focusId}"]`);
+      if (!el) return false;
+      stick.current = false;
+      el.scrollIntoView({ block: 'center' });
+      setFlashId(focusId);
+      setTimeout(() => setFlashId((f) => (f === focusId ? null : f)), 2500);
+      onFocused?.();
+      return true;
+    };
+    void (async () => {
+      let list = messages;
+      let more = hasMore;
+      for (let i = 0; i < 40 && !cancelled && !list.some((m) => m.id === focusId) && more && list.length; i++) {
+        const r = await chatApi.history(id, list[0].createdAt, 100).catch(() => null);
+        if (!r) break;
+        list = [...r.messages, ...list];
+        more = r.hasMore;
+        setMessages(list);
+        setHasMore(more);
+      }
+      if (cancelled) return;
+      // wait a frame for the rows to render
+      requestAnimationFrame(() => { if (!show()) onFocused?.(); });
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusId]);
+
   const loadOlder = async () => {
     if (loading || !hasMore || !messages.length) return;
     const el = box.current;
@@ -94,7 +130,7 @@ export default function MessageThread({ conversation, registerAppend }: { conver
         const gapMs = prev ? new Date(m.createdAt).getTime() - new Date(prev.createdAt).getTime() : Infinity;
         const showHeader = newDay || prev.senderId !== m.senderId || (prev.kind !== 'text' && prev.kind !== 'file') || gapMs > 5 * 60_000;
         return (
-          <div key={m.id}>
+          <div key={m.id} data-mid={m.id} className={flashId === m.id ? 'chat-flash' : undefined}>
             {newDay && <div className="chat-day"><span>{dayLabel(m.createdAt)}</span></div>}
             <MessageBubble m={m} meId={meId} showHeader={showHeader}
               canDelete={m.kind !== 'system' && m.kind !== 'call' && !m.deleted && (m.senderId === meId || isAdminRole(role))} onDelete={remove} />

@@ -94,6 +94,7 @@ export const chatApi = {
   rename: (id: string, title: string) => authFetch<Conversation>(STAFF_KEYS, `/chat/conversations/${id}`, { method: 'PATCH', body: { title } }),
   addMembers: (id: string, userIds: string[]) => authFetch<Conversation>(STAFF_KEYS, `/chat/conversations/${id}/members`, { method: 'POST', body: { userIds } }),
   removeMember: (id: string, userId: string) => authFetch<{ ok: boolean }>(STAFF_KEYS, `/chat/conversations/${id}/members/${userId}`, { method: 'DELETE' }),
+  search: (id: string, q: string) => authFetch<{ messages: ChatMessage[] }>(STAFF_KEYS, `/chat/conversations/${id}/search${qs({ q })}`),
   history: (id: string, before?: string, limit = 40) =>
     authFetch<{ messages: ChatMessage[]; hasMore: boolean }>(STAFF_KEYS, `/chat/conversations/${id}/messages${qs({ before, limit })}`),
   send: (id: string, body: { body?: string; attachment?: SentAttachment }) =>

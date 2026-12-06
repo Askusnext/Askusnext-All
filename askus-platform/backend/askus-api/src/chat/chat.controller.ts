@@ -39,6 +39,7 @@ class HistoryQuery {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) limit?: number;
 }
 class PeopleQuery { @IsOptional() @IsString() @MaxLength(80) q?: string }
+class SearchQuery { @IsString() @MaxLength(80) q: string }
 
 /**
  * Team chat for Askus staff: Super Admin, Admin and Employee. The role guard is the first door; the service checks
@@ -98,6 +99,12 @@ export class ChatController {
   @Get('conversations/:id/messages')
   history(@Param('id', ParseUUIDPipe) id: string, @Query() q: HistoryQuery, @CurrentUser() user: AuthUser) {
     return this.chat.history(user, id, q.before, q.limit);
+  }
+
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @Get('conversations/:id/search')
+  search(@Param('id', ParseUUIDPipe) id: string, @Query() q: SearchQuery, @CurrentUser() user: AuthUser) {
+    return this.chat.search(user, id, q.q);
   }
 
   @Throttle({ default: { limit: 90, ttl: 60_000 } })
