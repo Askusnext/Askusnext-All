@@ -18,10 +18,10 @@ interface FlowShellProps {
 }
 
 const REASONS = [
-  { icon: 'calculators_icon.svg', text: 'Plan your EMI before you apply' },
+  { icon: 'calculator.svg', text: 'Plan your EMI before you apply' },
   { icon: 'secure.svg', text: 'Details saved once in your profile' },
   { icon: 'trustworthy.svg', text: 'Visible only to you and authorised staff' },
-  { icon: 'helpful.svg', text: 'Help available if you get stuck' },
+  { icon: 'quick.svg', text: 'Help available if you get stuck' },
 ]
 
 /**
@@ -69,7 +69,7 @@ export const FlowShell: React.FC<FlowShellProps> = ({ title, lender, summary, on
           <ul className="mt-3 space-y-3">
             {REASONS.map((r) => (
               <li key={r.text} className="flex items-center gap-3 text-[14px] text-[#1C1D1F]">
-                <img alt="" width={26} height={26} className="shrink-0" src={`/assets/pb/${r.icon}`} />
+                <img alt="" width={26} height={26} className="shrink-0" src={`/assets/fin/icons/${r.icon}`} />
                 {r.text}
               </li>
             ))}

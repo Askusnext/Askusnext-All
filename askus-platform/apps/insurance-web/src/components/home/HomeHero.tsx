@@ -1,124 +1,85 @@
-import { ArrowRight, BadgeIndianRupee, Bike, CarFront, CarTaxiFront, FilePlus2, FileCheck2, HeartPulse, MapPinned, Phone, RefreshCw, Search, ShieldCheck, Sparkles, Truck, UserRoundCheck, type LucideIcon } from 'lucide-react'
-import { OFFLINE_CASHBACK, TILE_CASHBACK } from '../../lib/offline'
-import { HELPLINE, PRODUCTS, inr } from '../../lib/products'
-import { HERO_PHOTO, productPhoto } from '../../lib/photos'
+'use client'
 
-const ACCENT: Record<string, string> = { car: '#2f6bff', bike: '#13b38a', auto: '#e8a400', commercial: '#5b6fe0', health: '#ff5d7a', term: '#7c4dff' }
+import { motion, useReducedMotion } from 'framer-motion'
+import { ArrowRight, Bike, CarFront, CarTaxiFront, FileText, HeartPulse, Search, ShieldCheck, Truck } from 'lucide-react'
+import type { SyntheticEvent } from 'react'
+import { OFFLINE_CASHBACK } from '../../lib/offline'
+import { PRODUCTS, inr } from '../../lib/products'
+import { EASE, Reveal } from '../nx/motion'
 
-/**
- * Home page sections. Clicks on [data-product] / [data-service] / [data-action] are handled by App,
- * so sign-in, the online/offline choice and partner journeys keep working.
- */
+/** Home page product tiles and claims. Clicks on [data-product] / [data-service] are handled by App.
+ *  Photos live in /public/img/photos (see docs/insurance-media-prompts.md). Until a photo exists the tile shows a
+ *  tinted gradient with a clean icon, so nothing ever looks broken. */
 
-const ICON: Record<string, LucideIcon> = { car: CarFront, bike: Bike, auto: CarTaxiFront, commercial: Truck, health: HeartPulse, term: ShieldCheck }
-const SHORT: Record<string, string> = { car: 'Car', bike: 'Bike', auto: 'Auto', commercial: 'Commercial', health: 'Health', term: 'Term life' }
-const car = PRODUCTS.find((p) => p.id === 'car')
-const bike = PRODUCTS.find((p) => p.id === 'bike')
+const ART: Record<string, { tint: string; Icon: typeof CarFront }> = {
+  car: { tint: 'var(--nx-tint-blue)', Icon: CarFront },
+  bike: { tint: 'var(--nx-tint-teal)', Icon: Bike },
+  auto: { tint: 'var(--nx-tint-amber)', Icon: CarTaxiFront },
+  commercial: { tint: 'var(--nx-tint-violet)', Icon: Truck },
+  health: { tint: 'var(--nx-tint-rose)', Icon: HeartPulse },
+  term: { tint: 'var(--nx-tint-violet)', Icon: ShieldCheck },
+}
+const hideIfMissing = (e: SyntheticEvent<HTMLImageElement>) => { e.currentTarget.style.display = 'none' }
 
-export function Hero() {
+const MARQUEE = ['Car insurance', 'Bike insurance', 'Auto insurance', 'Commercial vehicles', 'Health cover', 'Term life cover', 'Claims help', 'Policy renewals']
+
+export function Marquee() {
+  const row = [...MARQUEE, ...MARQUEE]
   return (
-    <section className="hero" aria-labelledby="hero-title">
-      <div className="hero-bg" aria-hidden="true"><span /><span /><span /></div>
-      <div className="hero-inner">
-        <div className="hero-copy">
-          <span className="hero-pill"><Sparkles size={14} aria-hidden="true" /> Car · Bike · Health · Term · Commercial</span>
-          <h1 id="hero-title">Cover what matters, <span className="hero-gradient">simply.</span></h1>
-          <p className="hero-lead">Compare insurance plans online in minutes, or hand the paperwork to our team. One place for your vehicle, your health and your family’s future.</p>
-
-          <div className="hero-picker" role="group" aria-label="What would you like to insure?">
-            <span className="hero-picker-label">What would you like to insure?</span>
-            <div className="hero-chips">
-              {PRODUCTS.map((p) => {
-                const I = ICON[p.id] ?? ShieldCheck
-                return (
-                  <button key={p.id} type="button" data-product={p.id} className="hero-chip" style={{ ['--chip' as string]: ACCENT[p.id] ?? '#2f6bff' }}>
-                    <span className="hero-chip-icon" aria-hidden="true"><I size={18} /></span>{SHORT[p.id] ?? p.name}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-
-          <div className="hero-actions">
-            <a className="hero-cta" href="#products"><Search size={18} aria-hidden="true" /> Compare plans</a>
-            <a className="hero-call" href={`tel:+91${HELPLINE}`}><Phone size={17} aria-hidden="true" /> Talk to an expert <b>{HELPLINE}</b></a>
-          </div>
-
-          <ul className="hero-trust">
-            <li><UserRoundCheck size={18} aria-hidden="true" /> Online or with our team – your choice</li>
-            <li><BadgeIndianRupee size={18} aria-hidden="true" /> Up to {inr(OFFLINE_CASHBACK.car)} cashback on car cover*</li>
-            <li><FileCheck2 size={18} aria-hidden="true" /> Help with claims and renewals</li>
+    <div className="nx-marquee" aria-hidden>
+      <div className="nx-marquee-track">
+        {[0, 1].map((k) => (
+          <ul key={k}>
+            {row.map((t, i) => <li key={`${k}-${i}`}><svg viewBox="0 0 20 22" width="16" height="18"><path d="M10 1l8 3v6c0 6-4 9-8 11-4-2-8-5-8-11V4z" fill="currentColor" /></svg>{t}</li>)}
           </ul>
-        </div>
-
-        <div className="hero-visual">
-          <div className="hero-photo"><img src={HERO_PHOTO.src} alt={HERO_PHOTO.alt} loading="lazy" decoding="async" /></div>
-          {car?.startingAt && <div className="hero-float hero-float-a"><CarFront size={18} aria-hidden="true" /><span><small>Car insurance from</small><b>{inr(car.startingAt)}*</b></span></div>}
-          {bike?.startingAt && <div className="hero-float hero-float-b"><Bike size={18} aria-hidden="true" /><span><small>Bike insurance from</small><b>{inr(bike.startingAt)}*</b></span></div>}
-          <div className="hero-float hero-float-c"><ShieldCheck size={18} aria-hidden="true" /><span><small>Claim time?</small><b>We guide you</b></span></div>
-        </div>
+        ))}
       </div>
-    </section>
+    </div>
   )
 }
 
 export function ProductTiles() {
+  const reduce = useReducedMotion()
+  const items = PRODUCTS.filter((p) => ART[p.id])
   return (
-    <section id="products" className="home-section products" aria-labelledby="tiles-title">
-      <div className="home-wrap">
-        <div className="home-head">
-          <span className="home-eyebrow">Insurance for every part of life</span>
-          <h2 id="tiles-title">Choose the cover you need</h2>
-          <p>Pick a product to compare plans online, or let our team handle everything for you.</p>
-        </div>
-        <div className="product-cards">
-          {PRODUCTS.filter((p) => productPhoto(p.id)).map((p) => {
-            const photo = productPhoto(p.id, p.id === 'car' ? 760 : 320, p.id === 'car' ? 470 : 260)!
-            const accent = ACCENT[p.id] ?? '#2f6bff'
-            const cashback = TILE_CASHBACK[p.id]
+    <section id="products" className="nx-section" aria-labelledby="tiles-title">
+      <div className="nx-wrap">
+        <Reveal>
+          <span className="nx-eyebrow">Choose your cover</span>
+          <h2 id="tiles-title" className="nx-h2">Protection for the things <span className="nx-accent">that matter most</span></h2>
+          <p className="nx-sub">Pick a product to compare plans online, or let our team handle it for you.</p>
+        </Reveal>
+        <div className="nx-grid">
+          {items.map((p, i) => {
+            const { Icon, tint } = ART[p.id]
             return (
-              <button key={p.id} type="button" data-product={p.id} className="product-card corner" style={{ ['--accent' as string]: accent }}>
-                <span className="product-body">
-                  <span className="product-name">{p.name}</span>
-                  <span className="product-tag">{p.tag}</span>
-                  {p.offer && <span className="product-offer">{p.offer}</span>}
-                  <span className="product-chips">
-                    <span className="product-chip">{p.startingAt ? <>From <b>{inr(p.startingAt)}*</b></> : 'Compare plans'}</span>
-                    {cashback ? <span className="product-chip cashback">Up to {inr(cashback)} cashback</span> : null}
+              <motion.button
+                key={p.id}
+                type="button"
+                data-product={p.id}
+                className="nx-card"
+                initial={reduce ? false : { opacity: 0, y: 40 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, margin: '0px 0px -10% 0px' }}
+                transition={{ duration: 0.8, delay: (i % 3) * 0.1, ease: EASE }}
+              >
+                <span className="nx-card-art" style={{ background: tint }}>
+                  <span className="nx-card-ico" aria-hidden><Icon size={56} strokeWidth={1.3} /></span>
+                  <img src={`/img/photos/${p.id}.webp`} alt="" loading="lazy" decoding="async" onError={hideIfMissing} className="nx-card-photo" />
+                </span>
+                <span className="nx-card-body">
+                  <span className="nx-card-name">{p.name}</span>
+                  <span className="nx-card-tag">{p.id === 'car' || p.id === 'bike' ? `Up to ${inr(OFFLINE_CASHBACK[p.id] ?? 0)} cashback` : p.tag}</span>
+                  <span className="nx-card-foot">
+                    <span>{p.startingAt ? <>From <b>{inr(p.startingAt)}*</b></> : 'Compare sample plans'}</span>
+                    <span className="nx-go"><ArrowRight size={16} /></span>
                   </span>
-                  <span className="product-go" aria-hidden="true"><ArrowRight size={16} /></span>
                 </span>
-                <span className={`product-thumb ${photo.cutout ? 'cutout' : 'soft'}${photo.local ? ' local' : ''}`} aria-hidden="true">
-                  <img src={photo.src} srcSet={photo.srcSet} alt="" loading="lazy" decoding="async" style={{ objectPosition: photo.position }} />
-                </span>
-              </button>
+              </motion.button>
             )
           })}
         </div>
-        <p className="home-note">*Starting third-party premium before 18% GST. Motor cards show the lowest figure for the category; your premium depends on the vehicle, engine size and insurer. Cashback applies to policies arranged by our team and is credited once the policy is confirmed.</p>
-      </div>
-    </section>
-  )
-}
-
-export function HowItWorks() {
-  const steps = [
-    { n: '01', title: 'Choose your cover', text: 'Car, bike, health, term or a business vehicle – start with what you want to protect.' },
-    { n: '02', title: 'Compare or hand it over', text: 'Compare plans online yourself, or share your details and our team does the work.' },
-    { n: '03', title: 'Stay covered', text: 'Get reminders before renewal and step-by-step help if you ever need to claim.' },
-  ]
-  return (
-    <section className="home-section how" aria-labelledby="how-title">
-      <div className="home-wrap">
-        <div className="home-head center">
-          <span className="home-eyebrow">How it works</span>
-          <h2 id="how-title">Insured in three easy steps</h2>
-        </div>
-        <ol className="how-steps">
-          {steps.map((s) => (
-            <li key={s.n}><span className="how-num">{s.n}</span><h3>{s.title}</h3><p>{s.text}</p></li>
-          ))}
-        </ol>
+        <p className="nx-fine">*Starting third-party premium before 18% GST. Motor tiles show the lowest figure for the category; your actual premium depends on the vehicle, engine size and insurer.</p>
       </div>
     </section>
   )
@@ -126,35 +87,29 @@ export function HowItWorks() {
 
 export function ClaimsBand() {
   const cards = [
-    { service: 'claim', title: 'File a new claim', text: 'Start a claim and our team will walk you through every document.', Icon: FilePlus2, tone: 'blue' },
-    { service: 'track', title: 'Track an existing claim', text: 'See where your claim stands and what happens next.', Icon: MapPinned, tone: 'amber' },
+    { service: 'claim', title: 'File a new claim', text: 'Start a claim and our team will guide you through the documents.', img: '/img/photos/claim-file.webp', Icon: FileText },
+    { service: 'track', title: 'Track an existing claim', text: 'Check where your claim stands and what happens next.', img: '/img/photos/claim-track.webp', Icon: Search },
   ]
   return (
-    <section className="home-section claims" aria-labelledby="claims-title">
-      <div className="home-wrap">
-        <div className="home-head">
-          <span className="home-eyebrow">Claims, made simple</span>
-          <h2 id="claims-title">We’re with you when it counts</h2>
-        </div>
-        <div className="claim-cards">
-          {cards.map(({ service, title, text, Icon, tone }) => (
-            <button key={service} type="button" data-service={service} className={`claim-card tone-${tone}`}>
-              <span className="claim-copy">
-                <span className="claim-title">{title}</span>
-                <span className="claim-text">{text}</span>
-                <span className="claim-cta">Get started <ArrowRight size={15} aria-hidden="true" /></span>
-              </span>
-              <span className="claim-icon" aria-hidden="true"><Icon size={30} /></span>
-            </button>
+    <section className="nx-section nx-claims" aria-labelledby="claims-title">
+      <div className="nx-wrap">
+        <Reveal><h2 id="claims-title" className="nx-h2 nx-h2-sm">Claims, made <span className="nx-accent">simple</span></h2></Reveal>
+        <div className="nx-claims-grid">
+          {cards.map((c, i) => (
+            <Reveal key={c.service} delay={i * 0.1}>
+              <button type="button" data-service={c.service} className="nx-claim">
+                <span className="nx-claim-text">
+                  <span className="nx-card-name">{c.title}</span>
+                  <span className="nx-card-tag">{c.text}</span>
+                  <span className="nx-link">Get started <ArrowRight size={15} /></span>
+                </span>
+                <span className="nx-claim-art" aria-hidden>
+                  <c.Icon size={44} strokeWidth={1.3} />
+                  <img src={c.img} alt="" loading="lazy" decoding="async" onError={hideIfMissing} />
+                </span>
+              </button>
+            </Reveal>
           ))}
-          <button type="button" data-service="renew" className="claim-card tone-green renew-card">
-            <span className="claim-copy">
-              <span className="claim-title">Renew your policy</span>
-              <span className="claim-text">Don’t let your cover lapse – renew in a few steps.</span>
-              <span className="claim-cta">Renew now <ArrowRight size={15} aria-hidden="true" /></span>
-            </span>
-            <span className="renew-icon" aria-hidden="true"><RefreshCw size={34} /></span>
-          </button>
         </div>
       </div>
     </section>

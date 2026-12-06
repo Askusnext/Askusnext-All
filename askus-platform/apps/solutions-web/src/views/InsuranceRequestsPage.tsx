@@ -112,7 +112,9 @@ export default function InsuranceRequestsPage() {
   const columns: ColumnsType<InsuranceRequestRow> = [
     { title: 'Customer', render: (_, r) => (<div><div style={{ fontWeight: 600 }}>{who(r).name}</div><Text type="secondary" style={{ fontSize: 12 }}>{who(r).mobile}</Text></div>) },
     kind === 'offline'
-      ? { title: 'Vehicle', render: (_, r) => (<div><div>{(r.vehicle?.makeModel as string) || '—'}</div><Text type="secondary" style={{ fontSize: 12 }}>{(r.vehicle?.regNumber as string) || 'New vehicle'} · {r.vehicleType}</Text></div>) }
+      ? { title: 'Product', render: (_, r) => (r.vehicleType === 'health' || r.vehicleType === 'term'
+        ? (<div><div style={{ textTransform: 'capitalize' }}>{r.vehicleType} insurance</div><Text type="secondary" style={{ fontSize: 12 }}>{String((r.plan as { details?: Record<string, unknown> } | undefined)?.details?.[r.vehicleType === 'health' ? 'sumInsured' : 'coverAmount'] ?? '')}</Text></div>)
+        : (<div><div>{(r.vehicle?.makeModel as string) || '—'}</div><Text type="secondary" style={{ fontSize: 12 }}>{(r.vehicle?.regNumber as string) || 'New vehicle'} · {r.vehicleType}</Text></div>)) }
       : { title: 'Document type', render: (_, r) => r.type ?? '—' },
     { title: 'Files', render: (_, r) => r.documents.length },
     { title: 'Working on it', render: (_, r) => (r.assignedToName ? <Tag color={r.assignedToId === meId ? 'blue' : 'default'}>{r.assignedToName}</Tag> : <Text type="secondary">Nobody</Text>) },
@@ -159,7 +161,7 @@ export default function InsuranceRequestsPage() {
         activeKey={kind}
         onChange={(k) => setKind(k as 'offline' | 'upload')}
         items={[
-          { key: 'offline', label: `Car & bike quotes (${rows.filter((r) => r.kind === 'offline').length})` },
+          { key: 'offline', label: `Offline quotes (${rows.filter((r) => r.kind === 'offline').length})` },
           { key: 'upload', label: `Documents sent (${rows.filter((r) => r.kind === 'upload').length})` },
         ]}
       />
@@ -196,7 +198,7 @@ export default function InsuranceRequestsPage() {
             {open.documents.length === 0 ? <Text type="secondary">No files attached.</Text> : (
               <Table size="small" pagination={false} rowKey="key" dataSource={open.documents}
                 columns={[
-                  { title: 'File', render: (_, d) => (<div>{d.name}<br /><Text type="secondary" style={{ fontSize: 12 }}>{d.kind === 'rc' ? 'RC · ' : d.kind === 'policy' ? 'Previous policy · ' : ''}{kb(d.size)}</Text></div>) },
+                  { title: 'File', render: (_, d) => (<div>{d.name}<br /><Text type="secondary" style={{ fontSize: 12 }}>{({ rc: 'RC · ', policy: 'Policy · ', id: 'ID proof · ', income: 'Income proof · ', medical: 'Medical · ' } as Record<string, string>)[d.kind ?? ''] ?? ''}{kb(d.size)}</Text></div>) },
                   { title: '', align: 'right', render: (_, d) => (<Button size="small" icon={<FileTextOutlined />} onClick={() => void insuranceAdminApi.openDocument(d.key).catch((e) => message.error(errText(e)))}>View</Button>) },
                 ]}
               />
@@ -205,9 +207,11 @@ export default function InsuranceRequestsPage() {
             {open.kind === 'offline' && (
               <>
                 <Facts title="Applicant" data={open.applicant} />
-                <Facts title="Vehicle" data={open.vehicle} />
-                <Facts title="Previous policy" data={open.policy} />
-                <Facts title="Plan wanted" data={open.plan as Record<string, unknown> | undefined} />
+                {open.vehicleType !== 'health' && open.vehicleType !== 'term' && <Facts title="Vehicle" data={open.vehicle} />}
+                {open.vehicleType !== 'health' && open.vehicleType !== 'term' && <Facts title="Previous policy" data={open.policy} />}
+                {(open.vehicleType === 'health' || open.vehicleType === 'term')
+                  ? <Facts title={open.vehicleType === 'health' ? 'Health details' : 'Term details'} data={(open.plan as { details?: Record<string, unknown> } | undefined)?.details} />
+                  : <Facts title="Plan wanted" data={open.plan as Record<string, unknown> | undefined} />}
               </>
             )}
             <ItemTrail entityId={open.id} refreshKey={`${open.updatedAt}${open.assignedToId ?? ''}${open.status}`} />

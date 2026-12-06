@@ -51,7 +51,7 @@ export interface DocRef {
   mimeType: string;
   key: string;
   format: string;
-  kind?: 'rc' | 'policy';
+  kind?: 'rc' | 'policy' | 'id' | 'income' | 'medical';
 }
 
 // Offline quote requests and document submissions share one shape.
@@ -64,7 +64,7 @@ export interface InsuranceRequestDto {
   status: RequestStatus;
   adminNote?: string;
   updatedBy?: string;
-  vehicleType?: 'car' | 'bike' | 'auto' | 'commercial';
+  vehicleType?: 'car' | 'bike' | 'auto' | 'commercial' | 'health' | 'term';
   cashbackUpTo?: number;
   applicant?: Record<string, string>;
   vehicle?: Record<string, string | boolean>;

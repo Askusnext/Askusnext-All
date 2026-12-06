@@ -21,7 +21,7 @@ export const LoansHubPage: React.FC = () => (
         {LOAN_PRODUCTS.map((p) => (
           <Link key={p.slug} to={`/loans/${p.slug}`} className="group flex flex-col rounded-2xl border border-[#e4e4e3] bg-white p-5 transition hover:-translate-y-0.5 hover:border-[#0066ff] hover:shadow-lg">
             <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#f2f7ff]">
-              <img src={`/assets/pb/${p.icon}`} alt="" width={28} height={28} />
+              <img src={`/assets/fin/icons/${p.icon}`} alt="" width={28} height={28} />
             </span>
             <h2 className="mt-4 text-base font-semibold text-[#052f5f]">{p.title}</h2>
             <p className="mt-1 flex-1 text-xs leading-relaxed text-slate-600">{p.short}</p>

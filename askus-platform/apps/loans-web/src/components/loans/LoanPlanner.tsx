@@ -34,7 +34,7 @@ export const LoanPlanner: React.FC<LoanPlannerProps> = ({ product, initialAmount
   return (
     <div className="rounded-2xl border border-[#e4e4e3] bg-white p-5 shadow-[0_10px_30px_-12px_rgba(5,47,95,0.25)] sm:p-6">
       <div className="mb-5 flex items-center gap-3">
-        <img src={`/assets/pb/${product.icon}`} alt="" width={32} height={32} />
+        <img src={`/assets/fin/icons/${product.icon}`} alt="" width={32} height={32} />
         <div>
           <h3 className="text-base font-semibold text-[#052f5f]">Plan your {product.title}</h3>
           <p className="text-[11px] text-slate-500">Indicative only — the lender sets the final terms.</p>

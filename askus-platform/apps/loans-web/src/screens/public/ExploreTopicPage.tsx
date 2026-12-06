@@ -62,12 +62,12 @@ export const ExploreTopicPage: React.FC = () => {
           <h2 className="text-base font-semibold text-[#052f5f]">Browse the marketplace</h2>
           <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
             {[
-              ['Personal Loan', '/loans/personal-loan', 'personal_loan.svg'],
-              ['Home Loan', '/loans/home-loan', 'home_loan.svg'],
-              ['Business Loan', '/loans/business-loan', 'business_loan.svg'],
-              ['Loan Against Property', '/loans/loan-against-property', 'lap_icon.svg'],
-              ['Calculators', '/calculators', 'calculators_icon.svg'],
-              ['Credit Score', '/cibil-check', 'credit_score.svg'],
+              ['Personal Loan', '/loans/personal-loan', 'personal-loan.svg'],
+              ['Home Loan', '/loans/home-loan', 'home-loan.svg'],
+              ['Business Loan', '/loans/business-loan', 'business-loan.svg'],
+              ['Loan Against Property', '/loans/loan-against-property', 'property.svg'],
+              ['Calculators', '/calculators', 'calculator.svg'],
+              ['Credit Score', '/cibil-check', 'credit-score.svg'],
             ].map(([l, to, icon]) => (
               <Link key={to} to={to} className="flex items-center gap-3 rounded-xl bg-[#f7f8fa] px-3 py-3 text-sm font-medium hover:bg-[#f2f7ff]">
                 <img src={assetUrl(icon)} alt="" width={24} height={24} /> {l}

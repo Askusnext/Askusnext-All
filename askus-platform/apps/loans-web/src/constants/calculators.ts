@@ -79,7 +79,7 @@ export const CALCULATORS: CalculatorDef[] = [
     id: 'gst',
     title: 'GST Calculator',
     kind: 'gst',
-    icon: 'calculators_icon.svg',
+    icon: 'calculator.svg',
     group: 'Investment',
     blurb: 'Add or remove GST from an amount.',
     defaults: { amount: 10000, rate: 18, years: 0 },

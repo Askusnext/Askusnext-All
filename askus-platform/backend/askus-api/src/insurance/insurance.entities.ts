@@ -9,10 +9,10 @@ export interface DocRef {
   mimeType: string;
   key: string;
   format: string;
-  kind?: 'rc' | 'policy';
+  kind?: 'rc' | 'policy' | 'id' | 'income' | 'medical';
 }
 
-// Customer-initiated requests handled manually by the team: offline car/bike quotes and document submissions.
+// Customer-initiated requests handled manually by the team: offline quotes (car, bike, auto, commercial, health, term) and document submissions.
 @Entity({ schema: 'insurance', name: 'requests' })
 export class InsuranceRequest {
   // Client-generated so document keys (insurance/{user}/{id}/doc_n) can be signed before the row exists.
@@ -37,7 +37,7 @@ export class InsuranceRequest {
   updatedBy: string | null;
 
   @Column({ type: 'varchar', nullable: true })
-  vehicleType: 'car' | 'bike' | 'auto' | 'commercial' | null;
+  vehicleType: 'car' | 'bike' | 'auto' | 'commercial' | 'health' | 'term' | null;
 
   @Column({ type: 'int', nullable: true })
   cashbackUpTo: number | null;
