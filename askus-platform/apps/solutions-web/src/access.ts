@@ -11,6 +11,9 @@ export const hasPermission = (user: Session, permission?: Permission) =>
 /** The staff Documents library: Employees, Admins and Super Admins only (never Agents, customers or the public). */
 export const canUseDocuments = (role?: UserRole | string) => role === 'SuperAdmin' || role === 'Admin' || role === 'Employee';
 
+/** Team chat and calls: the same people as the Documents library (never Agents / business partners or customers). */
+export const canUseChat = canUseDocuments;
+
 export const NAV_ITEMS: { to: string; label: string; permission?: Permission; adminOnly?: boolean; staffOnly?: boolean }[] = [
   { to: '/dashboard', label: 'Dashboard', permission: 'reports' },
   { to: '/board', label: 'Board', permission: 'tickets' },
@@ -28,6 +31,7 @@ export const NAV_ITEMS: { to: string; label: string; permission?: Permission; ad
   { to: '/loans', label: 'Askus Financial Services', permission: 'loans' },
   { to: '/activity', label: 'Activity' },
   { to: '/renewals', label: 'Renewals', permission: 'tickets' },
+  { to: '/chat', label: 'Team Chat', staffOnly: true },
   { to: '/documents', label: 'Documents', staffOnly: true },
   { to: '/petty-cash', label: 'Petty Cash', staffOnly: true },
   { to: '/users', label: 'User Management', adminOnly: true },

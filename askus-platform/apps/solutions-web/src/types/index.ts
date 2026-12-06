@@ -298,6 +298,8 @@ export interface Ticket {
   generalTicketData?: GeneralTicketData;
   createdAt: string;
   updatedAt: string;
+  resolvedAt?: string | null;
+  closedAt?: string | null;
 }
 
 export interface CreditCardTicketData {

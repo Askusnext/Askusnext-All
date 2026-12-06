@@ -8,6 +8,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { ActivityModule } from './activity/activity.module';
 import { AdminModule } from './admin/admin.module';
 import { AuditModule } from './audit/audit.module';
+import { ChatModule } from './chat/chat.module';
 import { BusinessModule } from './business/business.module';
 import { CustomerModule } from './customer/customer.module';
 import { DocumentsModule } from './documents/documents.module';
@@ -68,6 +69,7 @@ class HealthController {
     BusinessModule,
     DocumentsModule,
     PettyCashModule,
+    ChatModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

@@ -39,6 +39,7 @@ import LoansPage from './views/LoansPage';
 import InsuranceRequestsPage from './views/InsuranceRequestsPage';
 import ActivityPage from './views/ActivityPage';
 import DocumentsPage from './views/DocumentsPage';
+import ChatPage from './views/ChatPage';
 import DocumentViewerPage from './views/DocumentViewerPage';
 import PettyCashPage from './views/PettyCashPage';
 import { erpRoutes } from './erp/routes';
@@ -260,6 +261,16 @@ export default function App() {
                 </RoleRoute></ProtectedRoute>
               } />
               {erpRoutes()}
+              <Route path="chat" element={
+                <ProtectedRoute><RoleRoute staffOnly>
+                  <ChatPage />
+                </RoleRoute></ProtectedRoute>
+              } />
+              <Route path="chat/:conversationId" element={
+                <ProtectedRoute><RoleRoute staffOnly>
+                  <ChatPage />
+                </RoleRoute></ProtectedRoute>
+              } />
               <Route path="documents" element={
                 <ProtectedRoute><RoleRoute staffOnly>
                   <DocumentsPage />

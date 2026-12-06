@@ -105,9 +105,9 @@ export default function TicketsPage() {
           <div style={{ overflowX:'auto' }}>
           <table style={{ width:'100%', borderCollapse:'collapse' }}>
             <thead>
-              <tr style={{ background:'#fafafa', borderBottom:'1px solid #f0f0f0' }}>
+              <tr style={{ background:'#f8fafc', borderBottom:'1px solid #e2e8f0' }}>
                 {['Work Item','Type','Details','Created by','Insurer','Expiry','Status','Priority','Actions'].map(h => (
-                  <th key={h} style={{ padding:'10px 14px', textAlign:'left', fontSize:11, fontWeight:600, color:'#475569', textTransform:'uppercase', letterSpacing:'.03em' }}>{h}</th>
+                  <th key={h} style={{ padding:'10px 14px', textAlign:'left', fontSize:11, fontWeight:800, color:'#1e293b', textTransform:'uppercase', letterSpacing:'.04em' }}>{h}</th>
                 ))}
               </tr>
             </thead>
@@ -118,17 +118,17 @@ export default function TicketsPage() {
                   onMouseLeave={e => (e.currentTarget as HTMLTableRowElement).style.background=''}
                   onClick={() => navigate(`/tickets/${t.id}`)}>
                   <td style={{ padding:'10px 14px' }}>
-                    <span style={{ color:'#1e40af', fontWeight:600, fontSize:12 }}>{t.ticketNumber}</span>
+                    <span style={{ color:'#1d4ed8', fontWeight:800, fontSize:12 }}>{t.ticketNumber}</span>
+                  </td>
+                  <td style={{ padding:'10px 14px', fontWeight:600, fontSize:12, color:'#1e293b' }}>
+                    {typeLabel(t.ticketType)}{t.vehicleType ? <div style={{ fontSize:11, fontWeight:600, color:'#475569' }}>{t.vehicleType}</div> : null}
                   </td>
                   <td style={{ padding:'10px 14px' }}>
-                    {typeLabel(t.ticketType)}{t.vehicleType ? <div style={{ fontSize:11, fontWeight:600 }}>{t.vehicleType}</div> : null}
+                    <div style={{ fontWeight:700, fontSize:12.5, color:'#0f172a' }}>{t.vehicleRegNo ? `${t.vehicleRegNo} · ${t.vehicleName}` : t.title}</div>
+                    <div style={{ fontSize:11, color:'#64748b', fontWeight:500 }}>{t.customerName}</div>
                   </td>
-                  <td style={{ padding:'10px 14px' }}>
-                    <div style={{ fontWeight:500, fontSize:12 }}>{t.vehicleRegNo ? `${t.vehicleRegNo} · ${t.vehicleName}` : t.title}</div>
-                    <div style={{ fontSize:11, color:'#475569' }}>{t.customerName}</div>
-                  </td>
-                  <td style={{ padding:'10px 14px', fontSize:12 }}>{t.createdByName || '—'}</td>
-                  <td style={{ padding:'10px 14px', fontSize:12 }}>{t.policy?.insurer || '—'}</td>
+                  <td style={{ padding:'10px 14px', fontSize:12, fontWeight:600, color:'#334155' }}>{t.createdByName || '—'}</td>
+                  <td style={{ padding:'10px 14px', fontSize:12, fontWeight:600, color:'#334155' }}>{t.policy?.insurer || '—'}</td>
                   <td style={{ padding:'10px 14px' }}>{t.policy?.expiryDate ? <ExpiryTag date={t.policy.expiryDate} /> : '—'}</td>
                   <td style={{ padding:'10px 14px' }}><StatusBadge status={t.status as TicketStatus} /></td>
                   <td style={{ padding:'10px 14px' }}><PriorityTag priority={t.priority as Priority} /></td>

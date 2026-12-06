@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { Card, Row, Col, Table, Button, Alert, Skeleton, Tag, Tooltip, Select, Space, Typography } from 'antd';
+import React, { useContext, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Card, Row, Col, Table, Button, Alert, Skeleton, Tag, Tooltip, Select } from 'antd';
 import {
   ArrowUpOutlined,
   WarningOutlined,
@@ -10,7 +11,6 @@ import {
   CalendarOutlined,
   UserOutlined,
   SafetyOutlined,
-  CustomerServiceOutlined,
   InboxOutlined,
   ClockCircleOutlined,
 } from '@ant-design/icons';
@@ -22,6 +22,7 @@ import { useAppSelector } from '../store';
 import { isAdminRole } from '../access';
 import { ExpiryTag, StatusBadge, PriorityTag, AvatarInitials } from '../components/shared';
 import CountersPanel from '../components/CountersPanel';
+import { HeaderSlotsContext } from '../components/AppLayout';
 import type { Ticket } from '../types';
 
 const INK = '#1f1f1d';
@@ -79,6 +80,7 @@ export default function DashboardPage() {
   useLiveRefresh(() => { refetchKpis(true); refetchAlerts(true); refetchMonthly(true); });
   const navigate = useNavigate();
   const [viewMode, setViewMode] = useState<'list' | 'card'>('list');
+  const headerSlots = useContext(HeaderSlotsContext);
 
   const maxTickets = Math.max(1, ...(monthly?.map(m => m.tickets) ?? []));
   const billed = (kpis?.premiumCollected ?? 0) + (kpis?.pendingPayments ?? 0);
@@ -247,42 +249,18 @@ export default function DashboardPage() {
 
   return (
     <div className="dash">
-      {/* Header */}
-      <Space wrap style={{ marginBottom: 14, justifyContent: 'space-between', width: '100%' }}>
-        <Typography.Text type="secondary">
-          {selected === ALL_WORK_ITEMS
-            ? 'All work items you are allowed to see.'
-            : `Work items created by or assigned to ${selected === me?.id ? 'you' : people.find((p) => p.id === selected)?.name ?? 'this person'}.`}
-        </Typography.Text>
-        {isAdmin && (
-          <Select
-            showSearch optionFilterProp="label" aria-label="Show the dashboard of" style={{ minWidth: 260 }} value={selected} onChange={setPicked}
-            options={[
-              { value: ALL_WORK_ITEMS, label: 'All work items' },
-              ...people.map((p) => ({ value: p.id, label: p.id === me?.id ? `${p.name} (me)` : `${p.name} (${p.role})` })),
-            ]}
-          />
-        )}
-      </Space>
+      {isAdmin && headerSlots.left && createPortal(
+        <Select
+          showSearch optionFilterProp="label" aria-label="Show the dashboard of" style={{ minWidth: 260 }} value={selected} onChange={setPicked}
+          options={[
+            { value: ALL_WORK_ITEMS, label: 'All work items' },
+            ...people.map((p) => ({ value: p.id, label: p.id === me?.id ? `${p.name} (me)` : `${p.name} (${p.role})` })),
+          ]}
+        />,
+        headerSlots.left
+      )}
       <CountersPanel userId={userId} />
       {/* KPI cards */}
-      <Row gutter={[14, 14]} style={{ marginBottom: 14 }}>
-        {[
-          { label: 'Insurance work items', value: kpis?.insuranceTickets, tone: 'blue', icon: <SafetyOutlined />, delta: 'Insurance queue', to: '/tickets?type=Insurance' },
-          { label: 'Loan work items', value: kpis?.loansTickets, tone: 'green', icon: <InboxOutlined />, delta: 'Loan applications', to: '/tickets?type=Loans' },
-          { label: 'General work items', value: kpis?.generalTickets, tone: 'orange', icon: <AppstoreOutlined />, delta: 'General operations', to: '/tickets?type=General' },
-          { label: 'Daily activity work items', value: kpis?.dailyActivityTickets, tone: 'purple', icon: <CalendarOutlined />, delta: 'Team tracking', to: '/tickets?type=DailyActivity' },
-        ].map(k => (
-          <Col xs={12} lg={6} key={k.label}>
-            <KpiCard {...k} loading={kloading} />
-          </Col>
-        ))}
-      </Row>
-      <Row gutter={[14, 14]} style={{ marginBottom: 14 }}>
-        <Col xs={12} lg={6}>
-          <KpiCard label="Support work items" value={kpis?.supportTickets} tone="indigo" icon={<CustomerServiceOutlined />} delta="Support and issue tracking" loading={kloading} to="/tickets?type=Support" />
-        </Col>
-      </Row>
       <Row gutter={[14, 14]} style={{ marginBottom: 22 }}>
         {[
           { label: 'Total work items', value: kpis?.totalTickets, tone: 'teal', icon: <UnorderedListOutlined />, delta: `${kpis?.newThisWeek ?? 0} created in the last 7 days`, up: Boolean(kpis?.newThisWeek), to: '/tickets' },

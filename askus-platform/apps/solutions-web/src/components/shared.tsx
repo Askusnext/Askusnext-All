@@ -1,9 +1,24 @@
-import { Tag } from 'antd';
+import type { ReactNode } from 'react';
 import type { TicketStatus, Priority, InsuranceStatus, PaymentStatus } from '../types';
+
+// A sharp, bold pill: a tinted background behind solid, dark-enough text — reads clearly at a glance instead of
+// the washed-out look of a plain preset tag, and the same hex is reused for a status's color everywhere (table
+// rows, cards, the board) so a status always looks the same color across the app.
+export function Pill({ color, children }: { color: string; children: ReactNode }) {
+  return (
+    <span style={{
+      display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 10px', borderRadius: 999,
+      background: `${color}1A`, border: `1px solid ${color}40`, color,
+      fontWeight: 800, fontSize: 12, letterSpacing: '.01em', whiteSpace: 'nowrap', lineHeight: 1.4,
+    }}>
+      {children}
+    </span>
+  );
+}
 
 // ── Status badge ─────────────────────────────────────────────────────────────
 const STATUS_COLOR: Record<TicketStatus, string> = {
-  Open: 'blue', InProgress: 'orange', AwaitingResponse: 'gold', Resolved: 'green', Closed: 'default', Reopened: 'volcano',
+  Open: '#2563eb', InProgress: '#ea580c', AwaitingResponse: '#ca8a04', Resolved: '#0d9488', Closed: '#16a34a', Reopened: '#dc2626',
 };
 const STATUS_LABEL: Record<TicketStatus, string> = {
   Open: 'Open', InProgress: 'In progress', AwaitingResponse: 'Awaiting response', Resolved: 'Resolved', Closed: 'Closed', Reopened: 'Reopened',
@@ -11,49 +26,49 @@ const STATUS_LABEL: Record<TicketStatus, string> = {
 export const STATUS_OPTIONS = (Object.keys(STATUS_LABEL) as TicketStatus[]).map((value) => ({ value, label: STATUS_LABEL[value] }));
 
 export function StatusBadge({ status }: { status: TicketStatus }) {
-  return <Tag color={STATUS_COLOR[status]}>{STATUS_LABEL[status]}</Tag>;
+  return <Pill color={STATUS_COLOR[status]}>{STATUS_LABEL[status]}</Pill>;
 }
 
 // ── Priority tag ─────────────────────────────────────────────────────────────
-const PRIORITY_COLOR: Record<Priority, string> = { Critical: 'magenta', High: 'red', Medium: 'orange', Low: 'green' };
+const PRIORITY_COLOR: Record<Priority, string> = { Critical: '#db2777', High: '#dc2626', Medium: '#d97706', Low: '#16a34a' };
 
 export function PriorityTag({ priority }: { priority: Priority }) {
-  return <Tag color={PRIORITY_COLOR[priority]}>{priority}</Tag>;
+  return <Pill color={PRIORITY_COLOR[priority]}>{priority}</Pill>;
 }
 
 // ── Expiry tag ───────────────────────────────────────────────────────────────
 export function ExpiryTag({ date }: { date?: string | null }) {
-  if (!date || Number.isNaN(new Date(date).getTime())) return <span style={{ color: '#475569' }}>—</span>;
+  if (!date || Number.isNaN(new Date(date).getTime())) return <span style={{ color: '#64748b', fontWeight: 600 }}>—</span>;
   const days = Math.ceil((new Date(date).getTime() - Date.now()) / 86400000);
-  const color = days < 0 ? 'red' : days <= 10 ? 'red' : days <= 30 ? 'orange' : days <= 60 ? 'blue' : 'green';
+  const color = days < 0 ? '#dc2626' : days <= 10 ? '#dc2626' : days <= 30 ? '#ea580c' : days <= 60 ? '#2563eb' : '#16a34a';
   const label = days < 0 ? `Expired ${Math.abs(days)}d ago` : `${days}d left`;
-  return <Tag color={color}>{label}</Tag>;
+  return <Pill color={color}>{label}</Pill>;
 }
 
 // ── Insurance status ─────────────────────────────────────────────────────────
 const INS_COLOR: Record<InsuranceStatus, string> = {
-  Active: 'green', ExpiringSoon: 'orange', Expired: 'red', Cancelled: 'default', NewPolicy: 'blue',
+  Active: '#16a34a', ExpiringSoon: '#ea580c', Expired: '#dc2626', Cancelled: '#64748b', NewPolicy: '#2563eb',
 };
 
 export function InsuranceStatusTag({ status }: { status: InsuranceStatus }) {
-  return <Tag color={INS_COLOR[status]}>{status}</Tag>;
+  return <Pill color={INS_COLOR[status]}>{status}</Pill>;
 }
 
 // ── Payment status ───────────────────────────────────────────────────────────
 const PAY_COLOR: Record<PaymentStatus, string> = {
-  Pending: 'orange', Paid: 'green', Partial: 'blue', Refunded: 'purple',
+  Pending: '#ea580c', Paid: '#16a34a', Partial: '#2563eb', Refunded: '#7c3aed',
 };
 
 export function PaymentStatusTag({ status }: { status: PaymentStatus }) {
-  return <Tag color={PAY_COLOR[status]}>{status}</Tag>;
+  return <Pill color={PAY_COLOR[status]}>{status}</Pill>;
 }
 
 // ── Document status dot ──────────────────────────────────────────────────────
 export function DocStatus({ has, label }: { has: boolean; label: string }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '5px 0', borderBottom: '0.5px solid #f0f0f0', fontSize: 12 }}>
-      <span style={{ color: '#475569' }}>{label}</span>
-      <Tag color={has ? 'green' : 'red'}>{has ? 'Attached' : 'Missing'}</Tag>
+      <span style={{ color: '#334155', fontWeight: 600 }}>{label}</span>
+      <Pill color={has ? '#16a34a' : '#dc2626'}>{has ? 'Attached' : 'Missing'}</Pill>
     </div>
   );
 }

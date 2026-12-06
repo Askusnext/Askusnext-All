@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Skeleton, Tooltip } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import { AppstoreOutlined, CalendarOutlined, CarOutlined, CreditCardOutlined, CustomerServiceOutlined, ReloadOutlined, SafetyOutlined } from '@ant-design/icons';
 import { CATEGORY_LABEL, ticketingApi, type Counters } from '../api/ticketing';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
+import { HeaderSlotsContext } from './AppLayout';
 
 const LOOK: Record<string, { icon: ReactNode; tone: string; type: string }> = {
   insurance: { icon: <SafetyOutlined />, tone: 'blue', type: 'Insurance' },
@@ -27,6 +29,7 @@ export default function CountersPanel({ userId }: { userId?: string }) {
   const [refreshing, setRefreshing] = useState(false);
   const navigate = useNavigate();
   const liveRef = useRef(true);
+  const headerSlots = useContext(HeaderSlotsContext);
 
   const load = useCallback((silent = false) => {
     if (!silent) setData(null);
@@ -56,19 +59,19 @@ export default function CountersPanel({ userId }: { userId?: string }) {
       <header className="counters-head">
         <div>
           <h2>Live work item counters</h2>
-          <p>Waiting = open and not yet picked up. Expiring and expired count insurance policies nobody has renewed.</p>
         </div>
-        {data && (
-          <span className="counters-asof">
-            Updated {data.asOf}
-            <Tooltip title="Refresh now">
-              <button type="button" className="counters-refresh" aria-label="Refresh counters" onClick={() => load(true)} disabled={refreshing}>
-                <ReloadOutlined spin={refreshing} />
-              </button>
-            </Tooltip>
-          </span>
-        )}
       </header>
+      {data && headerSlots.right && createPortal(
+        <span className="counters-asof">
+          Updated {data.asOf}
+          <Tooltip title="Refresh now">
+            <button type="button" className="counters-refresh" aria-label="Refresh counters" onClick={() => load(true)} disabled={refreshing}>
+              <ReloadOutlined spin={refreshing} />
+            </button>
+          </Tooltip>
+        </span>,
+        headerSlots.right
+      )}
 
       {!data ? <Skeleton active paragraph={{ rows: 3 }} /> : (
         <>

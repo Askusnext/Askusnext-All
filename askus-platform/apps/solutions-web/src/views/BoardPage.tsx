@@ -10,13 +10,23 @@ import { useAppSelector } from '../store';
 import type { TicketStatus, TicketType } from '../types';
 
 const COLS: { key: TicketStatus; label: string; dot: string }[] = [
-  { key: 'Open',             label: 'Open',              dot: '#1677ff' },
-  { key: 'InProgress',       label: 'In progress',       dot: '#d46b08' },
-  { key: 'AwaitingResponse', label: 'Awaiting response', dot: '#d4b106' },
-  { key: 'Resolved',         label: 'Resolved',          dot: '#389e0d' },
-  { key: 'Closed',           label: 'Closed',            dot: '#888'    },
-  { key: 'Reopened',         label: 'Reopened',          dot: '#cf4a1b' },
+  { key: 'Open',             label: 'Open',              dot: '#2563eb' }, // blue
+  { key: 'InProgress',       label: 'In progress',       dot: '#ea580c' }, // orange
+  { key: 'AwaitingResponse', label: 'Awaiting response', dot: '#ca8a04' }, // yellow
+  { key: 'Resolved',         label: 'Resolved',          dot: '#0d9488' }, // teal
+  { key: 'Closed',           label: 'Closed',            dot: '#16a34a' }, // green
+  { key: 'Reopened',         label: 'Reopened',          dot: '#dc2626' }, // red
 ];
+
+// The board starts over every Monday: a ticket that is still open carries forward no matter how old it is, but a
+// closed one only shows in the Closed column for the week it was closed in, so the board doesn't pile up forever.
+function mondayStartOfThisWeek(): Date {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  const sinceMonday = (d.getDay() + 6) % 7; // Mon=0 ... Sun=6
+  d.setDate(d.getDate() - sinceMonday);
+  return d;
+}
 
 const CATEGORIES: { value: TicketType; label: string }[] = [
   { value: 'Insurance', label: 'Insurance' }, { value: 'Loans', label: 'Loans' }, { value: 'CCBillPayment', label: 'CC Bill Payment' }, { value: 'CCSwipe', label: 'CC Swipe' }, { value: 'O2Taxi', label: 'O2 Taxi' }, { value: 'General', label: 'General' },
@@ -34,9 +44,20 @@ export default function BoardPage() {
   const [dragging, setDragging] = useState<string | null>(null);
   const [overCol, setOverCol] = useState<TicketStatus | null>(null);
 
-  const tickets = useMemo(() => (data?.data ?? []).map(t => ({ ...t, status: moved[t.id] ?? t.status })), [data, moved]);
+  // Dropping a card on Closed shows it there right away: back-date its closedAt to now, locally, until the refetch
+  // brings back the server's real value (otherwise it would briefly vanish — this week's filter needs a closedAt).
+  const tickets = useMemo(() => (data?.data ?? []).map(t => ({
+    ...t,
+    status: moved[t.id] ?? t.status,
+    closedAt: moved[t.id] === 'Closed' ? new Date().toISOString() : t.closedAt,
+  })), [data, moved]);
   const agents = useMemo(() => [...new Set((data?.data ?? []).map(t => t.assignedToName).filter((n): n is string => !!n))], [data]);
-  const byStatus = (s: TicketStatus) => tickets.filter(t => t.status === s && (!agentFilter || t.assignedToName === agentFilter));
+  const weekStart = useMemo(() => mondayStartOfThisWeek(), []);
+  const byStatus = (s: TicketStatus) => tickets.filter(t => {
+    if (t.status !== s || (agentFilter && t.assignedToName !== agentFilter)) return false;
+    if (s === 'Closed') { const closedAt = t.closedAt ? new Date(t.closedAt) : null; return Boolean(closedAt && closedAt >= weekStart); }
+    return true;
+  });
   const daysLeft = (d: string) => Math.ceil((new Date(d).getTime() - Date.now()) / 86400000);
 
   const drop = async (status: TicketStatus) => {
@@ -87,7 +108,7 @@ export default function BoardPage() {
                   onDragLeave={() => setOverCol(c => (c === col.key ? null : c))}
                   onDrop={(e) => { e.preventDefault(); void drop(col.key); }}>
                   <div className="board-col-head">
-                    <span><i aria-hidden />{col.label}</span>
+                    <span><i aria-hidden />{col.label}{col.key === 'Closed' && <small className="board-col-hint"> · this week</small>}</span>
                     <b>{list.length}</b>
                   </div>
                   <div className="board-col-body">
@@ -101,6 +122,7 @@ export default function BoardPage() {
                           onDragEnd={() => { setDragging(null); setOverCol(null); }}
                           onClick={() => navigate(`/tickets/${t.id}`)}
                           onKeyDown={(e) => { if (e.key === 'Enter') navigate(`/tickets/${t.id}`); }}>
+                          <div className="board-card-status"><i aria-hidden />{col.label}</div>
                           <div className="board-card-meta"><span>{t.ticketNumber}</span><span>{t.ticketType}</span></div>
                           <div className="board-card-title">{t.title}</div>
                           <div className="board-card-sub">{[t.vehicleRegNo, t.customerName].filter(Boolean).join(' · ')}</div>

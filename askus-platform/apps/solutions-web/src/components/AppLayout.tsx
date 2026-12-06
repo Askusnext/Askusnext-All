@@ -1,21 +1,24 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Modal } from 'antd';
 import {
-	AppstoreOutlined, BankOutlined, BarChartOutlined, CalendarOutlined, CheckSquareOutlined, ClockCircleOutlined, CloseOutlined, DownOutlined, ExportOutlined, FieldTimeOutlined, FolderOpenOutlined, FunnelPlotOutlined, HistoryOutlined, LayoutOutlined,
-	LogoutOutlined, MenuOutlined, ProfileOutlined, RightOutlined, SafetyOutlined, SyncOutlined, TeamOutlined, UserOutlined, WalletOutlined,
+	AppstoreOutlined, BankOutlined, BarChartOutlined, CalendarOutlined, CheckSquareOutlined, ClockCircleOutlined, CloseOutlined, DownOutlined, FieldTimeOutlined, FolderOpenOutlined, FunnelPlotOutlined, HistoryOutlined, LayoutOutlined,
+	LogoutOutlined, MenuOutlined, MessageOutlined, ProfileOutlined, RightOutlined, SafetyOutlined, SyncOutlined, TeamOutlined, UserOutlined, WalletOutlined,
 	AppstoreAddOutlined,
 } from '@ant-design/icons';
 import { logout, useAppDispatch, useAppSelector } from '../store';
 import { STAFF_KEYS, clearSession } from '../api/session';
-import { NAV_ITEMS, canOpen, homePath } from '../access';
+import { NAV_ITEMS, canOpen, canUseChat, homePath } from '../access';
 import { ERP_MODULES, flatNav, moduleForPath, moduleHome, visibleNav, type ErpModule, type ModuleNavItem } from '../erp/modules';
 import { clearCollectionCache } from '../erp/store';
 import PresenceGate from './PresenceGate';
 import LocationTracker from './LocationTracker';
 import Brand from './Brand';
 import { stopPresenceForLogout } from '../presence/session';
+import ChatProvider, { useChat } from '../chat/ChatProvider';
+import CallOverlay from '../chat/CallOverlay';
 import '../styles/erp.css';
+import '../styles/chat.css';
 
 const NAV_ICONS: Record<string, ReactNode> = {
 	'/dashboard': <AppstoreOutlined />,
@@ -32,6 +35,7 @@ const NAV_ICONS: Record<string, ReactNode> = {
 	'/loans': <BankOutlined />,
 	'/activity': <HistoryOutlined />,
 	'/renewals': <SyncOutlined />,
+	'/chat': <MessageOutlined />,
 	'/documents': <FolderOpenOutlined />,
 	'/petty-cash': <WalletOutlined />,
 	'/users': <UserOutlined />,
@@ -39,6 +43,15 @@ const NAV_ICONS: Record<string, ReactNode> = {
 
 const MODULE_KEY = 'askus_erp_module';
 type ModuleId = ErpModule['id'];
+
+// Lets a page (e.g. the dashboard) put its own controls into the shared top heading bar,
+// to the left and right of the "Apps" button, via a portal into these DOM nodes.
+export const HeaderSlotsContext = createContext<{ left: HTMLElement | null; right: HTMLElement | null }>({ left: null, right: null });
+
+function ChatNavBadge() {
+	const { unreadTotal } = useChat();
+	return unreadTotal > 0 ? <span className="chat-nav-badge" aria-label={`${unreadTotal} unread chat messages`}>{unreadTotal > 99 ? '99+' : unreadTotal}</span> : null;
+}
 
 const initials = (name?: string) =>
 	(name ?? '').split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') || 'U';
@@ -76,6 +89,8 @@ export default function AppLayout() {
 	const isAuthenticated = Boolean(localStorage.getItem('tms_token'));
 	const [menuOpen, setMenuOpen] = useState(false);
 	const [switcherOpen, setSwitcherOpen] = useState(false);
+	const [headerLeft, setHeaderLeft] = useState<HTMLSpanElement | null>(null);
+	const [headerRight, setHeaderRight] = useState<HTMLSpanElement | null>(null);
 	const menuButton = useRef<HTMLButtonElement>(null);
 	const visibleItems = NAV_ITEMS.filter((item) => canOpen(user, item));
 	// Staff who have Attendance are tracked while checked in; the tracker needs the real backend.
@@ -139,6 +154,7 @@ export default function AppLayout() {
 	];
 
 	return (
+		<ChatProvider enabled={canUseChat(user?.role)}>
 		<div className="workspace">
 			<aside className="workspace-sidebar" onKeyDown={(event) => {
 				if (event.key === 'Escape' && menuOpen) {
@@ -176,6 +192,7 @@ export default function AppLayout() {
 								<NavLink key={item.to} to={item.to} onClick={() => setMenuOpen(false)}>
 									<span className="workspace-nav-icon" aria-hidden>{NAV_ICONS[item.to]}</span>
 									<span className="workspace-nav-text">{item.label}</span>
+									{item.to === '/chat' && <ChatNavBadge />}
 								</NavLink>
 							))}
 					</nav>
@@ -194,14 +211,19 @@ export default function AppLayout() {
 			</aside>
 			<main className="workspace-main">
 				<div className="workspace-heading">
-					<span>{activeModule ? activeModule.label : 'Team'} / <strong>{pageLabel}</strong></span>
+					<span><strong>{pageLabel}</strong></span>
 					<span className="workspace-heading-actions">
+						<span className="workspace-heading-slot" ref={setHeaderLeft} />
 						<button type="button" className="workspace-visit" onClick={() => setSwitcherOpen(true)}><AppstoreAddOutlined aria-hidden /> Apps</button>
-						<Link to="/home" className="workspace-visit">Visit website <ExportOutlined aria-hidden /></Link>
+						<span className="workspace-heading-slot" ref={setHeaderRight} />
 					</span>
 				</div>
 				{canTrack && <LocationTracker />}
-				<div className="workspace-content"><Outlet /></div>
+				<div className="workspace-content">
+					<HeaderSlotsContext.Provider value={{ left: headerLeft, right: headerRight }}>
+						<Outlet />
+					</HeaderSlotsContext.Provider>
+				</div>
 			</main>
 
 			<Modal
@@ -225,6 +247,8 @@ export default function AppLayout() {
 					))}
 				</div>
 			</Modal>
+			<CallOverlay />
 		</div>
+		</ChatProvider>
 	);
 }

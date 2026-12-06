@@ -108,6 +108,6 @@ import { UsersService } from './users.service';
     PresenceGateway,
     PresenceLinkGateway,
   ],
-  exports: [StaffHierarchyService],
+  exports: [StaffHierarchyService, PresenceGateway],
 })
 export class SolutionsModule {}

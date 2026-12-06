@@ -1,6 +1,8 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHmac, timingSafeEqual } from 'crypto';
+import { promises as fs } from 'fs';
+import { join } from 'path';
 import { presign } from './sigv4';
 
 // Private Cloudflare R2 bucket; the browser uploads/downloads directly through short-lived signed URLs.
@@ -88,6 +90,15 @@ export class StorageService {
       expiresSeconds,
       query: { 'response-content-disposition': `inline; filename="${fileName.replace(/[^\w.-]/g, '_')}"` },
     });
+  }
+
+  /** Whether an object was really uploaded under this key (a signed key alone does not prove it). */
+  async exists(key: string): Promise<boolean> {
+    if (!this.configured) return fs.access(join(__dirname, '..', '..', 'private-uploads', ...key.split('/'))).then(() => true, () => false);
+    const r = this.r2;
+    const url = presign({ method: 'HEAD', host: r.host, path: `/${r.bucket}/${key}`, region: 'auto', service: 's3', accessKey: r.accessKey, secretKey: r.secretKey, expiresSeconds: 60 });
+    const res = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(10_000) }).catch(() => null);
+    return !!res?.ok;
   }
 
   async delete(key: string) {

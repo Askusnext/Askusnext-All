@@ -1,7 +1,7 @@
 import { createHash, createHmac } from 'crypto';
 
 export interface PresignInput {
-  method: 'GET' | 'PUT' | 'DELETE';
+  method: 'GET' | 'PUT' | 'DELETE' | 'HEAD';
   host: string;
   /** Raw (unencoded) object path, starting with "/". */
   path: string;

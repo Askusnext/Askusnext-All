@@ -1,0 +1,139 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { Alert, Badge, Button, Empty, Input, Tooltip } from 'antd';
+import { ArrowLeftOutlined, PhoneOutlined, PlusOutlined, SearchOutlined, TeamOutlined, UsergroupAddOutlined, VideoCameraOutlined } from '@ant-design/icons';
+import type { ChatMessage, Conversation } from '../api/chat';
+import { useChat } from '../chat/ChatProvider';
+import Composer from '../chat/Composer';
+import GroupInfoModal from '../chat/GroupInfoModal';
+import MessageThread from '../chat/MessageThread';
+import NewChatModal from '../chat/NewChatModal';
+import { conversationName, initials, listStamp, otherPerson, previewOf } from '../chat/utils';
+
+function Avatar({ c, meId, online, size }: { c: Conversation; meId: string | null; online: Set<string>; size?: 'sm' }) {
+  const other = otherPerson(c, meId);
+  return (
+    <span className={`chat-avatar${size ? ` ${size}` : ''}${c.kind === 'group' ? ' is-group' : ''}`} aria-hidden>
+      {c.kind === 'group' ? <TeamOutlined /> : initials(conversationName(c, meId))}
+      {other && online.has(other.id) && <i className="chat-dot" />}
+    </span>
+  );
+}
+
+export default function ChatPage() {
+  const { conversationId } = useParams();
+  const navigate = useNavigate();
+  const chat = useChat();
+  const { conversations, loaded, meId, online, typing, call, status, setActiveConversation, markRead, startCall, upsertConversation } = chat;
+  const [search, setSearch] = useState('');
+  const [newOpen, setNewOpen] = useState<null | 'direct' | 'group'>(null);
+  const [infoOpen, setInfoOpen] = useState(false);
+  const [dropped, setDropped] = useState<{ n: number; files: File[] } | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+  const appendRef = useRef<(m: ChatMessage) => void>(() => undefined);
+
+  const active = useMemo(() => conversations.find((c) => c.id === conversationId) ?? null, [conversations, conversationId]);
+  const activeId = active?.id ?? null;
+  const unreadHere = active?.unread ?? 0;
+
+  // What is open is read, now and whenever the window comes back into focus.
+  useEffect(() => {
+    setActiveConversation(activeId);
+    if (activeId && unreadHere > 0) markRead(activeId);
+    return () => setActiveConversation(null);
+  }, [activeId, unreadHere, setActiveConversation, markRead]);
+  useEffect(() => {
+    const onFocus = () => { if (activeId) markRead(activeId); };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [activeId, markRead]);
+
+  const registerAppend = useCallback((fn: (m: ChatMessage) => void) => { appendRef.current = fn; }, []);
+
+  const shown = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return q ? conversations.filter((c) => conversationName(c, meId).toLowerCase().includes(q)) : conversations;
+  }, [conversations, search, meId]);
+
+  const open = (c: Conversation) => { upsertConversation(c); setNewOpen(null); navigate(`/chat/${c.id}`); };
+  const typingNames = active ? (typing[active.id] ?? []).map((t) => t.name) : [];
+  const inThisCall = call.phase !== 'idle' && call.conversationId === activeId;
+  const busyElsewhere = call.phase !== 'idle' && !inThisCall;
+  const other = active ? otherPerson(active, meId) : undefined;
+
+  return (
+    <div className={`chat-page${conversationId ? ' has-thread' : ''}`}>
+      <aside className="chat-list">
+        <div className="chat-list-head">
+          <h1>Team Chat</h1>
+          <div className="chat-list-actions">
+            <Tooltip title="New chat"><Button type="primary" shape="circle" icon={<PlusOutlined />} onClick={() => setNewOpen('direct')} aria-label="New chat" /></Tooltip>
+            <Tooltip title="New group"><Button shape="circle" icon={<UsergroupAddOutlined />} onClick={() => setNewOpen('group')} aria-label="New group" /></Tooltip>
+          </div>
+        </div>
+        <Input prefix={<SearchOutlined />} placeholder="Search chats" allowClear value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search chats" />
+        {status !== 'ready' && loaded && <div className="chat-offline" role="status">{status === 'connecting' ? 'Connecting…' : 'Reconnecting… new messages may be delayed'}</div>}
+        <div className="chat-items" role="list">
+          {loaded && shown.length === 0 && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={search ? 'No chats match' : 'No chats yet. Start one with the + button.'} />}
+          {shown.map((c) => (
+            <button key={c.id} type="button" role="listitem" className={`chat-item${c.id === conversationId ? ' is-active' : ''}${c.unread ? ' has-unread' : ''}`} onClick={() => navigate(`/chat/${c.id}`)}>
+              <Avatar c={c} meId={meId} online={online} />
+              <span className="chat-item-main">
+                <span className="chat-item-top"><strong>{conversationName(c, meId)}</strong><em>{listStamp(c.lastMessageAt)}</em></span>
+                <span className="chat-item-bottom">
+                  <span className="chat-item-preview">
+                    {c.activeCall && <VideoCameraOutlined className="chat-live" aria-label="Call in progress" />}
+                    {(typing[c.id]?.length ?? 0) > 0 ? <i>typing…</i> : previewOf(c.lastMessage, meId)}
+                  </span>
+                  {c.unread > 0 && <Badge count={c.unread} overflowCount={99} />}
+                </span>
+              </span>
+            </button>
+          ))}
+        </div>
+      </aside>
+
+      <section className="chat-thread"
+        onDragOver={(e) => { if (active && e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragOver(true); } }}
+        onDragLeave={(e) => { if (e.currentTarget === e.target) setDragOver(false); }}
+        onDrop={(e) => { e.preventDefault(); setDragOver(false); const files = Array.from(e.dataTransfer.files); if (active && files.length) setDropped((d) => ({ n: (d?.n ?? 0) + 1, files })); }}>
+        {!active ? (
+          <div className="chat-placeholder">
+            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={conversationId && loaded ? 'That chat was not found.' : 'Pick a chat, or start a new one. You can message, call and share files with your team here.'} />
+          </div>
+        ) : (
+          <>
+            <header className="chat-thread-head">
+              <Button className="chat-back" type="text" icon={<ArrowLeftOutlined />} onClick={() => navigate('/chat')} aria-label="Back to chats" />
+              <Avatar c={active} meId={meId} online={online} size="sm" />
+              <div className="chat-thread-title">
+                <strong>{conversationName(active, meId)}</strong>
+                <span>
+                  {typingNames.length ? `${typingNames.join(', ')} typing…`
+                    : active.kind === 'group' ? `${active.members.length} people · ${active.members.filter((m) => online.has(m.id)).length} online`
+                    : other && online.has(other.id) ? 'Online' : 'Offline'}
+                </span>
+              </div>
+              <div className="chat-thread-actions">
+                {active.kind === 'group' && <Button type="text" icon={<TeamOutlined />} onClick={() => setInfoOpen(true)} aria-label="Group info" />}
+                <Tooltip title="Voice call"><Button shape="circle" icon={<PhoneOutlined />} disabled={busyElsewhere || inThisCall} onClick={() => startCall(active.id, 'audio')} aria-label="Start a voice call" /></Tooltip>
+                <Tooltip title="Video call"><Button shape="circle" icon={<VideoCameraOutlined />} disabled={busyElsewhere || inThisCall} onClick={() => startCall(active.id, 'video')} aria-label="Start a video call" /></Tooltip>
+              </div>
+            </header>
+            {active.activeCall && !inThisCall && (
+              <Alert type="success" showIcon className="chat-join-banner" message={`A ${active.activeCall.mode === 'audio' ? 'voice' : 'video'} call is in progress (${active.activeCall.participantIds.length} in the call)`}
+                action={<Button size="small" type="primary" disabled={busyElsewhere} onClick={() => startCall(active.id, active.activeCall!.mode)}>Join call</Button>} />
+            )}
+            <MessageThread key={active.id} conversation={active} registerAppend={registerAppend} />
+            <Composer conversationId={active.id} onSent={(m) => appendRef.current(m)} incoming={dropped} />
+            {dragOver && <div className="chat-drop" aria-hidden>Drop files to share</div>}
+            <GroupInfoModal conversation={active} open={infoOpen} online={online} meId={meId} onClose={() => setInfoOpen(false)}
+              onChanged={(c) => upsertConversation(c)} onLeft={() => { setInfoOpen(false); void chat.refresh(); navigate('/chat'); }} />
+          </>
+        )}
+      </section>
+
+      <NewChatModal open={newOpen !== null} initialKind={newOpen ?? 'direct'} online={online} onClose={() => setNewOpen(null)} onCreated={open} />
+    </div>
+  );
+}

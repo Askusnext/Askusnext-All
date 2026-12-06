@@ -410,12 +410,13 @@ body.ws-app .dash-kpi-value { font-weight: 800; letter-spacing: -.03em; }
 .board-tools { display: flex; gap: 8px; flex-wrap: wrap; }
 .board-scroll { overflow-x: auto; padding-bottom: 8px; }
 .board-cols { display: grid; gap: 14px; }
-.board-col { display: flex; flex-direction: column; min-height: 460px; padding: 12px; border-radius: 20px; background: #f6f8fc; border: 1px solid #edf1f7; transition: background .15s, box-shadow .15s; }
-.board-col.is-over { background: color-mix(in srgb, var(--col) 10%, #fff); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--col) 60%, transparent); }
+.board-col { display: flex; flex-direction: column; min-height: 460px; padding: 12px; border-radius: 20px; background: color-mix(in srgb, var(--col) 5%, #f8fafc); border: 1px solid color-mix(in srgb, var(--col) 16%, #edf1f7); border-top: 3px solid var(--col); transition: background .15s, box-shadow .15s; }
+.board-col.is-over { background: color-mix(in srgb, var(--col) 14%, #fff); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--col) 60%, transparent); }
 .board-col-head { display: flex; justify-content: space-between; align-items: center; padding: 4px 6px 12px; }
-.board-col-head span { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 800; color: #0f172a; }
-.board-col-head i { width: 10px; height: 10px; border-radius: 50%; background: var(--col); box-shadow: 0 0 0 4px color-mix(in srgb, var(--col) 20%, transparent); }
-.board-col-head b { min-width: 26px; padding: 2px 9px; border-radius: 999px; background: #fff; border: 1px solid #e2e8f0; text-align: center; font-size: 12px; color: #334155; }
+.board-col-head span { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 800; color: #0b1220; }
+.board-col-head i { width: 10px; height: 10px; border-radius: 50%; background: var(--col); box-shadow: 0 0 0 4px color-mix(in srgb, var(--col) 24%, transparent); }
+.board-col-head b { min-width: 26px; padding: 2px 9px; border-radius: 999px; background: color-mix(in srgb, var(--col) 16%, #fff); border: 1px solid color-mix(in srgb, var(--col) 38%, transparent); text-align: center; font-size: 12px; font-weight: 800; color: color-mix(in srgb, var(--col) 65%, #0f172a); }
+.board-col-hint { font-weight: 600; font-size: 11px; color: color-mix(in srgb, var(--col) 70%, #64748b); }
 .board-col-body { display: flex; flex-direction: column; gap: 10px; flex: 1; }
 .board-card { position: relative; padding: 14px 14px 12px 16px; border-radius: 16px; background: #fff; border: 1px solid #e9edf3; cursor: grab; box-shadow: 0 1px 2px rgba(15,23,42,.05); transition: transform .14s ease, box-shadow .14s ease; overflow: hidden; }
 .board-card::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 4px; background: #94a3b8; }
@@ -424,8 +425,10 @@ body.ws-app .dash-kpi-value { font-weight: 800; letter-spacing: -.03em; }
 .board-card:hover { transform: translateY(-2px); box-shadow: 0 14px 26px -16px rgba(15,23,42,.35); }
 .board-card:focus-visible { outline: 3px solid #6366f1; outline-offset: 2px; }
 .board-card.is-dragging { opacity: .4; }
+.board-card-status { display: inline-flex; align-items: center; gap: 5px; margin-bottom: 7px; padding: 2px 9px 2px 7px; border-radius: 999px; background: color-mix(in srgb, var(--col) 15%, #fff); color: color-mix(in srgb, var(--col) 60%, #0f172a); font-size: 10px; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; }
+.board-card-status i { width: 6px; height: 6px; border-radius: 50%; background: var(--col); }
 .board-card-meta { display: flex; justify-content: space-between; gap: 6px; font-size: 11px; font-weight: 600; color: #94a3b8; margin-bottom: 4px; }
-.board-card-title { font-size: 13.5px; font-weight: 700; color: #0f172a; line-height: 1.4; margin-bottom: 4px; }
+.board-card-title { font-size: 13.5px; font-weight: 800; color: #0b1220; line-height: 1.4; margin-bottom: 4px; }
 .board-card-sub { font-size: 12px; color: #64748b; margin-bottom: 8px; }
 .board-card-expiry { display: inline-block; margin-bottom: 8px; padding: 2px 8px; border-radius: 999px; background: #fff7ed; color: #c2410c; font-size: 11px; font-weight: 700; }
 .board-card-expiry.is-bad { background: #fef2f2; color: #dc2626; }
