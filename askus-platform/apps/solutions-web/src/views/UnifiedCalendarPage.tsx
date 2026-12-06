@@ -3,6 +3,7 @@ import { Alert, Badge, Button, Card, Checkbox, Col, Empty, Form, Input, Modal, P
 import { ApiOutlined, LeftOutlined, PlusOutlined, ReloadOutlined, RightOutlined, VideoCameraOutlined } from '@ant-design/icons';
 import { useAppSelector } from '../store';
 import { hasPermission, isAdminRole } from '../access';
+import { activityApi } from '../api/activity';
 import {
   calendarApi, TEAM_NAMES, teamLabel, WEEKDAY_LABELS,
   type CalendarProvider, type DayCell, type Grid, type GridRow, type MeetingItem, type MyEvents, type NowState, type RepeatKind, type TeamsView,
@@ -161,6 +162,7 @@ function AddMeetingModal({ open, date, staff, ownerId, onClose, onSaved }: {
   const save = async () => {
     if (!title.trim()) return message.warning('Give the meeting a title');
     if (end <= start) return message.warning('The end must be after the start');
+    if (new Date(ist(end)).getTime() - new Date(ist(start)).getTime() > 60 * 60 * 1000) return message.warning('A meeting can be at most 60 minutes long');
     const meetingLink = link.trim();
     if (meetingLink && !/^https:\/\//i.test(meetingLink)) return message.warning('The meeting link must start with https://');
     if (repeat !== 'none') {
@@ -214,7 +216,8 @@ function AddMeetingModal({ open, date, staff, ownerId, onClose, onSaved }: {
             </Form.Item>
           </Col>
         </Row>
-        <Form.Item label="Meeting link (optional)" htmlFor="meeting-link">
+        <Form.Item label="Meeting link (optional)" htmlFor="meeting-link"
+          extra={<a href="https://meet.new" target="_blank" rel="noopener noreferrer">Create a new Google Meet ↗ — then paste its link here</a>}>
           <Input id="meeting-link" type="url" placeholder="https:// Google Meet, Teams, Zoom..." value={link} maxLength={500} onChange={(e) => setLink(e.target.value)} />
         </Form.Item>
         <Row gutter={12}>
@@ -258,7 +261,7 @@ function AddMeetingModal({ open, date, staff, ownerId, onClose, onSaved }: {
         <Form.Item style={{ marginBottom: 8 }}>
           <Checkbox checked={priv} onChange={(e) => setPriv(e.target.checked)}>Private — others see only "Busy"</Checkbox>
         </Form.Item>
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>Times are India time (IST). A repeat creates one meeting per occurrence (up to 180).</Typography.Text>
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>Times are India time (IST). A meeting can be at most 60 minutes long. A repeat creates one meeting per occurrence (up to 180).</Typography.Text>
       </Form>
     </Modal>
   );
@@ -314,7 +317,7 @@ function DayModal({ detail, onClose, onChanged, onAdd }: { detail: Detail | null
 
 // ───────────────────────────── my calendar ─────────────────────────────
 
-function MyCalendar({ staff, isAdmin }: { staff: { userId: string; name: string }[] | null; isAdmin: boolean }) {
+function MyCalendar({ staff }: { staff: { userId: string; name: string }[] | null }) {
   const me = useAppSelector((s) => s.auth.user);
   const [mode, setMode] = useState<'Week' | 'Month'>('Week');
   const [anchor, setAnchor] = useState(todayIst());
@@ -396,7 +399,7 @@ function MyCalendar({ staff, isAdmin }: { staff: { userId: string; name: string 
         </Space>
       </Card>
       <DayModal detail={detail} onClose={() => setDetail(null)} onChanged={load} onAdd={() => { if (detail) setAdding(detail.date); setDetail(null); }} />
-      <AddMeetingModal open={adding !== null} date={adding ?? today} staff={isAdmin ? staff : null} ownerId={undefined} onClose={() => setAdding(null)} onSaved={load} />
+      <AddMeetingModal open={adding !== null} date={adding ?? today} staff={staff} ownerId={undefined} onClose={() => setAdding(null)} onSaved={load} />
     </Space>
   );
 }
@@ -512,11 +515,13 @@ export default function UnifiedCalendarPage() {
   const me = useAppSelector((s) => s.auth.user);
   const isAdmin = isAdminRole(me?.role);
   const isSuper = me?.role === 'SuperAdmin';
+  // Every employee and agent may see the active-staff roster (same list the "assign to" pickers use), so
+  // anyone — not only an Admin — can invite other people to a meeting they create on their own calendar.
   const [staff, setStaff] = useState<{ userId: string; name: string }[] | null>(null);
-  useEffect(() => { if (isAdmin) void calendarApi.teams().then((t) => setStaff(t.staff)).catch(() => undefined); }, [isAdmin]);
+  useEffect(() => { void activityApi.staff().then((list) => setStaff(list.map((s) => ({ userId: s.id, name: s.name })))).catch(() => undefined); }, []);
 
   const items = [
-    { key: 'mine', label: 'My calendar', children: <MyCalendar staff={staff} isAdmin={isAdmin} /> },
+    { key: 'mine', label: 'My calendar', children: <MyCalendar staff={staff} /> },
     ...(isAdmin ? [{ key: 'team', label: 'Team view', children: <GridView kind="team" staff={staff} /> }] : []),
     ...(isSuper ? [{ key: 'org', label: 'Organisation view', children: <GridView kind="org" staff={staff} /> }] : []),
     ...(isAdmin ? [{ key: 'teams', label: 'Teams', children: <TeamsTab isSuper={isSuper} /> }] : []),

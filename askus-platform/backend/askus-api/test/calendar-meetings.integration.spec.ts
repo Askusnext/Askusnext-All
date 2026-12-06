@@ -144,13 +144,19 @@ describe('a meeting with several people', () => {
 });
 
 describe('permission applies to every person picked', () => {
-  it('an Admin cannot include someone outside their team', async () => {
-    expect((await add('admin', 'Nope', 'emp1', ['outsider'], {}, 14)).status).toBe(403);
+  it('an Admin cannot place a meeting on the calendar of someone outside their team', async () => {
+    expect((await add('admin', 'Nope', 'outsider', ['emp1'], {}, 14)).status).toBe(403);
     expect(await db.getRepository(Meeting).countBy({ title: 'Nope' })).toBe(0);
   });
 
-  it('an Employee cannot put a meeting on other calendars', async () => {
-    expect((await add('emp1', 'Nope', 'emp1', ['emp2'], {}, 14)).status).toBe(403);
+  it('an Employee cannot put a meeting on someone else\'s calendar', async () => {
+    expect((await add('emp1', 'Nope', 'emp2', [], {}, 14)).status).toBe(403);
+  });
+
+  it('any Employee may invite other active staff to a meeting on their own calendar', async () => {
+    const r = await add('emp1', 'Catch-up', 'emp1', ['outsider'], {}, 16);
+    expect(r.status).toBe(200);
+    for (const who of ['emp1', 'outsider']) expect(titled(await mine(who), 'Catch-up')).toHaveLength(1);
   });
 
   it('rejects someone who is not an active staff member instead of silently dropping them', async () => {
@@ -160,5 +166,18 @@ describe('permission applies to every person picked', () => {
     });
     expect(res.status).toBe(400);
     expect(await db.getRepository(Meeting).countBy({ title: 'Ghost' })).toBe(0);
+  });
+});
+
+describe('a manual meeting is capped at 60 minutes', () => {
+  it('rejects anything longer and accepts exactly an hour', async () => {
+    const over = await call('emp1', 'POST', '/meetings/manual', {
+      title: 'Too long', startTime: `${DAY}T17:00:00+05:30`, endTime: `${DAY}T18:01:00+05:30`, employeeId: id('emp1'),
+    });
+    expect(over.status).toBe(400);
+    const exact = await call('emp1', 'POST', '/meetings/manual', {
+      title: 'Exactly an hour', startTime: `${DAY}T17:00:00+05:30`, endTime: `${DAY}T18:00:00+05:30`, employeeId: id('emp1'),
+    });
+    expect(exact.status).toBe(200);
   });
 });

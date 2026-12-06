@@ -25,6 +25,9 @@ const PAST_DAYS = 7;
 const FUTURE_DAYS = 60;
 const MAX_VIEW_DAYS = 62;
 const DAY_MS = 86_400_000;
+// A manual meeting (the kind anyone can add by hand, Google Meet links included) is capped at an hour so the
+// calendar stays usable for quick syncs rather than day-long blocks.
+const MAX_MANUAL_MEETING_MS = 60 * 60 * 1000;
 
 const nameOf = (u: Pick<User, 'fullName' | 'email' | 'mobile' | 'id'>) => u.fullName ?? u.email ?? u.mobile ?? u.id;
 const dayStart = (day: string) => new Date(`${day}T00:00:00+05:30`);
@@ -276,11 +279,13 @@ export class CalendarService implements OnModuleInit {
   }) {
     const owner = dto.employeeId ?? actor.id;
     const others = [...new Set(dto.attendeeIds ?? [])].filter((id) => id !== owner);
-    await this.assertCanEdit(actor, owner, ...others);
+    // Only placing it on someone ELSE's calendar is restricted (self, or an Admin/Super Admin for their team);
+    // anyone may invite any other active staff member to a meeting of their own — checked below, not here.
+    await this.assertCanEdit(actor, owner);
     const start = new Date(dto.startTime), end = new Date(dto.endTime);
     if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) throw new BadRequestException('Give valid start and end times');
     if (end.getTime() < start.getTime()) throw new BadRequestException('The meeting ends before it starts');
-    if (end.getTime() - start.getTime() > 3 * DAY_MS) throw new BadRequestException('A meeting cannot be longer than 3 days');
+    if (end.getTime() - start.getTime() > MAX_MANUAL_MEETING_MS) throw new BadRequestException('A meeting can be at most 60 minutes long');
 
     // Each occurrence keeps the same time of day and duration; only the calendar day moves.
     const firstDay = istDay(start);
