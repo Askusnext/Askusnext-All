@@ -8,7 +8,13 @@ import type { InsuranceDetails } from '../types';
 import { insurerOptions } from '../lib/insurers';
 
 // These lists match what the database accepts.
-const COVERS = [{ value: 'Comprehensive', label: 'Comprehensive' }, { value: 'Third Party', label: 'Third Party' }, { value: 'Standalone OD', label: 'Standalone Own Damage (SAOD)' }];
+const COVERS = [
+  { value: 'Comprehensive', label: 'Comprehensive' },
+  { value: 'Zero Depreciation', label: 'Zero Depreciation (Comprehensive + Zero Dep)' },
+  { value: 'Bundled', label: 'Bundled (Own Damage + long-term Third Party)' },
+  { value: 'Third Party', label: 'Third Party' },
+  { value: 'Standalone OD', label: 'Standalone Own Damage (SAOD)' },
+];
 const RELATIONSHIPS = ['Spouse', 'Son', 'Daughter', 'Father', 'Mother', 'Brother', 'Sister', 'Other'];
 const ADDONS = ['Zero Depreciation', '24x7 Roadside Assistance', 'Engine Protection Cover', 'Consumables', 'Personal Accident Cover'];
 const BIKE_ADDONS = ['Zero Depreciation', '24x7 Roadside Assistance', 'Engine Protection Cover', 'Consumables', 'Invoice Price Cover'];
@@ -35,8 +41,10 @@ export const VEHICLE_TYPES = [
 
 /** The add-ons on offer. Third Party cover has no own-damage add-ons; for a bike, accident covers are their own list. */
 const addOnsFor = (vehicleType?: string, cover?: string) => {
-  if (hasTickLists(vehicleType)) return cover === 'Third Party' ? [] : vehicleType === 'Bike' ? BIKE_ADDONS : CAR_ADDONS;
-  return cover === 'Third Party' ? ['Personal Accident Cover'] : ADDONS;
+  const list = hasTickLists(vehicleType) ? (cover === 'Third Party' ? [] : vehicleType === 'Bike' ? BIKE_ADDONS : CAR_ADDONS)
+    : cover === 'Third Party' ? ['Personal Accident Cover'] : ADDONS;
+  // The Zero Depreciation cover already includes the add-on of the same name.
+  return cover === 'Zero Depreciation' ? list.filter((a) => a !== 'Zero Depreciation') : list;
 };
 
 const opts = (list: string[]) => list.map((v) => ({ value: v, label: v }));

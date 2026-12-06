@@ -5,7 +5,7 @@ const SCHEMA = 'solutions';
 
 export const VEHICLE_TYPES = ['Car', 'Bike', 'Auto', 'Commercial'] as const;
 export const FUEL_TYPES = ['Petrol', 'Diesel', 'Electric', 'CNG', 'Hybrid', 'LPG'] as const;
-export const COVER_TYPES = ['Comprehensive', 'Third Party', 'Standalone OD'] as const;
+export const COVER_TYPES = ['Comprehensive', 'Zero Depreciation', 'Bundled', 'Third Party', 'Standalone OD'] as const;
 export const VEHICLE_USAGES = ['Private', 'Taxi'] as const;
 export const OWNER_TYPES = ['Individual', 'Corporate'] as const;
 export const NOMINEE_RELATIONSHIPS = ['Spouse', 'Son', 'Daughter', 'Father', 'Mother', 'Brother', 'Sister', 'Other'] as const;
@@ -24,7 +24,7 @@ const money = { to: (v?: number | null) => v, from: (v: string | null) => (v ===
 @Check('CHK_insurance_details_duration', `"plan_duration_years" BETWEEN 1 AND 3`)
 @Check('CHK_insurance_details_year', `"vehicle_year" BETWEEN 1950 AND 2100`)
 @Check('CHK_insurance_details_fuel', `"fuel_type" IN (${list(FUEL_TYPES)})`)
-@Check('CHK_insurance_details_cover_v2', `"new_cover_type" IN (${list(COVER_TYPES)})`)
+@Check('CHK_insurance_details_cover_v3', `"new_cover_type" IN (${list(COVER_TYPES)})`)
 @Check('CHK_insurance_details_idv', `"new_idv" >= 10000`)
 @Check('CHK_insurance_details_idv_required', `"new_cover_type" = 'Third Party' OR "new_idv" IS NOT NULL`)
 @Check('CHK_insurance_details_usage', `"vehicle_usage" IN (${list(VEHICLE_USAGES)})`)
