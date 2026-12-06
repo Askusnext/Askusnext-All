@@ -141,7 +141,7 @@ function AddMeetingModal({ open, date, staff, ownerId, onClose, onSaved }: {
 }) {
   const [title, setTitle] = useState('');
   const [start, setStart] = useState(`${date}T10:00`);
-  const [end, setEnd] = useState(`${date}T11:00`);
+  const [duration, setDuration] = useState(30); // minutes; a meeting is at most 60
   const [priv, setPriv] = useState(false);
   const [who, setWho] = useState<string[]>(ownerId ? [ownerId] : []);
   const myId = useAppSelector((s) => s.auth.user?.id);
@@ -154,15 +154,13 @@ function AddMeetingModal({ open, date, staff, ownerId, onClose, onSaved }: {
 
   useEffect(() => {
     if (!open) return;
-    setStart(`${date}T10:00`); setEnd(`${date}T11:00`); setTitle(''); setPriv(false); setWho(ownerId ? [ownerId] : []); setLink('');
+    setStart(`${date}T10:00`); setDuration(30); setTitle(''); setPriv(false); setWho(ownerId ? [ownerId] : []); setLink('');
     setRepeat('none'); setInterval_(1); setUntil(date);
     setWeekDays([new Date(`${date}T00:00:00Z`).getUTCDay()]);
   }, [open, date, ownerId]);
 
   const save = async () => {
     if (!title.trim()) return message.warning('Give the meeting a title');
-    if (end <= start) return message.warning('The end must be after the start');
-    if (new Date(ist(end)).getTime() - new Date(ist(start)).getTime() > 60 * 60 * 1000) return message.warning('A meeting can be at most 60 minutes long');
     const meetingLink = link.trim();
     if (meetingLink && !/^https:\/\//i.test(meetingLink)) return message.warning('The meeting link must start with https://');
     if (repeat !== 'none') {
@@ -176,7 +174,7 @@ function AddMeetingModal({ open, date, staff, ownerId, onClose, onSaved }: {
     setSaving(true);
     try {
       const r = await calendarApi.addMeeting({
-        title: title.trim(), startTime: ist(start), endTime: ist(end), employeeId: owner, attendeeIds: others.length ? others : undefined, visibilityScope: priv ? 'private' : 'team',
+        title: title.trim(), startTime: ist(start), endTime: new Date(new Date(ist(start)).getTime() + duration * 60_000).toISOString(), employeeId: owner, attendeeIds: others.length ? others : undefined, visibilityScope: priv ? 'private' : 'team',
         meetingLink: meetingLink || undefined,
         ...(repeat === 'none' ? {} : {
           repeat, repeatUntil: until, repeatInterval: repeat === 'weekdays' ? undefined : interval,
@@ -189,6 +187,7 @@ function AddMeetingModal({ open, date, staff, ownerId, onClose, onSaved }: {
     } catch (e) { message.error(errText(e)); } finally { setSaving(false); }
   };
 
+  const endsAt = start ? timeOf(new Date(new Date(ist(start)).getTime() + duration * 60_000).toISOString()) : '';
   const intervalUnit = repeat === 'weekly' ? 'week(s)' : repeat === 'monthly' ? 'month(s)' : 'day(s)';
 
   return (
@@ -211,8 +210,9 @@ function AddMeetingModal({ open, date, staff, ownerId, onClose, onSaved }: {
             </Form.Item>
           </Col>
           <Col xs={24} sm={12}>
-            <Form.Item label="Ends" htmlFor="meeting-end" required>
-              <Input id="meeting-end" type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} />
+            <Form.Item label="Duration" htmlFor="meeting-duration" required extra={`Ends at ${endsAt}. A daily meeting keeps this length every day.`}>
+              <Select id="meeting-duration" value={duration} onChange={setDuration} style={{ width: '100%' }}
+                options={[15, 30, 45, 60].map((m) => ({ value: m, label: `${m} minutes` }))} />
             </Form.Item>
           </Col>
         </Row>
@@ -223,7 +223,7 @@ function AddMeetingModal({ open, date, staff, ownerId, onClose, onSaved }: {
         <Row gutter={12}>
           <Col xs={24} sm={repeat === 'none' ? 24 : 10}>
             <Form.Item label="Repeat" htmlFor="meeting-repeat">
-              <Select id="meeting-repeat" value={repeat} onChange={setRepeat} style={{ width: '100%' }} options={[
+              <Select id="meeting-repeat" value={repeat} onChange={(v) => { setRepeat(v); if (v !== 'none' && until <= start.slice(0, 10)) setUntil(addDays(start.slice(0, 10), 28)); }} style={{ width: '100%' }} options={[
                 { value: 'none', label: 'Does not repeat' },
                 { value: 'daily', label: 'Daily' },
                 { value: 'weekdays', label: 'Every weekday (Mon–Fri)' },

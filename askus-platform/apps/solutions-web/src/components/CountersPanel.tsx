@@ -77,7 +77,7 @@ export default function CountersPanel({ userId }: { userId?: string }) {
         <>
           <div className="counters-totals" role="list" aria-label="Totals">
             {[
-              { k: 'Total', v: data.totals.total, t: 'slate' },
+              { k: 'Total', v: data.totals.total, t: 'teal' },
               { k: 'Waiting', v: data.totals.queue, t: 'blue' },
               { k: 'Open', v: data.totals.open, t: 'amber' },
               { k: 'Expiring in 30 days', v: data.totals.expiring, t: 'pink' },
