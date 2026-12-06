@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import {
-  ArrowRight, ChevronDown, ClipboardList, ExternalLink, FileText, IdCard, LayoutDashboard, Lock, LogOut, Phone, Plus, ShieldCheck, TriangleAlert,
+  ArrowRight, BadgeCheck, Check, ChevronDown, ClipboardList, ExternalLink, FileText, IdCard, LayoutDashboard, Lock, LogOut, Mail, MapPin, Phone, Plus, ShieldCheck, TriangleAlert, UserRound,
 } from 'lucide-react'
 import { api } from '../lib/api'
 import { openDocument } from '../lib/storage'
@@ -17,6 +17,16 @@ import { ago, docsOf, kb, refOf, secs, statusOf, titleOf, when, type Rec } from 
 type Req = Rec
 type Profile = { name: string; email: string; address: string; city: string; pincode: string }
 const EMPTY: Profile = { name: '', email: '', address: '', city: '', pincode: '' }
+/** The details that make quotes faster, with the label to show when one is missing. */
+const CHECKS: [keyof Profile, string, (v: string) => boolean][] = [
+  ['name', 'Full name', (v) => v.trim().length >= 2], ['email', 'Email', (v) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim())],
+  ['address', 'Address', (v) => v.trim().length >= 4], ['city', 'City', (v) => v.trim().length >= 2], ['pincode', 'Pincode', (v) => /^\d{6}$/.test(v.trim())],
+]
+const completeness = (p: Profile | null) => {
+  const missing = p ? CHECKS.filter(([k, , ok]) => !ok(p[k])).map(([, l]) => l) : []
+  return { pct: p ? Math.round(((CHECKS.length - missing.length) / CHECKS.length) * 100) : 0, missing }
+}
+const fieldCls = 'block w-full h-12 rounded-xl border border-[#d5def0] bg-white px-4 text-[15px] text-[#0d1b3d] placeholder:text-zinc-400 hover:border-[#9db0cc] focus:border-[#2f5bff] focus:outline-none focus:ring-4 focus:ring-[#2f5bff]/15'
 
 const STEP: Record<string, string> = {
   new: 'Received. Our team will call you within 24 hours.',
@@ -105,7 +115,7 @@ function Overview({ rows, loading, go, profileGaps, name }: { rows: Req[]; loadi
               {latest.kind === 'offline' && <Stepper status={statusOf(latest)} />}
               <p className="mt-3 text-sm text-zinc-600">{STEP[statusOf(latest)]}</p>
             </>
-          ) : <EmptyState icon={ClipboardList} title="No requests yet" hint="Choose Car or Bike insurance on the home page and pick Offline to start one." action={<Button variant="primary" onClick={() => { location.href = '/' }}>Get a quote</Button>} />}
+          ) : <EmptyState icon={ClipboardList} title="No requests yet" hint="Pick any insurance on the home page and choose Offline to start one." action={<Button variant="primary" onClick={() => { location.href = '/' }}>Get a quote</Button>} />}
         </div>
       </Card>
     </div>
@@ -127,7 +137,7 @@ function Requests({ rows, loading }: { rows: Req[]; loading: boolean }) {
         ))}
       </div>
       {loading && <Skeleton className="h-32 w-full" />}
-      {!loading && list.length === 0 && <Card><EmptyState icon={ClipboardList} title={rows.length ? 'Nothing in this view' : 'No requests yet'} hint={rows.length ? 'Try another filter.' : 'Choose Car or Bike insurance on the home page and pick Offline to start one.'} /></Card>}
+      {!loading && list.length === 0 && <Card><EmptyState icon={ClipboardList} title={rows.length ? 'Nothing in this view' : 'No requests yet'} hint={rows.length ? 'Try another filter.' : 'Pick any insurance on the home page and choose Offline to start one.'} /></Card>}
       <ul className="space-y-3">
         {!loading && list.map((r) => {
           const key = r.kind + r.id, isOpen = open === key, docs = docsOf(r), s = statusOf(r)
@@ -147,7 +157,12 @@ function Requests({ rows, loading }: { rows: Req[]; loading: boolean }) {
                   {isOpen ? 'Hide details' : `View details${docs.length ? ` · ${docs.length} file${docs.length > 1 ? 's' : ''}` : ''}`}<ChevronDown size={15} className={cn('transition-transform', isOpen && 'rotate-180')} /></button>
                 {isOpen && (
                   <div className="admin-slide-up mt-3 space-y-5 border-t border-zinc-100 pt-4">
-                    {r.kind === 'offline' ? (
+                    {r.kind === 'offline' && (r.vehicleType === 'health' || r.vehicleType === 'term') ? (
+                      <>
+                        <Block title={r.vehicleType === 'health' ? 'Cover you asked for' : 'Term cover you asked for'}><Props rows={detailRows(r)} /></Block>
+                        <Block title="Contact"><Props rows={[['Name', r.applicant?.name], ['Mobile', r.applicant?.mobile], ['City', r.applicant?.city]]} /></Block>
+                      </>
+                    ) : r.kind === 'offline' ? (
                       <>
                         <Block title="Vehicle"><Props rows={[['Registration', r.vehicle?.isNew ? 'New vehicle' : r.vehicle?.regNumber], ['Make & model', r.vehicle?.makeModel], ['Variant', r.vehicle?.variant], ['Fuel', r.vehicle?.fuel], ['Registered', r.vehicle?.registrationDate]]} /></Block>
                         <Block title="Policy you asked for"><Props rows={[['Type', r.policy?.policyType], ['Previous insurer', r.policy?.prevInsurer], ['Previous expiry', r.policy?.prevExpiry], ['NCB', r.policy?.ncb],
@@ -168,6 +183,11 @@ function Requests({ rows, loading }: { rows: Req[]; loading: boolean }) {
     </>
   )
 }
+const LABELS: Record<string, string> = { memberAges: 'Members', sumInsured: 'Sum insured', planType: 'Plan type', roomType: 'Room', conditions: 'Conditions', smoker: 'Tobacco', dob: 'Date of birth', annualIncome: 'Income', occupation: 'Occupation', coverAmount: 'Cover amount', coverTill: 'Cover until age', payout: 'Payout', premiumTerm: 'Premium', riders: 'Riders', nomineeRelation: 'Nominee', existingInsurer: 'Current insurer', existingExpiry: 'Expiry' }
+const detailRows = (r: Req): [string, unknown][] => {
+  const d = ((r.plan as { details?: Record<string, unknown> } | undefined)?.details ?? {}) as Record<string, unknown>
+  return Object.entries(LABELS).map(([k, l]) => [l, Array.isArray(d[k]) ? ((d[k] as string[]).join(', ') || '—') : d[k]] as [string, unknown]).filter(([, v]) => v !== undefined && v !== '')
+}
 const Block = ({ title, children }: { title: string; children: ReactNode }) => (
   <section><h3 className="mb-1 text-xs font-medium uppercase tracking-wider text-zinc-400">{title}</h3>{children}</section>
 )
@@ -179,7 +199,7 @@ function Documents({ rows, loading }: { rows: Req[]; loading: boolean }) {
     <>
       <PageHeader title="My documents" description="Everything you have uploaded. Files are private and links expire after 10 minutes." />
       {loading && <Skeleton className="h-32 w-full" />}
-      {!loading && groups.length === 0 && <Card><EmptyState icon={FileText} title="No documents yet" hint="RC copies, previous policies and ID proofs you upload will appear here." /></Card>}
+      {!loading && groups.length === 0 && <Card><EmptyState icon={FileText} title="No documents yet" hint="RC copies, policies, ID and income proofs you upload will appear here." /></Card>}
       <div className="space-y-4">
         {!loading && groups.map((r) => (
           <Card key={r.kind + r.id}>
@@ -200,10 +220,11 @@ function ProfileForm({ uid, onLoaded }: { uid: string; onLoaded: (p: Profile) =>
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [saved, setSaved] = useState<Profile | null>(null)
   useEffect(() => {
     api.customer.me().then((s) => {
       const next = { ...EMPTY, name: s.displayName || user?.displayName || '', email: s.contactEmail || user?.email || '', address: s.address ?? '', city: s.city ?? '', pincode: s.pincode ?? '' }
-      setP(next); onLoaded(next)
+      setP(next); setSaved(next); onLoaded(next)
     }).catch(() => setError('Could not load your profile.')).finally(() => setLoading(false))
   }, [uid]) // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k: keyof Profile, v: string) => setP((x) => ({ ...x, [k]: v }))
@@ -216,45 +237,94 @@ function ProfileForm({ uid, onLoaded }: { uid: string; onLoaded: (p: Profile) =>
     try {
       await api.customer.update({ displayName: p.name.trim(), contactEmail: p.email.trim().toLowerCase() || undefined, address: p.address.trim(), city: p.city.trim(), pincode: p.pincode.trim() })
       await reload()
-      onLoaded(p); toast('Profile updated.')
+      setSaved(p); onLoaded(p); toast('Profile updated.')
     } catch { setError('Could not save. Please try again.') } finally { setBusy(false) }
   }
   const mobile = (user?.phoneNumber ?? '').replace('+91', '')
+  const { pct, missing } = completeness(loading ? null : p)
+  const dirty = !!saved && JSON.stringify(saved) !== JSON.stringify(p)
   return (
-    <>
+    <form onSubmit={save} noValidate className="space-y-5">
       <PageHeader title="Profile" description="Your details are used to prepare quotes and contact you about your requests." />
-      <Card>
-        <form onSubmit={save} className="space-y-5 p-5" noValidate>
-          <div>
-            <span className="mb-1.5 block text-xs font-medium text-zinc-700">Mobile number</span>
-            <div className="flex h-9 items-center gap-2.5 rounded-lg border border-zinc-200 bg-zinc-50 px-3 text-sm max-md:h-11"><Phone size={15} className="text-zinc-400" /><span className="flex-1 font-medium text-zinc-800">+91 {mobile || '—'}</span>
-              <Lock size={14} className="text-zinc-400" aria-label="Cannot be edited" /><Badge tone="green">Verified</Badge></div>
+      <section className="rounded-[24px] border border-[#dfe6f3] bg-white p-5 shadow-[0_18px_40px_-28px_rgba(13,27,61,.35)] sm:p-6">
+        <div className="flex flex-wrap items-center gap-4">
+          <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-[#e8efff] text-[#2f5bff]"><Phone size={20} /></span>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-medium text-[#7b88a6]">Mobile number</p>
+            <p className="text-lg font-semibold text-[#0d1b3d]">+91 {mobile || '—'}</p>
           </div>
-          {loading ? <Skeleton className="h-40 w-full" /> : (
-            <>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Full name"><input className={inputCls} value={p.name} onChange={(e) => set('name', e.target.value)} autoComplete="name" /></Field>
-                <Field label="Email (optional)"><input type="email" className={inputCls} value={p.email} onChange={(e) => set('email', e.target.value)} autoComplete="email" /></Field>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700"><BadgeCheck size={15} />Verified</span>
+          <span className="flex basis-full items-center gap-2 text-xs text-[#7b88a6] sm:basis-auto"><Lock size={13} />To change your number, contact support.</span>
+        </div>
+      </section>
+
+      {loading ? <Skeleton className="h-72 w-full" /> : (
+        <>
+          <section className="rounded-[24px] border border-[#dfe6f3] bg-white p-5 shadow-[0_18px_40px_-28px_rgba(13,27,61,.35)] sm:p-7">
+            <h2 className="flex items-center gap-2.5 text-[17px] font-semibold text-[#0d1b3d]"><span className="grid size-9 place-items-center rounded-xl bg-[#e8efff] text-[#2f5bff]"><UserRound size={18} /></span>Personal details</h2>
+            <div className="mt-5 grid gap-5 sm:grid-cols-2">
+              <Field label="Full name"><input className={fieldCls} value={p.name} onChange={(e) => set('name', e.target.value)} autoComplete="name" placeholder="As on your documents" /></Field>
+              <Field label="Email"><div className="relative"><Mail size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-zinc-400" /><input type="email" className={cn(fieldCls, 'pl-11')} value={p.email} onChange={(e) => set('email', e.target.value)} autoComplete="email" placeholder="you@example.com" /></div></Field>
+            </div>
+          </section>
+          <section className="rounded-[24px] border border-[#dfe6f3] bg-white p-5 shadow-[0_18px_40px_-28px_rgba(13,27,61,.35)] sm:p-7">
+            <h2 className="flex items-center gap-2.5 text-[17px] font-semibold text-[#0d1b3d]"><span className="grid size-9 place-items-center rounded-xl bg-[#e8efff] text-[#2f5bff]"><MapPin size={18} /></span>Address</h2>
+            <p className="mt-1.5 text-sm text-[#7b88a6]">Where we send policy documents. It also pre-fills your next request.</p>
+            <div className="mt-5 space-y-5">
+              <Field label="Address"><input className={fieldCls} value={p.address} onChange={(e) => set('address', e.target.value)} autoComplete="street-address" placeholder="House, street, area" /></Field>
+              <div className="grid gap-5 sm:grid-cols-2">
+                <Field label="City"><input className={fieldCls} value={p.city} onChange={(e) => set('city', e.target.value)} autoComplete="address-level2" /></Field>
+                <Field label="Pincode"><input className={fieldCls} inputMode="numeric" maxLength={6} value={p.pincode} onChange={(e) => set('pincode', e.target.value.replace(/\D/g, ''))} autoComplete="postal-code" placeholder="6 digits" /></Field>
               </div>
-              <Field label="Address"><input className={inputCls} value={p.address} onChange={(e) => set('address', e.target.value)} autoComplete="street-address" /></Field>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="City"><input className={inputCls} value={p.city} onChange={(e) => set('city', e.target.value)} autoComplete="address-level2" /></Field>
-                <Field label="Pincode"><input className={inputCls} inputMode="numeric" maxLength={6} value={p.pincode} onChange={(e) => set('pincode', e.target.value)} autoComplete="postal-code" /></Field>
-              </div>
-            </>
-          )}
-          {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-800">{error}</p>}
-          <Button type="submit" variant="primary" loading={busy} disabled={loading}>Save changes</Button>
-        </form>
-      </Card>
-    </>
+            </div>
+          </section>
+        </>
+      )}
+      {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</p>}
+      <div className="sticky bottom-20 z-10 flex flex-wrap items-center gap-3 rounded-2xl border border-[#dfe6f3] bg-white/95 p-3 pl-5 shadow-[0_18px_40px_-20px_rgba(13,27,61,.4)] backdrop-blur md:bottom-4">
+        <p className="min-w-0 flex-1 text-sm text-[#55627f]">{loading ? '' : dirty ? <b className="font-medium text-amber-700">You have unsaved changes</b> : pct === 100 ? <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700"><Check size={15} />Your profile is complete</span> : `Still needed: ${missing.join(', ')}`}</p>
+        <Button type="submit" variant="primary" loading={busy} disabled={loading || !dirty} className="h-11 rounded-full bg-gradient-to-r from-[#2f5bff] to-[#4a74ff] px-7">Save changes</Button>
+      </div>
+    </form>
+  )
+}
+
+/* ------------------------------ hero ------------------------------ */
+function AccountHero({ name, mobile, profile, requests, policies, onComplete }: { name: string; mobile: string; profile: Profile | null; requests: number; policies: number; onComplete: () => void }) {
+  const { pct, missing } = completeness(profile)
+  const r = 26, c = 2 * Math.PI * r
+  return (
+    <section className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#0b1f55] via-[#14316f] to-[#1d4ed8] p-5 text-white shadow-[0_30px_60px_-28px_rgba(11,31,85,.7)] sm:p-7">
+      <div aria-hidden className="pointer-events-none absolute -right-16 -top-20 size-72 rounded-full bg-[#14b8a6]/25 blur-3xl" />
+      <div className="relative flex flex-wrap items-center gap-5">
+        <span className="rounded-full bg-white/15 p-1 ring-2 ring-white/30"><Avatar name={name || mobile} size={64} /></span>
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-semibold uppercase tracking-[.16em] text-[#ffd36b]">My account</p>
+          <h1 className="mt-1 truncate text-2xl font-semibold tracking-tight sm:text-3xl">{name || 'Welcome'}</h1>
+          <p className="mt-1 flex items-center gap-2 text-sm text-white/75"><Phone size={14} />+91 {mobile}<span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/20 px-2 py-0.5 text-[11px] font-semibold text-emerald-200"><BadgeCheck size={12} />Verified</span></p>
+        </div>
+        <div className="flex items-center gap-6">
+          <dl className="flex gap-6 text-center">
+            <div><dd className="text-2xl font-semibold tabular">{requests}</dd><dt className="text-xs text-white/65">Requests</dt></div>
+            <div><dd className="text-2xl font-semibold tabular">{policies}</dd><dt className="text-xs text-white/65">Policies</dt></div>
+          </dl>
+          <button type="button" onClick={onComplete} aria-label={`Profile ${pct}% complete`} className="group flex items-center gap-3 text-left">
+            <span className="relative grid size-16 place-items-center">
+              <svg viewBox="0 0 64 64" className="size-16 -rotate-90"><circle cx="32" cy="32" r={r} fill="none" stroke="rgba(255,255,255,.2)" strokeWidth="6" /><circle cx="32" cy="32" r={r} fill="none" stroke="#ffd36b" strokeWidth="6" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - pct / 100)} style={{ transition: 'stroke-dashoffset .8s cubic-bezier(.22,1,.36,1)' }} /></svg>
+              <span className="absolute text-sm font-semibold tabular">{pct}%</span>
+            </span>
+            <span className="max-sm:hidden text-xs leading-snug text-white/75"><b className="block text-sm font-semibold text-white">Profile</b>{profile === null ? 'Loading…' : missing.length ? `Add ${missing[0].toLowerCase()}${missing.length > 1 ? ` +${missing.length - 1}` : ''}` : 'Complete'}</span>
+          </button>
+        </div>
+      </div>
+    </section>
   )
 }
 
 /* ------------------------------ shell ------------------------------ */
 const Brand = () => (
   <a href="/" className="flex items-center gap-2.5" aria-label="Askus Insurance home">
-    <span className="grid size-8 place-items-center rounded-lg bg-indigo-600 text-white"><ShieldCheck size={17} /></span>
+    <span className="grid size-9 place-items-center rounded-xl bg-gradient-to-br from-[#2f5bff] to-[#14b8a6] text-white shadow-[0_6px_14px_-4px_rgba(47,91,255,.6)]"><ShieldCheck size={18} /></span>
     <span className="leading-tight"><span className="block text-sm font-semibold text-zinc-900">Askus Insurance</span><span className="block text-[11px] text-zinc-500">My account</span></span>
   </a>
 )
@@ -262,8 +332,8 @@ const Brand = () => (
 function Frame({ user, children }: { user?: { name: string; mobile: string } | null; children: ReactNode }) {
   const { logout } = useAuth()
   return (
-    <div className="app-root min-h-dvh bg-zinc-50 text-zinc-900">
-      <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-zinc-200 bg-white/85 px-4 backdrop-blur sm:px-6">
+    <div className="app-root pb-look min-h-dvh bg-[#eef2fa] text-[#0d1b3d]">
+      <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-[#dfe6f3] bg-white/90 px-4 backdrop-blur sm:px-6">
         <Brand />
         <div className="flex items-center gap-2">
           <a href="/" className="hidden h-9 items-center rounded-lg px-3 text-sm font-medium text-zinc-600 hover:bg-zinc-100 sm:inline-flex">Back to site</a>
@@ -331,6 +401,9 @@ export default function AccountApp() {
 
   return (
     <Frame user={{ name, mobile }}>
+      <div className="mx-auto max-w-[1100px] px-4 pt-6 sm:px-6">
+        <AccountHero name={name} mobile={mobile} profile={profile} requests={all.length} policies={all.filter((r) => statusOf(r) === 'issued').length} onComplete={() => setTab('profile')} />
+      </div>
       <div className="mx-auto grid max-w-[1100px] grid-cols-[minmax(0,1fr)] gap-6 px-4 py-6 pb-28 sm:px-6 md:grid-cols-[210px_minmax(0,1fr)] md:pb-10">
         {/* desktop side navigation */}
         <div role="navigation" aria-label="Account" className="hidden md:block">
@@ -338,8 +411,8 @@ export default function AccountApp() {
             {TABS.map((t) => (
               <li key={t.id}>
                 <button type="button" onClick={() => setTab(t.id)} aria-current={tab === t.id ? 'page' : undefined}
-                  className={cn('flex h-9 w-full items-center gap-3 rounded-lg px-2.5 text-sm transition-colors', tab === t.id ? 'bg-white font-medium text-zinc-900 shadow-[0_1px_2px_rgba(16,24,40,.06)] ring-1 ring-zinc-200' : 'text-zinc-600 hover:bg-zinc-100')}>
-                  <t.icon size={17} className={tab === t.id ? 'text-indigo-600' : 'text-zinc-400'} />{t.label}
+                  className={cn('flex h-11 w-full items-center gap-3 rounded-xl px-3 text-sm transition-colors', tab === t.id ? 'bg-gradient-to-r from-[#2f5bff] to-[#4a74ff] font-medium text-white shadow-[0_10px_20px_-10px_rgba(47,91,255,.8)]' : 'text-[#55627f] hover:bg-white')}>
+                  <t.icon size={17} className={tab === t.id ? 'text-white' : 'text-[#9aa6c0]'} />{t.label}
                   {counts[t.id] ? <span className="ml-auto rounded-full bg-zinc-100 px-1.5 text-[11px] font-medium leading-5 text-zinc-600 tabular">{counts[t.id]}</span> : null}
                 </button>
               </li>
@@ -362,7 +435,7 @@ export default function AccountApp() {
           {TABS.map((t) => (
             <li key={t.id}>
               <button type="button" onClick={() => { setTab(t.id); window.scrollTo({ top: 0 }) }} aria-current={tab === t.id ? 'page' : undefined}
-                className={cn('flex h-16 w-full flex-col items-center justify-center gap-1 text-[11px] font-medium', tab === t.id ? 'text-indigo-600' : 'text-zinc-500')}>
+                className={cn('flex h-16 w-full flex-col items-center justify-center gap-1 text-[11px] font-medium', tab === t.id ? 'text-[#2f5bff]' : 'text-zinc-500')}>
                 <t.icon size={20} />{t.label}</button>
             </li>
           ))}

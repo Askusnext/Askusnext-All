@@ -77,6 +77,11 @@ export default function App() {
     const q = new URLSearchParams(location.search).get('offline')
     if (q && HAS_OFFLINE.has(q)) setOffline(q as OfflineType)
   }, [])
+  // a refresh on #offline/car/step-2 reopens that form from its first step
+  useEffect(() => {
+    const m = location.hash.match(/^#offline\/(\w+)\//)
+    if (m && HAS_OFFLINE.has(m[1])) { history.replaceState(null, '', location.pathname + location.search); setWantsOffline(m[1] as OfflineType) }
+  }, [])
   const [note, setNote] = useState<{ title: string; text: string } | null>(null)
   const [reviewIndex, setReviewIndex] = useState(0)
 

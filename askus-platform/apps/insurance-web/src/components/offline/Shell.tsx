@@ -7,6 +7,35 @@ import { Button, cn } from '../../ui'
 
 const EASE = [0.22, 1, 0.36, 1] as const
 
+/**
+ * Keeps the address bar in step with the form (#offline/car/step-2), so the page address shows where you are,
+ * the browser's Back button goes to the previous step (and out of the form from step 1), and a refresh reopens the form.
+ */
+function useStepUrl(type: OfflineType, step: number, onJump: (i: number) => void, onClose: () => void, steps: number) {
+  const cur = useRef(step)
+  cur.current = step
+  const cb = useRef({ onJump, onClose })
+  cb.current = { onJump, onClose }
+  useEffect(() => {
+    const want = `#offline/${type}/step-${step + 1}`
+    if (location.hash !== want) history.pushState(null, '', location.pathname + location.search + want)
+  }, [type, step])
+  useEffect(() => {
+    const onPop = () => {
+      const m = location.hash.match(new RegExp('^#offline/' + type + '/step-(\\d+)$'))
+      if (!m) return cb.current.onClose()
+      const n = Number(m[1]) - 1
+      if (n >= 0 && n < cur.current) cb.current.onJump(n)
+      else if (n !== cur.current) history.replaceState(null, '', location.pathname + location.search + `#offline/${type}/step-${cur.current + 1}`) // no skipping ahead past the checks
+    }
+    window.addEventListener('popstate', onPop)
+    return () => {
+      window.removeEventListener('popstate', onPop)
+      if (location.hash.startsWith('#offline/')) history.replaceState(null, '', location.pathname + location.search)
+    }
+  }, [type, steps])
+}
+
 export type RailStep = { name: string; lines?: (string | boolean | undefined)[] }
 
 /** Left card: the product photo, the promise, and a ticked timeline of the steps with what has been entered so far. */
@@ -69,6 +98,7 @@ export default function OfflineShell({ type, steps, step, onJump, onClose, cashb
   const dlg = useRef<HTMLDialogElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const reduce = useReducedMotion()
+  useStepUrl(type, step, onJump, onClose, steps.length)
   useEffect(() => {
     const d = dlg.current!
     d.showModal()
