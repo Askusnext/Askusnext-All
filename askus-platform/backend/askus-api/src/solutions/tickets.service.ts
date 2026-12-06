@@ -415,7 +415,7 @@ export class TicketsService {
   async fileUploadUrl(id: string, body: { kind: string; contentType: string; size: number }, user: AuthUser, baseUrl: string) {
     await this.load(id, user);
     const ext = FILE_TYPES[body.contentType];
-    if (!ext || (body.kind === 'VehiclePhoto' ? ext === 'pdf' : ext === 'webp')) throw new BadRequestException('This file type is not allowed.');
+    if (!ext || (body.kind === 'VehiclePhoto' || body.kind === 'CardImage' ? ext === 'pdf' : ext === 'webp')) throw new BadRequestException('This file type is not allowed.');
     const key = `ticket-docs/${id}/${randomUUID()}.${ext}`;
     const uploadUrl = this.storage.configured
       ? this.storage.signUpload(key, body.contentType, body.size)

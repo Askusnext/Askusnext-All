@@ -68,7 +68,8 @@ export default function TicketDetailPage() {
   const hasIns = ticket.documents.some(d => d.type === 'Insurance');
   const fileKinds: WorkItemFileKind[] = ticket.ticketType === 'Insurance' ? ['Insurance', 'RC', 'Aadhaar', 'PAN', 'VehiclePhoto']
     : ticket.ticketType === 'Loans' ? ['SalarySlip', 'BankStatement', 'Aadhaar', 'PAN', 'ITR', 'IncomeProof', 'Other']
-    : ticket.ticketType === 'NewInsurance' ? ['RC', 'Aadhaar', 'PAN', 'VehiclePhoto'] : ['Other'];
+    : ticket.ticketType === 'NewInsurance' ? ['RC', 'Aadhaar', 'PAN', 'VehiclePhoto']
+    : ticket.ticketType === 'CCBillPayment' || ticket.ticketType === 'CCSwipe' ? ['Aadhaar', 'CardImage', 'Other'] : ['Other'];
   const photoCount = ticket.documents.filter(d => d.type === 'VehiclePhoto').length;
   const quote = ticket.newInsuranceTicketData;
   const policyExpired = isPolicyExpired(isInsurance ? ticket.policy.expiryDate : quote?.previousExpiry);
@@ -269,12 +270,12 @@ export default function TicketDetailPage() {
           ))}
           <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:12, marginTop:14 }}>
             {fileKinds.map(type => (
-              <Upload key={type} multiple={type === 'VehiclePhoto'} beforeUpload={file => { handleUpload(file, type); return false; }}
-                showUploadList={false} accept={type === 'VehiclePhoto' ? '.jpg,.jpeg,.png,.webp' : '.pdf,.jpg,.jpeg,.png,.doc,.docx'}>
+              <Upload key={type} multiple={type === 'VehiclePhoto' || type === 'CardImage'} beforeUpload={file => { handleUpload(file, type); return false; }}
+                showUploadList={false} accept={type === 'VehiclePhoto' || type === 'CardImage' ? '.jpg,.jpeg,.png,.webp' : '.pdf,.jpg,.jpeg,.png,.doc,.docx'}>
                 <div style={{ border:'1.5px dashed #c5d8f5', borderRadius:10, padding:'18px 16px', textAlign:'center', cursor:'pointer', background:'#f4f8ff' }}>
                   <UploadOutlined style={{ fontSize:20, color:'#1565C0', marginBottom:6 }} />
                   <div style={{ fontSize:12, color:'#1565C0' }}>Upload {FILE_KIND_LABEL[type]}</div>
-                  <div style={{ fontSize:11, color:'#475569' }}>{type === 'VehiclePhoto' ? 'JPG · PNG · WEBP' : 'PDF · JPG · PNG · DOC · DOCX'} · max 10 MB</div>
+                  <div style={{ fontSize:11, color:'#475569' }}>{type === 'VehiclePhoto' || type === 'CardImage' ? 'JPG · PNG · WEBP' : 'PDF · JPG · PNG · DOC · DOCX'} · max 10 MB</div>
                 </div>
               </Upload>
             ))}

@@ -31,7 +31,7 @@ class StatusDto {
   note?: string;
 }
 
-const FILE_KINDS = ['Insurance', 'RC', 'Aadhaar', 'PAN', 'VehiclePhoto', 'SalarySlip', 'BankStatement', 'ITR', 'IncomeProof', 'Other'] as const;
+const FILE_KINDS = ['Insurance', 'RC', 'Aadhaar', 'PAN', 'VehiclePhoto', 'SalarySlip', 'BankStatement', 'ITR', 'IncomeProof', 'CardImage', 'Other'] as const;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 class FileUploadDto {

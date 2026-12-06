@@ -243,7 +243,7 @@ export interface GeneralTicketData {
 
 export interface TicketDocument {
   id: string;
-  type: 'RC' | 'Insurance' | 'Aadhaar' | 'PAN' | 'VehiclePhoto' | 'SalarySlip' | 'BankStatement' | 'ITR' | 'IncomeProof' | 'Other';
+  type: 'RC' | 'Insurance' | 'Aadhaar' | 'PAN' | 'VehiclePhoto' | 'SalarySlip' | 'BankStatement' | 'ITR' | 'IncomeProof' | 'CardImage' | 'Other';
   fileName: string;
   fileUrl: string;
   fileSizeBytes: number;

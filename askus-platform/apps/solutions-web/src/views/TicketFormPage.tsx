@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Form, Input, Select, InputNumber, DatePicker, message, Spin, Upload } from 'antd';
 import { WhatsAppOutlined, UploadOutlined } from '@ant-design/icons';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -183,12 +183,17 @@ export default function TicketFormPage() {
   }, [id, isEdit, form, navigate]);
 
   const [uploading, setUploading] = useState(false);
-  const loading = saving || uploading;
+  // True from the moment Create/Save is pressed until the page moves on (or it fails), so there is no gap in which the
+  // form can be touched or sent twice: the request, the file uploads and the hand-over to the next page are all covered.
+  const [submitting, setSubmitting] = useState(false);
+  const leaving = useRef(false);
+  const loading = saving || uploading || submitting;
+  const goTo = (path: string) => { leaving.current = true; navigate(path); };
 
   /** Files can only be attached once the work item exists. Returns how many failed. */
   const uploadFiles = async (ticketId: string, vals: Record<string, any>) => {
     const fields: [string, WorkItemFileKind][] = [['docInsurance', 'Insurance'], ['docRC', 'RC'], ['docAadhaar', 'Aadhaar'], ['docPAN', 'PAN'], ['docPhotos', 'VehiclePhoto'],
-      ['docSalarySlips', 'SalarySlip'], ['docBank', 'BankStatement'], ['docITR', 'ITR'], ['docIncome', 'IncomeProof'], ['docOther', 'Other']];
+      ['docSalarySlips', 'SalarySlip'], ['docBank', 'BankStatement'], ['docITR', 'ITR'], ['docIncome', 'IncomeProof'], ['docCardImage', 'CardImage'], ['docOther', 'Other']];
     let failed = 0;
     setUploading(true);
     for (const [field, kind] of fields) {
@@ -201,6 +206,13 @@ export default function TicketFormPage() {
   };
 
   const onFinish = async (vals: Record<string, unknown>) => {
+    if (loading) return;
+    setSubmitting(true);
+    leaving.current = false;
+    try { await submit(vals); } finally { if (!leaving.current) setSubmitting(false); }
+  };
+
+  const submit = async (vals: Record<string, unknown>) => {
     const selectedType = (vals.ticketType as TicketType) ?? ticketType;
     const today = dayjs();
     const defaultStart = today.format('YYYY-MM-DD');
@@ -354,14 +366,14 @@ export default function TicketFormPage() {
 
     if (isEdit && id) {
       const t = await update(id, basePayload);
-      if (t) { message.success('Work item updated successfully!'); navigate(`/tickets/${id}`); }
+      if (t) { message.success('Work item updated successfully!'); goTo(`/tickets/${id}`); }
     } else {
       const t = await create(basePayload);
       if (!t) return;
       const failed = await uploadFiles(t.id, vals);
       if (failed) message.warning(`Work item created, but ${failed} file(s) did not upload. Add them from its Documents tab.`, 8);
       if (!failed) message.success('Work item created successfully!');
-      navigate(`/tickets/${t.id}`);
+      goTo(`/tickets/${t.id}`);
     }
   };
 
@@ -464,6 +476,8 @@ export default function TicketFormPage() {
 
   return (
     <div style={pageStyle}>
+      {/* While a work item is being created or saved the whole screen is covered, so nothing behind it can be touched. */}
+      <Spin spinning={loading} fullscreen tip={isEdit ? 'Saving work item…' : 'Creating work item…'} size="large" />
       {loadingTicket ? (
         <div style={{ display:'flex', justifyContent:'center', alignItems:'center', minHeight:300 }}>
           <Spin size="large" tip="Loading work item…" />

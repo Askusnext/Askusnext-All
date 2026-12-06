@@ -3,6 +3,7 @@ import { DatePicker, Form, Input, InputNumber, Select } from 'antd';
 import dayjs from 'dayjs';
 import type { TicketType } from '../types';
 import { insurerOptions } from '../lib/insurers';
+import FileField from './FileField';
 
 const labelStyle: React.CSSProperties = {
   fontSize: 11,
@@ -306,7 +307,7 @@ function SupportFields({ isEdit }: { isEdit: boolean }) {
 }
 
 /** One form for both credit card work items. It asks for the last 4 digits only, never the full number, CVV or OTP. */
-function CreditCardFields({ isSwipe }: { isSwipe: boolean }) {
+function CreditCardFields({ isSwipe, isEdit }: { isSwipe: boolean; isEdit: boolean }) {
   const form = Form.useFormInstance();
   const amount = Form.useWatch('ccAmount', form) as number | undefined;
   const percent = Form.useWatch('ccChargePercent', form) as number | undefined;
@@ -348,6 +349,17 @@ function CreditCardFields({ isSwipe }: { isSwipe: boolean }) {
           </>
         )}
       </div>
+      {/* Both are required before the work item can be created. While editing, files are managed on the Documents tab. */}
+      {!isEdit && (
+        <div style={{ marginTop: 6, paddingTop: 12, borderTop: '1px solid #f0f0f0' }}>
+          <div style={cardTitle}>📎 Required documents</div>
+          <div style={grid2}>
+            <FileField name="docAadhaar" label="Aadhaar (front and back)" min={1} max={2} style={{ marginBottom: 14 }} />
+            <FileField name="docCardImage" label="Credit card photo (front and back)" min={1} max={2} photos style={{ marginBottom: 14 }} />
+          </div>
+          <div style={{ fontSize: 11, color: '#64748b' }}>Take the photos with your phone camera or pick them from the gallery. Do not photograph the CVV.</div>
+        </div>
+      )}
     </div>
   );
 }
@@ -372,7 +384,7 @@ export function renderTicketTypeFields(ticketType: TicketType, isEdit = false) {
       return <DailyActivityFields isEdit={isEdit} />;
     case 'CCBillPayment':
     case 'CCSwipe':
-      return <CreditCardFields key={ticketType} isSwipe={ticketType === 'CCSwipe'} />;
+      return <CreditCardFields key={ticketType} isSwipe={ticketType === 'CCSwipe'} isEdit={isEdit} />;
     case 'Support':
     case 'Other':
       return <SupportFields isEdit={isEdit} />;
