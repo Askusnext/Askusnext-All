@@ -151,9 +151,10 @@ export class MeetingsController {
     return this.calendar.createManual(user, dto);
   }
 
+  /** `scope=following` also applies the title, privacy and link to this meeting's later occurrences in the same repeat series. */
   @Put(':id')
-  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateMeetingDto, @CurrentUser() user: AuthUser) {
-    return this.calendar.updateManual(user, id, dto);
+  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateMeetingDto, @Query('scope') scope: string | undefined, @CurrentUser() user: AuthUser) {
+    return this.calendar.updateManual(user, id, dto, scope === 'following' ? 'following' : 'this');
   }
 
   /** `scope=following` also deletes this meeting's later occurrences in the same repeat series (anything else behaves as 'this'). */

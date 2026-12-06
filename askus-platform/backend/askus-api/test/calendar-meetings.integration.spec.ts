@@ -192,3 +192,27 @@ describe('repeat Monday to Saturday', () => {
     for (const day of ['2026-12-07', '2026-12-12', '2026-12-14']) expect(titled(await mine('emp1', day), 'Daily sync')).toHaveLength(1);
   });
 });
+
+describe('adding a video link to a repeating meeting', () => {
+  it('can be applied to this meeting only, or to this one and every later one', async () => {
+    const r = await add('admin', 'Link series', 'admin', ['emp1'], { repeat: 'daily', repeatUntil: '2026-12-10' }, 19);
+    expect(r.status).toBe(200);
+    expect(r.body.occurrences).toBe(4);
+    const days = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10'];
+    const ids = await Promise.all(days.map(async (d) => titled(await mine('admin', d), 'Link series')[0].id));
+    const link = 'https://meet.google.com/abc-defg-hij';
+    // from the second day on
+    const res = await call('admin', 'PUT', `/meetings/${ids[1]}?scope=following`, { meetingLink: link });
+    expect(res.body.updated).toBe(3);
+    const links = await Promise.all(days.map(async (d) => titled(await mine('emp1', d), 'Link series')[0].meetingLink));
+    expect(links).toEqual([null, link, link, link]); // every attendee sees it; the first day is untouched
+    // only one day
+    await call('admin', 'PUT', `/meetings/${ids[0]}`, { meetingLink: 'https://meet.google.com/zzz-zzzz-zzz' });
+    expect(titled(await mine('emp1', days[0]), 'Link series')[0].meetingLink).toBe('https://meet.google.com/zzz-zzzz-zzz');
+    expect(titled(await mine('emp1', days[1]), 'Link series')[0].meetingLink).toBe(link);
+    // an attendee who does not own it cannot change it
+    expect((await call('emp1', 'PUT', `/meetings/${ids[2]}`, { meetingLink: 'https://evil.example/x' })).status).toBe(403);
+    // and the 60-minute cap holds when editing times too
+    expect((await call('admin', 'PUT', `/meetings/${ids[3]}`, { startTime: `${days[3]}T19:00:00+05:30`, endTime: `${days[3]}T21:00:00+05:30` })).status).toBe(400);
+  });
+});

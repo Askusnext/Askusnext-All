@@ -274,7 +274,42 @@ function AddMeetingModal({ open, date, staff, ownerId, onClose, onSaved }: {
 
 const sharedNote = (m: MeetingItem) => (m.attendees.length > 1 ? 'This removes it for everyone in the meeting.' : undefined);
 
+/** Add or change the video-call link of one meeting you own (for a repeating meeting: this one, or this and all later). */
+function LinkModal({ meeting, onClose, onSaved }: { meeting: MeetingItem | null; onClose: () => void; onSaved: () => void }) {
+  const [link, setLink] = useState('');
+  const [scope, setScope] = useState<'this' | 'following'>('following');
+  const [saving, setSaving] = useState(false);
+  useEffect(() => { setLink(meeting?.meetingLink ?? ''); setScope('following'); }, [meeting]);
+  if (!meeting) return null;
+  const save = async () => {
+    const v = link.trim();
+    if (v && !/^https:\/\//i.test(v)) return message.warning('The link must start with https://');
+    setSaving(true);
+    try {
+      const r = await calendarApi.updateMeeting(meeting.id, { meetingLink: v }, meeting.recurring ? scope : 'this');
+      message.success(v ? (r.updated > 1 ? `Meet link added to ${r.updated} meetings` : 'Meet link added') : 'Link removed');
+      onSaved(); onClose();
+    } catch (e) { message.error(errText(e)); } finally { setSaving(false); }
+  };
+  return (
+    <Modal open title="Google Meet link" onCancel={onClose} onOk={save} okText="Save link" confirmLoading={saving} destroyOnClose>
+      <Space direction="vertical" style={{ width: '100%' }} size="middle">
+        <Typography.Text>
+          1. <a href="https://meet.new" target="_blank" rel="noopener noreferrer">Create a Google Meet ↗</a> (a new tab opens with a ready meeting link).<br />
+          2. Copy that link and paste it below. Everyone invited gets a <strong>Join</strong> button.
+        </Typography.Text>
+        <Input autoFocus type="url" placeholder="https://meet.google.com/abc-defg-hij" value={link} maxLength={500} onChange={(e) => setLink(e.target.value)} onPressEnter={() => void save()} />
+        {meeting.recurring && (
+          <Segmented block value={scope} onChange={(v) => setScope(v as 'this' | 'following')}
+            options={[{ label: 'This meeting only', value: 'this' }, { label: 'This + all later', value: 'following' }]} />
+        )}
+      </Space>
+    </Modal>
+  );
+}
+
 function DayModal({ detail, onClose, onChanged, onAdd }: { detail: Detail | null; onClose: () => void; onChanged: () => void; onAdd: () => void }) {
+  const [linkFor, setLinkFor] = useState<MeetingItem | null>(null);
   if (!detail) return null;
   const { cell } = detail;
   const remove = async (m: MeetingItem, scope?: 'this' | 'following') => {
@@ -297,8 +332,11 @@ function DayModal({ detail, onClose, onChanged, onAdd }: { detail: Detail | null
               <Space style={{ marginTop: 8 }}>
                 {m.meetingLink && (
                   <Button size="small" type="primary" icon={<VideoCameraOutlined />} href={m.meetingLink} target="_blank" rel="noopener noreferrer">
-                    Join
+                    {/meet\.google\.com/i.test(m.meetingLink) ? 'Join Google Meet' : 'Join'}
                   </Button>
+                )}
+                {m.editable && m.source === 'manual' && (
+                  <Button size="small" icon={<VideoCameraOutlined />} onClick={() => setLinkFor(m)}>{m.meetingLink ? 'Change link' : 'Add Meet link'}</Button>
                 )}
                 {m.editable && !m.recurring && (
                   <Popconfirm title="Delete this meeting?" description={sharedNote(m)} onConfirm={() => remove(m)}><Button size="small" danger>Delete</Button></Popconfirm>
@@ -314,6 +352,7 @@ function DayModal({ detail, onClose, onChanged, onAdd }: { detail: Detail | null
           ))}
         </Space>
       )}
+      <LinkModal meeting={linkFor} onClose={() => setLinkFor(null)} onSaved={() => { onChanged(); onClose(); }} />
     </Modal>
   );
 }

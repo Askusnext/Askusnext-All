@@ -339,7 +339,8 @@ export class CalendarService implements OnModuleInit {
     return m;
   }
 
-  async updateManual(actor: AuthUser, id: string, dto: { title?: string; startTime?: string; endTime?: string; visibilityScope?: MeetingScope; meetingLink?: string }) {
+  /** `scope: 'following'` also applies the title, privacy and link (not the times) to this meeting's later occurrences in the same repeat series. */
+  async updateManual(actor: AuthUser, id: string, dto: { title?: string; startTime?: string; endTime?: string; visibilityScope?: MeetingScope; meetingLink?: string }, scope: 'this' | 'following' = 'this') {
     const m = await this.manualOrThrow(id);
     await this.assertCanEdit(actor, m.userId);
     const before = { title: m.title, start: m.startTime.toISOString(), end: m.endTime.toISOString() };
@@ -350,9 +351,21 @@ export class CalendarService implements OnModuleInit {
     // '' clears the link; the DTO already requires anything else to be a valid https URL.
     if (dto.meetingLink !== undefined) m.meetingLink = dto.meetingLink.trim() || null;
     if (Number.isNaN(m.startTime.getTime()) || Number.isNaN(m.endTime.getTime()) || m.endTime < m.startTime) throw new BadRequestException('Give valid start and end times');
+    if (m.endTime.getTime() - m.startTime.getTime() > MAX_MANUAL_MEETING_MS) throw new BadRequestException('A meeting can be at most 60 minutes long');
     await this.meetings.save(m);
+    let later = 0;
+    if (scope === 'following' && m.recurrenceId && (dto.meetingLink !== undefined || dto.title !== undefined || dto.visibilityScope)) {
+      const rest = (await this.meetings.find({ where: { recurrenceId: m.recurrenceId, userId: m.userId } })).filter((r) => r.startTime.getTime() > m.startTime.getTime());
+      for (const r of rest) {
+        if (dto.title !== undefined) r.title = m.title;
+        if (dto.visibilityScope) r.visibilityScope = m.visibilityScope;
+        if (dto.meetingLink !== undefined) r.meetingLink = m.meetingLink;
+      }
+      if (rest.length) await this.meetings.save(rest);
+      later = rest.length;
+    }
     await this.activity.log(actor, { module: 'calendar', action: 'meeting.updated', entityType: 'meeting', entityId: m.id, entityLabel: m.title, summary: `Changed meeting "${m.title}"`, metadata: { owner: m.userId, before } });
-    return { id: m.id };
+    return { id: m.id, updated: 1 + later };
   }
 
   /** `scope: 'following'` also removes this meeting's later occurrences in the same repeat series (same owner, same series). */
