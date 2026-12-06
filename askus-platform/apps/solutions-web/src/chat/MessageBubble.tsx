@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react';
 import { Button, Image, Popconfirm, Tooltip, message as toast } from 'antd';
 import { DeleteOutlined, DownloadOutlined, FileOutlined, FilePdfOutlined, FileWordOutlined, PhoneOutlined, PlayCircleFilled, VideoCameraOutlined } from '@ant-design/icons';
 import { chatApi, formatBytes, type ChatMessage } from '../api/chat';
-import { callLine, timeLabel } from './utils';
+import { PersonAvatar } from './Avatar';
+import { callLine, stampLabel, timeLabel } from './utils';
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong');
 
-function ImageAttachment({ m }: { m: ChatMessage }) {
+export function ImageAttachment({ m }: { m: ChatMessage }) {
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -20,7 +21,7 @@ function ImageAttachment({ m }: { m: ChatMessage }) {
     : <div className="chat-media-skeleton" aria-busy="true" />;
 }
 
-function VideoAttachment({ m }: { m: ChatMessage }) {
+export function VideoAttachment({ m }: { m: ChatMessage }) {
   const [url, setUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const load = async () => {
@@ -37,7 +38,7 @@ function VideoAttachment({ m }: { m: ChatMessage }) {
   );
 }
 
-function FileCard({ m }: { m: ChatMessage }) {
+export function FileCard({ m }: { m: ChatMessage }) {
   const a = m.attachment!;
   const [busy, setBusy] = useState(false);
   const open = async () => {
@@ -55,8 +56,8 @@ function FileCard({ m }: { m: ChatMessage }) {
   );
 }
 
-export default function MessageBubble({ m, meId, isGroup, canDelete, onDelete, showSender }: {
-  m: ChatMessage; meId: string | null; isGroup: boolean; canDelete: boolean; onDelete: (m: ChatMessage) => void; showSender: boolean;
+export default function MessageBubble({ m, meId, canDelete, onDelete, showHeader }: {
+  m: ChatMessage; meId: string | null; canDelete: boolean; onDelete: (m: ChatMessage) => void; showHeader: boolean;
 }) {
   if (m.kind === 'system') return <div className="chat-system"><span>{m.body}</span></div>;
   if (m.kind === 'call') {
@@ -70,26 +71,32 @@ export default function MessageBubble({ m, meId, isGroup, canDelete, onDelete, s
     );
   }
   const mine = m.senderId === meId;
-  if (m.deleted) {
-    return <div className={`chat-row${mine ? ' is-mine' : ''}`}><div className="chat-bubble is-deleted">This message was deleted</div></div>;
-  }
   const a = m.attachment;
   return (
-    <div className={`chat-row${mine ? ' is-mine' : ''}`}>
-      <div className={`chat-bubble${a && a.kind !== 'file' ? ' has-media' : ''}`}>
-        {isGroup && !mine && showSender && <div className="chat-sender">{m.senderName}</div>}
-        {a?.kind === 'image' && <ImageAttachment m={m} />}
-        {a?.kind === 'video' && <VideoAttachment m={m} />}
-        {a?.kind === 'file' && <FileCard m={m} />}
-        {m.body && <div className="chat-text">{m.body}</div>}
-        <div className="chat-meta">
-          <span>{timeLabel(m.createdAt)}</span>
-          {canDelete && (
-            <Popconfirm title="Delete this message for everyone?" okText="Delete" okButtonProps={{ danger: true }} onConfirm={() => onDelete(m)}>
-              <button type="button" className="chat-del" aria-label="Delete message"><DeleteOutlined /></button>
-            </Popconfirm>
-          )}
-        </div>
+    <div className={`tm-row${mine ? ' is-mine' : ''}${showHeader ? ' has-head' : ''}`}>
+      {!mine && <div className="tm-avatar-slot">{showHeader && <PersonAvatar name={m.senderName} size={32} />}</div>}
+      <div className="tm-col">
+        {showHeader && (
+          <div className="tm-head">
+            {!mine && <strong>{m.senderName}</strong>}
+            <span>{stampLabel(m.createdAt)}</span>
+          </div>
+        )}
+        {m.deleted ? (
+          <div className="tm-bubble is-deleted">This message was deleted</div>
+        ) : (
+          <div className={`tm-bubble${a && a.kind !== 'file' ? ' has-media' : ''}`} title={new Date(m.createdAt).toLocaleString('en-IN')}>
+            {a?.kind === 'image' && <ImageAttachment m={m} />}
+            {a?.kind === 'video' && <VideoAttachment m={m} />}
+            {a?.kind === 'file' && <FileCard m={m} />}
+            {m.body && <div className="chat-text">{m.body}</div>}
+            {canDelete && (
+              <Popconfirm title="Delete this message for everyone?" okText="Delete" okButtonProps={{ danger: true }} onConfirm={() => onDelete(m)}>
+                <button type="button" className="tm-del" aria-label="Delete message"><DeleteOutlined /></button>
+              </Popconfirm>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

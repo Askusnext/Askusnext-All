@@ -427,16 +427,15 @@ body.ws-app .dash-kpi-value { font-weight: 800; letter-spacing: -.03em; }
 .board-col-head b { min-width: 26px; padding: 2px 9px; border-radius: 999px; background: color-mix(in srgb, var(--col) 16%, #fff); border: 1px solid color-mix(in srgb, var(--col) 38%, transparent); text-align: center; font-size: 12px; font-weight: 800; color: color-mix(in srgb, var(--col) 65%, #0f172a); }
 .board-col-hint { font-weight: 600; font-size: 11px; color: color-mix(in srgb, var(--col) 70%, #64748b); }
 .board-col-body { display: flex; flex-direction: column; gap: 10px; flex: 1; }
-.board-card { position: relative; padding: 14px 14px 12px 16px; border-radius: 16px; background: #fff; border: 1px solid #e9edf3; cursor: grab; box-shadow: 0 1px 2px rgba(15,23,42,.05); transition: transform .14s ease, box-shadow .14s ease; overflow: hidden; }
-.board-card::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 4px; background: #94a3b8; }
-.board-card.prio-critical::before { background: #db2777; } .board-card.prio-high::before { background: #dc2626; }
-.board-card.prio-medium::before { background: #f59e0b; } .board-card.prio-low::before { background: #16a34a; }
+.board-card { position: relative; padding: 14px 14px 12px 18px; border-radius: 16px; background: linear-gradient(135deg, color-mix(in srgb, var(--col) 16%, #fff), color-mix(in srgb, var(--col) 6%, #fff)); border: 1px solid color-mix(in srgb, var(--col) 35%, #e9edf3); cursor: grab; box-shadow: 0 1px 2px rgba(15,23,42,.05); transition: transform .14s ease, box-shadow .14s ease; overflow: hidden; }
+/* The whole card wears its status colour; priority is shown by the pill at the bottom. */
+.board-card::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 6px; background: var(--col); }
 .board-card:hover { transform: translateY(-2px); box-shadow: 0 14px 26px -16px rgba(15,23,42,.35); }
 .board-card:focus-visible { outline: 3px solid #6366f1; outline-offset: 2px; }
 .board-card.is-dragging { opacity: .4; }
-.board-card-status { display: inline-flex; align-items: center; gap: 5px; margin-bottom: 7px; padding: 2px 9px 2px 7px; border-radius: 999px; background: color-mix(in srgb, var(--col) 15%, #fff); color: color-mix(in srgb, var(--col) 60%, #0f172a); font-size: 10px; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; }
+.board-card-status { display: inline-flex; align-items: center; gap: 5px; margin-bottom: 7px; padding: 2px 9px 2px 7px; border-radius: 999px; background: color-mix(in srgb, var(--col) 24%, #fff); color: color-mix(in srgb, var(--col) 60%, #0f172a); font-size: 10px; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; }
 .board-card-status i { width: 6px; height: 6px; border-radius: 50%; background: var(--col); }
-.board-card-meta { display: flex; justify-content: space-between; gap: 6px; font-size: 11px; font-weight: 600; color: #94a3b8; margin-bottom: 4px; }
+.board-card-meta { display: flex; justify-content: space-between; gap: 6px; font-size: 11px; font-weight: 700; color: color-mix(in srgb, var(--col) 45%, #64748b); margin-bottom: 4px; }
 .board-card-title { font-size: 13.5px; font-weight: 800; color: #0b1220; line-height: 1.4; margin-bottom: 4px; }
 .board-card-sub { font-size: 12px; color: #64748b; margin-bottom: 8px; }
 .board-card-expiry { display: inline-block; margin-bottom: 8px; padding: 2px 8px; border-radius: 999px; background: #fff7ed; color: #c2410c; font-size: 11px; font-weight: 700; }

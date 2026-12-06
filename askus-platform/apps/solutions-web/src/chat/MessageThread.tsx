@@ -84,7 +84,6 @@ export default function MessageThread({ conversation, registerAppend }: { conver
     catch (e) { toast.error(errText(e)); }
   };
 
-  const isGroup = conversation.kind === 'group';
   return (
     <div className="chat-messages" ref={box} onScroll={onScroll}>
       {loading && <div className="chat-loading"><Spin size="small" /></div>}
@@ -92,11 +91,12 @@ export default function MessageThread({ conversation, registerAppend }: { conver
       {messages.map((m, i) => {
         const prev = messages[i - 1];
         const newDay = !prev || new Date(prev.createdAt).toDateString() !== new Date(m.createdAt).toDateString();
-        const showSender = newDay || prev.senderId !== m.senderId || prev.kind !== 'text' && prev.kind !== 'file';
+        const gapMs = prev ? new Date(m.createdAt).getTime() - new Date(prev.createdAt).getTime() : Infinity;
+        const showHeader = newDay || prev.senderId !== m.senderId || (prev.kind !== 'text' && prev.kind !== 'file') || gapMs > 5 * 60_000;
         return (
           <div key={m.id}>
             {newDay && <div className="chat-day"><span>{dayLabel(m.createdAt)}</span></div>}
-            <MessageBubble m={m} meId={meId} isGroup={isGroup} showSender={showSender}
+            <MessageBubble m={m} meId={meId} showHeader={showHeader}
               canDelete={m.kind !== 'system' && m.kind !== 'call' && !m.deleted && (m.senderId === meId || isAdminRole(role))} onDelete={remove} />
           </div>
         );

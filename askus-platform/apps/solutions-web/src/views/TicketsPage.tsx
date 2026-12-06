@@ -7,7 +7,7 @@ import { useTickets } from '../hooks';
 import { apiClient } from '../api/api';
 import { isAdminRole } from '../access';
 import { useAppSelector } from '../store';
-import { StatusBadge, PriorityTag, ExpiryTag, STATUS_OPTIONS } from '../components/shared';
+import { StatusBadge, PriorityTag, ExpiryTag, STATUS_OPTIONS, STATUS_COLOR } from '../components/shared';
 import type { TicketStatus, Priority } from '../types';
 import DeleteWorkItemButton from '../components/DeleteWorkItemButton';
 import NewWorkItemButton from '../components/NewWorkItemButton';
@@ -112,10 +112,13 @@ export default function TicketsPage() {
               </tr>
             </thead>
             <tbody>
-              {(data?.data ?? []).map(t => (
-                <tr key={t.id} style={{ borderBottom:'1px solid #f0f0f0', cursor:'pointer' }}
-                  onMouseEnter={e => (e.currentTarget as HTMLTableRowElement).style.background='#fafafa'}
-                  onMouseLeave={e => (e.currentTarget as HTMLTableRowElement).style.background=''}
+              {(data?.data ?? []).map(t => {
+                const tone = STATUS_COLOR[t.status as TicketStatus] ?? '#94a3b8';
+                const tint = `${tone}12`;
+                return (
+                <tr key={t.id} style={{ borderBottom:'1px solid #f0f0f0', borderLeft:`6px solid ${tone}`, background: tint, cursor:'pointer' }}
+                  onMouseEnter={e => (e.currentTarget as HTMLTableRowElement).style.background=`${tone}26`}
+                  onMouseLeave={e => (e.currentTarget as HTMLTableRowElement).style.background=tint}
                   onClick={() => navigate(`/tickets/${t.id}`)}>
                   <td style={{ padding:'10px 14px' }}>
                     <span style={{ color:'#1d4ed8', fontWeight:800, fontSize:12 }}>{t.ticketNumber}</span>
@@ -141,7 +144,8 @@ export default function TicketsPage() {
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
           </div>

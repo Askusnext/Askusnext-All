@@ -17,7 +17,7 @@ export function Pill({ color, children }: { color: string; children: ReactNode }
 }
 
 // ── Status badge ─────────────────────────────────────────────────────────────
-const STATUS_COLOR: Record<TicketStatus, string> = {
+export const STATUS_COLOR: Record<TicketStatus, string> = {
   Open: '#2563eb', InProgress: '#ea580c', AwaitingResponse: '#ca8a04', Resolved: '#0d9488', Closed: '#16a34a', Reopened: '#dc2626',
 };
 const STATUS_LABEL: Record<TicketStatus, string> = {

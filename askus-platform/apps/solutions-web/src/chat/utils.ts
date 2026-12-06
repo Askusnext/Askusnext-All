@@ -59,3 +59,17 @@ export function listStamp(iso: string, now = new Date()): string {
   const d = new Date(iso);
   return sameDay(d, now) ? timeLabel(iso) : dayLabel(iso, now);
 }
+
+const PALETTE = ['#5b5fc7', '#0f6cbd', '#038387', '#8764b8', '#c239b3', '#ca5010', '#498205', '#b4009e', '#3a96dd', '#986f0b'];
+/** A steady colour per person, so the same name always gets the same avatar. */
+export function avatarColor(name: string): string {
+  let h = 0;
+  for (const ch of name || '?') h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return PALETTE[h % PALETTE.length];
+}
+
+/** The line above a message: the time today, otherwise "Yesterday 4:35 pm" or "Tue, 2 Dec 3:50 pm". */
+export function stampLabel(iso: string, now = new Date()): string {
+  const d = new Date(iso);
+  return sameDay(d, now) ? timeLabel(iso) : `${dayLabel(iso, now)} ${timeLabel(iso)}`;
+}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, Input, Progress, message as toast } from 'antd';
-import { CloseCircleFilled, PaperClipOutlined, SendOutlined } from '@ant-design/icons';
+import { Input, Popover, Progress, message as toast } from 'antd';
+import { CloseCircleFilled, PaperClipOutlined, SendOutlined, SmileOutlined } from '@ant-design/icons';
 import { ATTACH_ACCEPT, checkAttachment, chatApi, formatBytes, sendFile, type ChatMessage } from '../api/chat';
 import { useChat } from './ChatProvider';
 
@@ -9,8 +9,10 @@ interface Pending { key: string; file: File; progress: number; state: 'ready' | 
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong');
 let counter = 0;
 
-export default function Composer({ conversationId, onSent, incoming }: {
-  conversationId: string; onSent: (m: ChatMessage) => void; incoming: { n: number; files: File[] } | null;
+const EMOJIS = ['😀', '😂', '😊', '😍', '🙂', '😉', '😎', '🤔', '😅', '😢', '😡', '🙏', '👍', '👎', '👏', '🙌', '💪', '🎉', '🔥', '✅', '❌', '⚠️', '❤️', '💯', '👌', '🤝', '👋', '😴', '🤗', '😇', '🥳', '😬'];
+
+export default function Composer({ conversationId, onSent, incoming, suggestions = [] }: {
+  conversationId: string; onSent: (m: ChatMessage) => void; incoming: { n: number; files: File[] } | null; suggestions?: string[];
 }) {
   const { sendTyping } = useChat();
   const [text, setText] = useState('');
@@ -18,6 +20,8 @@ export default function Composer({ conversationId, onSent, incoming }: {
   const [busy, setBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const lastTyping = useRef(0);
+  const area = useRef<HTMLTextAreaElement | null>(null);
+  const [emojiOpen, setEmojiOpen] = useState(false);
 
   useEffect(() => { setText(''); setPending([]); }, [conversationId]);
 
@@ -63,14 +67,36 @@ export default function Composer({ conversationId, onSent, incoming }: {
     } finally { setBusy(false); }
   };
 
+  const quick = async (reply: string) => {
+    try { onSent(await chatApi.send(conversationId, { body: reply })); } catch (e) { toast.error(errText(e)); }
+  };
+
+  const addEmoji = (emoji: string) => {
+    setText((t) => `${t}${emoji}`);
+    setEmojiOpen(false);
+    area.current?.focus();
+  };
+
   const onChange = (v: string) => {
     setText(v);
     const now = Date.now();
     if (v && now - lastTyping.current > 2000) { lastTyping.current = now; sendTyping(conversationId); }
   };
 
+  const emojiGrid = (
+    <div className="chat-emoji-grid" role="listbox" aria-label="Emoji">
+      {EMOJIS.map((e) => <button key={e} type="button" onClick={() => addEmoji(e)} aria-label={`Insert ${e}`}>{e}</button>)}
+    </div>
+  );
+  const canSend = Boolean(text.trim()) || pending.length > 0;
+
   return (
     <div className="chat-composer">
+      {suggestions.length > 0 && pending.length === 0 && !text && (
+        <div className="chat-quick" aria-label="Quick replies">
+          {suggestions.map((s) => <button key={s} type="button" onClick={() => void quick(s)}>{s}</button>)}
+        </div>
+      )}
       {pending.length > 0 && (
         <div className="chat-pending">
           {pending.map((p) => (
@@ -83,12 +109,12 @@ export default function Composer({ conversationId, onSent, incoming }: {
           ))}
         </div>
       )}
-      <div className="chat-compose-row">
+      <div className="chat-compose-box">
         <input ref={fileInput} type="file" accept={ATTACH_ACCEPT} multiple hidden aria-label="Attach files"
           onChange={(e) => { addFiles(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
-        <Button shape="circle" icon={<PaperClipOutlined />} onClick={() => fileInput.current?.click()} aria-label="Attach a picture, video, PDF or Word file" />
         <Input.TextArea
-          value={text} autoSize={{ minRows: 1, maxRows: 6 }} maxLength={4000} placeholder="Type a message" aria-label="Message"
+          ref={(r) => { area.current = r?.resizableTextArea?.textArea ?? null; }}
+          variant="borderless" value={text} autoSize={{ minRows: 1, maxRows: 6 }} maxLength={4000} placeholder="Type a message" aria-label="Message"
           onChange={(e) => onChange(e.target.value)}
           onPressEnter={(e) => { if (!e.shiftKey) { e.preventDefault(); void send(); } }}
           onPaste={(e) => {
@@ -96,7 +122,13 @@ export default function Composer({ conversationId, onSent, incoming }: {
             if (files.length) { e.preventDefault(); addFiles(files); }
           }}
         />
-        <Button type="primary" shape="circle" icon={<SendOutlined />} onClick={() => void send()} loading={busy} aria-label="Send" disabled={!text.trim() && pending.length === 0} />
+        <div className="chat-tools">
+          <Popover content={emojiGrid} trigger="click" open={emojiOpen} onOpenChange={setEmojiOpen} placement="topRight" arrow={false} overlayClassName="chat-emoji-pop">
+            <button type="button" className="chat-tool" aria-label="Emoji"><SmileOutlined /></button>
+          </Popover>
+          <button type="button" className="chat-tool" onClick={() => fileInput.current?.click()} aria-label="Attach a picture, video, PDF or Word file"><PaperClipOutlined /></button>
+          <button type="button" className="chat-tool is-send" onClick={() => void send()} disabled={!canSend || busy} aria-label="Send"><SendOutlined /></button>
+        </div>
       </div>
     </div>
   );
