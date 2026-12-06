@@ -329,7 +329,7 @@ function DayModal({ detail, onClose, onChanged, onAdd }: { detail: Detail | null
             <Card key={m.id} size="small" title={<>{m.title} {m.private && <Tag>private</Tag>}</>} extra={<Tag color={m.source === 'synced' ? 'geekblue' : 'cyan'}>{m.source}</Tag>}>
               <div>{timeOf(m.start)} – {timeOf(m.end)} IST</div>
               {m.attendees.length > 0 && <div style={{ marginTop: 4 }}><Typography.Text type="secondary">With: </Typography.Text>{m.attendees.map((a) => a.name || a.email).join(', ')}</div>}
-              <Space style={{ marginTop: 8 }}>
+              <Space style={{ marginTop: 8 }} size={[8, 8]} wrap>
                 {m.meetingLink && (
                   <Button size="small" type="primary" icon={<VideoCameraOutlined />} href={m.meetingLink} target="_blank" rel="noopener noreferrer">
                     {/meet\.google\.com/i.test(m.meetingLink) ? 'Join Google Meet' : 'Join'}

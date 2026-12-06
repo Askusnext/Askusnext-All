@@ -297,6 +297,7 @@ export default function UserManagementPage() {
       title: 'Name',
       dataIndex: 'name',
       key: 'name',
+      width: 200,
       render: (name: string, u) => (
         <Space direction="vertical" size={0}>
           <Text strong>{name}</Text>
@@ -306,18 +307,20 @@ export default function UserManagementPage() {
         </Space>
       ),
     },
-    { title: 'Age', dataIndex: 'age', key: 'age', render: (age?: number | null) => age ?? <Text type="secondary">—</Text> },
-    { title: 'Email', dataIndex: 'email', key: 'email' },
-    { title: 'Mobile', dataIndex: 'mobile', key: 'mobile' },
+    { title: 'Age', dataIndex: 'age', key: 'age', width: 64, render: (age?: number | null) => age ?? <Text type="secondary">—</Text> },
+    { title: 'Email', dataIndex: 'email', key: 'email', width: 250 },
+    { title: 'Mobile', dataIndex: 'mobile', key: 'mobile', width: 145 },
     {
       title: 'PAN',
       key: 'pan',
+      width: 110,
       render: (_, u) => u.panMasked ?? <Text type="secondary">—</Text>,
     },
     {
       title: 'Role',
       dataIndex: 'role',
       key: 'role',
+      width: 140,
       filters: ROLE_OPTIONS.map(r => ({ text: r.label, value: r.value })),
       onFilter: (value, record) => record.role === value,
       render: (role: UserRole) => <Tag color={ROLE_COLORS[role]}>{roleLabel(role)}</Tag>,
@@ -326,6 +329,7 @@ export default function UserManagementPage() {
       ? [{
           title: 'Reports to',
           key: 'reportsTo',
+          width: 210,
           render: (_: unknown, u: ManagedUser) =>
             (u.role === 'Employee' || u.role === 'Agent') && u.approvalStatus !== 'PENDING' && u.isActive ? (
               <Select
@@ -344,6 +348,7 @@ export default function UserManagementPage() {
       title: 'Permissions',
       dataIndex: 'permissions',
       key: 'permissions',
+      width: 220,
       render: (permissions: string[] | undefined, u) =>
         u.role === 'Admin' || u.role === 'SuperAdmin'
           ? <Text type="secondary">Full access</Text>
@@ -355,17 +360,18 @@ export default function UserManagementPage() {
       title: 'Status',
       dataIndex: 'isActive',
       key: 'isActive',
+      width: 150,
       render: (isActive: boolean, u) => {
         if (u.approvalStatus === 'PENDING') return <Tag color="orange">{(u.role as string) === 'Customer' ? 'Access request' : 'Pending approval'}</Tag>;
         const isSuper = u.email?.toLowerCase() === SUPER_ADMIN_EMAIL;
         return (
-          <Space>
+          <Space wrap={false}>
             <Switch
               checked={isActive}
               disabled={isSuper}
               onChange={(next) => handleToggleActive(u, next)}
             />
-            <Text type={isActive ? 'success' : 'secondary'}>
+            <Text type={isActive ? 'success' : 'secondary'} style={{ whiteSpace: 'nowrap' }}>
               {isActive ? 'Active' : 'Inactive'}
             </Text>
           </Space>
@@ -375,6 +381,8 @@ export default function UserManagementPage() {
     {
       title: 'Actions',
       key: 'actions',
+      width: 150,
+      fixed: 'right' as const,
       render: (_, u) => (
         <Space>
           {u.approvalStatus === 'PENDING' && (isSuperAdmin || isRequest(u)) && (
@@ -443,6 +451,7 @@ export default function UserManagementPage() {
         loading={loading}
         columns={columns}
         dataSource={filtered}
+        scroll={{ x: 1500 }}
         pagination={{ pageSize: 10, showSizeChanger: false }}
       />
 
