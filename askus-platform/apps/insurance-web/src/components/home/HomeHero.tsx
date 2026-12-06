@@ -1,53 +1,85 @@
-import { ArrowRight } from 'lucide-react'
+'use client'
+
+import { motion, useReducedMotion } from 'framer-motion'
+import { ArrowRight, Bike, CarFront, CarTaxiFront, FileText, HeartPulse, Search, ShieldCheck, Truck } from 'lucide-react'
+import type { SyntheticEvent } from 'react'
 import { OFFLINE_CASHBACK } from '../../lib/offline'
 import { PRODUCTS, inr } from '../../lib/products'
-const cardCar = '/img/acko/card-car.webp'
-const cardAuto = '/img/stock/auto.webp'
-const cardCommercial = '/img/stock/commercial.webp'
-const cardBike = '/img/acko/card-bike.webp'
-const cardHealth = '/img/acko/card-health.webp'
-const cardTerm = '/img/acko/card-term.webp'
-const fileClaim = '/img/acko/icon-file-claim.webp'
-const trackClaim = '/img/acko/icon-track-claim.webp'
+import { EASE, Reveal } from '../nx/motion'
 
-/** Home page product tiles and claims. Clicks on [data-product] / [data-service] are handled by App. */
+/** Home page product tiles and claims. Clicks on [data-product] / [data-service] are handled by App.
+ *  Photos live in /public/img/photos (see docs/insurance-media-prompts.md). Until a photo exists the tile shows a
+ *  tinted gradient with a clean icon, so nothing ever looks broken. */
 
-const TILES: Record<string, { img: string; tint: string }> = {
-  car: { img: cardCar, tint: '#e9f0fb' },
-  bike: { img: cardBike, tint: '#e9f5ee' },
-  auto: { img: cardAuto, tint: '#fdf3e0' },
-  commercial: { img: cardCommercial, tint: '#edf0f5' },
-  health: { img: cardHealth, tint: '#fdeef1' },
-  term: { img: cardTerm, tint: '#f2eefb' },
+const ART: Record<string, { tint: string; Icon: typeof CarFront }> = {
+  car: { tint: 'var(--nx-tint-blue)', Icon: CarFront },
+  bike: { tint: 'var(--nx-tint-teal)', Icon: Bike },
+  auto: { tint: 'var(--nx-tint-amber)', Icon: CarTaxiFront },
+  commercial: { tint: 'var(--nx-tint-violet)', Icon: Truck },
+  health: { tint: 'var(--nx-tint-rose)', Icon: HeartPulse },
+  term: { tint: 'var(--nx-tint-violet)', Icon: ShieldCheck },
+}
+const hideIfMissing = (e: SyntheticEvent<HTMLImageElement>) => { e.currentTarget.style.display = 'none' }
+
+const MARQUEE = ['Car insurance', 'Bike insurance', 'Auto insurance', 'Commercial vehicles', 'Health cover', 'Term life cover', 'Claims help', 'Policy renewals']
+
+export function Marquee() {
+  const row = [...MARQUEE, ...MARQUEE]
+  return (
+    <div className="nx-marquee" aria-hidden>
+      <div className="nx-marquee-track">
+        {[0, 1].map((k) => (
+          <ul key={k}>
+            {row.map((t, i) => <li key={`${k}-${i}`}><svg viewBox="0 0 20 22" width="16" height="18"><path d="M10 1l8 3v6c0 6-4 9-8 11-4-2-8-5-8-11V4z" fill="currentColor" /></svg>{t}</li>)}
+          </ul>
+        ))}
+      </div>
+    </div>
+  )
 }
 
 export function ProductTiles() {
-  const photo = PRODUCTS.filter((p) => TILES[p.id])
+  const reduce = useReducedMotion()
+  const items = PRODUCTS.filter((p) => ART[p.id])
   return (
-    <section id="products" className="app-root scroll-mt-24" aria-labelledby="tiles-title">
-      <div className="mx-auto max-w-[1140px] px-4 py-12 sm:px-6 sm:py-16">
-        <h2 id="tiles-title" className="mb-0 text-2xl font-semibold tracking-tight text-zinc-900 sm:text-3xl">Choose the cover you need</h2>
-        <p className="mt-2 text-[15px] text-zinc-500">Pick a product to compare plans online or let our team handle it.</p>
-
-        <div className="mt-8 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
-          {photo.map((p) => (
-            <button key={p.id} type="button" data-product={p.id} className="group flex flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white text-left transition-all hover:-translate-y-0.5 hover:border-zinc-300 hover:shadow-[0_12px_30px_-12px_rgba(16,24,40,.22)]">
-              <span className="relative block h-36 sm:h-48 lg:h-56" style={{ background: TILES[p.id].tint }}>
-                <img src={TILES[p.id].img} alt="" loading="lazy" decoding="async" className="absolute bottom-0 right-0 h-full w-full object-contain object-bottom p-2 transition-transform duration-300 group-hover:scale-[1.03] sm:p-3" />
-              </span>
-              <span className="flex flex-1 flex-col p-3.5 sm:p-4">
-                <span className="text-[15px] font-semibold text-zinc-900 sm:text-base">{p.name}</span>
-                <span className="mt-0.5 text-[13px] text-zinc-500 sm:text-sm">{p.id === 'car' || p.id === 'bike' ? `Up to ${inr(OFFLINE_CASHBACK[p.id])} cashback` : p.tag}</span>
-                <span className="mt-3 flex items-center justify-between gap-2 text-xs text-zinc-600 sm:text-[13px]">
-                  <span>{p.startingAt ? <>From <b className="font-semibold text-zinc-900">{inr(p.startingAt)}*</b></> : 'Compare sample plans'}</span>
-                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-zinc-100 text-zinc-700 transition-colors group-hover:bg-indigo-600 group-hover:text-white"><ArrowRight size={15} /></span>
+    <section id="products" className="nx-section" aria-labelledby="tiles-title">
+      <div className="nx-wrap">
+        <Reveal>
+          <span className="nx-eyebrow">Choose your cover</span>
+          <h2 id="tiles-title" className="nx-h2">Protection for the things <span className="nx-accent">that matter most</span></h2>
+          <p className="nx-sub">Pick a product to compare plans online, or let our team handle it for you.</p>
+        </Reveal>
+        <div className="nx-grid">
+          {items.map((p, i) => {
+            const { Icon, tint } = ART[p.id]
+            return (
+              <motion.button
+                key={p.id}
+                type="button"
+                data-product={p.id}
+                className="nx-card"
+                initial={reduce ? false : { opacity: 0, y: 40 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, margin: '0px 0px -10% 0px' }}
+                transition={{ duration: 0.8, delay: (i % 3) * 0.1, ease: EASE }}
+              >
+                <span className="nx-card-art" style={{ background: tint }}>
+                  <span className="nx-card-ico" aria-hidden><Icon size={56} strokeWidth={1.3} /></span>
+                  <img src={`/img/photos/${p.id}.webp`} alt="" loading="lazy" decoding="async" onError={hideIfMissing} className="nx-card-photo" />
                 </span>
-              </span>
-            </button>
-          ))}
+                <span className="nx-card-body">
+                  <span className="nx-card-name">{p.name}</span>
+                  <span className="nx-card-tag">{p.id === 'car' || p.id === 'bike' ? `Up to ${inr(OFFLINE_CASHBACK[p.id] ?? 0)} cashback` : p.tag}</span>
+                  <span className="nx-card-foot">
+                    <span>{p.startingAt ? <>From <b>{inr(p.startingAt)}*</b></> : 'Compare sample plans'}</span>
+                    <span className="nx-go"><ArrowRight size={16} /></span>
+                  </span>
+                </span>
+              </motion.button>
+            )
+          })}
         </div>
-
-        <p className="mt-5 text-xs leading-relaxed text-zinc-400">*Starting third-party premium before 18% GST. Motor tiles show the lowest figure for the category; your actual premium depends on the vehicle, engine size and insurer.</p>
+        <p className="nx-fine">*Starting third-party premium before 18% GST. Motor tiles show the lowest figure for the category; your actual premium depends on the vehicle, engine size and insurer.</p>
       </div>
     </section>
   )
@@ -55,23 +87,28 @@ export function ProductTiles() {
 
 export function ClaimsBand() {
   const cards = [
-    { service: 'claim', title: 'File a new claim', text: 'Start a claim and our team will guide you through the documents.', img: fileClaim },
-    { service: 'track', title: 'Track an existing claim', text: 'Check where your claim stands and what happens next.', img: trackClaim },
+    { service: 'claim', title: 'File a new claim', text: 'Start a claim and our team will guide you through the documents.', img: '/img/photos/claim-file.webp', Icon: FileText },
+    { service: 'track', title: 'Track an existing claim', text: 'Check where your claim stands and what happens next.', img: '/img/photos/claim-track.webp', Icon: Search },
   ]
   return (
-    <section className="app-root" aria-labelledby="claims-title">
-      <div className="mx-auto max-w-[1140px] px-4 pb-12 sm:px-6 sm:pb-16">
-        <h2 id="claims-title" className="mb-0 text-xl font-semibold tracking-tight text-zinc-900 sm:text-2xl">Claims, made simple</h2>
-        <div className="mt-6 grid gap-3 sm:grid-cols-2 sm:gap-4">
-          {cards.map((c) => (
-            <button key={c.service} type="button" data-service={c.service} className="group relative flex min-h-[148px] items-stretch overflow-hidden rounded-2xl border border-zinc-200 bg-white text-left transition-colors hover:border-zinc-300">
-              <span className="relative z-10 flex flex-1 flex-col justify-center p-5 pr-2 sm:p-6">
-                <span className="text-base font-semibold text-zinc-900">{c.title}</span>
-                <span className="mt-1 max-w-[16rem] text-sm text-zinc-500">{c.text}</span>
-                <span className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-indigo-600">Get started <ArrowRight size={15} className="transition-transform group-hover:translate-x-0.5" /></span>
-              </span>
-              <img src={c.img} alt="" loading="lazy" decoding="async" className="absolute inset-y-0 right-0 h-full w-[55%] object-cover object-left" />
-            </button>
+    <section className="nx-section nx-claims" aria-labelledby="claims-title">
+      <div className="nx-wrap">
+        <Reveal><h2 id="claims-title" className="nx-h2 nx-h2-sm">Claims, made <span className="nx-accent">simple</span></h2></Reveal>
+        <div className="nx-claims-grid">
+          {cards.map((c, i) => (
+            <Reveal key={c.service} delay={i * 0.1}>
+              <button type="button" data-service={c.service} className="nx-claim">
+                <span className="nx-claim-text">
+                  <span className="nx-card-name">{c.title}</span>
+                  <span className="nx-card-tag">{c.text}</span>
+                  <span className="nx-link">Get started <ArrowRight size={15} /></span>
+                </span>
+                <span className="nx-claim-art" aria-hidden>
+                  <c.Icon size={44} strokeWidth={1.3} />
+                  <img src={c.img} alt="" loading="lazy" decoding="async" onError={hideIfMissing} />
+                </span>
+              </button>
+            </Reveal>
           ))}
         </div>
       </div>

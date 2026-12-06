@@ -11,13 +11,16 @@ import { DocRef } from './insurance.entities';
 import { MAX_UPLOAD_BYTES, RequestsService } from './requests.service';
 import { VehicleService } from './vehicle.service';
 
+const OFFLINE_PRODUCTS = ['car', 'bike', 'auto', 'commercial', 'health', 'term'] as const;
+type OfflineProduct = (typeof OFFLINE_PRODUCTS)[number];
+
 class DocRefDto implements DocRef {
   @IsString() @MaxLength(160) name: string;
   @IsInt() @Min(1) @Max(MAX_UPLOAD_BYTES) size: number;
   @IsString() @MaxLength(100) mimeType: string;
   @IsString() @MaxLength(200) key: string;
   @IsString() @MaxLength(10) format: string;
-  @IsOptional() @IsIn(['rc', 'policy']) kind?: 'rc' | 'policy';
+  @IsOptional() @IsIn(['rc', 'policy', 'id', 'income', 'medical']) kind?: 'rc' | 'policy' | 'id' | 'income' | 'medical';
 }
 
 /** Public address of this API (for the local file links). Set PUBLIC_API_URL when running behind a proxy. */
@@ -25,7 +28,7 @@ const apiBase = (req: Request) => process.env.PUBLIC_API_URL ?? `${req.protocol}
 
 class OfflineRequestDto {
   @IsUUID() id: string;
-  @IsIn(['car', 'bike']) vehicleType: 'car' | 'bike';
+  @IsIn(OFFLINE_PRODUCTS) vehicleType: OfflineProduct;
   @IsObject() applicant: Record<string, unknown>;
   @IsObject() vehicle: Record<string, unknown>;
   @IsObject() policy: Record<string, unknown>;

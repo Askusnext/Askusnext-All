@@ -10,7 +10,13 @@ import { StorageService } from '../storage/storage.service';
 import { DocRef, InsuranceRequest, RequestStatus } from './insurance.entities';
 
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
-const CASHBACK = { car: 500, bike: 300 } as const;
+/** Cashback is only promised on car and bike requests. The other products carry no cashback offer. */
+const CASHBACK: Partial<Record<string, number>> = { car: 500, bike: 300 };
+const VEHICLE_PRODUCTS = ['car', 'bike', 'auto', 'commercial'];
+const DETAIL_TEXT = ['dob', 'coverFor', 'memberAges', 'sumInsured', 'planType', 'smoker', 'existingInsurer', 'existingExpiry', 'hasPolicy', 'roomType',
+  'annualIncome', 'occupation', 'maritalStatus', 'dependents', 'coverAmount', 'coverTill', 'payout', 'premiumTerm', 'existingCover', 'nomineeRelation', 'conditionsNote'];
+const DETAIL_LISTS = ['members', 'conditions', 'riders'];
+const DOC_KINDS = ['rc', 'policy', 'id', 'income', 'medical'];
 const MOBILE = /^[6-9]\d{9}$/;
 const MIME: Record<string, string> = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
 const KEY = /^insurance\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/doc_\d\.(pdf|jpg|png|webp)$/i;
@@ -79,13 +85,13 @@ export class RequestsService {
       if (!KEY.test(d.key) || !d.key.startsWith(prefix)) throw new BadRequestException('A document reference is invalid.');
       return {
         name: str(d.name, 160), size: d.size, mimeType: str(d.mimeType, 100), key: d.key, format: str(d.format, 10),
-        ...(d.kind === 'rc' || d.kind === 'policy' ? { kind: d.kind } : {}),
+        ...(d.kind && DOC_KINDS.includes(d.kind) ? { kind: d.kind } : {}),
       };
     });
   }
 
   async createOffline(user: AuthUser, body: {
-    id: string; vehicleType: 'car' | 'bike'; applicant: Record<string, unknown>; vehicle: Record<string, unknown>;
+    id: string; vehicleType: 'car' | 'bike' | 'auto' | 'commercial' | 'health' | 'term'; applicant: Record<string, unknown>; vehicle: Record<string, unknown>;
     policy: Record<string, unknown>; plan: Record<string, unknown>; documents: DocRef[];
   }) {
     await this.requireVerifiedMobile(user.id);
@@ -99,16 +105,32 @@ export class RequestsService {
 
     const vehicleSrc = body.vehicle ?? {};
     const vehicle: Record<string, string | boolean> = {
-      ...pickStrings(vehicleSrc, ['regNumber', 'makeModel', 'variant', 'fuel', 'registrationDate', 'manufactureMonth']),
+      ...pickStrings(vehicleSrc, ['regNumber', 'makeModel', 'variant', 'fuel', 'registrationDate', 'manufactureMonth', 'category', 'gvw', 'permit', 'seats']),
       isNew: vehicleSrc.isNew === true,
     };
     const policy = pickStrings(body.policy ?? {}, ['policyType', 'expiredOver90', 'prevPolicyType', 'prevInsurer', 'prevExpiry', 'claimMade', 'ncb', 'ownerType', 'ownershipChanged']);
     const planSrc = body.plan ?? {};
     const list = (v: unknown) => (Array.isArray(v) ? v.slice(0, 30).map((x) => str(x, 80)).filter(Boolean) : []);
-    const plan = {
+    const plan: Record<string, unknown> = {
       insurers: list(planSrc.insurers), addons: list(planSrc.addons), ayushPay: planSrc.ayushPay === true,
       ...pickStrings(planSrc, ['preferredIdv', 'idvMode', 'exShowroom', 'accessoriesValue']),
     };
+    // Health and term have no vehicle: their answers (members, cover amount, nominee and so on) travel as plan.details.
+    if (!VEHICLE_PRODUCTS.includes(body.vehicleType)) {
+      const src = (planSrc.details ?? {}) as Record<string, unknown>;
+      const text: Record<string, string> = pickStrings(src, DETAIL_TEXT);
+      const details: Record<string, string | string[]> = { ...text };
+      for (const k of DETAIL_LISTS) details[k] = list(src[k]);
+      if (text.dob && !/^\d{4}-\d{2}-\d{2}$/.test(text.dob)) throw new BadRequestException('Enter a valid date of birth.');
+      if (body.vehicleType === 'term') {
+        const age = text.dob ? (Date.now() - Date.parse(text.dob)) / (365.25 * 86400000) : NaN;
+        if (!(age >= 18 && age <= 70)) throw new BadRequestException('Term cover is available for ages 18 to 70.');
+        if (!text.coverAmount) throw new BadRequestException('Choose the cover amount you want.');
+      } else if (!text.sumInsured) {
+        throw new BadRequestException('Choose the sum insured you want.');
+      }
+      plan.details = details;
+    }
 
     const saved = await this.requests.save(
       this.requests.create({
@@ -117,7 +139,7 @@ export class RequestsService {
         kind: 'offline',
         status: 'new',
         vehicleType: body.vehicleType,
-        cashbackUpTo: CASHBACK[body.vehicleType],
+        cashbackUpTo: CASHBACK[body.vehicleType] ?? null,
         applicant, vehicle, policy, plan,
         documents: this.cleanDocs(body.documents, user.id, body.id),
       }),

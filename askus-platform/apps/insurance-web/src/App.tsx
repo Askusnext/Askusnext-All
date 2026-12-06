@@ -7,15 +7,21 @@ import Ic from './components/Ic'
 import JourneyModal from './components/JourneyModal'
 import ModeChoice from './components/ModeChoice'
 import OfflineModal from './components/OfflineModal'
+import OfflineLife from './components/OfflineLife'
+import { isVehicle } from './lib/offlineConsts'
 import type { OfflineType } from './lib/offline'
 import Modal from './components/Modal'
-import { ClaimsBand, ProductTiles } from './components/home/HomeHero'
+import { ClaimsBand, Marquee, ProductTiles } from './components/home/HomeHero'
+import Hero from './components/nx/Hero'
+import LoadingScreen from './components/nx/LoadingScreen'
+import { AutoReveal, SmoothScroll } from './components/nx/motion'
+import ThemeToggle from './components/nx/ThemeToggle'
 import { useAuth } from './context/AuthContext'
 import { inr, PRODUCTS, type Product } from './lib/products'
 
 const TOP_LEVEL = new Set(['car', 'bike', 'auto', 'commercial'])
 /** Products that offer an Online / Offline choice. */
-const HAS_OFFLINE = new Set(['car', 'bike'])
+const HAS_OFFLINE = new Set(['car', 'bike', 'auto', 'commercial', 'health', 'term'])
 const GROUPS = ['Motor Insurance', 'Health Insurance', 'Term Insurance']
 const REVIEWS = [
   { name: 'Look beyond the premium', quote: 'Compare exclusions, waiting periods, deductibles and renewal conditions alongside the price.', question: 'What should I check in my insurance cover?' },
@@ -69,7 +75,7 @@ export default function App() {
   useEffect(() => {
     if (process.env.NODE_ENV === 'production') return
     const q = new URLSearchParams(location.search).get('offline')
-    if (q === 'car' || q === 'bike') setOffline(q)
+    if (q && HAS_OFFLINE.has(q)) setOffline(q as OfflineType)
   }, [])
   const [note, setNote] = useState<{ title: string; text: string } | null>(null)
   const [reviewIndex, setReviewIndex] = useState(0)
@@ -177,11 +183,15 @@ export default function App() {
 
   return (
     <div onClick={onClick}>
+      <LoadingScreen />
+      <SmoothScroll />
+      <AutoReveal />
+      <div className="nx-root">
       <a className="skip-link" href="#main">Skip to main content</a>
           <header className="header">
             <div className="container header-inner">
               <a className="brand" href="#"
-                ><span><b>Askus</b> Insurance</span><small>WE ARE HAPPY TO HELP YOU</small></a
+                ><span><svg viewBox="0 0 24 28" width="26" height="30" aria-hidden style={{ width: 26, height: 30 }}><path d="M12 1.5l9.5 3.4v7.4c0 6-4.2 10.2-9.5 12.7C6.700 22.500 2.500 18.300 2.500 12.300V4.900z" fill="#2f5bff" /><path d="M7.500 13.200l3.200 3.200 5.800-6.600" fill="none" stroke="#ffd36b" strokeWidth="2.600" strokeLinecap="round" strokeLinejoin="round" /></svg><span><b>Askus</b> Insurance</span></span><small>WE ARE HAPPY TO HELP YOU</small></a
               >
               <button
                 className="icon-button mobile-toggle"
@@ -230,6 +240,7 @@ export default function App() {
                 </div>
               </nav>
               <div className="header-actions">
+                <ThemeToggle />
                 <div className="nav-item">
                   <button
                     className="expert-button"
@@ -253,6 +264,8 @@ export default function App() {
             </div>
           </header>
           <main id="main" tabIndex={-1}>
+            <Hero />
+            <Marquee />
             <ProductTiles />
             <ClaimsBand />
             <section className="container cashback-section" id="cashback-offer" aria-labelledby="cashback-title">
@@ -402,8 +415,9 @@ export default function App() {
                   <small>Stored on this device only. No policy purchase is created.</small>
                 </div>
                 <img
-                  src="https://images.unsplash.com/photo-1450101499163-c8848c66ca85?auto=format&amp;fit=crop&amp;w=800&amp;q=80"
-                  alt="Reviewing financial documents at a desk"
+                  src="/img/photos/shortlist.webp"
+                  onError={(e) => { e.currentTarget.style.display = 'none' }}
+                  alt="Saved insurance plans on a phone"
                   loading="lazy" />
               </div>
             </section>
@@ -503,8 +517,9 @@ export default function App() {
             <section className="help-section" id="contact">
               <div className="container help-inner">
                 <img
-                  src="https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&amp;fit=crop&amp;w=400&amp;q=80"
-                  alt="A conversation about healthcare"
+                  src="/img/photos/help.webp"
+                  onError={(e) => { e.currentTarget.style.display = 'none' }}
+                  alt="A friendly agent ready to help"
                   loading="lazy" />
                 <div>
                   <span className="eyebrow">HERE WHEN YOU NEED US</span>
@@ -598,10 +613,11 @@ export default function App() {
           <button className="chat-launcher" data-action="chat" aria-label="Need help? Open insurance help">
             <Ic n="messages-square" /><span>Need help?</span>
           </button>
-          
+      </div>
+
       {authOpen && <AuthModal onClose={closeAuth} />}
       {choice && <ModeChoice product={choice} onClose={() => setChoice(null)} onOnline={() => { const c = choice; setChoice(null); openOnline(c) }} onOffline={() => startOffline(choice)} />}
-      {offline && <OfflineModal type={offline} onClose={() => setOffline(null)} />}
+      {offline && (isVehicle(offline) ? <OfflineModal type={offline} onClose={() => setOffline(null)} /> : <OfflineLife type={offline} onClose={() => setOffline(null)} />)}
       {journey && <JourneyModal product={journey} onClose={() => setJourney(null)} />}
       {note && (
         <Modal title={note.title} onClose={() => setNote(null)}>

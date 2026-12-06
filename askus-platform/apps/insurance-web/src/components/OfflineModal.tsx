@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, ArrowLeft, ArrowRight, Check, CheckCircle2, Copy, Headphones, HeartPulse, IdCard, ScrollText, ShieldCheck, Sparkles, UserRound, X } from 'lucide-react'
+import { AlertTriangle, Check, HeartPulse, IdCard, ScrollText, ShieldCheck, Sparkles, UserRound } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
-import { HELPLINE, inr } from '../lib/products'
+import { inr } from '../lib/products'
 import {
-  ADDON_OPTIONS, INSURERS, NCB_OPTIONS, OFFLINE_CASHBACK, PREV_POLICY_TYPES, emptyForm, normReg, submitOfflineRequest, validateStep,
-  type OfflineForm, type OfflineType,
+  ADDONS_BY, AUTO_USES, COMMERCIAL_CATEGORIES, GVW_OPTIONS, OFFLINE_META, PERMITS, INSURERS, NCB_OPTIONS, OFFLINE_CASHBACK, PREV_POLICY_TYPES, emptyForm, normReg, submitOfflineRequest, validateStep,
+  type OfflineForm, type VehicleType,
 } from '../lib/offline'
 import { scanDocument, warmUpReader, type ScanKind } from '../lib/ocr'
 import { prepareUpload } from '../lib/uploadFiles'
@@ -12,10 +12,9 @@ import type { PolicyFields, RcFields } from '../lib/rcParse'
 import { describeReg, formatReg, lookupVehicle } from '../lib/vehicle'
 import { Button, cn } from '../ui'
 import IdvCalculator from './offline/IdvCalculator'
-import OfferBar from './offline/OfferBar'
-import Stepper from './offline/Stepper'
+import OfflineShell, { OfflineDone } from './offline/Shell'
 import UploadCard, { type ScannedFile } from './offline/UploadCard'
-import { AutoTag, Chips, Group, Option, PlateInput, Progress, Question, Row, Segmented, Two, ctl, ctlArea, STEPS } from './offline/parts'
+import { AutoTag, Chips, Group, Option, PlateInput, Question, Row, Segmented, Two, ctl, ctlArea, STEPS } from './offline/parts'
 
 type Screen = 'entry' | 'details' | 'owner' | 'done'
 type Source = 'rc' | 'policy' | 'lookup'
@@ -26,16 +25,18 @@ const nextId = () => `f${++seq}`
 
 const Heading = ({ step, title, sub }: { step: number; title: string; sub: string }) => (
   <header className="mb-8" data-step={step + 1 + '/' + STEPS.length}>
-    <h1 tabIndex={-1} className="text-[22px] font-semibold leading-tight tracking-tight text-[#253858] outline-none sm:text-2xl">{title}</h1>
+    <h1 tabIndex={-1} data-step-title className="text-[22px] font-semibold leading-tight tracking-tight text-[#253858] outline-none sm:text-2xl">{title}</h1>
     <p className="mt-1.5 max-w-xl text-[15px] leading-relaxed text-zinc-500">{sub}</p>
   </header>
 )
 
-export default function OfflineModal({ type, onClose }: { type: OfflineType; onClose: () => void }) {
+export default function OfflineModal({ type, onClose }: { type: VehicleType; onClose: () => void }) {
   const { user } = useAuth()
-  const noun = type === 'car' ? 'Car' : 'Bike'
-  const vehicle = type === 'car' ? 'car' : 'bike'
-  const dlg = useRef<HTMLDialogElement>(null)
+  const meta = OFFLINE_META[type]
+  const vehicle = meta.noun
+  const noun = vehicle.charAt(0).toUpperCase() + vehicle.slice(1)
+  const plateEg = { car: 'KA12S 2367', bike: 'KA05 HN 4321', auto: 'KA01 AB 1234', commercial: 'KA01 AB 1234' }[type]
+  const modelEg = { car: 'Maruti Alto 800', bike: 'TVS Apache', auto: 'Bajaj RE Compact', commercial: 'Tata 407' }[type]
   const [screen, setScreen] = useState<Screen>('entry')
   const [usedVehicle, setUsedVehicle] = useState(false)
   const [f, setF] = useState<OfflineForm>(() => ({
@@ -57,14 +58,10 @@ export default function OfflineModal({ type, onClose }: { type: OfflineType; onC
   const [busy, setBusy] = useState(false)
   const [doneId, setDoneId] = useState<string | null>(null)
   const [looking, setLooking] = useState(false)
-  const [copied, setCopied] = useState(false)
   const reg = describeReg(f.regNumber)
 
   useEffect(() => {
-    const d = dlg.current!
-    d.showModal()
     warmUpReader() // start loading the document reader while the customer types the number
-    return () => d.close()
   }, [])
   // the form can open before sign-in has finished loading (e.g. from a link): fill the contact details once it has
   useEffect(() => {
@@ -79,10 +76,6 @@ export default function OfflineModal({ type, onClose }: { type: OfflineType; onC
     }
     if (Object.keys(add).length) { fRef.current = { ...cur, ...add }; setF((p) => ({ ...p, ...add })) }
   }, [user])
-  useEffect(() => {
-    dlg.current?.scrollTo({ top: 0 })
-    dlg.current?.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true })
-  }, [screen])
 
   const set = <K extends keyof OfflineForm>(k: K, v: OfflineForm[K]) => {
     touched.current.add(k)
@@ -93,7 +86,8 @@ export default function OfflineModal({ type, onClose }: { type: OfflineType; onC
   const go = (s: Screen) => { setError(null); setScreen(s) }
   const toggle = (k: 'addons', v: string) => set(k, f[k].includes(v) ? f[k].filter((x) => x !== v) : [...f[k], v])
   const step = screen === 'done' ? STEPS.length : ORDER.indexOf(screen)
-  const cashback = inr(OFFLINE_CASHBACK[type])
+  const cb = OFFLINE_CASHBACK[type]
+  const cashback = cb ? inr(cb) : undefined
 
   /**
    * Puts values read from documents into the form, except where the customer has typed something
@@ -187,7 +181,7 @@ export default function OfflineModal({ type, onClose }: { type: OfflineType; onC
   const fromSources = [...new Set(Object.values(auto))].map((s) => (s === 'rc' ? 'RC' : s === 'policy' ? 'policy' : 'vehicle records')).join(' and ')
 
   async function continueFromEntry() {
-    const bad = validateStep(1, f)
+    const bad = validateStep(1, f, type)
     if (bad) return setError(bad)
     if (!f.isNew && !rcFiles.length) return setError('Upload your RC (a photo or PDF) to continue.')
     if (reading) return setError('One moment, we are still reading your documents.')
@@ -203,7 +197,7 @@ export default function OfflineModal({ type, onClose }: { type: OfflineType; onC
   }
 
   async function submit() {
-    const bad = validateStep(3, f)
+    const bad = validateStep(3, f, type)
     if (bad) return setError(bad)
     if (!user) return setError('Please sign in to submit.')
     setError(null)
@@ -230,91 +224,34 @@ export default function OfflineModal({ type, onClose }: { type: OfflineType; onC
     setAuto((a) => { const n = { ...a }; delete n.address; delete n.city; delete n.pincode; return mode === 'rc' ? { ...n, address: 'rc', city: 'rc', pincode: 'rc' } : n })
   }
 
-  const stepErr = (n: number, next: Screen) => { const bad = validateStep(n, f); if (bad) setError(bad); else go(next) }
+  const stepErr = (n: number, next: Screen) => { const bad = validateStep(n, f, type); if (bad) setError(bad); else go(next) }
   const ref = doneId?.slice(0, 8).toUpperCase() ?? ''
   const hasRcAddress = !!(rcFound.address || rcFound.city || rcFound.pincode)
-  const addons = f.policyType === 'Comprehensive' ? ADDON_OPTIONS : ADDON_OPTIONS.filter((a) => a === 'Personal Accident Cover')
+  const addons = f.policyType === 'Comprehensive' ? ADDONS_BY[type] : ADDONS_BY[type].filter((a) => /Personal Accident|Legal Liability/.test(a))
 
-  const footer = screen !== 'done' && (
-    <div className="sticky bottom-0 z-10 border-t border-zinc-200 bg-white/95 backdrop-blur">
-      <div className="mx-auto max-w-[1080px] px-4 pb-[max(.75rem,env(safe-area-inset-bottom))] pt-3 sm:px-6 lg:pl-[calc(1.5rem+347px)]">
-        {error && <p role="alert" className="mb-3 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-800"><X size={16} className="mt-0.5 shrink-0" />{error}</p>}
-        <div className="flex gap-3">
-          {screen !== 'entry' && <button type="button" disabled={busy} onClick={() => go(ORDER[step - 1])} className="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-zinc-200 px-5 text-[15px] font-medium text-zinc-700 transition-colors hover:bg-zinc-300 disabled:opacity-50"><ArrowLeft size={16} />Back</button>}
-          <Button variant="primary" size="sm" loading={looking || busy} className="h-12 flex-1 text-[15px] sm:ml-auto sm:flex-none sm:px-8"
-            onClick={() => {
-              if (screen === 'entry') void continueFromEntry()
-              else if (screen === 'details') stepErr(2, 'owner')
-              else void submit()
-            }}>
-            {screen === 'entry' ? (looking ? 'Checking…' : reading ? 'Reading documents…' : 'Continue') : screen === 'details' ? 'Next' : busy ? 'Submitting…' : 'Submit request'}
-            {!(looking || busy) && <ArrowRight size={17} />}
-          </Button>
-        </div>
-      </div>
-    </div>
-  )
+  if (screen === 'done') return <OfflineDone type={type} name={f.name} mobile={f.mobile} reference={ref} cashback={cashback} onClose={onClose} />
+
+  const stepNames = ['Vehicle & documents', 'Vehicle & policy', 'IDV & owner']
+  const railSteps = [
+    { name: stepNames[0], lines: [f.isNew ? 'Brand-new vehicle' : formatReg(f.regNumber), rcFiles.length ? `${rcFiles.length} RC file${rcFiles.length > 1 ? 's' : ''} added` : false] },
+    { name: stepNames[1], lines: [f.makeModel, f.policyType] },
+    { name: stepNames[2], lines: [f.name] },
+  ]
+  const icons = [<IdCard size={20} key="a" />, <ShieldCheck size={20} key="b" />, <UserRound size={20} key="c" />]
 
   return (
-    <dialog ref={dlg} aria-label={`${noun} insurance, offline`} onCancel={(e) => { e.preventDefault(); onClose() }}
-      className="app-root pb-look m-0 h-dvh max-h-none w-full max-w-none flex-col overflow-y-auto overflow-x-hidden rounded-none border-0 bg-[#eaf0f8] p-0 text-[#253858] shadow-none [&[open]]:flex">
-      <header className="sticky top-0 z-20 border-b border-zinc-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-[1080px] items-center gap-4 px-4 sm:px-6">
-          <span className="flex items-center gap-2.5">
-            <span className="grid size-8 place-items-center rounded-lg bg-indigo-600 text-white"><ShieldCheck size={17} /></span>
-            <span className="text-sm font-semibold max-sm:hidden">Askus Insurance</span>
-          </span>
-          <div className="min-w-0 flex-1 lg:flex lg:justify-center">{screen !== 'done' && <Progress step={step} onJump={(i) => go(ORDER[i])} />}</div>
-          <a href={`tel:+91${HELPLINE}`} className="hidden h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium text-zinc-600 hover:bg-zinc-100 lg:inline-flex"><Headphones size={16} />{HELPLINE}</a>
-          <button type="button" aria-label="Close" onClick={onClose} className="grid size-10 place-items-center rounded-lg text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"><X size={20} /></button>
-        </div>
-        {screen !== 'done' && <OfferBar amount={cashback} vehicle={vehicle} step={step + 1} total={STEPS.length} />}
-      </header>
-
-      {screen === 'done' ? (
-        <main className="mx-auto w-full max-w-[640px] flex-1 px-4 py-12 sm:px-6 sm:py-16">
-          <div className="text-center">
-            <span className="mx-auto grid size-14 place-items-center rounded-full bg-emerald-50 text-emerald-600 ring-8 ring-emerald-50/50"><CheckCircle2 size={28} /></span>
-            <h1 tabIndex={-1} className="mt-6 text-3xl font-semibold tracking-tight outline-none">Request received{f.name.trim() ? `, ${f.name.trim().split(' ')[0]}` : ''}</h1>
-            <p className="mt-4 text-lg font-semibold leading-relaxed text-zinc-900 sm:text-xl">Your offline {vehicle} insurance request is with our team. We&apos;ll call {f.mobile} within 24 hours with exact quotes.</p>
-          </div>
-          <div className="mt-8 flex items-center justify-between gap-4 rounded-xl border border-zinc-200 bg-white p-4">
-            <div><p className="text-xs font-medium text-zinc-500">Reference</p><p className="mt-0.5 font-mono text-xl font-semibold tracking-wider">{ref}</p></div>
-            <Button size="sm" icon={copied ? Check : Copy} onClick={() => navigator.clipboard?.writeText(ref).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000) }, () => {})}>{copied ? 'Copied' : 'Copy'}</Button>
-          </div>
-          <section className="mt-6 rounded-xl border border-zinc-200 bg-white p-5">
-            <h2 className="mb-4 text-sm font-semibold">What happens next</h2>
-            <ol className="space-y-5">
-              {[['Our team reviews your request', 'We check your vehicle, policy history and documents.'], ['We call you with exact quotes', `Within 24 hours on ${f.mobile}.`], ['Your policy is issued', `You're eligible for up to ${cashback} cashback once it is confirmed.`]].map(([t, s], i) => (
-                <li key={t} className="relative flex gap-3.5">
-                  {i < 2 && <span className="absolute left-[11px] top-6 h-[calc(100%+.5rem)] w-px bg-zinc-200" />}
-                  <span className={cn('relative grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold', i === 0 ? 'bg-indigo-600 text-white' : 'bg-zinc-100 text-zinc-500')}>{i === 0 ? <Check size={13} strokeWidth={3} /> : i + 1}</span>
-                  <div><p className="text-sm font-medium text-zinc-900">{t}</p><p className="mt-0.5 text-sm text-zinc-500">{s}</p></div>
-                </li>
-              ))}
-            </ol>
-          </section>
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
-            <a href="/account#requests" className="inline-flex h-12 items-center justify-center rounded-lg bg-indigo-600 px-6 text-[15px] font-medium text-white hover:bg-indigo-700">Track in my account</a>
-            <Button className="h-12 px-6 text-[15px]" onClick={onClose}>Done</Button>
-          </div>
-        </main>
-      ) : (
-        <main className={cn('mx-auto w-full max-w-[1080px] flex-1 px-4 py-6 sm:px-6 sm:py-9', screen !== 'details' && 'lg:grid lg:grid-cols-[320px_minmax(0,1fr)] lg:items-start lg:gap-7')}>
-          {screen !== 'details' && <div className="max-lg:hidden lg:sticky lg:top-36"><Stepper step={step} f={f} cashback={cashback} onJump={(i) => go(ORDER[i])} /></div>}
-          <div className={cn(screen === 'details' ? 'contents' : 'min-w-0 overflow-hidden rounded-2xl border border-[#d3e0f3] bg-white shadow-[0_10px_30px_rgba(2,52,126,.08)]')}>
-            {screen !== 'details' && <div className="flex items-center gap-3 bg-[var(--pb-soft)] px-5 py-3.5 sm:px-7">
-              <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-indigo-600 text-white">{screen === 'entry' ? <IdCard size={18} /> : <UserRound size={18} />}</span>
-              <p className="min-w-0 truncate text-base font-semibold text-[#253858]">{screen === 'entry' ? 'Vehicle & documents' : 'IDV & owner details'}<span className="ml-2 text-sm font-normal text-[#5b6b85] max-sm:hidden">Step {step + 1} of {STEPS.length}</span></p>
-            </div>}
-            <div className={cn(screen === 'details' ? 'contents' : 'p-5 sm:p-7')}>
-
+    <OfflineShell type={type} steps={railSteps} step={step} onJump={(i) => go(ORDER[i])} onClose={onClose} cashback={cashback}
+      title={stepNames[step]} stepIcon={icons[step]} error={error} busy={looking || busy}
+      nextLabel={screen === 'entry' ? (looking ? 'Checking…' : reading ? 'Reading documents…' : 'Continue') : screen === 'details' ? 'Next' : busy ? 'Submitting…' : 'Submit request'}
+      onBack={() => go(ORDER[step - 1])}
+      onNext={() => { if (screen === 'entry') void continueFromEntry(); else if (screen === 'details') stepErr(2, 'owner'); else void submit() }}>
+      <div>
           {/* 1. Vehicle number + documents */}
           {screen === 'entry' && (
             <form onSubmit={(e) => { e.preventDefault(); void continueFromEntry() }}>
               <Heading step={0} title={`Insure your ${vehicle} in minutes`} sub="Enter your number and upload your RC. Our AI reads your documents and fills in the details for you." />
               {type === 'car' && <div className="mb-5"><Segmented label="Vehicle status" value={usedVehicle ? 'Used vehicle' : 'Existing vehicle'} options={['Existing vehicle', 'Used vehicle'] as const} onChange={(v) => setUsedVehicle(v === 'Used vehicle')} /></div>}
-              <PlateInput label={`${noun} number`} placeholder={`Enter ${vehicle} number, e.g. KA12S 2367`} value={f.regNumber} onChange={(v) => set('regNumber', formatReg(v))} disabled={f.isNew || looking} />
+              <PlateInput label={`${noun} number`} placeholder={`Enter ${vehicle} number, e.g. ${plateEg}`} value={f.regNumber} onChange={(v) => set('regNumber', formatReg(v))} disabled={f.isNew || looking} />
               <p className={cn('mt-3 min-h-5 text-sm', reg.ok ? 'font-medium text-emerald-700' : 'text-zinc-500')} aria-live="polite">
                 {f.isNew ? 'Registration number not needed for a new vehicle.' : f.regNumber ? (reg.ok ? `${reg.rto ? `${reg.rto} · ` : ''}${reg.state}${reg.complete ? '' : ' · keep typing…'}` : reg.hint) : 'Letters and numbers only. We format it as you type.'}
               </p>
@@ -363,9 +300,14 @@ export default function OfflineModal({ type, onClose }: { type: OfflineType; onC
                 <section aria-label="Vehicle details" className="pb-navy-panel bg-[var(--pb-navy)] p-5 text-white sm:p-7">
                   <Group title="Vehicle Details" hint={f.isNew ? 'Brand-new vehicle: no registration yet.' : undefined}>
                     {!f.isNew && <Row label="Registration number"><input className={ctl} value={formatReg(f.regNumber)} disabled readOnly /></Row>}
-                    <Row label="Make and model" badge={<AutoTag from={auto.makeModel} />}><input className={ctl} placeholder={type === 'car' ? 'e.g. Maruti Alto 800' : 'e.g. TVS Apache'} {...bind('makeModel')} /></Row>
+                    <Row label="Make and model" badge={<AutoTag from={auto.makeModel} />}><input className={ctl} placeholder={`e.g. ${modelEg}`} {...bind('makeModel')} /></Row>
                     <Row label="Variant" optional badge={<AutoTag from={auto.variant} />}><input className={ctl} placeholder="e.g. RTR 200 4V FI (200 CC)" {...bind('variant')} /></Row>
                     <Row label="Fuel type" badge={<AutoTag from={auto.fuel} />}><select className={ctl} value={f.fuel} onChange={(e) => set('fuel', e.target.value)}>{['Petrol', 'Diesel', 'CNG', 'Electric', 'LPG'].map((x) => <option key={x}>{x}</option>)}</select></Row>
+                    {type === 'auto' && <Row label="How is the auto used?"><select className={ctl} value={f.category} onChange={(e) => set('category', e.target.value)}><option value="">Select</option>{AUTO_USES.map((x) => <option key={x}>{x}</option>)}</select></Row>}
+                    {type === 'auto' && <Row label="Seating capacity" optional><input className={ctl} inputMode="numeric" maxLength={2} placeholder="e.g. 3" {...bind('seats')} /></Row>}
+                    {type === 'commercial' && <Row label="Vehicle category"><select className={ctl} value={f.category} onChange={(e) => set('category', e.target.value)}><option value="">Select</option>{COMMERCIAL_CATEGORIES.map((x) => <option key={x}>{x}</option>)}</select></Row>}
+                    {type === 'commercial' && <Row label="Gross vehicle weight" optional><select className={ctl} value={f.gvw} onChange={(e) => set('gvw', e.target.value)}><option value="">Select</option>{GVW_OPTIONS.map((x) => <option key={x}>{x}</option>)}</select></Row>}
+                    {(type === 'commercial' || type === 'auto') && <Row label="Permit" optional><select className={ctl} value={f.permit} onChange={(e) => set('permit', e.target.value)}><option value="">Select</option>{PERMITS.map((x) => <option key={x}>{x}</option>)}</select></Row>}
                     {!f.isNew && <Row label="Registration date" badge={<AutoTag from={auto.registrationDate} />}><input type="date" className={ctl} max={new Date().toISOString().slice(0, 10)} {...bind('registrationDate')} /></Row>}
                     {!f.isNew && <Row label="Manufacturing month" badge={<AutoTag from={auto.manufactureMonth} />}><input type="month" className={ctl} max={new Date().toISOString().slice(0, 7)} {...bind('manufactureMonth')} /></Row>}
                   </Group>
@@ -413,7 +355,7 @@ export default function OfflineModal({ type, onClose }: { type: OfflineType; onC
 
               <Group title="Add-ons" hint="Optional extras our team will include in your quotes.">
                 <div className="grid gap-2.5 sm:grid-cols-2">{addons.map((a) => <Option key={a} title={a} selected={f.addons.includes(a)} onToggle={() => toggle('addons', a)} />)}</div>
-                <button type="button" role="checkbox" aria-checked={f.ayushPay} onClick={() => set('ayushPay', !f.ayushPay)}
+                {(type === 'car' || type === 'bike') && <button type="button" role="checkbox" aria-checked={f.ayushPay} onClick={() => set('ayushPay', !f.ayushPay)}
                   className={cn('flex w-full items-start gap-3.5 rounded-xl border p-4 text-left transition-colors', f.ayushPay ? 'border-emerald-600 bg-emerald-50/60 ring-1 ring-emerald-600' : 'border-zinc-200 bg-white hover:border-zinc-300')}>
                   <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-700"><HeartPulse size={19} /></span>
                   <span className="min-w-0 flex-1">
@@ -421,7 +363,7 @@ export default function OfflineModal({ type, onClose }: { type: OfflineType; onC
                     <span className="mt-0.5 block text-xs text-zinc-500">0% interest loan for hospital bills up to ₹25,000, ₹1,000 cashback on medicines and tests, 24×7 doctor on video. Backed by IndusInd. Price confirmed by our team.</span>
                   </span>
                   <span className={cn('mt-1 grid size-5 shrink-0 place-items-center rounded-md border', f.ayushPay ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-zinc-300 bg-white')}>{f.ayushPay && <Check size={13} strokeWidth={3} />}</span>
-                </button>
+                </button>}
               </Group>
 
               <Group title="Owner" hint="As on the RC, so the policy and any claim match.">
@@ -440,7 +382,7 @@ export default function OfflineModal({ type, onClose }: { type: OfflineType; onC
                   <Row label="City" badge={<AutoTag from={auto.city} />}><input className={ctl} autoComplete="address-level2" {...bind('city')} /></Row>
                   <Row label="Pincode" badge={<AutoTag from={auto.pincode} />}><input className={ctl} inputMode="numeric" maxLength={6} autoComplete="postal-code" {...bind('pincode')} /></Row>
                 </Two>
-                <Question label={`Is the ${vehicle === 'car' ? 'car' : 'two-wheeler'} on loan?`}><Segmented label="On loan" value={f.onLoan} options={['No', 'Yes'] as const} onChange={(v) => set('onLoan', v)} /></Question>
+                <Question label={`Is the ${type === 'bike' ? 'two-wheeler' : vehicle} on loan?`}><Segmented label="On loan" value={f.onLoan} options={['No', 'Yes'] as const} onChange={(v) => set('onLoan', v)} /></Question>
               </Group>
 
               <section className="rounded-xl border border-zinc-200 bg-white p-5">
@@ -456,11 +398,7 @@ export default function OfflineModal({ type, onClose }: { type: OfflineType; onC
               <p className="text-xs text-zinc-400">Final premium, IDV and insurer are confirmed by our team before anything is issued. Nothing is charged on this form.</p>
             </div>
           )}
-            </div>
-          </div>
-        </main>
-      )}
-      {footer}
-    </dialog>
+      </div>
+    </OfflineShell>
   )
 }

@@ -3,8 +3,8 @@ import { uploadDocument, type UploadedDoc } from './storage'
 import { normMobile } from './validate'
 import { describeReg } from './vehicle'
 
-export { INSURERS, NCB_OPTIONS, OFFLINE_CASHBACK, PREV_POLICY_TYPES, type OfflineType } from './offlineConsts'
-import type { OfflineType } from './offlineConsts'
+export { INSURERS, NCB_OPTIONS, OFFLINE_CASHBACK, OFFLINE_META, PREV_POLICY_TYPES, VEHICLE_TYPES, isVehicle, type OfflineType, type VehicleType } from './offlineConsts'
+import type { OfflineType, VehicleType } from './offlineConsts'
 
 export type OfflineForm = {
   // step 1: vehicle number
@@ -13,6 +13,11 @@ export type OfflineForm = {
   // step 2: vehicle + previous policy
   makeModel: string
   variant: string
+  /** Auto and commercial vehicles: what the vehicle is used for, its weight, permit and seats. */
+  category: string
+  gvw: string
+  permit: string
+  seats: string
   fuel: string
   registrationDate: string
   manufactureMonth: string
@@ -51,7 +56,7 @@ export type OfflineForm = {
 
 export const emptyForm = (): OfflineForm => ({
   regNumber: '', isNew: false,
-  makeModel: '', variant: '', fuel: 'Petrol', registrationDate: '', manufactureMonth: '',
+  makeModel: '', variant: '', category: '', gvw: '', permit: '', seats: '', fuel: 'Petrol', registrationDate: '', manufactureMonth: '',
   policyType: 'Comprehensive', expiredOver90: 'No', prevPolicyType: '', prevInsurer: '', prevExpiry: '',
   claimMade: 'No', ncb: '0%', ownerType: 'Individual', ownershipChanged: 'No',
   insurers: [], addons: [], idv: '', exShowroom: '', accessoriesValue: '', idvMode: 'calc', ayushPay: false,
@@ -63,7 +68,7 @@ export const normReg = (v: string) => v.toUpperCase().replace(/[\s-]/g, '')
 /** Standard (KA12S2367 / KA12AB1234) and Bharat series (22BH1234AA) registration numbers. */
 export const validReg = (v: string) => /^[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{4}$/.test(v) || /^\d{2}BH\d{4}[A-Z]{1,2}$/.test(v)
 
-export function validateStep(step: number, f: OfflineForm): string | null {
+export function validateStep(step: number, f: OfflineForm, type: OfflineType = 'car'): string | null {
   const today = new Date().toISOString().slice(0, 10)
   if (step === 1) {
     if (f.isNew) return null
@@ -73,6 +78,7 @@ export function validateStep(step: number, f: OfflineForm): string | null {
   }
   if (step === 2) {
     if (f.makeModel.trim().length < 2) return 'Enter the vehicle make and model.'
+    if ((type === 'commercial' || type === 'auto') && !f.category) return type === 'auto' ? 'Choose how the auto is used.' : 'Choose the vehicle category.'
     if (!f.isNew) {
       if (!f.registrationDate || f.registrationDate > today) return 'Enter the registration date.'
       if (!f.manufactureMonth) return 'Enter the manufacturing month.'
@@ -97,9 +103,9 @@ export function validateStep(step: number, f: OfflineForm): string | null {
   return null
 }
 
-export type OfflineDoc = { kind: 'rc' | 'policy'; file: File }
+export type OfflineDoc = { kind: 'rc' | 'policy' | 'id' | 'income' | 'medical'; file: File }
 
-export async function submitOfflineRequest(type: OfflineType, f: OfflineForm, docs: OfflineDoc[]) {
+export async function submitOfflineRequest(type: VehicleType, f: OfflineForm, docs: OfflineDoc[]) {
   const requestId = crypto.randomUUID()
   const documents: (UploadedDoc & { kind: OfflineDoc['kind'] })[] = []
   for (const [i, d] of docs.entries()) documents.push({ ...(await uploadDocument(requestId, i, d.file)), kind: d.kind })
@@ -114,6 +120,7 @@ export async function submitOfflineRequest(type: OfflineType, f: OfflineForm, do
     vehicle: {
       isNew: f.isNew, regNumber: f.isNew ? '' : normReg(f.regNumber), makeModel: t(f.makeModel), variant: t(f.variant),
       fuel: f.fuel, registrationDate: f.registrationDate, manufactureMonth: f.manufactureMonth,
+      category: f.category, gvw: t(f.gvw), permit: f.permit, seats: f.seats,
     },
     policy: {
       policyType: f.policyType, expiredOver90: f.expiredOver90, prevPolicyType: f.prevPolicyType,
@@ -130,3 +137,17 @@ export async function submitOfflineRequest(type: OfflineType, f: OfflineForm, do
 }
 
 export const ADDON_OPTIONS = ['Zero Depreciation', '24x7 Roadside Assistance', 'Engine Protection Cover', 'Consumables', 'Personal Accident Cover']
+
+/** Add-ons offered for each kind of vehicle. */
+export const ADDONS_BY: Record<VehicleType, string[]> = {
+  car: ADDON_OPTIONS,
+  bike: ADDON_OPTIONS,
+  auto: ['Zero Depreciation', '24x7 Roadside Assistance', 'Legal Liability to Paid Driver', 'Personal Accident Cover'],
+  commercial: ['Legal Liability to Paid Driver', 'Personal Accident Cover', 'Zero Depreciation', '24x7 Roadside Assistance', 'Geographical Extension'],
+}
+
+/** Choices for the extra vehicle details of autos and commercial vehicles. */
+export const AUTO_USES = ['Passenger auto-rickshaw', 'Goods auto (loader)', 'E-rickshaw (passenger)', 'E-rickshaw (goods)']
+export const COMMERCIAL_CATEGORIES = ['Goods truck', 'Tipper', 'Tanker', 'Trailer / tractor', 'Mini truck / pickup', 'Taxi / cab', 'Bus / school bus', 'Ambulance / other']
+export const PERMITS = ['Local', 'State', 'National', 'Not sure']
+export const GVW_OPTIONS = ['Up to 3,500 kg', '3,501 to 7,500 kg', '7,501 to 12,000 kg', '12,001 to 20,000 kg', '20,001 to 40,000 kg', 'Above 40,000 kg']

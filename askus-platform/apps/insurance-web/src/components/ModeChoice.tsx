@@ -1,17 +1,10 @@
 import { useEffect, useRef } from 'react'
 import { ArrowRight, Check, X } from 'lucide-react'
 import { inr } from '../lib/products'
-import { OFFLINE_CASHBACK, type OfflineType } from '../lib/offline'
+import { OFFLINE_CASHBACK, OFFLINE_META, type OfflineType } from '../lib/offline'
 import type { Product } from '../lib/products'
 import '../ui/ui.css' // shared resets and the Inter font for .app-root
 import MoneyBanner from './MoneyBanner'
-const cardCar = '/img/acko/card-car.webp'
-const cardBike = '/img/acko/card-bike.webp'
-
-const PHOTO: Record<string, { img: string; tint: string }> = {
-  car: { img: cardCar, tint: '#e3ebfb' },
-  bike: { img: cardBike, tint: '#e2f2e9' },
-}
 
 /** "How would you like to buy?" Online (partner journey) or Offline (we collect details and process it). */
 export default function ModeChoice({
@@ -20,8 +13,9 @@ export default function ModeChoice({
   const type = product.id as OfflineType
   const dlg = useRef<HTMLDialogElement>(null)
   const label = product.name.replace(' Insurance', '').toLowerCase()
-  const cashback = inr(OFFLINE_CASHBACK[type])
-  const photo = PHOTO[product.id]
+  const cb = OFFLINE_CASHBACK[type]
+  const cashback = cb ? inr(cb) : ''
+  const real = OFFLINE_META[type]?.photo
   useEffect(() => {
     const d = dlg.current!
     d.showModal()
@@ -38,8 +32,8 @@ export default function ModeChoice({
     {
       key: 'offline', title: 'Buy Offline', go: onOffline, cta: 'Continue offline', accent: 'bg-emerald-600 group-hover:bg-emerald-700', ring: 'hover:border-emerald-400', tick: 'bg-emerald-50 text-emerald-600',
       text: 'Share your details, our team does the rest.',
-      points: ['Best quote arranged by our team', 'We call you within 24 hours'],
-      banner: <MoneyBanner variant="offline" label="Earn up to" stat={cashback} caption={`cashback on ${label} insurance`} />,
+      points: ['Best quote arranged by our team', 'We call you within 24 hours', ...(cashback ? [] : ['No obligation, nothing charged'])],
+      banner: cashback ? <MoneyBanner variant="offline" label="Earn up to" stat={cashback} caption={`cashback on ${label} insurance`} /> : <MoneyBanner variant="offline" label="Call within" stat="24 hrs" caption={`with your best ${label} quotes`} />,
     },
   ]
 
@@ -55,9 +49,9 @@ export default function ModeChoice({
             <p className="mt-1.5 text-[15px] text-zinc-500">Pick the way that suits you. Both get you covered.</p>
           </div>
           <div className="flex shrink-0 items-start gap-2">
-            {photo && (
-              <span className="hidden h-24 w-36 place-items-end overflow-hidden rounded-2xl sm:grid" style={{ background: photo.tint }}>
-                <img src={photo.img} alt="" className="h-full w-full object-contain object-bottom p-2" />
+            {real && (
+              <span className="hidden h-24 w-36 overflow-hidden rounded-2xl bg-[#e8efff] sm:block">
+                <img src={real} alt="" className="size-full object-cover" onError={(e) => { e.currentTarget.style.display = 'none' }} />
               </span>
             )}
             <button type="button" aria-label="Close" onClick={onClose} className="grid size-10 shrink-0 place-items-center rounded-full bg-white text-zinc-500 shadow-[0_1px_2px_rgba(16,24,40,.1)] ring-1 ring-zinc-200 hover:text-zinc-900"><X size={18} /></button>
