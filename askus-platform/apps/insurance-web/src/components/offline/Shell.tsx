@@ -83,7 +83,7 @@ export default function OfflineShell({ type, steps, step, onJump, onClose, cashb
 
   return (
     <dialog ref={dlg} aria-label={`${meta.title}, offline`} onCancel={(e) => { e.preventDefault(); onClose() }}
-      className="app-root m-0 hidden h-dvh max-h-none w-full max-w-none flex-col overflow-hidden rounded-none border-0 bg-[#eef2fa] p-0 text-[#0d1b3d] shadow-none [&[open]]:flex">
+      className="app-root pb-look m-0 hidden h-dvh max-h-none w-full max-w-none flex-col overflow-hidden rounded-none border-0 bg-[#eef2fa] p-0 text-[#0d1b3d] shadow-none [&[open]]:flex">
       <header className="relative z-20 shrink-0 border-b border-[#dfe6f3] bg-white/90 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-[1180px] items-center gap-3 px-4 sm:px-6">
           <span className="flex items-center gap-2.5">
@@ -158,7 +158,7 @@ export function OfflineDone({ type, name, mobile, reference, cashback, onClose }
   ]
   return (
     <dialog ref={dlg} aria-label="Request received" onCancel={(e) => { e.preventDefault(); onClose() }}
-      className="app-root m-0 hidden h-dvh max-h-none w-full max-w-none flex-col overflow-hidden rounded-none border-0 bg-[#eef2fa] p-0 text-[#0d1b3d] shadow-none [&[open]]:flex">
+      className="app-root pb-look m-0 hidden h-dvh max-h-none w-full max-w-none flex-col overflow-hidden rounded-none border-0 bg-[#eef2fa] p-0 text-[#0d1b3d] shadow-none [&[open]]:flex">
       <div data-lenis-prevent className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-10 sm:py-16">
         <div className="mx-auto w-full max-w-[640px]">
           <div className="text-center">
