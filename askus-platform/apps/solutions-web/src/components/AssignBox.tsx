@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Button, Select, Space, Tag, Typography, message } from 'antd';
 import { UserOutlined } from '@ant-design/icons';
 import { useAppSelector } from '../store';
-import { isAdminRole } from '../access';
+import { isAdminRole, roleLabel } from '../access';
 import { activityApi, type StaffMember } from '../api/activity';
 
 const { Text } = Typography;
@@ -46,7 +46,7 @@ export default function AssignBox({
         {assignedToId && (isAdmin || mine) && <Button size="small" loading={busy} onClick={() => void run(null)}>Release</Button>}
         {isAdmin && (
           <Select size="small" showSearch optionFilterProp="label" placeholder="Assign to…" style={{ width: 200 }} value={undefined} disabled={busy}
-            options={staff.filter((s) => s.id !== assignedToId).map((s) => ({ value: s.id, label: `${s.name} (${s.role})` }))}
+            options={staff.filter((s) => s.id !== assignedToId).map((s) => ({ value: s.id, label: `${s.name} (${roleLabel(s.role)})` }))}
             onChange={(id: string) => void run(id)} />
         )}
       </Space>

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Badge, Button, Card, Checkbox, Col, Empty, Form, Input, Modal, Popconfirm, Row, Segmented, Select, Space, Spin, Table, Tabs, Tag, Tooltip, Typography, message } from 'antd';
 import { ApiOutlined, LeftOutlined, PlusOutlined, ReloadOutlined, RightOutlined, VideoCameraOutlined } from '@ant-design/icons';
 import { useAppSelector } from '../store';
-import { hasPermission, isAdminRole } from '../access';
+import { hasPermission, isAdminRole, roleLabel } from '../access';
 import { activityApi } from '../api/activity';
 import {
   calendarApi, TEAM_NAMES, teamLabel, WEEKDAY_LABELS,
@@ -177,7 +177,7 @@ function AddMeetingModal({ open, date, staff, ownerId, onClose, onSaved }: {
         title: title.trim(), startTime: ist(start), endTime: new Date(new Date(ist(start)).getTime() + duration * 60_000).toISOString(), employeeId: owner, attendeeIds: others.length ? others : undefined, visibilityScope: priv ? 'private' : 'team',
         meetingLink: meetingLink || undefined,
         ...(repeat === 'none' ? {} : {
-          repeat, repeatUntil: until, repeatInterval: repeat === 'weekdays' ? undefined : interval,
+          repeat, repeatUntil: until, repeatInterval: repeat === 'weekdays' || repeat === 'monsat' ? undefined : interval,
           repeatWeekDays: repeat === 'weekly' ? weekDays : undefined,
         }),
       });
@@ -227,12 +227,13 @@ function AddMeetingModal({ open, date, staff, ownerId, onClose, onSaved }: {
                 { value: 'none', label: 'Does not repeat' },
                 { value: 'daily', label: 'Daily' },
                 { value: 'weekdays', label: 'Every weekday (Mon–Fri)' },
+                { value: 'monsat', label: 'Monday to Saturday' },
                 { value: 'weekly', label: 'Weekly' },
                 { value: 'monthly', label: 'Monthly' },
               ]} />
             </Form.Item>
           </Col>
-          {repeat !== 'none' && repeat !== 'weekdays' && (
+          {repeat !== 'none' && repeat !== 'weekdays' && repeat !== 'monsat' && (
             <Col xs={24} sm={6}>
               <Form.Item label={`Every (${intervalUnit})`} htmlFor="meeting-interval">
                 <Input id="meeting-interval" type="number" min={1} max={12} value={interval} onChange={(e) => setInterval_(Math.min(12, Math.max(1, Number(e.target.value) || 1)))} />
@@ -240,7 +241,7 @@ function AddMeetingModal({ open, date, staff, ownerId, onClose, onSaved }: {
             </Col>
           )}
           {repeat !== 'none' && (
-            <Col xs={24} sm={repeat === 'weekdays' ? 14 : 8}>
+            <Col xs={24} sm={repeat === 'weekdays' || repeat === 'monsat' ? 14 : 8}>
               <Form.Item label="Until" htmlFor="meeting-until">
                 <Input id="meeting-until" type="date" value={until} min={start.slice(0, 10)} onChange={(e) => setUntil(e.target.value)} />
               </Form.Item>
@@ -437,7 +438,7 @@ function GridView({ kind, staff }: { kind: 'team' | 'org'; staff: { userId: stri
       render: (_: unknown, r: GridRow) => (
         <div>
           <strong>{r.employeeName}</strong>
-          <div style={{ fontSize: 11 }}><Typography.Text type="secondary">{r.role}{r.teams.length ? ` · ${r.teams.map(teamLabel).join(', ')}` : ''}</Typography.Text></div>
+          <div style={{ fontSize: 11 }}><Typography.Text type="secondary">{roleLabel(r.role)}{r.teams.length ? ` · ${r.teams.map(teamLabel).join(', ')}` : ''}</Typography.Text></div>
         </div>
       ),
     },
@@ -494,12 +495,12 @@ function TeamsTab({ isSuper }: { isSuper: boolean }) {
           <Space wrap style={{ marginBottom: 8 }}>
             {t.members.length === 0 && <Typography.Text type="secondary">No members yet</Typography.Text>}
             {t.members.map((m) => (
-              <Tag key={m.userId} closable onClose={(e) => { e.preventDefault(); void toggle(t.team, m.userId, false); }}>{m.name} · {m.role}</Tag>
+              <Tag key={m.userId} closable onClose={(e) => { e.preventDefault(); void toggle(t.team, m.userId, false); }}>{m.name} · {roleLabel(m.role)}</Tag>
             ))}
           </Space>
           <Space>
             <Select showSearch optionFilterProp="label" style={{ minWidth: 240 }} placeholder="Add a person" value={adding[t.team]} onChange={(v) => setAdding({ ...adding, [t.team]: v })}
-              options={(data?.staff ?? []).filter((s) => !t.members.some((m) => m.userId === s.userId)).map((s) => ({ value: s.userId, label: `${s.name} (${s.role})` }))} />
+              options={(data?.staff ?? []).filter((s) => !t.members.some((m) => m.userId === s.userId)).map((s) => ({ value: s.userId, label: `${s.name} (${roleLabel(s.role)})` }))} />
             <Button disabled={!adding[t.team]} onClick={() => { void toggle(t.team, adding[t.team] as string, true); setAdding({ ...adding, [t.team]: undefined }); }}>Add</Button>
           </Space>
         </Card>

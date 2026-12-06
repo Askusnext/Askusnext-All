@@ -4,6 +4,7 @@ import { ReloadOutlined, EnvironmentOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs, { type Dayjs } from 'dayjs';
 import { attendanceApi, mapLink, minutesLabel, type LiveRow, type LiveStatus, type Trail } from '../api/attendance';
+import { roleLabel } from '../access';
 
 const { Text, Title } = Typography;
 
@@ -83,7 +84,7 @@ export default function LiveTrackingPanel() {
   const columns: ColumnsType<LiveRow> = [
     {
       title: 'Staff',
-      render: (_, r) => (<div><div style={{ fontWeight: 600 }}>{r.employeeName}</div><Text type="secondary" style={{ fontSize: 12 }}>{r.employeeId} · {r.role}</Text></div>),
+      render: (_, r) => (<div><div style={{ fontWeight: 600 }}>{r.employeeName}</div><Text type="secondary" style={{ fontSize: 12 }}>{r.employeeId} · {roleLabel(r.role)}</Text></div>),
     },
     {
       title: 'Status',

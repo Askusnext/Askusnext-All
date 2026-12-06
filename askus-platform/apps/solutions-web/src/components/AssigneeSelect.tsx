@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Select, message, type SelectProps } from 'antd';
 import { activityApi, type StaffMember } from '../api/activity';
+import { roleLabel } from '../access';
 
 /** Pick the staff member a work item belongs to. The value is their user id. */
 export default function AssigneeSelect(props: SelectProps) {
@@ -18,6 +19,6 @@ export default function AssigneeSelect(props: SelectProps) {
 
   return (
     <Select showSearch allowClear optionFilterProp="label" loading={loading} placeholder="Select a staff member"
-      options={staff.map((s) => ({ value: s.id, label: `${s.name} (${s.role})` }))} {...props} />
+      options={staff.map((s) => ({ value: s.id, label: `${s.name} (${roleLabel(s.role)})` }))} {...props} />
   );
 }

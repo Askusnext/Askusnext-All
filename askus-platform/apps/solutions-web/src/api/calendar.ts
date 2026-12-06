@@ -3,7 +3,7 @@ import { STAFF_KEYS, authFetch } from './session';
 /** Unified calendar: synced + manual meetings, leave and status, scoped by role on the server. */
 
 export type CalendarProvider = 'google' | 'microsoft';
-export type RepeatKind = 'daily' | 'weekdays' | 'weekly' | 'monthly';
+export type RepeatKind = 'daily' | 'weekdays' | 'monsat' | 'weekly' | 'monthly';
 export const WEEKDAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export const TEAM_NAMES = ['AskUs Taxi', 'Alphaa Insurance', 'Alphaa Loans', 'Organic Port', 'Software team'] as const;
 

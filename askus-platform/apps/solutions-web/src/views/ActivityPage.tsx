@@ -4,7 +4,7 @@ import { DownloadOutlined, ReloadOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs, { type Dayjs } from 'dayjs';
 import { useAppSelector } from '../store';
-import { isAdminRole } from '../access';
+import { isAdminRole, roleLabel } from '../access';
 import {
   ACTIVITY_LIVE, AREA_LABEL, activityApi, ago, timeOnly, whenFull,
   type ActivityArea, type ActivityItem, type StaffMember, type SummaryRow, type WorkloadRow,
@@ -165,7 +165,7 @@ export default function ActivityPage() {
                 <Space style={{ marginBottom: 12 }} wrap>
                   {isAdmin && (
                     <Select allowClear placeholder="Everyone" value={person} onChange={setPerson} style={{ width: 200 }}
-                      options={staff.map((s) => ({ value: s.id, label: `${s.name} (${s.role})` }))} showSearch optionFilterProp="label" />
+                      options={staff.map((s) => ({ value: s.id, label: `${s.name} (${roleLabel(s.role)})` }))} showSearch optionFilterProp="label" />
                   )}
                   <Select allowClear placeholder="All areas" value={area} onChange={setArea} style={{ width: 160 }} options={areaOptions} />
                   <Input.Search allowClear placeholder="Search reference, name, text" style={{ width: 260 }} onSearch={setSearch} />

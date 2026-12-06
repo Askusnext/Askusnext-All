@@ -125,7 +125,7 @@ export class StaffHierarchyService {
       if (!subject) throw new NotFoundException('Staff member not found');
       const role = toTmsRole(subject.roles);
       if (!subject.isActive || subject.approvalStatus !== 'APPROVED' || !(role === 'Employee' || role === 'Agent')) {
-        throw new BadRequestException('Only active Employees and Agents can be assigned to an Admin');
+        throw new BadRequestException('Only active Employees and Askus Partners can be assigned to an Admin');
       }
       if (adminId) {
         const admin = await m.getRepository(User).findOne({ where: { id: adminId }, lock: { mode: 'pessimistic_read' } });

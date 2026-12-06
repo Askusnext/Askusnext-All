@@ -39,7 +39,7 @@ export interface MeetingView {
   ownerId: string; attendees: { name: string | null; email: string | null }[]; editable: boolean; meetingLink: string | null;
   recurring: boolean;
 }
-export type RepeatKind = 'daily' | 'weekdays' | 'weekly' | 'monthly';
+export type RepeatKind = 'daily' | 'weekdays' | 'monsat' | 'weekly' | 'monthly';
 /** How many occurrences one repeat add may create in one go. */
 const MAX_REPEAT_OCCURRENCES = 180;
 const weekdayOf = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay(); // 0=Sun..6=Sat; the calendar date alone decides this, never a timezone.
@@ -49,6 +49,7 @@ const addDaysStr = (day: string, n: number) => new Date(new Date(`${day}T00:00:0
  * The calendar days (IST, "YYYY-MM-DD") an occurrence falls on, for each repeat kind:
  *  - daily: every `interval`th day from `firstDay`
  *  - weekdays: every Mon–Fri (interval is not used)
+ *  - monsat: every Mon–Sat, Sunday off (interval is not used)
  *  - weekly: `weekDays` (0=Sun..6=Sat), but only in every `interval`th week counted from `firstDay`'s week
  *  - monthly: the same day-of-month as `firstDay`, every `interval` months (clamped to the last day of a shorter month)
  */
@@ -70,6 +71,7 @@ function recurrenceDays(kind: RepeatKind, firstDay: string, until: string, inter
   const all = datesBetween(firstDay, until);
   if (kind === 'daily') return interval <= 1 ? all : all.filter((_, i) => i % interval === 0);
   if (kind === 'weekdays') return all.filter((d) => ![0, 6].includes(weekdayOf(d)));
+  if (kind === 'monsat') return all.filter((d) => weekdayOf(d) !== 0);
   // weekly: the week containing firstDay is week 0, counting Sunday-to-Saturday weeks.
   const weekStart = addDaysStr(firstDay, -weekdayOf(firstDay));
   return all.filter((d) => weekDays.includes(weekdayOf(d)) && Math.floor((new Date(`${d}T00:00:00Z`).getTime() - new Date(`${weekStart}T00:00:00Z`).getTime()) / (7 * DAY_MS)) % interval === 0);
@@ -321,7 +323,7 @@ export class CalendarService implements OnModuleInit {
       return created;
     });
     const first = saved[0];
-    const REPEAT_LABEL: Record<RepeatKind, string> = { daily: 'every day', weekdays: 'every weekday', weekly: 'weekly', monthly: 'monthly' };
+    const REPEAT_LABEL: Record<RepeatKind, string> = { daily: 'every day', weekdays: 'every weekday', monsat: 'Monday to Saturday', weekly: 'weekly', monthly: 'monthly' };
     const forWhom = others.length ? ` for ${others.length + 1} people` : owner !== actor.id ? ' for a team member' : '';
     const summary = saved.length > 1
       ? `Added "${first.title}" (${REPEAT_LABEL[dto.repeat!]}, ${saved.length} meetings)${forWhom}`

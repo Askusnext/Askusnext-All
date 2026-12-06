@@ -19,7 +19,7 @@ import { useKPIs, useExpiryAlerts, useMonthlyData } from '../hooks';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
 import { apiClient } from '../api/api';
 import { useAppSelector } from '../store';
-import { isAdminRole } from '../access';
+import { isAdminRole, roleLabel } from '../access';
 import { ExpiryTag, StatusBadge, PriorityTag, AvatarInitials } from '../components/shared';
 import CountersPanel from '../components/CountersPanel';
 import { HeaderSlotsContext } from '../components/AppLayout';
@@ -254,7 +254,7 @@ export default function DashboardPage() {
           showSearch optionFilterProp="label" aria-label="Show the dashboard of" style={{ minWidth: 260 }} value={selected} onChange={setPicked}
           options={[
             { value: ALL_WORK_ITEMS, label: 'All work items' },
-            ...people.map((p) => ({ value: p.id, label: p.id === me?.id ? `${p.name} (me)` : `${p.name} (${p.role})` })),
+            ...people.map((p) => ({ value: p.id, label: p.id === me?.id ? `${p.name} (me)` : `${p.name} (${roleLabel(p.role)})` })),
           ]}
         />,
         headerSlots.left

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Checkbox, Empty, Input, Modal, Segmented, Spin, message as toast } from 'antd';
 import { chatApi, type Conversation, type Person } from '../api/chat';
-import { initials } from './utils';
+import { PersonAvatar } from './Avatar';
+import { roleLabel } from '../access';
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong');
 
@@ -59,8 +60,8 @@ export default function NewChatModal({ open, initialKind, online, onClose, onCre
 export function PersonLine({ p, online }: { p: Person; online?: boolean }) {
   return (
     <span className="chat-person-line">
-      <span className="chat-avatar sm" aria-hidden>{initials(p.name)}{online && <i className="chat-dot" />}</span>
-      <span><strong>{p.name}</strong><em>{p.role === 'SuperAdmin' ? 'Super Admin' : p.role}</em></span>
+      <PersonAvatar name={p.name} size={36} online={online} />
+      <span><strong>{p.name}</strong><em>{roleLabel(p.role)}</em></span>
     </span>
   );
 }

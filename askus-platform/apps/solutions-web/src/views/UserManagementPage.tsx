@@ -13,6 +13,7 @@ import {
 import { PERMISSION_OPTIONS, type UserRole } from '../types';
 import { useAppSelector } from '../store';
 import { presenceApi } from '../api/presence';
+import { roleLabel } from '../access';
 
 const { Title, Text } = Typography;
 
@@ -27,7 +28,7 @@ const ROLE_COLORS: Record<UserRole | 'Customer', string> = {
 const ROLE_OPTIONS: { label: string; value: UserRole }[] = [
   { label: 'Admin', value: 'Admin' },
   { label: 'Employee', value: 'Employee' },
-  { label: 'Agent', value: 'Agent' },
+  { label: 'Askus Partner', value: 'Agent' },
 ];
 const AADHAAR_TYPES = ['image/jpeg', 'image/png', 'application/pdf'];
 const AADHAAR_MAX_BYTES = 5 * 1024 * 1024;
@@ -269,7 +270,7 @@ export default function UserManagementPage() {
     setSaving(true);
     try {
       await userApi.review(approving.id, true, { role: v.role, permissions: v.role === 'Admin' ? [] : v.permissions ?? [] });
-      message.success(`${approving.name} approved as ${v.role}`);
+      message.success(`${approving.name} approved as ${roleLabel(v.role)}`);
       setApproving(null);
       await loadUsers();
     } catch (err) {
@@ -319,7 +320,7 @@ export default function UserManagementPage() {
       key: 'role',
       filters: ROLE_OPTIONS.map(r => ({ text: r.label, value: r.value })),
       onFilter: (value, record) => record.role === value,
-      render: (role: UserRole) => <Tag color={ROLE_COLORS[role]}>{role}</Tag>,
+      render: (role: UserRole) => <Tag color={ROLE_COLORS[role]}>{roleLabel(role)}</Tag>,
     },
     ...(isSuperAdmin
       ? [{

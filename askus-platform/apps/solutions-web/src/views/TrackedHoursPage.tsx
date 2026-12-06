@@ -4,6 +4,7 @@ import { ReloadOutlined } from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
 import { attendanceApi, minutesLabel, type HoursDay, type HoursReport, type HoursRow } from '../api/attendance';
 import LiveTrackingPanel from '../components/LiveTrackingPanel';
+import { roleLabel } from '../access';
 
 const { Title, Text } = Typography;
 
@@ -45,7 +46,7 @@ function Report() {
       <Table<HoursRow>
         rowKey="userId" size="small" loading={loading} dataSource={report?.rows ?? []} pagination={false} scroll={{ x: 640 }}
         columns={[
-          { title: 'Staff', render: (_, r) => <><b>{r.employeeName}</b> <Tag>{r.role}</Tag></> },
+          { title: 'Staff', render: (_, r) => <><b>{r.employeeName}</b> <Tag>{roleLabel(r.role)}</Tag></> },
           { title: 'Days', dataIndex: 'daysTracked', align: 'right' },
           { title: 'Tracked time', dataIndex: 'trackedMinutes', render: hoursText },
           { title: 'Work hours', dataIndex: 'workMinutes', render: (m: number) => <b>{hoursText(m)}</b> },

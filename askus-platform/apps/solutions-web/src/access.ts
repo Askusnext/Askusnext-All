@@ -2,6 +2,9 @@ import type { Permission, UserRole } from './types';
 
 type Session = { role?: UserRole; permissions?: string[] } | null | undefined;
 
+/** What a role is called on screen. The stored value stays 'Agent'; people see "Askus Partner". */
+export const roleLabel = (role?: string | null) => (role === 'SuperAdmin' ? 'Super Admin' : role === 'Agent' ? 'Askus Partner' : role ?? '');
+
 export const isAdminRole = (role?: UserRole) => role === 'SuperAdmin' || role === 'Admin';
 
 // Super Admin and Admin are never restricted; Employees/Agents need the permission granted.

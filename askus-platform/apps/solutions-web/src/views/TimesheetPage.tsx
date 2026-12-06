@@ -14,7 +14,7 @@ import isoWeek from 'dayjs/plugin/isoWeek';
 import { useAppSelector } from '../store';
 import { apiClient } from '../api/api';
 import type { UserRole } from '../types';
-import { isAdminRole } from '../access';
+import { isAdminRole, roleLabel } from '../access';
 
 dayjs.extend(isoWeek);
 
@@ -414,7 +414,7 @@ function AddStaffModal({ open, onClose, onAdd }: {
         <Form.Item name="role" label="Role" rules={[{ required: true }]}>
           <Select options={[
             { label: 'Employee', value: 'Employee' },
-            { label: 'Agent', value: 'Agent' },
+            { label: 'Askus Partner', value: 'Agent' },
           ]} placeholder="Select role" />
         </Form.Item>
       </Form>
@@ -615,7 +615,7 @@ export default function TimesheetPage() {
               {r.id === userId && <Tag color="blue" style={{ marginLeft: 5, fontSize: 9 }}>You</Tag>}
             </div>
             <div style={{ fontSize: 11, color: '#475569' }}>
-              {r.employeeId} · <span style={{ color: ROLE_COLOR[r.role] }}>{r.role}</span>
+              {r.employeeId} · <span style={{ color: ROLE_COLOR[r.role] }}>{roleLabel(r.role)}</span>
             </div>
           </div>
         </div>
@@ -688,7 +688,7 @@ export default function TimesheetPage() {
           {/* Toolbar */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
             <Select value={filterRole} onChange={setFilterRole} style={{ width: 130 }} size="small"
-              options={[{ label: 'All Roles', value: 'All' }, { label: 'Admin', value: 'Admin' }, { label: 'Employee', value: 'Employee' }, { label: 'Agent', value: 'Agent' }]} />
+              options={[{ label: 'All Roles', value: 'All' }, { label: 'Admin', value: 'Admin' }, { label: 'Employee', value: 'Employee' }, { label: 'Askus Partner', value: 'Agent' }]} />
             <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
               <Tooltip title="Fill Mon–Sat with Present / 8.5h for current week">
                 <Button size="small" icon={<CheckCircleOutlined />} onClick={fillDefaults}>

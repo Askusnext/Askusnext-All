@@ -4,7 +4,7 @@ import { DownloadOutlined, PauseCircleOutlined, PlayCircleOutlined, ReloadOutlin
 import type { ColumnsType } from 'antd/es/table';
 import dayjs, { type Dayjs } from 'dayjs';
 import { useAppSelector } from '../store';
-import { isAdminRole } from '../access';
+import { isAdminRole, roleLabel } from '../access';
 import {
   downloadHours, hoursLabel, monitoringApi,
   type LiveRow, type LiveState, type MyMonitoring, type SettingsView, type SummaryRow, type TrackingMethod,
@@ -141,7 +141,7 @@ function LiveStatus() {
 
   const count = (s: LiveState) => rows.filter((r) => r.status === s).length;
   const columns: ColumnsType<LiveRow> = [
-    { title: 'Employee', dataIndex: 'employeeName', render: (n: string, r) => <div><div>{n}</div><Text type="secondary" style={{ fontSize: 11 }}>{r.role}</Text></div> },
+    { title: 'Employee', dataIndex: 'employeeName', render: (n: string, r) => <div><div>{n}</div><Text type="secondary" style={{ fontSize: 11 }}>{roleLabel(r.role)}</Text></div> },
     { title: 'Status', dataIndex: 'status', render: (s: LiveState) => <Tag color={STATE[s].color}>{STATE[s].label}</Tag>, filters: (Object.keys(STATE) as LiveState[]).map((s) => ({ text: STATE[s].label, value: s })), onFilter: (v, r) => r.status === v },
     { title: 'Tracked by', dataIndex: 'method', render: (m: TrackingMethod, r) => <span>{METHOD_LABEL[m]}{m === 'agent' && r.devices === 0 ? <Tag style={{ marginLeft: 6 }}>no PC paired</Tag> : null}</span> },
     { title: 'App in use', dataIndex: 'activeApp', render: (a: string | null) => a ?? '-' },
@@ -278,7 +278,7 @@ function Targets() {
         <Form form={form} layout="inline" onFinish={save} style={{ rowGap: 8 }}>
           <Form.Item name="scope" rules={[{ required: true }]}><Select style={{ width: 110 }} options={[{ value: 'role', label: 'Role' }, { value: 'user', label: 'Person' }]} onChange={() => form.setFieldValue('target', undefined)} /></Form.Item>
           <Form.Item name="target" rules={[{ required: true, message: 'Choose who' }]}>
-            <Select style={{ width: 200 }} placeholder="Choose" options={scope === 'user' ? staff.map((s) => ({ value: s.id, label: s.name })) : ['Admin', 'Employee', 'Agent'].map((r) => ({ value: r, label: r }))} />
+            <Select style={{ width: 200 }} placeholder="Choose" options={scope === 'user' ? staff.map((s) => ({ value: s.id, label: s.name })) : ['Admin', 'Employee', 'Agent'].map((r) => ({ value: r, label: roleLabel(r) }))} />
           </Form.Item>
           <Form.Item name="hours"><InputNumber min={0} max={24} step={0.5} placeholder="Hours / day" style={{ width: 130 }} /></Form.Item>
           <Form.Item name="method"><Select allowClear style={{ width: 190 }} placeholder="Tracking method" options={[{ value: 'agent', label: METHOD_LABEL.agent }, { value: 'manual', label: METHOD_LABEL.manual }]} /></Form.Item>

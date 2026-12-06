@@ -181,3 +181,14 @@ describe('a manual meeting is capped at 60 minutes', () => {
     expect(exact.status).toBe(200);
   });
 });
+
+describe('repeat Monday to Saturday', () => {
+  it('skips Sundays and keeps every person on every occurrence', async () => {
+    // 2026-12-07 is a Monday; the 14th is the Monday after, so Sunday the 13th must be skipped
+    const r = await add('admin', 'Daily sync', 'admin', ['emp1'], { repeat: 'monsat', repeatUntil: '2026-12-14' }, 18);
+    if (r.status !== 200) throw new Error(JSON.stringify(r.body));
+    expect(r.body.occurrences).toBe(7);
+    expect(titled(await mine('emp1', '2026-12-13'), 'Daily sync')).toHaveLength(0);
+    for (const day of ['2026-12-07', '2026-12-12', '2026-12-14']) expect(titled(await mine('emp1', day), 'Daily sync')).toHaveLength(1);
+  });
+});

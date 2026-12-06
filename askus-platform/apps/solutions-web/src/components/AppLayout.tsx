@@ -8,7 +8,7 @@ import {
 } from '@ant-design/icons';
 import { logout, useAppDispatch, useAppSelector } from '../store';
 import { STAFF_KEYS, clearSession } from '../api/session';
-import { NAV_ITEMS, canOpen, canUseChat, homePath } from '../access';
+import { NAV_ITEMS, canOpen, canUseChat, homePath, roleLabel } from '../access';
 import { ERP_MODULES, flatNav, moduleForPath, moduleHome, visibleNav, type ErpModule, type ModuleNavItem } from '../erp/modules';
 import { clearCollectionCache } from '../erp/store';
 import PresenceGate from './PresenceGate';
@@ -202,7 +202,7 @@ export default function AppLayout() {
 							<span className="workspace-avatar" aria-hidden>{initials(user?.name)}</span>
 							<span className="workspace-user-text">
 								<strong>{user?.name ?? 'Signed in user'}</strong>
-								<span>{user?.role === 'SuperAdmin' ? 'Super Admin' : user?.role ?? 'Agent'}</span>
+								<span>{roleLabel(user?.role) || 'Askus Partner'}</span>
 							</span>
 						</div>
 						<button type="button" className="workspace-logout" onClick={handleLogout}><LogoutOutlined aria-hidden /> Logout</button>

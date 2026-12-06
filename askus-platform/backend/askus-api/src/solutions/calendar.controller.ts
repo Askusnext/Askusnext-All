@@ -24,10 +24,10 @@ class ManualDto {
   @IsOptional() @IsArray() @ArrayMaxSize(50) @IsUUID('all', { each: true }) attendeeIds?: string[];
   @IsOptional() @IsIn(['private', 'team']) visibilityScope?: MeetingScope;
   @IsOptional() @IsUrl({ protocols: ['https'], require_protocol: true }, { message: 'The meeting link must be a valid https link' }) @MaxLength(500) meetingLink?: string;
-  @IsOptional() @IsIn(['daily', 'weekdays', 'weekly', 'monthly']) repeat?: RepeatKind;
+  @IsOptional() @IsIn(['daily', 'weekdays', 'monsat', 'weekly', 'monthly']) repeat?: RepeatKind;
   // Required together with `repeat`; checked in the service, which also knows the real "today" (IST).
   @IsOptional() @Matches(DAY) repeatUntil?: string;
-  // "every N days/weeks/months"; ignored for 'weekdays'. Defaults to 1 in the service.
+  // "every N days/weeks/months"; ignored for 'weekdays' and 'monsat'. Defaults to 1 in the service.
   @IsOptional() @IsInt() @Min(1) @Max(12) repeatInterval?: number;
   // Required (non-empty) when repeat is 'weekly'; 0=Sunday..6=Saturday.
   @IsOptional() @IsArray() @ArrayMaxSize(7) @ArrayUnique() @IsInt({ each: true }) @Min(0, { each: true }) @Max(6, { each: true }) repeatWeekDays?: number[];

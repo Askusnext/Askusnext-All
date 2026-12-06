@@ -6,7 +6,7 @@ import { DownloadOutlined, LoginOutlined, LogoutOutlined, ReloadOutlined } from 
 import type { ColumnsType } from 'antd/es/table';
 import dayjs, { type Dayjs } from 'dayjs';
 import { useAppSelector } from '../store';
-import { isAdminRole } from '../access';
+import { isAdminRole, roleLabel } from '../access';
 import {
   STATUS_LABEL, WEEKDAYS, downloadRegister, duration, hm, leaveApi,
   type AttendanceConfig, type AttendanceRecord, type AttendanceStatus, type BalanceSummary, type Holiday, type LateReport, type LeaveBalance, type LeaveRequest,
@@ -558,7 +558,7 @@ function SettingsPanel() {
 
       <Card title="Week-off by role" extra={<Text type="secondary">Overrides the default for that role</Text>}>
         <Space wrap style={{ marginBottom: 12 }}>
-          <Select value={roleRule.role} onChange={(role) => setRoleRule((r) => ({ ...r, role }))} style={{ width: 140 }} options={['Admin', 'Employee', 'Agent'].map((r) => ({ value: r, label: r }))} />
+          <Select value={roleRule.role} onChange={(role) => setRoleRule((r) => ({ ...r, role }))} style={{ width: 140 }} options={['Admin', 'Employee', 'Agent'].map((r) => ({ value: r, label: roleLabel(r) }))} />
           <Checkbox.Group options={dayOptions} value={roleRule.days} onChange={(days) => setRoleRule((r) => ({ ...r, days: days as number[] }))} />
           <Button onClick={saveRule}>Save for role</Button>
         </Space>

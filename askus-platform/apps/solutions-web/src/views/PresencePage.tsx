@@ -7,6 +7,7 @@ import { presenceApi, type HistoryResponse, type PresenceRow, type PresenceState
 import { useAppSelector } from '../store';
 import { LiveFeed, type Connection } from '../presence/liveFeed';
 import { DISCLAIMER, LEGEND, STATE_COLOR, STATE_LABEL, applyFeedEvent, stateDetail, timeInState, type FeedEvent } from '../presence/logic';
+import { roleLabel } from '../access';
 
 const { Title, Text, Paragraph } = Typography;
 
@@ -99,7 +100,7 @@ export default function PresencePage() {
 
   const columns: ColumnsType<PresenceRow> = [
     { title: 'Staff', dataIndex: 'name', key: 'name' },
-    { title: 'Role', dataIndex: 'role', key: 'role', render: (r: string) => <Tag>{r}</Tag> },
+    { title: 'Role', dataIndex: 'role', key: 'role', render: (r: string) => <Tag>{roleLabel(r)}</Tag> },
     ...(isSuper
       ? [{
           title: 'Reporting Admin', key: 'admin',
@@ -125,7 +126,7 @@ export default function PresencePage() {
       <Space align="center" style={{ width: '100%', justifyContent: 'space-between', marginBottom: 12 }} wrap>
         <div>
           <Title level={3} style={{ margin: 0 }}>Team Presence</Title>
-          <Text type="secondary">{isSuper ? 'All Admins, Employees and Agents' : 'Employees and Agents assigned to you'}</Text>
+          <Text type="secondary">{isSuper ? 'All Admins, Employees and Askus Partners' : 'Employees and Askus Partners assigned to you'}</Text>
         </div>
         <Space wrap>
           <Tag data-testid="connection-tag" color={CONNECTION_TEXT[connection].color}>{CONNECTION_TEXT[connection].text}</Tag>
@@ -153,7 +154,7 @@ export default function PresencePage() {
 
       <Space wrap style={{ marginBottom: 12 }}>
         <Select allowClear placeholder="Role" style={{ width: 150 }} value={filters.role} onChange={(v) => setFilters((f) => ({ ...f, role: v }))}
-          options={[...(isSuper ? [{ value: 'Admin', label: 'Admin' }] : []), { value: 'Employee', label: 'Employee' }, { value: 'Agent', label: 'Agent' }]} />
+          options={[...(isSuper ? [{ value: 'Admin', label: 'Admin' }] : []), { value: 'Employee', label: 'Employee' }, { value: 'Agent', label: 'Askus Partner' }]} />
         <Select allowClear placeholder="Presence state" style={{ width: 200 }} value={filters.state} onChange={(v) => setFilters((f) => ({ ...f, state: v }))}
           options={(Object.keys(STATE_LABEL) as PresenceState[]).map((s) => ({ value: s, label: STATE_LABEL[s] }))} />
         {isSuper && (
