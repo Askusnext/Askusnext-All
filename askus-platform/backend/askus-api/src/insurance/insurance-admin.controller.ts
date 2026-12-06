@@ -26,8 +26,8 @@ export class InsuranceAdminController {
   constructor(private readonly requests: RequestsService) {}
 
   @Get('requests')
-  list(@CurrentUser() staff: AuthUser) {
-    return this.requests.listAll(staff);
+  list() {
+    return this.requests.listAll();
   }
 
   @Patch('requests/:id/assign')
