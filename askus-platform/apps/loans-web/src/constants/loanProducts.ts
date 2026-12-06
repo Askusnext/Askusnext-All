@@ -16,7 +16,6 @@ export interface LoanProduct {
   title: string
   short: string
   icon: string
-  tile?: string
   accent: string
   /** FINANCIAL_SERVICES id accepted by the existing /apply wizard, if any. */
   wizardServiceId?: string
@@ -67,8 +66,7 @@ export const LOAN_PRODUCTS: LoanProduct[] = [
     slug: 'personal-loan',
     title: 'Personal Loan',
     short: 'Unsecured credit for planned or urgent personal expenses.',
-    icon: 'personal_loan.svg',
-    tile: 'personalLoanTile.png',
+    icon: 'personal-loan.svg',
     accent: '#0066ff',
     wizardServiceId: 'personal-loan',
     planning: { min: 50000, max: 5000000, step: 10000, defaultAmount: 500000, minMonths: 12, maxMonths: 84, defaultMonths: 36 },
@@ -138,7 +136,7 @@ export const LOAN_PRODUCTS: LoanProduct[] = [
     slug: 'business-loan',
     title: 'Business Loan',
     short: 'Working capital and growth funding for small and growing businesses.',
-    icon: 'business_loan.svg',
+    icon: 'business-loan.svg',
     accent: '#7c3aed',
     wizardServiceId: 'business-loan',
     planning: { min: 100000, max: 20000000, step: 50000, defaultAmount: 1000000, minMonths: 12, maxMonths: 60, defaultMonths: 36 },
@@ -170,7 +168,7 @@ export const LOAN_PRODUCTS: LoanProduct[] = [
     slug: 'loan-against-property',
     title: 'Loan Against Property',
     short: 'Borrow against residential or commercial property you already own.',
-    icon: 'lap_icon.svg',
+    icon: 'property.svg',
     accent: '#ea580c',
     planning: { min: 500000, max: 100000000, step: 100000, defaultAmount: 5000000, minMonths: 36, maxMonths: 240, defaultMonths: 120 },
     illustrativeRate: 10,
@@ -204,7 +202,7 @@ export const LOAN_PRODUCTS: LoanProduct[] = [
     slug: 'car-loan',
     title: 'Car Loan',
     short: 'Finance a new or used car with a fixed repayment plan.',
-    icon: 'credit_card.svg',
+    icon: 'credit-cards.svg',
     accent: '#e11d48',
     wizardServiceId: 'vehicle-loan',
     planning: { min: 100000, max: 3000000, step: 10000, defaultAmount: 800000, minMonths: 12, maxMonths: 84, defaultMonths: 60 },
@@ -230,7 +228,7 @@ export const LOAN_PRODUCTS: LoanProduct[] = [
     slug: 'two-wheeler-loan',
     title: 'Two Wheeler Loan',
     short: 'Finance a motorcycle or scooter in manageable EMIs.',
-    icon: 'other_loans.svg',
+    icon: 'other-loans.svg',
     accent: '#0891b2',
     planning: { min: 20000, max: 500000, step: 5000, defaultAmount: 80000, minMonths: 6, maxMonths: 60, defaultMonths: 36 },
     illustrativeRate: 13,
@@ -253,7 +251,7 @@ export const LOAN_PRODUCTS: LoanProduct[] = [
     slug: 'gold-loan',
     title: 'Gold Loan',
     short: 'Short-tenure credit against gold jewellery.',
-    icon: 'fd_icon.svg',
+    icon: 'fixed-deposit.svg',
     accent: '#ca8a04',
     planning: { min: 10000, max: 2500000, step: 5000, defaultAmount: 200000, minMonths: 3, maxMonths: 36, defaultMonths: 12 },
     illustrativeRate: 11,

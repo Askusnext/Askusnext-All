@@ -1,17 +1,20 @@
 import React from 'react'
 import { PageShell } from '../../components/layout/PageShell'
-import { FestiveHero } from '../../components/home/FestiveHero'
+import { HomeHero } from '../../components/home/HomeHero'
 import { ProductSections } from '../../components/home/ProductSections'
-import { assetUrl } from '../../constants/navigation'
+import { finUrl } from '../../constants/navigation'
 
 export const HomePage: React.FC = () => (
   <PageShell>
-    <FestiveHero />
+    <HomeHero />
     <ProductSections />
-    <div
-      aria-hidden
-      className="mx-auto mb-10 h-16 max-w-4xl bg-contain bg-center bg-no-repeat"
-      style={{ backgroundImage: `url(${assetUrl('diwali-assets.png')})` }}
-    />
+    {/* our own skyline illustration, tiled sideways */}
+    <div className="bg-[#f7f9fd]">
+      <div
+        aria-hidden
+        className="h-20 w-full bg-repeat-x bg-bottom sm:h-24"
+        style={{ backgroundImage: `url(${finUrl('art/skyline.svg')})`, backgroundSize: 'auto 100%' }}
+      />
+    </div>
   </PageShell>
 )

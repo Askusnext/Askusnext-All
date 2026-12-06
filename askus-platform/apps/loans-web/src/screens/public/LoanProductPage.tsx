@@ -159,7 +159,7 @@ export const LoanProductPage: React.FC = () => {
           <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {others.map((o) => (
               <Link key={o.slug} to={`/loans/${o.slug}`} className="flex items-center gap-3 rounded-xl border border-[#e4e4e3] p-3 text-sm font-medium transition hover:border-[#0066ff]">
-                <img src={`/assets/pb/${o.icon}`} alt="" width={24} height={24} /> {o.title}
+                <img src={`/assets/fin/icons/${o.icon}`} alt="" width={24} height={24} /> {o.title}
               </Link>
             ))}
           </div>

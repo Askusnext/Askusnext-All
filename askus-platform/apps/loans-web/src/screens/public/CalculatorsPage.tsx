@@ -205,7 +205,7 @@ export const CalculatorsHubPage: React.FC = () => {
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {CALCULATORS.filter((c) => c.group === g).map((c) => (
                 <Link key={c.id} to={`/calculators/${c.id}`} className="group flex gap-3 rounded-2xl border border-[#e4e4e3] bg-white p-4 transition hover:border-[#0066ff] hover:shadow-md">
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#f2f7ff]"><img src={`/assets/pb/${c.icon}`} alt="" width={24} height={24} /></span>
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#f2f7ff]"><img src={`/assets/fin/icons/${c.icon}`} alt="" width={24} height={24} /></span>
                   <span>
                     <span className="block text-sm font-semibold text-[#052f5f]">{c.title}</span>
                     <span className="text-xs text-slate-500">{c.blurb}</span>

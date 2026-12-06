@@ -4,7 +4,8 @@ export interface PromoSlide {
   bullets: string[]
   cta: string
   to: string
-  icon: string
+  /** Illustration under /assets/fin, for example art/slide-emi.svg */
+  art: string
   gradient: string
 }
 
@@ -15,7 +16,7 @@ export const PROMO_SLIDES: PromoSlide[] = [
     bullets: ['Pick amount and tenure', 'Readiness check, nothing submitted'],
     cta: 'Plan Now',
     to: '/loans/personal-loan',
-    icon: 'personal_loan.svg',
+    art: 'art/slide-emi.svg',
     gradient: 'from-[#3b0764] via-[#581c87] to-[#7e22ce]'
   },
   {
@@ -24,7 +25,7 @@ export const PROMO_SLIDES: PromoSlide[] = [
     bullets: ['What affects your score', 'How to read a bureau report'],
     cta: 'Read Guide',
     to: '/cibil-check',
-    icon: 'credit_score.svg',
+    art: 'art/slide-score.svg',
     gradient: 'from-[#052f5f] via-[#0a3d78] to-[#0052cc]'
   },
   {
@@ -33,7 +34,7 @@ export const PROMO_SLIDES: PromoSlide[] = [
     bullets: ['Bank salary vs cash salary', 'Lender-specific guidance'],
     cta: 'View Guide',
     to: '/document-guide',
-    icon: 'overview.svg',
+    art: 'art/slide-docs.svg',
     gradient: 'from-[#064e3b] via-[#065f46] to-[#047857]'
   }
 ]

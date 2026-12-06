@@ -35,7 +35,11 @@ export interface NavMenu {
   tabs?: NavTab[]
 }
 
-export const assetUrl = (file: string) => `/assets/pb/${file}`
+/** Small icons (menus, shortcuts, trust points): our own set in /public/assets/fin/icons. */
+export const assetUrl = (file: string) => `/assets/fin/icons/${file}`
+
+/** Any file of our own artwork under /public/assets/fin (tiles, art, icons). */
+export const finUrl = (file: string) => `/assets/fin/${file}`
 
 export const slugify = (label: string) =>
   label
@@ -83,7 +87,7 @@ export const NAV_MENUS: NavMenu[] = [
       {
         id: 'personal',
         label: 'Personal Loan',
-        icon: 'personal_loan.svg',
+        icon: 'personal-loan.svg',
         columns: [
           {
             title: 'Overview',
@@ -131,7 +135,7 @@ export const NAV_MENUS: NavMenu[] = [
       {
         id: 'business',
         label: 'Business Loan',
-        icon: 'business_loan.svg',
+        icon: 'business-loan.svg',
         columns: [
           {
             title: 'Overview',
@@ -176,7 +180,7 @@ export const NAV_MENUS: NavMenu[] = [
       {
         id: 'home',
         label: 'Home Loan',
-        icon: 'home_loan.svg',
+        icon: 'home-loan.svg',
         columns: [
           {
             title: 'Overview',
@@ -222,7 +226,7 @@ export const NAV_MENUS: NavMenu[] = [
       {
         id: 'other',
         label: 'Other Loans',
-        icon: 'other_loans.svg',
+        icon: 'other-loans.svg',
         columns: [
           {
             title: 'Loan Types',
@@ -249,7 +253,7 @@ export const NAV_MENUS: NavMenu[] = [
     columns: [
       {
         title: 'Overview',
-        icon: 'credit_cards.svg',
+        icon: 'credit-cards.svg',
         links: [
           topic('Credit Card'),
           topic('Best Credit Cards'),
@@ -264,7 +268,7 @@ export const NAV_MENUS: NavMenu[] = [
       },
       {
         title: 'By Category',
-        icon: 'card.svg',
+        icon: 'credit-cards.svg',
         links: [
           topic('Lifetime Free Credit Cards'),
           topic('Lifetime Free RuPay Credit Cards'),
@@ -435,13 +439,13 @@ export const allTopics = () => Array.from(index.values())
 
 export const MOBILE_SHORTCUTS: { label: string; icon: string; to: string }[] = [
   { label: 'Credit Score', icon: 'credit-score.svg', to: '/cibil-check' },
-  { label: 'Personal Loan', icon: 'personal_loan.svg', to: '/loans/personal-loan' },
-  { label: 'Credit Cards', icon: 'credit_cards.svg', to: '/explore/credit-card' },
-  { label: 'Business Loan', icon: 'business_loan.svg', to: '/loans/business-loan' },
-  { label: 'Home Loan', icon: 'home_loan.svg', to: '/loans/home-loan' },
-  { label: 'Bonds', icon: 'bonds_icon.svg', to: '/explore/bonds' },
-  { label: 'Fixed Deposit', icon: 'fixed_deposit.svg', to: '/explore/fixed-deposit' },
-  { label: 'Mutual Funds', icon: 'mutual_funds.svg', to: '/explore/invest-in-mutual-funds' },
-  { label: 'Calculators', icon: 'calculators_icon.svg', to: '/calculators' },
-  { label: 'Other Loans', icon: 'other_loans.svg', to: '/loans' },
+  { label: 'Personal Loan', icon: 'personal-loan.svg', to: '/loans/personal-loan' },
+  { label: 'Credit Cards', icon: 'credit-cards.svg', to: '/explore/credit-card' },
+  { label: 'Business Loan', icon: 'business-loan.svg', to: '/loans/business-loan' },
+  { label: 'Home Loan', icon: 'home-loan.svg', to: '/loans/home-loan' },
+  { label: 'Bonds', icon: 'bonds.svg', to: '/explore/bonds' },
+  { label: 'Fixed Deposit', icon: 'fixed-deposit.svg', to: '/explore/fixed-deposit' },
+  { label: 'Mutual Funds', icon: 'mutual-funds.svg', to: '/explore/invest-in-mutual-funds' },
+  { label: 'Calculators', icon: 'calculator.svg', to: '/calculators' },
+  { label: 'Other Loans', icon: 'other-loans.svg', to: '/loans' },
 ]
