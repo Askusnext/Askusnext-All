@@ -10,11 +10,14 @@ import { useAuth } from '../context/AuthContext'
 import AuthModal from '../components/AuthModal'
 import { validEmail, validName } from '../lib/validate'
 import {
-  Avatar, Badge, Button, Card, CardHeader, EmptyState, Field, MenuItem, PageHeader, Popover, Props, Skeleton, StatusBadge, ToastHost, cn, inputCls, toast,
+  Avatar, Badge, Button, CardHeader, EmptyState, Field, MenuItem, PageHeader, Popover, Props, Skeleton, StatusBadge, ToastHost, cn, inputCls, toast,
 } from '../ui'
 import { ago, docsOf, kb, refOf, secs, statusOf, titleOf, when, type Rec } from '../lib/records'
 
 type Req = Rec
+const Card = ({ children, className }: { children: ReactNode; className?: string }) => (
+  <div className={cn('rounded-[24px] border border-[#dfe6f3] bg-white shadow-[0_18px_40px_-28px_rgba(13,27,61,.35)]', className)}>{children}</div>
+)
 type Profile = { name: string; email: string; address: string; city: string; pincode: string }
 const EMPTY: Profile = { name: '', email: '', address: '', city: '', pincode: '' }
 /** The details that make quotes faster, with the label to show when one is missing. */
@@ -54,8 +57,8 @@ function Stepper({ status }: { status: string }) {
     <ol className="mt-4 grid grid-cols-4 gap-1.5" aria-label="Progress">
       {FLOW.map((k, i) => (
         <li key={k}>
-          <div className={cn('h-1.5 rounded-full', i <= at ? 'bg-indigo-600' : 'bg-zinc-200')} />
-          <span className={cn('mt-1.5 block truncate text-[11px] font-medium', i <= at ? 'text-indigo-700' : 'text-zinc-400')}>{FLOW_LABEL[k]}</span>
+          <div className={cn('h-2 rounded-full', i <= at ? 'bg-gradient-to-r from-[#2f5bff] to-[#14b8a6]' : 'bg-[#e3e9f5]')} />
+          <span className={cn('mt-1.5 block truncate text-[11px] font-medium', i <= at ? 'text-[#2f5bff]' : 'text-zinc-400')}>{FLOW_LABEL[k]}</span>
         </li>
       ))}
     </ol>
@@ -74,8 +77,8 @@ function OpenDoc({ id, name }: { id: string; name: string }) {
 }
 
 const FileRow = ({ d }: { d: NonNullable<Req['documents']>[number] }) => (
-  <li className="flex items-center gap-3 rounded-lg border border-zinc-200 p-3">
-    <span className="grid size-9 shrink-0 place-items-center rounded-md bg-zinc-100 text-zinc-500"><FileText size={17} /></span>
+  <li className="flex items-center gap-3 rounded-2xl border border-[#e3e9f5] bg-[#f8faff] p-3">
+    <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#e8efff] text-[#2f5bff]"><FileText size={17} /></span>
     <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium text-zinc-900">{d.name}</span>{d.size ? <span className="block text-xs text-zinc-500">{d.kind ? `${({ rc: 'RC', policy: 'Policy', id: 'ID proof', income: 'Income proof', medical: 'Medical' } as Record<string, string>)[d.kind] ?? 'Document'} · ` : ''}{kb(d.size)}</span> : null}</span>
     <OpenDoc id={d.key} name={d.name} />
   </li>
@@ -93,15 +96,15 @@ function Overview({ rows, loading, go, profileGaps, name }: { rows: Req[]; loadi
       <PageHeader title={`Hello${name ? `, ${name.split(' ')[0]}` : ''}`} description="Track your insurance requests and keep your documents in one place."
         actions={<Button variant="primary" icon={Plus} onClick={() => { location.href = '/' }}>New request</Button>} />
       {profileGaps && (
-        <button type="button" onClick={() => go('profile')} className="flex w-full items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-left text-sm text-amber-900">
+        <button type="button" onClick={() => go('profile')} className="flex w-full items-center gap-3 rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 to-[#fff6dc] px-5 py-4 text-left text-sm text-amber-900">
           <TriangleAlert size={18} className="shrink-0" /><span className="flex-1"><b className="font-medium">Complete your profile.</b> Add your address so our team can prepare your quotes faster.</span><ArrowRight size={16} />
         </button>
       )}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {tiles.map(([n, label, to]) => (
-          <button key={label} type="button" onClick={() => go(to)} className="rounded-xl border border-zinc-200 bg-white p-4 text-left shadow-[0_1px_2px_rgba(16,24,40,.04)] transition-colors hover:border-zinc-300">
+          <button key={label} type="button" onClick={() => go(to)} className="rounded-[22px] border border-[#dfe6f3] bg-white p-5 text-left shadow-[0_18px_40px_-30px_rgba(13,27,61,.4)] transition-all hover:-translate-y-0.5 hover:border-[#2f5bff]/50">
             <span className="block text-xs font-medium text-zinc-500">{label}</span>
-            {loading ? <Skeleton className="mt-2 h-8 w-10" /> : <span className="mt-1.5 block text-[28px] font-semibold leading-none tracking-tight text-zinc-900 tabular">{n}</span>}
+            {loading ? <Skeleton className="mt-2 h-8 w-10" /> : <span className="mt-2 block text-[32px] font-semibold leading-none tracking-tight text-[#0d1b3d] tabular">{n}</span>}
           </button>
         ))}
       </div>
@@ -133,7 +136,7 @@ function Requests({ rows, loading }: { rows: Req[]; loading: boolean }) {
       <div role="group" aria-label="Filter" className="mb-4 flex flex-wrap gap-1.5">
         {([['all', 'All'], ['active', 'In progress'], ['done', 'Completed']] as const).map(([k, l]) => (
           <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)}
-            className={cn('h-8 rounded-full border px-3 text-xs font-medium transition-colors max-md:h-10', filter === k ? 'border-zinc-900 bg-zinc-900 text-white' : 'border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50')}>{l}</button>
+            className={cn('h-9 rounded-full border px-4 text-xs font-medium transition-colors max-md:h-10', filter === k ? 'border-[#2f5bff] bg-[#2f5bff] text-white shadow-[0_8px_16px_-8px_rgba(47,91,255,.8)]' : 'border-[#dfe6f3] bg-white text-[#55627f] hover:border-[#2f5bff]/50')}>{l}</button>
         ))}
       </div>
       {loading && <Skeleton className="h-32 w-full" />}
@@ -143,7 +146,7 @@ function Requests({ rows, loading }: { rows: Req[]; loading: boolean }) {
           const key = r.kind + r.id, isOpen = open === key, docs = docsOf(r), s = statusOf(r)
           return (
             <li key={key}>
-              <Card className="p-5">
+              <Card className="p-5 sm:p-6">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0"><p className="truncate text-sm font-semibold capitalize text-zinc-900">{titleOf(r)}</p>
                     <p className="mt-0.5 text-xs text-zinc-500">Ref {refOf(r)} · {when(r.createdAt)}{r.vehicle?.regNumber ? ` · ${r.vehicle.regNumber}` : ''}</p></div>
@@ -151,9 +154,9 @@ function Requests({ rows, loading }: { rows: Req[]; loading: boolean }) {
                 </div>
                 {r.kind === 'offline' && <Stepper status={s} />}
                 <p className="mt-3 text-sm text-zinc-600">{STEP[s]}</p>
-                {r.adminNote && <div className="mt-3 rounded-lg border border-indigo-100 bg-indigo-50/60 p-3 text-sm text-zinc-700"><b className="font-medium text-indigo-900">Message from our team</b><p className="mt-0.5">{r.adminNote}</p></div>}
+                {r.adminNote && <div className="mt-3 rounded-xl border border-[#cfdcff] bg-[#eef3ff] p-3.5 text-sm text-zinc-700"><b className="font-medium text-indigo-900">Message from our team</b><p className="mt-0.5">{r.adminNote}</p></div>}
                 {r.cashbackUpTo ? <p className="mt-3 text-xs text-emerald-700">Eligible for up to ₹{r.cashbackUpTo} cashback once your policy is confirmed.</p> : null}
-                <button type="button" onClick={() => setOpen(isOpen ? null : key)} aria-expanded={isOpen} className="mt-3 inline-flex h-8 items-center gap-1 text-sm font-medium text-indigo-600 hover:underline max-md:h-10">
+                <button type="button" onClick={() => setOpen(isOpen ? null : key)} aria-expanded={isOpen} className="mt-3 inline-flex h-8 items-center gap-1 text-sm font-medium text-[#2f5bff] hover:underline max-md:h-10">
                   {isOpen ? 'Hide details' : `View details${docs.length ? ` · ${docs.length} file${docs.length > 1 ? 's' : ''}` : ''}`}<ChevronDown size={15} className={cn('transition-transform', isOpen && 'rotate-180')} /></button>
                 {isOpen && (
                   <div className="admin-slide-up mt-3 space-y-5 border-t border-zinc-100 pt-4">
@@ -186,7 +189,7 @@ function Requests({ rows, loading }: { rows: Req[]; loading: boolean }) {
 const LABELS: Record<string, string> = { memberAges: 'Members', sumInsured: 'Sum insured', planType: 'Plan type', roomType: 'Room', conditions: 'Conditions', smoker: 'Tobacco', dob: 'Date of birth', annualIncome: 'Income', occupation: 'Occupation', coverAmount: 'Cover amount', coverTill: 'Cover until age', payout: 'Payout', premiumTerm: 'Premium', riders: 'Riders', nomineeRelation: 'Nominee', existingInsurer: 'Current insurer', existingExpiry: 'Expiry' }
 const detailRows = (r: Req): [string, unknown][] => {
   const d = ((r.plan as { details?: Record<string, unknown> } | undefined)?.details ?? {}) as Record<string, unknown>
-  return Object.entries(LABELS).map(([k, l]) => [l, Array.isArray(d[k]) ? ((d[k] as string[]).join(', ') || '—') : d[k]] as [string, unknown]).filter(([, v]) => v !== undefined && v !== '')
+  return Object.entries(LABELS).map(([k, l]) => [l, Array.isArray(d[k]) ? (d[k] as string[]).join(', ') : d[k]] as [string, unknown]).filter(([, v]) => v !== undefined && v !== '')
 }
 const Block = ({ title, children }: { title: string; children: ReactNode }) => (
   <section><h3 className="mb-1 text-xs font-medium uppercase tracking-wider text-zinc-400">{title}</h3>{children}</section>
