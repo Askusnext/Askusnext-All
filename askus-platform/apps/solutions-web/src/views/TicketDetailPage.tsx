@@ -152,7 +152,6 @@ export default function TicketDetailPage() {
           <SectionTitle>🚗 Vehicle Details</SectionTitle>
           <VRow label="Vehicle Type" value={details?.vehicleType ?? undefined} />
           <VRow label="Usage" value={details?.vehicleUsage ?? undefined} />
-          <VRow label="Variant" value={details?.variant ?? undefined} />
           <VRow label="Registration Date" value={details?.registrationDate ? dayjs(details.registrationDate).format('DD/MM/YYYY') : undefined} />
           <VRow label="Manufactured" value={details?.manufactureMonth ? dayjs(`${details.manufactureMonth}-01`).format('MM/YYYY') : undefined} />
           <VRow label="Owner Type" value={details?.ownerType ?? undefined} />

@@ -563,9 +563,6 @@ export default function TicketFormPage() {
                 <Form.Item name="vehicleUsage" label="Usage" rules={newRequired} style={{ marginBottom: 14 }}>
                   <Select allowClear style={fw} placeholder="Private or Taxi" options={[{ value: 'Private', label: 'Private Vehicle' }, { value: 'Taxi', label: 'Taxi' }]} />
                 </Form.Item>
-                <Form.Item name="variant" label="Variant" rules={newRequired} style={{ marginBottom: 14 }}>
-                  <Input maxLength={80} placeholder="MX2 Pro AT" style={inp} />
-                </Form.Item>
                 <Form.Item name="registrationDate" label="Registration Date" rules={newRequired} style={{ marginBottom: 14 }}>
                   <DatePicker style={fw} format="DD/MM/YYYY" />
                 </Form.Item>
@@ -629,9 +626,6 @@ export default function TicketFormPage() {
                 </Form.Item>
                 <Form.Item name="pincode" label="Pincode" rules={[{ pattern: /^\d{6}$/, message: 'Enter a 6-digit pincode' }]} style={{ marginBottom: 14 }}>
                   <Input maxLength={6} inputMode="numeric" placeholder="641001" style={inp} />
-                </Form.Item>
-                <Form.Item name="kycStatus" label="KYC Status" style={{ marginBottom: 14 }}>
-                  <Select allowClear style={fw} placeholder="Select" options={['Pending', 'Verified'].map((v) => ({ value: v, label: v }))} />
                 </Form.Item>
                 </>)}
               </div>

@@ -88,7 +88,7 @@ export default function InsuranceCoverFields({ isEdit, mandatory }: { isEdit: bo
         {cover !== 'Third Party' && (
           <Form.Item name="newIdv" label="New IDV (INR)" rules={[...rules, { type: 'number', min: 10000, message: 'IDV must be at least 10,000' }]} style={item}><InputNumber style={full} placeholder="500000" /></Form.Item>
         )}
-        <Form.Item name="netPremium" label="Net Premium (INR)" rules={[{ required: true, message: 'Required' }]} style={item}><InputNumber style={full} placeholder="15000" /></Form.Item>
+        <Form.Item name="netPremium" label="Net Premium (INR)" style={item}><InputNumber style={full} placeholder="15000" /></Form.Item>
         <Form.Item name="preferredInsurers" label="Preferred Insurers" style={wide}><Select mode="multiple" options={insurerOptions('Other / not sure')} placeholder="Any insurer" /></Form.Item>
         {!hasTickLists(vehicleType) && (
           <Form.Item name="addOns" label="Add-ons" style={wide}>
@@ -142,8 +142,8 @@ export default function InsuranceCoverFields({ isEdit, mandatory }: { isEdit: bo
           <Card heading="📎 Documents">
             <FileField name="docInsurance" label="Current Insurance Copy" style={item} />
             <FileField name="docRC" label="RC" min={1} max={2} style={item} />
-            <FileField name="docAadhaar" label="Aadhaar" min={1} max={2} style={item} />
-            <FileField name="docPAN" label="PAN" min={1} style={item} />
+            <FileField name="docAadhaar" label="Aadhaar" max={2} style={item} />
+            <FileField name="docPAN" label="PAN" style={item} />
             <RcMatchCheck />
           </Card>
           {expired && (
@@ -174,7 +174,6 @@ export function toInsuranceDetails(v: Record<string, any>): InsuranceDetails | n
     accidentCovers: keep(v.accidentCovers, accidentCoversFor(v.vehicleType)),
     accessoryCovers: keep(v.accessoryCovers, accessoryCoversFor(v.vehicleType, v.newCoverType)),
     vehicleUsage: v.vehicleUsage || undefined,
-    variant: text(v.variant),
     registrationDate: day(v.registrationDate),
     manufactureMonth: day(v.manufactureMonth, 'YYYY-MM'),
     tpExpiryDate: day(v.tpExpiryDate),
@@ -195,7 +194,6 @@ export function toInsuranceDetails(v: Record<string, any>): InsuranceDetails | n
     ownerAddress: text(v.address),
     ownerCity: text(v.city),
     ownerPincode: text(v.pincode),
-    kycStatus: v.kycStatus || undefined,
     newCoverType: v.newCoverType,
     newIdv: v.newCoverType === 'Third Party' ? undefined : v.newIdv,
     preferredInsurers: v.preferredInsurers ?? [],
@@ -210,7 +208,7 @@ export function fromInsuranceDetails(d: InsuranceDetails): Record<string, unknow
   const asYesNo = (x?: boolean | null) => (x === true ? 'Yes' : x === false ? 'No' : undefined);
   const asDate = (x?: string | null) => (x ? dayjs(x) : undefined);
   return {
-    accessoryCovers: d.accessoryCovers ?? [], vehicleUsage: d.vehicleUsage ?? undefined, variant: d.variant ?? undefined,
+    accessoryCovers: d.accessoryCovers ?? [], vehicleUsage: d.vehicleUsage ?? undefined,
     registrationDate: asDate(d.registrationDate), manufactureMonth: asDate(d.manufactureMonth ? `${d.manufactureMonth}-01` : null),
     tpExpiryDate: asDate(d.tpExpiryDate), claimMade: asYesNo(d.claimMade), ownerType: d.ownerType ?? undefined, ownershipTransfer: asYesNo(d.ownershipTransfer),
     previousOwnerName: d.previousOwnerName ?? undefined, previousOwnerAddress: d.previousOwnerAddress ?? undefined,
@@ -218,7 +216,7 @@ export function fromInsuranceDetails(d: InsuranceDetails): Record<string, unknow
     vehicleType: d.vehicleType ?? undefined, accidentCovers: d.accidentCovers ?? [], planDurationYears: d.planDurationYears ?? 1,
     year: d.vehicleYear ?? undefined, fuelType: d.fuelType ?? undefined, colour: d.vehicleColour ?? undefined,
     chassisNo: d.chassisNumber ?? undefined, engineNo: d.engineNumber ?? undefined, address: d.ownerAddress ?? undefined,
-    city: d.ownerCity ?? undefined, pincode: d.ownerPincode ?? undefined, kycStatus: d.kycStatus ?? undefined,
+    city: d.ownerCity ?? undefined, pincode: d.ownerPincode ?? undefined,
     newCoverType: d.newCoverType, newIdv: d.newIdv ?? undefined, preferredInsurers: d.preferredInsurers, addOns: d.addOns,
     nomineeName: d.nominee?.fullName, nomineeRelationship: d.nominee?.relationship, nomineeAge: d.nominee?.age,
   };
