@@ -12,6 +12,7 @@ import { isVehicle } from './lib/offlineConsts'
 import type { OfflineType } from './lib/offline'
 import Modal from './components/Modal'
 import { ClaimsBand, Marquee, ProductTiles } from './components/home/HomeHero'
+import { Story } from './components/home/Story'
 import Hero from './components/nx/Hero'
 import LoadingScreen from './components/nx/LoadingScreen'
 import { AutoReveal, SmoothScroll } from './components/nx/motion'
@@ -272,6 +273,7 @@ export default function App() {
             <Hero />
             <Marquee />
             <ProductTiles />
+            <Story />
             <ClaimsBand />
             <section className="container cashback-section" id="cashback-offer" aria-labelledby="cashback-title">
               <div className="cashback-callout">

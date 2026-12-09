@@ -1,6 +1,6 @@
 'use client'
 
-import { animate, motion, useInView, useReducedMotion } from 'framer-motion'
+import { animate, motion, useInView, useMotionValue, useReducedMotion, useSpring } from 'framer-motion'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import Lenis from 'lenis'
 
@@ -20,6 +20,26 @@ export function Reveal({ children, delay = 0, y = 28, className = '' }: { childr
       {children}
     </motion.div>
   )
+}
+
+/** Pointer-driven 3D tilt and a moving glare for a card. Mouse only: touch and reduced-motion get a still card. */
+export function useTilt(max = 7) {
+  const reduce = useReducedMotion()
+  const rx = useMotionValue(0)
+  const ry = useMotionValue(0)
+  const rotateX = useSpring(rx, { stiffness: 180, damping: 18 })
+  const rotateY = useSpring(ry, { stiffness: 180, damping: 18 })
+  return {
+    style: { rotateX, rotateY, transformPerspective: 900 },
+    onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
+      if (reduce || e.pointerType !== 'mouse') return
+      const r = e.currentTarget.getBoundingClientRect()
+      const px = (e.clientX - r.left) / r.width, py = (e.clientY - r.top) / r.height
+      ry.set((px - 0.5) * max * 2); rx.set(-(py - 0.5) * max * 2)
+      e.currentTarget.style.setProperty('--gx', `${px * 100}%`); e.currentTarget.style.setProperty('--gy', `${py * 100}%`)
+    },
+    onPointerLeave: () => { rx.set(0); ry.set(0) },
+  }
 }
 
 /** Counts up to `to` when scrolled into view. */

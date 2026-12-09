@@ -181,3 +181,71 @@ html.dark body { background: #060d1f; }
   .nx-intro-shield, .nx-intro-tick { stroke-dashoffset: 0; }
   .nx-intro-word { opacity: 1; }
 }
+
+/* ---------- 3D tilt on product cards ---------- */
+.nx-card { position: relative; transform-style: preserve-3d; will-change: transform; }
+.nx-card::after { content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; opacity: 0; transition: opacity .3s; background: radial-gradient(420px circle at var(--gx, 50%) var(--gy, 0%), rgba(255, 255, 255, .22), transparent 55%); }
+.nx-card:hover::after { opacity: 1; }
+html.dark .nx-card:hover { border-color: color-mix(in srgb, var(--blue) 55%, var(--line)); box-shadow: 0 30px 60px -24px rgba(47, 91, 255, .45); }
+
+/* ---------- scroll story: three steps with a 3D card stack ---------- */
+.nx-story { position: relative; height: 330vh; background: linear-gradient(180deg, var(--nx-bg), var(--nx-alt) 18%, var(--nx-alt) 82%, var(--nx-bg)); }
+.nx-story-pin { position: sticky; top: 0; height: 100vh; display: grid; align-items: center; overflow: hidden; }
+.nx-story-grid { display: grid; gap: 48px; align-items: center; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); padding-top: 72px; }
+.nx-story-steps { list-style: none; margin: 34px 0 0; padding: 0; display: grid; gap: 22px; }
+.nx-story-steps li { display: flex; gap: 16px; opacity: .45; transition: opacity .5s, transform .5s; }
+.nx-story-steps li.on { opacity: 1; transform: translateX(8px); }
+.nx-story-steps li.done { opacity: .75; }
+.nx-story-steps b { display: block; font: 600 19px/1.3 Poppins, system-ui, sans-serif; color: var(--ink); }
+.nx-story-steps p { margin: 4px 0 0; color: var(--muted); font-size: 15px; line-height: 1.55; max-width: 440px; }
+.nx-story-dot { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; font: 600 14px Poppins, sans-serif; background: var(--nx-card); color: var(--muted); border: 1px solid var(--line); transition: all .5s; }
+.nx-story-steps li.on .nx-story-dot { background: #2f5bff; color: #fff; border-color: #2f5bff; box-shadow: 0 0 0 6px rgba(47, 91, 255, .18); }
+.nx-story-steps li.done .nx-story-dot { background: #14b8a6; color: #fff; border-color: #14b8a6; }
+.nx-story-bar { margin-top: 28px; height: 4px; max-width: 440px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.nx-story-bar i { display: block; height: 100%; background: linear-gradient(90deg, #2f5bff, #14b8a6); }
+.nx-story-cta { margin-top: 28px; }
+.nx-story-stage { position: relative; height: 470px; display: grid; place-items: center; perspective: 1200px; }
+.nx-story-glow { position: absolute; width: 78%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, rgba(47, 91, 255, .35), rgba(20, 184, 166, .16) 45%, transparent 70%); filter: blur(30px); }
+.nx-story-card { position: absolute; width: min(430px, 92%); padding: 28px; border-radius: 28px; background: linear-gradient(160deg, color-mix(in srgb, var(--nx-card) 92%, #fff), var(--nx-card)); border: 1px solid color-mix(in srgb, var(--line) 70%, #fff); box-shadow: 0 40px 80px -30px rgba(2, 8, 30, .55), inset 0 1px 0 rgba(255, 255, 255, .12); will-change: transform, opacity; }
+.nx-sc-label { margin: 0 0 18px; font: 600 12px Poppins, sans-serif; letter-spacing: .16em; text-transform: uppercase; color: #2f5bff; }
+.nx-sc-chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.nx-sc-chips span { display: grid; justify-items: center; gap: 8px; padding: 18px 8px; border-radius: 18px; background: var(--nx-alt); border: 1px solid var(--line); font: 500 13px Poppins, sans-serif; color: var(--muted); }
+.nx-sc-chips span.on { background: linear-gradient(145deg, #2f5bff, #4a74ff); color: #fff; border-color: transparent; box-shadow: 0 16px 30px -12px rgba(47, 91, 255, .8); }
+.nx-sc-form { display: grid; gap: 12px; }
+.nx-sc-form span { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 16px; background: var(--nx-alt); border: 1px solid var(--line); }
+.nx-sc-form em { font: 500 11px Poppins, sans-serif; font-style: normal; color: var(--muted); }
+.nx-sc-form b { display: flex; align-items: center; gap: 8px; font: 600 16px Poppins, sans-serif; color: var(--ink); }
+.nx-sc-form b svg { color: #14b8a6; }
+.nx-sc-form span.up { flex-direction: row; align-items: center; gap: 10px; color: #14b8a6; font: 600 14px Poppins, sans-serif; border-style: dashed; }
+.nx-sc-call { display: grid; justify-items: center; text-align: center; gap: 8px; }
+.nx-sc-call .ring { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 50%; color: #fff; background: linear-gradient(145deg, #2f5bff, #14b8a6); box-shadow: 0 0 0 10px rgba(47, 91, 255, .14), 0 0 0 22px rgba(47, 91, 255, .07); margin: 6px 0 14px; }
+.nx-sc-call b { font: 600 19px Poppins, sans-serif; color: var(--ink); }
+.nx-sc-call small { color: var(--muted); font-size: 14px; }
+.nx-sc-call .gift { margin-top: 14px; display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px; font: 600 13px Poppins, sans-serif; color: #3a2600; background: linear-gradient(90deg, #ffd36b, #ffb020); }
+@media (max-width: 899px) {
+  .nx-story { height: auto; padding: 72px 0; }
+  .nx-story-pin { position: static; height: auto; overflow: visible; }
+  .nx-story-grid { grid-template-columns: 1fr; padding-top: 0; }
+  .nx-story-stage { display: none; }
+  .nx-story-steps li { opacity: 1; transform: none !important; }
+  .nx-story-bar { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .nx-story { height: auto; padding: 72px 0; } .nx-story-pin { position: static; height: auto; } .nx-story-card { position: relative; opacity: 1 !important; transform: none !important; margin-bottom: 16px; } .nx-story-stage { height: auto; display: grid; gap: 16px; } }
+
+/* ---------- the older sections, brought into the same look ---------- */
+.nx-root .eyebrow { font-family: Poppins, system-ui, sans-serif; letter-spacing: .16em; color: #2f5bff; }
+html.dark .nx-root .eyebrow { color: #7aa2ff; }
+.nx-root .container h2, .nx-root .ai-inner h2, .nx-root .app-inner h2, .nx-root .help-inner h2 { font-family: Poppins, system-ui, sans-serif; letter-spacing: -.02em; }
+.nx-root .trust-grid article, .nx-root .advantage-grid > div { position: relative; overflow: hidden; background: var(--nx-card); border: 1px solid var(--line); border-radius: 24px; box-shadow: var(--nx-shadow); transition: transform .35s cubic-bezier(.22, 1, .36, 1), box-shadow .35s, border-color .35s; }
+.nx-root .trust-grid article::before, .nx-root .advantage-grid > div::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 3px; background: linear-gradient(90deg, #2f5bff, #14b8a6); opacity: 0; transition: opacity .35s; }
+.nx-root .trust-grid article:hover, .nx-root .advantage-grid > div:hover { transform: translateY(-6px); border-color: color-mix(in srgb, #2f5bff 45%, var(--line)); box-shadow: 0 28px 50px -24px rgba(47, 91, 255, .4); }
+.nx-root .trust-grid article:hover::before, .nx-root .advantage-grid > div:hover::before { opacity: 1; }
+.nx-root .trust-grid article svg, .nx-root .advantage-grid > div > svg { color: #2f5bff; }
+.nx-root .ai-section { background: radial-gradient(900px 400px at 85% 0%, rgba(47, 91, 255, .22), transparent 60%), var(--nx-alt); }
+.nx-root .help-section { background: radial-gradient(900px 420px at 10% 100%, rgba(20, 184, 166, .2), transparent 60%), var(--nx-alt); }
+.nx-root .faq-list details, .nx-root .faq-list > div { border-color: var(--line); }
+.nx-root .primary-button { background: linear-gradient(135deg, #2f5bff, #4a74ff); box-shadow: 0 14px 28px -12px rgba(47, 91, 255, .75); border-radius: 999px; transition: transform .25s, box-shadow .25s; }
+.nx-root .primary-button:hover { transform: translateY(-2px); box-shadow: 0 20px 34px -12px rgba(47, 91, 255, .85); }
+.nx-root .outline-button { border-radius: 999px; }
+.nx-root .review-card { transition: transform .35s, border-color .35s; }
+.nx-root .review-card:hover { transform: translateY(-5px); border-color: color-mix(in srgb, #2f5bff 40%, var(--line)); }

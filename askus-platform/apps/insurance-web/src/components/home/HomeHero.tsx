@@ -5,7 +5,7 @@ import { ArrowRight, Bike, CarFront, CarTaxiFront, FileText, HeartPulse, Search,
 import type { SyntheticEvent } from 'react'
 import { OFFLINE_CASHBACK } from '../../lib/offline'
 import { PRODUCTS, inr } from '../../lib/products'
-import { EASE, Reveal } from '../nx/motion'
+import { EASE, Reveal, useTilt } from '../nx/motion'
 
 /** Home page product tiles and claims. Clicks on [data-product] / [data-service] are handled by App.
  *  Photos live in /public/img/photos (see docs/insurance-media-prompts.md). Until a photo exists the tile shows a
@@ -38,6 +38,20 @@ export function Marquee() {
   )
 }
 
+function TiltCard({ children, delay, ...rest }: { children: React.ReactNode; delay: number; 'data-product': string }) {
+  const reduce = useReducedMotion()
+  const tilt = useTilt()
+  return (
+    <motion.button
+      type="button" className="nx-card" {...rest} {...tilt}
+      initial={reduce ? false : { opacity: 0, y: 40 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: '0px 0px -10% 0px' }}
+      transition={{ duration: 0.8, delay, ease: EASE }}
+    >{children}</motion.button>
+  )
+}
+
 export function ProductTiles() {
   const reduce = useReducedMotion()
   const items = PRODUCTS.filter((p) => ART[p.id])
@@ -53,16 +67,7 @@ export function ProductTiles() {
           {items.map((p, i) => {
             const { Icon, tint } = ART[p.id]
             return (
-              <motion.button
-                key={p.id}
-                type="button"
-                data-product={p.id}
-                className="nx-card"
-                initial={reduce ? false : { opacity: 0, y: 40 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, margin: '0px 0px -10% 0px' }}
-                transition={{ duration: 0.8, delay: (i % 3) * 0.1, ease: EASE }}
-              >
+              <TiltCard key={p.id} data-product={p.id} delay={(i % 3) * 0.1}>
                 <span className="nx-card-art" style={{ background: tint }}>
                   <span className="nx-card-ico" aria-hidden><Icon size={56} strokeWidth={1.3} /></span>
                   <img src={`/img/photos/${p.id}.webp`} alt="" loading="lazy" decoding="async" onError={hideIfMissing} className="nx-card-photo" />
@@ -75,7 +80,7 @@ export function ProductTiles() {
                     <span className="nx-go"><ArrowRight size={16} /></span>
                   </span>
                 </span>
-              </motion.button>
+              </TiltCard>
             )
           })}
         </div>
