@@ -19,7 +19,7 @@ const SEARCH_INDEX: NavLinkItem[] = (() => {
   return out
 })()
 
-export const HeaderSearch: React.FC<{ className?: string; onDone?: () => void }> = ({ className = '', onDone }) => {
+export const HeaderSearch: React.FC<{ className?: string; onDone?: () => void; dark?: boolean }> = ({ className = '', onDone, dark }) => {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   const [cursor, setCursor] = useState(0)
@@ -50,8 +50,8 @@ export const HeaderSearch: React.FC<{ className?: string; onDone?: () => void }>
   return (
     <div ref={ref} className={`relative ${className}`}>
       <label className="sr-only" htmlFor="header-search">Search products, loans and calculators</label>
-      <div className="flex items-center gap-2 rounded-full border border-[#e4e4e3] bg-[#f7f8fa] px-3.5 py-2 focus-within:border-[#0066ff] focus-within:bg-white">
-        <Search size={15} className="text-slate-400" />
+      <div className={`flex items-center gap-2 rounded-full border px-3.5 py-2 ${dark ? 'border-white/15 bg-white/[.06] focus-within:border-[#e8c46a]' : 'border-[#e4e4e3] bg-[#f7f8fa] focus-within:border-[#0066ff] focus-within:bg-white'}`}>
+        <Search size={15} className={dark ? 'text-white/45' : 'text-slate-400'} />
         <input
           id="header-search"
           value={query}
@@ -77,7 +77,7 @@ export const HeaderSearch: React.FC<{ className?: string; onDone?: () => void }>
           }}
           placeholder="Search loans, cards, calculators"
           autoComplete="off"
-          className="w-full bg-transparent text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none"
+          className={`w-full bg-transparent text-xs focus:outline-none ${dark ? 'text-white placeholder:text-white/40' : 'text-slate-800 placeholder:text-slate-400'}`}
         />
       </div>
       {open && query.trim().length >= 2 && (

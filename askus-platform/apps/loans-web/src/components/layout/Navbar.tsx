@@ -90,9 +90,11 @@ export const Navbar: React.FC = () => {
   }
 
   const current = NAV_MENUS.find((m) => m.id === openMenu)
+  // The home page is dark (3D coin): the header turns into dark glass with gold accents there.
+  const dark = location.pathname === '/' && !mobileOpen
 
   return (
-    <header ref={headerRef} className="sticky top-0 z-40 border-b border-[#e4e4e3] bg-white font-[Poppins,sans-serif]">
+    <header ref={headerRef} className={`sticky top-0 z-40 border-b font-[Poppins,sans-serif] transition-colors duration-300 ${dark ? 'border-white/10 bg-[#05070d]/75 text-white backdrop-blur-xl' : 'border-[#e4e4e3] bg-white'}`}>
       {(openMenu || userDropdownOpen) && (
         <div aria-hidden onClick={closeAll} className="fixed inset-x-0 bottom-0 top-[69px] hidden bg-black/30 lg:block" />
       )}
@@ -104,21 +106,21 @@ export const Navbar: React.FC = () => {
             aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
             aria-expanded={mobileOpen}
             onClick={() => setMobileOpen((v) => !v)}
-            className="-ml-2 rounded-lg p-2 text-slate-700 hover:bg-slate-100 lg:hidden"
+            className={`-ml-2 rounded-lg p-2 lg:hidden ${dark ? 'text-white/85 hover:bg-white/10' : 'text-slate-700 hover:bg-slate-100'}`}
           >
             {mobileOpen ? <X size={22} /> : <Menu size={22} />}
           </button>
 
           {/* Logo */}
           <Link to="/" className="group flex shrink-0 items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-tr from-[#0052cc] to-[#0066ff] text-white shadow-md shadow-blue-500/25 transition-transform group-hover:scale-105">
+            <span className={`flex h-9 w-9 items-center justify-center rounded-xl shadow-md transition-transform group-hover:scale-105 ${dark ? 'bg-gradient-to-tr from-[#b8862b] to-[#f6dc9a] text-[#1d1300] shadow-amber-500/25' : 'bg-gradient-to-tr from-[#0052cc] to-[#0066ff] text-white shadow-blue-500/25'}`}>
               <Zap className="h-[18px] w-[18px] fill-current" />
             </span>
             <span className="leading-none">
-              <span className="block text-xl font-bold tracking-tight text-[#052f5f]">
-                Askus <span className="text-[#0066ff]">Fin</span>
+              <span className={`block text-xl font-bold tracking-tight ${dark ? 'text-white' : 'text-[#052f5f]'}`}>
+                Askus <span className={dark ? 'text-[#e8c46a]' : 'text-[#0066ff]'}>Fin</span>
               </span>
-              <span className="hidden text-[9px] font-semibold uppercase tracking-[0.18em] text-slate-400 sm:block">India's Credit Hub</span>
+              <span className={`hidden text-[9px] font-semibold uppercase tracking-[0.18em] sm:block ${dark ? 'text-white/40' : 'text-slate-400'}`}>India's Credit Hub</span>
             </span>
           </Link>
 
@@ -143,12 +145,12 @@ export const Navbar: React.FC = () => {
                     }}
                     onFocus={() => hoverOpen(m.id)}
                     className={`relative flex h-[68px] items-center gap-1 whitespace-nowrap px-2.5 text-[13px] font-medium transition-colors ${
-                      active ? 'text-[#0066ff]' : 'text-[#1c1d1f] hover:text-[#0066ff]'
+                      dark ? (active ? 'text-[#e8c46a]' : 'text-white/75 hover:text-[#e8c46a]') : active ? 'text-[#0066ff]' : 'text-[#1c1d1f] hover:text-[#0066ff]'
                     }`}
                   >
                     {m.label}
                     <ChevronDown size={13} className={`transition-transform duration-200 ${active ? 'rotate-180' : ''}`} />
-                    <span className={`absolute inset-x-3 bottom-0 h-[3px] rounded-t bg-[#0066ff] transition-transform duration-200 ${active ? 'scale-x-100' : 'scale-x-0'}`} />
+                    <span className={`absolute inset-x-3 bottom-0 h-[3px] rounded-t transition-transform duration-200 ${dark ? 'bg-[#e8c46a]' : 'bg-[#0066ff]'} ${active ? 'scale-x-100' : 'scale-x-0'}`} />
                   </button>
                 </div>
               )
@@ -166,7 +168,7 @@ export const Navbar: React.FC = () => {
           </nav>
 
           <div className="ml-auto hidden w-60 xl:block">
-            <HeaderSearch />
+            <HeaderSearch dark={dark} />
           </div>
 
           {/* Account menu */}
@@ -177,7 +179,7 @@ export const Navbar: React.FC = () => {
               aria-expanded={userDropdownOpen}
               aria-label={isAuthenticated ? 'Account menu' : 'Login or sign up'}
               onClick={() => setUserDropdownOpen((v) => !v)}
-              className="flex items-center gap-2 rounded-md border border-[#0066ff] bg-white px-3.5 py-2.5 text-[#0066ff] transition hover:bg-[#f2f7ff]"
+              className={`flex items-center gap-2 rounded-full border px-3.5 py-2 transition ${dark ? 'border-white/25 text-white hover:border-[#e8c46a] hover:text-[#e8c46a]' : 'border-[#0066ff] bg-white text-[#0066ff] hover:bg-[#f2f7ff]'}`}
             >
               {isAdmin ? <ShieldAlert size={24} strokeWidth={1.6} /> : <UserCircle2 size={24} strokeWidth={1.6} />}
               <ChevronDown size={18} className={`transition-transform duration-200 ${userDropdownOpen ? 'rotate-180' : ''}`} />
