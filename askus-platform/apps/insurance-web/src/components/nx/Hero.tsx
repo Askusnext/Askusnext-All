@@ -2,10 +2,13 @@
 
 import { motion, useReducedMotion, useScroll, useTransform } from 'framer-motion'
 import { ArrowRight, Phone } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { OFFLINE_CASHBACK } from '../../lib/offline'
 import { HELPLINE, PRODUCTS } from '../../lib/products'
 import LazyVideo from './LazyVideo'
+
+// The 3D scene (three.js) is a separate download that only desktop-class screens ever fetch.
+const Shield3D = lazy(() => import('./Shield3D'))
 import { Counter, EASE } from './motion'
 
 const word = { hidden: { opacity: 0, y: '105%' }, visible: (i: number) => ({ opacity: 1, y: '0%', transition: { delay: 0.5 + i * 0.12, duration: 1, ease: EASE } }) }
@@ -48,6 +51,12 @@ export default function Hero() {
   const yText = useTransform(scrollYProgress, [0, 1], [0, reduce ? 0 : 80])
   const fade = useTransform(scrollYProgress, [0, 0.7], [1, 0])
   const perLetter = wide && !reduce
+  const [show3d, setShow3d] = useState(false)
+  useEffect(() => {
+    const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
+    const ok = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')) } catch { return false } })()
+    setShow3d(wide && !reduce && !saveData && ok)
+  }, [wide, reduce])
 
   return (
     <section ref={ref} className="nx-hero" aria-labelledby="hero-title">
@@ -59,6 +68,8 @@ export default function Hero() {
       </motion.div>
       {/* Layer 3: cinematic grade, darkest behind the text */}
       <div className="nx-grade" aria-hidden />
+
+      {show3d && <Suspense fallback={null}><Shield3D /></Suspense>}
 
       <div className="nx-hero-inner">
         <motion.div style={{ y: yText, opacity: fade }} className="nx-hero-copy">

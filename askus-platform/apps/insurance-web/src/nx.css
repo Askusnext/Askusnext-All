@@ -61,7 +61,7 @@ html.dark body { background: #060d1f; }
 .nx-aurora i:nth-child(2) { width: 38vw; height: 38vw; right: -6vw; top: 8vw; background: #14b8a6; opacity: .32; animation: nx-drift 20s ease-in-out infinite alternate-reverse; }
 .nx-aurora i:nth-child(3) { width: 30vw; height: 30vw; left: 38vw; bottom: -14vw; background: #7c5cff; opacity: .35; animation: nx-drift 18s ease-in-out infinite alternate; }
 @keyframes nx-drift { to { transform: translate(6vw, 4vw) scale(1.15); } }
-.nx-hero-inner { width: min(1200px, 100% - 40px); margin: 0 auto; display: grid; align-items: center; gap: 24px; padding: 48px 0 84px; }
+.nx-hero-inner { position: relative; z-index: 1; width: min(1200px, 100% - 40px); margin: 0 auto; display: grid; align-items: center; gap: 24px; padding: 48px 0 84px; }
 @media (min-width: 960px) { .nx-hero-inner { padding: 70px 0 96px; } }
 .nx-pill { display: inline-flex; align-items: center; gap: 9px; padding: 7px 14px; border-radius: 999px; background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .2); backdrop-filter: blur(8px); font-size: 12px; font-weight: 500; letter-spacing: .02em; color: #e7eeff; }
 .nx-pill i { width: 8px; height: 8px; border-radius: 50%; background: #ffd36b; box-shadow: 0 0 0 0 rgba(255, 211, 107, .6); animation: nx-ping 2s infinite; }
@@ -81,6 +81,9 @@ html.dark body { background: #060d1f; }
 .nx-stats span { font-size: 12px; color: #a9bbe6; letter-spacing: .04em; }
 .nx-video { position: absolute; inset: -4% 0; z-index: -1; will-change: transform; }
 .nx-video-el { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.nx-3d { position: absolute; top: 0; bottom: 0; right: 0; width: 52%; z-index: 0; pointer-events: none; animation: nx-3d-in 1.6s .9s cubic-bezier(.22, 1, .36, 1) both; }
+@keyframes nx-3d-in { from { opacity: 0; transform: translateY(24px) scale(.96); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .nx-3d { animation: none; } }
 .nx-grade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(3, 8, 24, .6), rgba(3, 8, 24, .1) 40%, rgba(3, 8, 24, .78)), linear-gradient(90deg, rgba(3, 8, 24, .78), rgba(3, 8, 24, .3) 60%, transparent); }
 .nx-scroll { position: absolute; left: 50%; bottom: 22px; width: 26px; height: 42px; margin-left: -13px; border: 2px solid rgba(255, 255, 255, .4); border-radius: 14px; }
 .nx-scroll span { position: absolute; left: 50%; top: 7px; width: 4px; height: 8px; margin-left: -2px; border-radius: 2px; background: #fff; animation: nx-wheel 1.8s infinite; }
