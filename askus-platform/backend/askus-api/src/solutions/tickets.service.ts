@@ -3,7 +3,7 @@ import { basename, join } from 'path';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'crypto';
-import { EntityManager, Repository, In } from 'typeorm';
+import { EntityManager, Repository, In, LessThan } from 'typeorm';
 import { AuthUser } from '../common/access';
 import { User } from '../identity/identity.entities';
 import { CounterService } from './counter.service';
@@ -43,6 +43,10 @@ const FILE_TYPES: Record<string, string> = {
   'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp',
   'application/msword': 'doc', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
 };
+
+const DRAFT_TTL_MS = 48 * 60 * 60_000;
+/** Set on a draft being finalized, besides the fields a form writes; never worth a line in the history timeline. */
+const SILENT_FIELDS = new Set(['isDraft', 'draftExpiresAt', 'draftFormData', 'customerId', 'vehicleId']);
 
 const SELF_ASSIGNED_TYPES = ['DailyActivity', 'General', 'Support'];
 /** For these, whoever creates the work item may choose any staff member to do it. */
@@ -86,7 +90,15 @@ export class TicketsService {
     private readonly access: TicketAccessService,
     private readonly activity: ActivityService,
     private readonly storage: StorageService,
-  ) {}
+  ) {
+    // Drafts nobody came back to within 48h are removed automatically; no job framework needed for one sweep.
+    setInterval(() => void this.sweepExpiredDrafts(), 60 * 60_000).unref();
+  }
+
+  private async sweepExpiredDrafts() {
+    try { await this.tickets.delete({ isDraft: true, draftExpiresAt: LessThan(new Date()) }); }
+    catch { /* tried again next hour */ }
+  }
 
   /** The assignee must be an active staff account; their name always comes from that account, never from the client. */
   private async resolveAssignee(fields: Record<string, any>, user: AuthUser) {
@@ -104,13 +116,20 @@ export class TicketsService {
 
   async findAll(user: AuthUser, query: {
     search?: string; status?: string; priority?: string; insurer?: string;
-    ticketType?: string; assignedToId?: string; createdById?: string; page?: string; pageSize?: string;
+    ticketType?: string; assignedToId?: string; createdById?: string; page?: string; pageSize?: string; drafts?: string;
   }) {
     const page = Math.max(1, parseInt(query.page || '1', 10) || 1);
     const pageSize = Math.min(100, Math.max(1, parseInt(query.pageSize || '20', 10) || 20));
 
     const qb = this.tickets.createQueryBuilder('t');
-    this.access.restrict(qb, 't', await this.access.scopeFor(user));
+    // Drafts are personal scratch work: only their own, never mixed into the normal work item list.
+    if (query.drafts === 'true') {
+      qb.andWhere('t.isDraft = true').andWhere('t.createdById = :me', { me: user.id })
+        .andWhere('(t.draftExpiresAt IS NULL OR t.draftExpiresAt > :now)', { now: new Date() });
+    } else {
+      this.access.restrict(qb, 't', await this.access.scopeFor(user));
+      qb.andWhere('t.isDraft = false');
+    }
     if (query.status) qb.andWhere('t.status = :status', { status: query.status });
     if (query.priority) qb.andWhere('t.priority = :priority', { priority: query.priority });
     if (query.ticketType) qb.andWhere('t.ticketType = :ticketType', { ticketType: query.ticketType });
@@ -223,14 +242,9 @@ export class TicketsService {
     }
   }
 
-  async create(body: Record<string, any>, user: AuthUser) {
-    const loan = body.loanDetails && body.ticketType === 'Loans' ? parseLoanDetails(body.loanDetails) : null;
-    // Checked before anything is written, so a bad value leaves no half-created work item behind.
-    const insurance = body.insuranceDetails && body.ticketType === 'Insurance' ? parseInsuranceDetails(body.insuranceDetails) : null;
-    const card = CREDIT_CARD_TYPES.includes(body.ticketType) ? parseCreditCardDetails(body.creditCardTicketData) : null;
-    const ticketNumber = await this.counter.nextTicketNumber();
-
-    // Work items such as Daily Activity have no customer, so none is recorded for them.
+  /** Looks up (or creates) the customer and vehicle a work item's form refers to. Work items such as Daily
+   *  Activity have no customer, so none is recorded for them. */
+  private async resolveCustomerAndVehicle(body: Record<string, any>) {
     let customer = body.customerMobile
       ? await this.customers.findOne({ where: { mobile: body.customerMobile } })
       : null;
@@ -259,6 +273,34 @@ export class TicketsService {
         }),
       );
     }
+    return { customer, vehicle };
+  }
+
+  /** A draft is not validated or linked to a customer/vehicle yet: it is just the raw form, kept as-is
+   *  until the person finishes it, and removed automatically 48h after it was first saved. */
+  private async createDraft(body: Record<string, any>, user: AuthUser) {
+    const ticketNumber = await this.counter.nextTicketNumber();
+    const saved = await this.tickets.save(this.tickets.create({
+      ticketNumber,
+      title: body.title || `${body.ticketType ?? 'Work item'} draft`,
+      ticketType: body.ticketType ?? 'Insurance',
+      customerName: '', customerMobile: '',
+      isDraft: true,
+      draftExpiresAt: new Date(Date.now() + DRAFT_TTL_MS),
+      draftFormData: body.draftFormData ?? {},
+      createdById: user.id,
+    }));
+    return this.format(saved);
+  }
+
+  async create(body: Record<string, any>, user: AuthUser) {
+    if (body.isDraft) return this.createDraft(body, user);
+    const loan = body.loanDetails && body.ticketType === 'Loans' ? parseLoanDetails(body.loanDetails) : null;
+    // Checked before anything is written, so a bad value leaves no half-created work item behind.
+    const insurance = body.insuranceDetails && body.ticketType === 'Insurance' ? parseInsuranceDetails(body.insuranceDetails) : null;
+    const card = CREDIT_CARD_TYPES.includes(body.ticketType) ? parseCreditCardDetails(body.creditCardTicketData) : null;
+    const ticketNumber = await this.counter.nextTicketNumber();
+    const { customer, vehicle } = await this.resolveCustomerAndVehicle(body);
 
     const fields = pickWritable(body) as Record<string, any>;
     delete fields.creditCardTicketData;
@@ -298,13 +340,30 @@ export class TicketsService {
    */
   async update(id: string, body: Record<string, any>, user: AuthUser) {
     const { ticket } = await this.load(id, user);
-    const { note, insuranceDetails, loanDetails, ...rest } = body;
+
+    // Still a draft being saved as a draft: keep the raw form, nothing else is touched or validated.
+    if (body.isDraft === true) {
+      const ticketType = body.ticketType ?? ticket.ticketType;
+      await this.tickets.update(id, { ticketType, draftFormData: body.draftFormData ?? {} });
+      return this.format({ ...ticket, ticketType, draftFormData: body.draftFormData ?? {} });
+    }
+
+    const finalizingDraft = ticket.isDraft && body.isDraft === false;
+    const { note, insuranceDetails, loanDetails, isDraft: _isDraft, draftFormData: _draftFormData, ...rest } = body;
     const loan = loanDetails && (rest.ticketType ?? ticket.ticketType) === 'Loans' ? parseLoanDetails(loanDetails) : null;
     const insurance = insuranceDetails && (rest.ticketType ?? ticket.ticketType) === 'Insurance' ? parseInsuranceDetails(insuranceDetails) : null;
     const changes = pickWritable(rest) as Record<string, any>;
     if (changes.creditCardTicketData !== undefined) {
       if (CREDIT_CARD_TYPES.includes(changes.ticketType ?? ticket.ticketType)) changes.creditCardTicketData = parseCreditCardDetails(changes.creditCardTicketData);
       else delete changes.creditCardTicketData;
+    }
+    if (finalizingDraft) {
+      const { customer, vehicle } = await this.resolveCustomerAndVehicle(rest);
+      changes.customerId = customer?.id ?? null;
+      changes.vehicleId = vehicle?.id ?? null;
+      changes.isDraft = false;
+      changes.draftExpiresAt = null;
+      changes.draftFormData = null;
     }
     if (isAdminOrSuper(user)) {
       // Saving a form that did not change the person must not touch the assignment (older rows have only a name).
@@ -373,7 +432,7 @@ export class TicketsService {
       if (key === 'payment') {
         const p = next as { paymentStatus?: string; amount?: number };
         log('payment', null, `${p?.paymentStatus ?? 'updated'}${p?.amount ? ` — ₹${p.amount}` : ''}`);
-      } else log(key, prev, next);
+      } else if (!SILENT_FIELDS.has(key)) log(key, prev, next);
     }
     // A reassignment already reads clearly from the name; the raw id row would just be noise.
     if (rows.some((r) => r.fieldChanged === 'assignedToName')) rows.splice(0, rows.length, ...rows.filter((r) => r.fieldChanged !== 'assignedToId'));
@@ -484,6 +543,14 @@ export class TicketsService {
       await m.getRepository(Ticket).delete({ id });
     });
     return { message: 'Ticket deleted', ticketNumber: ticket.ticketNumber };
+  }
+
+  /** Anyone may discard their own draft (it was never a real work item); nobody else's. */
+  async discardDraft(id: string, user: AuthUser) {
+    const ticket = await this.tickets.findOne({ where: { id } });
+    if (!ticket || !ticket.isDraft || ticket.createdById !== user.id) throw new NotFoundException('Draft not found');
+    await this.tickets.delete({ id });
+    return { message: 'Draft discarded' };
   }
 
   /** Private storage (R2 or the local fallback), or the older /uploads folder. A file that is already gone is fine. */

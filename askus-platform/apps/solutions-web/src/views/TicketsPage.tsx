@@ -43,6 +43,7 @@ export default function TicketsPage() {
           <p style={{ margin:0, color:'#475569', fontSize:13 }}>{data?.total ?? 0} work items</p>
         </div>
         <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
+          <Button onClick={() => navigate('/tickets/drafts')}>Drafts</Button>
           <Button>Export CSV</Button>
           {isCcTab ? (
             <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate(`/tickets/new?type=${activeTab}`)}>

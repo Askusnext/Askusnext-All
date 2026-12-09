@@ -49,16 +49,32 @@ const addOnsFor = (vehicleType?: string, cover?: string) => {
 
 const opts = (list: string[]) => list.map((v) => ({ value: v, label: v }));
 
-const card: CSSProperties = { background: '#fff', borderRadius: 14, boxShadow: '0 2px 16px rgba(21,101,192,0.08)', padding: '20px 24px 8px', marginBottom: 16 };
-const title: CSSProperties = { fontSize: 13, fontWeight: 700, color: '#1565C0', marginBottom: 16, paddingBottom: 10, borderBottom: '1px solid #e8f0fe' };
-const grid: CSSProperties = { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 16px' };
-const item: CSSProperties = { marginBottom: 14 };
-const wide: CSSProperties = { marginBottom: 14, gridColumn: '1 / -1' };
+const card: CSSProperties = {
+  background: '#fff', borderRadius: 18, border: '1px solid #e9edf3',
+  boxShadow: '0 1px 2px rgba(15,23,42,.04), 0 12px 28px -20px rgba(15,23,42,.25)',
+  padding: '18px clamp(16px, 3vw, 24px) 6px', marginBottom: 14,
+};
+const title: CSSProperties = {
+  fontSize: 14.5, fontWeight: 800, color: '#0f172a', letterSpacing: '-0.01em',
+  marginBottom: 11, paddingBottom: 10, borderBottom: '1px dashed #e2e8f0',
+  display: 'flex', alignItems: 'center', gap: 10,
+};
+const grid: CSSProperties = { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 18px' };
+const item: CSSProperties = { marginBottom: 11 };
+const wide: CSSProperties = { marginBottom: 11, gridColumn: '1 / -1' };
 const full = { width: '100%' };
 
-const Card = ({ heading, children }: { heading: string; children: ReactNode }) => (
-  <div style={card}><div style={title}>{heading}</div><div style={grid}>{children}</div></div>
-);
+// Each card's heading starts with its emoji, which becomes a tone-coloured icon badge; the surrounding
+// card carries the matching tone-* class, so the badge and the card's top accent strip stay in sync.
+const Card = ({ heading, tone, children }: { heading: string; tone: string; children: ReactNode }) => {
+  const [icon, ...rest] = heading.split(' ');
+  return (
+    <div className={`tf-card tone-${tone}`} style={card}>
+      <div style={title}><span className="workspace-module-icon">{icon}</span>{rest.join(' ')}</div>
+      <div style={grid}>{children}</div>
+    </div>
+  );
+};
 
 /** The old policy has run out: its expiry date is before today. */
 export const isPolicyExpired = (expiry?: Dayjs | string | null) => !!expiry && dayjs(expiry).isBefore(dayjs(), 'day');
@@ -83,7 +99,7 @@ export default function InsuranceCoverFields({ isEdit, mandatory }: { isEdit: bo
 
   return (
     <>
-      <Card heading="🆕 New Cover Required">
+      <Card heading="🆕 New Cover Required" tone="teal">
         <Form.Item name="newCoverType" label="Cover Type" rules={rules} style={item}><Select options={COVERS} placeholder="Select cover" /></Form.Item>
         {cover !== 'Third Party' && (
           <Form.Item name="newIdv" label="New IDV (INR)" rules={[...rules, { type: 'number', min: 10000, message: 'IDV must be at least 10,000' }]} style={item}><InputNumber style={full} placeholder="500000" /></Form.Item>
@@ -96,7 +112,7 @@ export default function InsuranceCoverFields({ isEdit, mandatory }: { isEdit: bo
           </Form.Item>
         )}
         {hasTickLists(vehicleType) && addOnChoices.length > 0 && (
-          <Form.Item name="addOns" label="Add-ons" style={item}>
+          <Form.Item name="addOns" label="Add-ons" style={vehicleType === 'Car' ? wide : item}>
             <Checkbox.Group options={opts(addOnChoices)} style={{ flexDirection: 'column', gap: 8 }} />
           </Form.Item>
         )}
@@ -118,7 +134,7 @@ export default function InsuranceCoverFields({ isEdit, mandatory }: { isEdit: bo
       </Card>
 
       {!isCompany && (
-        <Card heading="👪 Nominee Details">
+        <Card heading="👪 Nominee Details" tone="pink">
           <Form.Item name="nomineeName" label="Nominee Name" rules={nomineeRules} style={item}><Input maxLength={80} placeholder="Full name" /></Form.Item>
           <Form.Item name="nomineeRelationship" label="Relationship" rules={nomineeRules} style={item}><Select options={opts(RELATIONSHIPS)} placeholder="Select" /></Form.Item>
           <Form.Item name="nomineeAge" label="Nominee Age" rules={[...nomineeRules, { type: 'integer', min: 1, max: 120, message: 'Enter an age from 1 to 120' }]} style={item}><InputNumber style={full} placeholder="Age" /></Form.Item>
@@ -127,7 +143,7 @@ export default function InsuranceCoverFields({ isEdit, mandatory }: { isEdit: bo
 
       {/* Ownership transfer means the vehicle is used: the previous owner's details must be on record. */}
       {ownershipChanged && (
-        <Card heading="🔁 Previous Owner Details">
+        <Card heading="🔁 Previous Owner Details" tone="amber">
           <Form.Item name="previousOwnerName" label="Previous Owner Name" rules={previousOwnerRules} style={item}><Input maxLength={80} placeholder="Full name" /></Form.Item>
           <Form.Item name="previousOwnerPhone" label="Previous Owner Phone" rules={[...previousOwnerRules, { pattern: /^\d{10}$/, message: 'Enter a 10-digit phone number' }]} style={item}><Input maxLength={10} placeholder="9876543210" /></Form.Item>
           <Form.Item name="previousOwnerAddress" label="Previous Owner Address" rules={previousOwnerRules} style={wide}><Input maxLength={300} placeholder="Address" /></Form.Item>
@@ -139,7 +155,7 @@ export default function InsuranceCoverFields({ isEdit, mandatory }: { isEdit: bo
       {/* While editing, files are managed on the work item's Documents tab. */}
       {!isEdit && (
         <>
-          <Card heading="📎 Documents">
+          <Card heading="📎 Documents" tone="red">
             <FileField name="docInsurance" label="Current Insurance Copy" style={item} />
             <FileField name="docRC" label="RC" min={1} max={2} style={item} />
             <FileField name="docAadhaar" label="Aadhaar" max={2} style={item} />
@@ -147,7 +163,7 @@ export default function InsuranceCoverFields({ isEdit, mandatory }: { isEdit: bo
             <RcMatchCheck />
           </Card>
           {expired && (
-            <Card heading="📷 Vehicle Photos (insurance expired)">
+            <Card heading="📷 Vehicle Photos (insurance expired)" tone="purple">
               <FileField name="docPhotos" label="Vehicle Photos" min={MIN_EXPIRED_PHOTOS} max={20} photos style={wide} />
             </Card>
           )}
@@ -162,7 +178,6 @@ const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : und
 /** Form values to the record the API stores. Returns null when no cover was entered. */
 export function toInsuranceDetails(v: Record<string, any>): InsuranceDetails | null {
   if (!v.newCoverType) return null;
-  const year = Number(v.year);
   const isBike = v.vehicleType === 'Bike';
   const keep = (chosen: string[] | undefined, offered: string[]) => (chosen ?? []).filter((c) => offered.includes(c));
   const yesNo = (x: unknown) => (x === 'Yes' ? true : x === 'No' ? false : undefined);
@@ -186,7 +201,6 @@ export function toInsuranceDetails(v: Record<string, any>): InsuranceDetails | n
     previousOwnerPincode: v.ownershipTransfer === 'Yes' ? text(v.previousOwnerPincode) : undefined,
     previousOwnerPhone: v.ownershipTransfer === 'Yes' ? text(v.previousOwnerPhone) : undefined,
     planDurationYears: isBike ? v.planDurationYears ?? 1 : undefined,
-    vehicleYear: Number.isInteger(year) && year > 0 ? year : undefined,
     fuelType: v.fuelType || undefined,
     vehicleColour: text(v.colour),
     chassisNumber: text(v.chassisNo),
@@ -214,7 +228,7 @@ export function fromInsuranceDetails(d: InsuranceDetails): Record<string, unknow
     previousOwnerName: d.previousOwnerName ?? undefined, previousOwnerAddress: d.previousOwnerAddress ?? undefined,
     previousOwnerCity: d.previousOwnerCity ?? undefined, previousOwnerPincode: d.previousOwnerPincode ?? undefined, previousOwnerPhone: d.previousOwnerPhone ?? undefined,
     vehicleType: d.vehicleType ?? undefined, accidentCovers: d.accidentCovers ?? [], planDurationYears: d.planDurationYears ?? 1,
-    year: d.vehicleYear ?? undefined, fuelType: d.fuelType ?? undefined, colour: d.vehicleColour ?? undefined,
+    fuelType: d.fuelType ?? undefined, colour: d.vehicleColour ?? undefined,
     chassisNo: d.chassisNumber ?? undefined, engineNo: d.engineNumber ?? undefined, address: d.ownerAddress ?? undefined,
     city: d.ownerCity ?? undefined, pincode: d.ownerPincode ?? undefined,
     newCoverType: d.newCoverType, newIdv: d.newIdv ?? undefined, preferredInsurers: d.preferredInsurers, addOns: d.addOns,

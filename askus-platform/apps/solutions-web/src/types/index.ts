@@ -300,6 +300,11 @@ export interface Ticket {
   updatedAt: string;
   resolvedAt?: string | null;
   closedAt?: string | null;
+  /** True while this is a saved-but-not-yet-created draft; removed automatically 48h after it was saved. */
+  isDraft?: boolean;
+  draftExpiresAt?: string | null;
+  /** The raw, unvalidated form values of a draft, exactly as last saved. */
+  draftFormData?: Record<string, unknown> | null;
 }
 
 export interface CreditCardTicketData {

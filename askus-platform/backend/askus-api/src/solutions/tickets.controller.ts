@@ -208,6 +208,13 @@ export class TicketsController {
     return r;
   }
 
+  /** Anyone may discard their own draft; it was never a real work item. */
+  @Roles(Role.Employee)
+  @Delete(':id/draft')
+  discardDraft(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+    return this.tickets.discardDraft(id, user);
+  }
+
   /** Permanent delete (admins only). */
   @Roles(Role.Admin)
   @Delete(':id')

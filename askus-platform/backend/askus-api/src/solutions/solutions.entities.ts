@@ -276,6 +276,18 @@ export class Ticket {
   @Column({ type: 'jsonb', default: () => `'[]'` })
   activityLog: IActivityLog[];
 
+  /** True while this is a saved-but-not-yet-created draft. It is removed automatically 48h after it was saved. */
+  @Index()
+  @Column({ default: false })
+  isDraft: boolean;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  draftExpiresAt: Date | null;
+
+  /** The raw, unvalidated form values of a draft, exactly as the client last saved them. */
+  @Column({ type: 'jsonb', nullable: true })
+  draftFormData: Record<string, unknown> | null;
+
   @CreateDateColumn()
   createdAt: Date;
 

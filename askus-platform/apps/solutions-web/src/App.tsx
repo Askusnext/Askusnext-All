@@ -26,6 +26,7 @@ import BoardPage from './views/BoardPage';
 import TicketsPage from './views/TicketsPage';
 import TicketDetailPage from './views/TicketDetailPage';
 import TicketFormPage from './views/TicketFormPage';
+import DraftsPage from './views/DraftsPage';
 import AnalyticsPage from './views/AnalyticsPage';
 import LeadsPage from './views/LeadsPage';
 import RenewalsPage from './views/RenewalsPage';
@@ -197,6 +198,11 @@ export default function App() {
               <Route path="tickets/new" element={
                 <ProtectedRoute><RoleRoute permission="tickets">
                   <TicketFormPage />
+                </RoleRoute></ProtectedRoute>
+              } />
+              <Route path="tickets/drafts" element={
+                <ProtectedRoute><RoleRoute permission="tickets">
+                  <DraftsPage />
                 </RoleRoute></ProtectedRoute>
               } />
               <Route path="tickets/:id/edit" element={

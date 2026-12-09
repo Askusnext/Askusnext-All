@@ -489,9 +489,12 @@ const mockImpl = {
     return months;
   },
 
-  getTickets: async (params: { search?: string; status?: string; priority?: string; insurer?: string; ticketType?: string; page?: number; pageSize?: number; assignedToId?: string; createdById?: string }): Promise<PaginatedResponse<Ticket>> => {
+  getTickets: async (params: { search?: string; status?: string; priority?: string; insurer?: string; ticketType?: string; page?: number; pageSize?: number; assignedToId?: string; createdById?: string; drafts?: boolean }): Promise<PaginatedResponse<Ticket>> => {
     await delay(350);
     let result = [...tickets];
+    result = params.drafts
+      ? result.filter(t => t.isDraft && (!t.draftExpiresAt || new Date(t.draftExpiresAt) > new Date()))
+      : result.filter(t => !t.isDraft);
     if (params.search) {
       const q = params.search.toLowerCase();
       result = result.filter(t =>
@@ -539,9 +542,18 @@ const mockImpl = {
       documents: [],
       activityLog: [{ id: 'log-' + Date.now(), action: 'created this ticket', performedByName: 'You', createdAt: new Date().toISOString() }],
       createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+      isDraft: data.isDraft ?? false,
+      draftExpiresAt: data.isDraft ? new Date(Date.now() + 48 * 60 * 60_000).toISOString() : null,
+      draftFormData: data.isDraft ? (data.draftFormData ?? {}) : null,
     };
     tickets.unshift(ticket);
     return ticket;
+  },
+
+  discardDraft: async (id: string): Promise<void> => {
+    await delay(300);
+    const idx = tickets.findIndex(t => t.id === id && t.isDraft);
+    if (idx !== -1) tickets.splice(idx, 1);
   },
 
   updateTicketStatus: async (id: string, status: string, note?: string): Promise<void> => {
@@ -639,6 +651,7 @@ export const api: typeof mockImpl & {
       getTicketById:       (id) => apiClient.getTicketById(id),
       createTicket:        (data) => apiClient.createTicket(data),
       updateTicket:        (id, data) => apiClient.updateTicket(id, data),
+      discardDraft:        (id) => apiClient.discardDraft(id),
       updateTicketStatus:  (id, status, note) => apiClient.updateTicketStatus(id, status, note),
       updatePayment:       (id, data) => apiClient.updatePayment(id, data),
       addComment:          (id, note) => apiClient.addComment(id, note),

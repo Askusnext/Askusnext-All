@@ -158,7 +158,6 @@ export default function TicketDetailPage() {
           <VRow label="Registration No." value={<strong>{ticket.vehicleRegNo}</strong>} />
           <VRow label="Work Item Type" value={ticket.ticketType} />
           <VRow label="Vehicle" value={ticket.vehicleName} />
-          <VRow label="Year" value={details?.vehicleYear ?? undefined} />
           <VRow label="Fuel Type" value={details?.fuelType ?? undefined} />
           <VRow label="Colour" value={details?.vehicleColour ?? undefined} />
           <VRow label="Chassis No." value={details?.chassisNumber ?? undefined} />

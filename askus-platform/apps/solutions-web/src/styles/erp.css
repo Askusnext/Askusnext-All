@@ -488,7 +488,29 @@ body.ws-app .action-button.tf-ghost:hover:not(:disabled) { background: #f8faff; 
 
 /* Work item form: fields beside a summary column on desktop, a single column on phones. */
 .tf-layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; align-items: start; }
-.tf-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+.tf-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; }
 @media (max-width: 900px) { .tf-layout { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 640px) { .tf-fields { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 640px) { .action-button.tf-ghost { white-space: nowrap; } }
+
+/* Each section card picks up a tone-* class, so its top strip, icon badge (.workspace-module-icon,
+   reused from the sidebar) and focus rings all pick up that tone's colour without any new inline styles. */
+.tf-card { position: relative; overflow: hidden; transition: box-shadow .2s ease, transform .2s ease; }
+.tf-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: var(--tone, #4f46e5); }
+.tf-card:hover { box-shadow: 0 2px 6px rgba(15,23,42,.06), 0 20px 40px -26px rgba(15,23,42,.4); transform: translateY(-2px); }
+.tf-card .workspace-module-icon { width: 30px; height: 30px; border-radius: 9px; font-size: 14px; }
+
+/* Tighter field rhythm and a livelier focus state, scoped to the work item form only. */
+body.ws-app .tf-form .ant-form-item { margin-bottom: 13px; }
+body.ws-app .tf-form .ant-input, body.ws-app .tf-form .ant-picker, body.ws-app .tf-form .ant-input-number,
+body.ws-app .tf-form .ant-input-affix-wrapper, body.ws-app .tf-form .ant-select:not(.ant-select-customize-input) .ant-select-selector {
+  transition: border-color .15s, box-shadow .15s;
+}
+body.ws-app .tf-form .ant-input:hover, body.ws-app .tf-form .ant-picker:hover, body.ws-app .tf-form .ant-input-number:hover,
+body.ws-app .tf-form .ant-input-affix-wrapper:hover,
+body.ws-app .tf-form .ant-select:hover:not(.ant-select-customize-input) .ant-select-selector { border-color: #a5b4fc !important; }
+body.ws-app .tf-form .ant-input:focus, body.ws-app .tf-form .ant-input-focused, body.ws-app .tf-form .ant-picker-focused,
+body.ws-app .tf-form .ant-input-number-focused,
+body.ws-app .tf-form .ant-select-focused:not(.ant-select-customize-input) .ant-select-selector {
+  border-color: #6366f1 !important; box-shadow: 0 0 0 3px rgba(99,102,241,.14) !important;
+}

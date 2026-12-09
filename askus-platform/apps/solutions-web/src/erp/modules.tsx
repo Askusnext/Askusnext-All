@@ -94,6 +94,7 @@ export const ERP_MODULES: ErpModule[] = [
       { path: '/cst/feedback', label: 'Feedback', icon: <SmileOutlined /> },
       { path: '/cst/day-closing', label: 'Daily Report', icon: <ScheduleOutlined /> },
       { path: '/tickets', label: 'Work Items', icon: <ToolOutlined />, permission: 'tickets', live: true },
+      { path: '/tickets/drafts', label: 'Drafts', icon: <FileTextOutlined />, permission: 'tickets', live: true },
       { path: '/renewals', label: 'Policy Expiry', icon: <AimOutlined />, permission: 'tickets', live: true },
     ],
   },
