@@ -8,7 +8,7 @@ import type { InsuranceDetails } from '../types';
 import { insurerOptions } from '../lib/insurers';
 
 // These lists match what the database accepts.
-const COVERS = [
+export const COVERS = [
   { value: 'Comprehensive', label: 'Comprehensive' },
   { value: 'Zero Depreciation', label: 'Zero Depreciation (Comprehensive + Zero Dep)' },
   { value: 'Bundled', label: 'Bundled (Own Damage + long-term Third Party)' },

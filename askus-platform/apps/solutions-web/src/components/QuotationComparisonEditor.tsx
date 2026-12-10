@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { AutoComplete, Button, Input, InputNumber, Tooltip, message } from 'antd';
+import { AutoComplete, Button, Input, InputNumber, Select, Tooltip, message } from 'antd';
 import { DeleteOutlined, FilePdfOutlined, PlusOutlined, SaveOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { api } from '../api/mockApi';
 import { openWorkItemFile } from '../api/workItemFiles';
+import { COVERS } from './InsuranceCoverFields';
 import { BOOKED_VIA_OPTIONS, calcQuote, isAutoQuote, marginProblem } from '../lib/quotes';
 import type { QuoteRow, QuotationComparisonData, Ticket } from '../types';
 
@@ -11,7 +12,6 @@ import type { QuoteRow, QuotationComparisonData, Ticket } from '../types';
 const STARTING_ROWS = 4;
 const MAX_QUOTES = 15;
 
-const emptyRow = (): QuoteRow => ({ insurer: '' });
 const companyKey = (r: QuoteRow) => r.insurer.trim().toLowerCase();
 
 type NumKey = 'idv' | 'odPremium' | 'odDiscount' | 'tpPremium' | 'policyAmount' | 'odCommissionPct' | 'tpCommissionPct' | 'commission' | 'margin' | 'offer' | 'payable';
@@ -43,6 +43,8 @@ const inr = (n?: number) => (n == null ? '—' : `₹${Math.round(n).toLocaleStr
  */
 export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket: Ticket; onSaved: () => void }) {
   const saved = ticket.quotationComparison;
+  // New rows start with the cover the customer asked for on New Policy Details.
+  const emptyRow = (): QuoteRow => ({ insurer: '', policyType: ticket.insuranceDetails?.newCoverType || undefined });
   const [data, setData] = useState<QuotationComparisonData>(() => {
     const rows = saved?.rows?.length ? saved.rows : [];
     return {
@@ -130,6 +132,12 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
                       <div style={{ padding: '3px 6px', fontSize: 13, fontWeight: 600, color: c.key === 'payable' ? '#166534' : undefined }}>
                         {inr(calc[c.key as NumKey])}
                       </div>
+                    ) : c.key === 'policyType' ? (
+                      <Select size="small" style={{ width: '100%' }} allowClear placeholder="Select" popupMatchSelectWidth={false}
+                        value={r.policyType || undefined}
+                        options={COVERS}
+                        optionLabelProp="value"
+                        onChange={(v) => setRow(i, { policyType: v ?? undefined })} />
                     ) : c.key === 'partner' ? (
                       <AutoComplete size="small" style={{ width: '100%' }} options={BOOKED_VIA_OPTIONS.map((value) => ({ value }))}
                         value={r.partner ?? ''} placeholder="Own Portal"
