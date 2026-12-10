@@ -124,6 +124,8 @@ class QuoteRowDto {
   @IsOptional() @IsNumber() @Min(0) @Max(10_000_000) odPremium?: number;
   @IsOptional() @IsNumber() @Min(0) @Max(10_000_000) tpPremium?: number;
   @IsOptional() @IsNumber() @Min(0) @Max(10_000_000) policyAmount?: number;
+  @IsOptional() @IsNumber() @Min(0) @Max(100) odCommissionPct?: number;
+  @IsOptional() @IsNumber() @Min(0) @Max(100) tpCommissionPct?: number;
   @IsOptional() @IsString() @MaxLength(40) percentage?: string;
   @IsOptional() @IsNumber() @Min(0) @Max(10_000_000) commission?: number;
   @IsOptional() @IsNumber() @Min(0) @Max(10_000_000) margin?: number;

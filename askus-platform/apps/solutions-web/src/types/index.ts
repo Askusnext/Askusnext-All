@@ -282,6 +282,10 @@ export interface QuoteRow {
   tpPremium?: number;
   /** OD + TP + GST; worked out from them whenever either is given. */
   policyAmount?: number;
+  /** Commission we get on the OD / TP premium, in percent. */
+  odCommissionPct?: number;
+  tpCommissionPct?: number;
+  /** Free-text commission note from older quotes; replaced by the two percentages above. */
   percentage?: string;
   commission?: number;
   margin?: number;

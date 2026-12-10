@@ -12,6 +12,10 @@ export interface QuoteRow {
   tpPremium?: number;
   /** OD + TP + GST; worked out from them whenever either is given. */
   policyAmount?: number;
+  /** Commission we get on the OD / TP premium, in percent. */
+  odCommissionPct?: number;
+  tpCommissionPct?: number;
+  /** Free-text commission note from older quotes; replaced by the two percentages above. */
   percentage?: string;
   commission?: number;
   margin?: number;
@@ -48,48 +52,70 @@ export function quotePremium(r: Pick<QuoteRow, 'odPremium' | 'tpPremium'>) {
   return { net, gst, total: net + gst };
 }
 
-/** Whenever OD or TP is given, the policy amount is worked out from them rather than trusted from the client. */
-export function withPolicyAmounts(data: QuotationComparisonData): QuotationComparisonData {
-  return { ...data, rows: data.rows.map((r) => { const p = quotePremium(r); return p ? { ...r, policyAmount: p.total } : r; }) };
+/**
+ * Works out every figure that follows from others, rather than trusting the client's (the web app does the same):
+ * - Total premium = OD + TP + GST
+ * - Total commission = OD premium × OD commission % + TP premium × TP commission % (on premium before GST)
+ * - Customer discount (offer) = total commission − our margin (never below 0)
+ * - Customer pays (payable) = total premium − customer discount
+ * A figure is left as it was when what it is worked out from is missing (older quotes).
+ */
+export function calcQuote(r: QuoteRow): QuoteRow {
+  const out = { ...r };
+  const p = quotePremium(r);
+  if (p) out.policyAmount = p.total;
+  if (r.odCommissionPct != null || r.tpCommissionPct != null) {
+    out.commission = Math.round(((r.odPremium ?? 0) * (r.odCommissionPct ?? 0) + (r.tpPremium ?? 0) * (r.tpCommissionPct ?? 0)) / 100);
+  }
+  if (out.commission != null) out.offer = Math.max(0, out.commission - (r.margin ?? 0));
+  if (out.policyAmount != null && out.offer != null) out.payable = Math.max(0, out.policyAmount - out.offer);
+  return out;
+}
+
+export function withQuoteCalculations(data: QuotationComparisonData): QuotationComparisonData {
+  return { ...data, rows: data.rows.map(calcQuote) };
 }
 
 type Col = { t: string; w: number; a: 'left' | 'right' | 'center'; v: (r: QuoteRow) => string };
 const odDisc = (r: QuoteRow) => (r.odDiscount != null ? `${r.odDiscount}%` : '—');
+const commPct = (r: QuoteRow) =>
+  r.odCommissionPct != null || r.tpCommissionPct != null ? `${r.odCommissionPct ?? 0}% / ${r.tpCommissionPct ?? 0}%` : r.percentage || '—';
 
 // Widths are shares of the content width and add up to exactly 1, so the last column stays on the page.
 const ASKUS_COLS: Col[] = [
-  { t: 'Insurance Company', w: 0.11, a: 'left', v: (r) => r.insurer || '—' },
-  { t: 'Partners', w: 0.07, a: 'left', v: (r) => r.partner || '—' },
-  { t: 'Policy Type', w: 0.08, a: 'left', v: (r) => r.policyType || '—' },
+  { t: 'Insurer', w: 0.1, a: 'left', v: (r) => r.insurer || '—' },
+  { t: 'Grid', w: 0.05, a: 'left', v: (r) => r.gridPoints?.trim() || '—' },
+  { t: 'Booked Via', w: 0.08, a: 'left', v: (r) => r.partner || '—' },
+  { t: 'Cover Type', w: 0.08, a: 'left', v: (r) => r.policyType || '—' },
   { t: 'IDV', w: 0.07, a: 'right', v: (r) => money(r.idv) },
-  { t: 'OD', w: 0.07, a: 'right', v: (r) => money(r.odPremium) },
-  { t: 'TP', w: 0.07, a: 'right', v: (r) => money(r.tpPremium) },
-  { t: 'Policy Amount', w: 0.08, a: 'right', v: (r) => money(r.policyAmount) },
-  { t: 'Percentage', w: 0.09, a: 'center', v: (r) => r.percentage || '—' },
+  { t: 'OD Premium', w: 0.07, a: 'right', v: (r) => money(r.odPremium) },
+  { t: 'OD Disc.', w: 0.05, a: 'right', v: odDisc },
+  { t: 'TP Premium', w: 0.07, a: 'right', v: (r) => money(r.tpPremium) },
+  { t: 'Total Premium', w: 0.08, a: 'right', v: (r) => money(r.policyAmount) },
+  { t: 'OD / TP Comm.', w: 0.08, a: 'center', v: commPct },
   { t: 'Commission', w: 0.07, a: 'right', v: (r) => money(r.commission) },
-  { t: 'Margin', w: 0.06, a: 'right', v: (r) => money(r.margin) },
-  { t: 'Offer', w: 0.06, a: 'right', v: (r) => money(r.offer) },
-  { t: 'Payable', w: 0.07, a: 'right', v: (r) => money(r.payable) },
-  { t: 'OD Disc. / Grid', w: 0.1, a: 'right', v: (r) => [r.odDiscount != null ? `${r.odDiscount}%` : null, r.gridPoints?.trim() || null].filter(Boolean).join(' / ') || '—' },
+  { t: 'Our Margin', w: 0.06, a: 'right', v: (r) => money(r.margin) },
+  { t: 'Cust. Discount', w: 0.07, a: 'right', v: (r) => money(r.offer) },
+  { t: 'Customer Pays', w: 0.07, a: 'right', v: (r) => money(r.payable) },
 ];
 
-/** What the customer sees: no percentage, commission, margin or grid points; OD, TP and GST spelled out instead. */
+/** What the customer sees: no grid points, commission or margin; OD, TP and GST spelled out instead. */
 const CUSTOMER_COLS: Col[] = [
-  { t: 'Insurance Company', w: 0.13, a: 'left', v: (r) => r.insurer || '—' },
-  { t: 'Partners', w: 0.08, a: 'left', v: (r) => r.partner || '—' },
-  { t: 'Policy Type', w: 0.1, a: 'left', v: (r) => r.policyType || '—' },
+  { t: 'Insurer', w: 0.14, a: 'left', v: (r) => r.insurer || '—' },
+  { t: 'Booked Via', w: 0.08, a: 'left', v: (r) => r.partner || '—' },
+  { t: 'Cover Type', w: 0.12, a: 'left', v: (r) => r.policyType || '—' },
   { t: 'IDV', w: 0.08, a: 'right', v: (r) => money(r.idv) },
   { t: 'OD Premium', w: 0.08, a: 'right', v: (r) => money(r.odPremium) },
   { t: 'TP Premium', w: 0.08, a: 'right', v: (r) => money(r.tpPremium) },
-  { t: `GST ${QUOTE_GST_PERCENT}%`, w: 0.08, a: 'right', v: (r) => money(quotePremium(r)?.gst) },
-  { t: 'Total Premium', w: 0.1, a: 'right', v: (r) => money(r.policyAmount) },
-  { t: 'Offer', w: 0.08, a: 'right', v: (r) => money(r.offer) },
-  { t: 'Payable', w: 0.1, a: 'right', v: (r) => money(r.payable) },
-  { t: 'OD Discount', w: 0.09, a: 'right', v: odDisc },
+  { t: `GST ${QUOTE_GST_PERCENT}%`, w: 0.07, a: 'right', v: (r) => money(quotePremium(r)?.gst) },
+  { t: 'Total Premium', w: 0.09, a: 'right', v: (r) => money(r.policyAmount) },
+  { t: 'Discount', w: 0.08, a: 'right', v: (r) => money(r.offer) },
+  { t: 'You Pay', w: 0.1, a: 'right', v: (r) => money(r.payable) },
+  { t: 'OD Discount', w: 0.08, a: 'right', v: odDisc },
 ];
 
 /**
- * The quotation grid: every insurer side by side. Askus's copy has the commission, margin and grid points behind each
+ * The quotation grid: every insurer side by side. Askus's copy has the commission, our margin and grid points behind each
  * quote; the customer's copy leaves those out and shows the OD / TP / GST make-up of each premium.
  */
 export function renderQuotationComparisonPdf(ctx: QuotationContext, data: QuotationComparisonData, opts: { customerCopy?: boolean } = {}): Promise<Buffer> {
@@ -109,7 +135,7 @@ export function renderQuotationComparisonPdf(ctx: QuotationContext, data: Quotat
   const cols = (opts.customerCopy ? CUSTOMER_COLS : ASKUS_COLS).map((c) => ({ ...c, w: c.w * contentW }));
   const headH = 26;
   const rowH = 17;
-  const size = opts.customerCopy ? 8 : 7.5;
+  const size = opts.customerCopy ? 8 : 7;
 
   const drawRow = (cells: string[], ry: number, h: number, o: { font: string; size: number; color: string }) => {
     let x = M;

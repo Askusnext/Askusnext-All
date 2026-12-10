@@ -1,4 +1,4 @@
-import { quotePremium } from '../lib/quotes';
+import { calcQuote } from '../lib/quotes';
 import type { Ticket, DashboardKPIs, PaginatedResponse, User, UserRole, OTPResponse, AuthResponse, TicketStatus, Priority, PolicyType, InsuranceStatus, PaymentStatus, PremiumIntimationData, PremiumIntimationInput, QuotationComparisonData } from '../types';
 import { apiClient } from './api';
 import type { OtherContact } from './session';
@@ -627,7 +627,7 @@ const mockImpl = {
   },
 
   saveQuotationComparison: async (ticketId: string, input: QuotationComparisonData): Promise<{ message: string; data: QuotationComparisonData; documentId: string; customerDocumentId?: string }> => {
-    const data: QuotationComparisonData = { ...input, rows: input.rows.map((r) => { const p = quotePremium(r); return p ? { ...r, policyAmount: p.total } : r; }) };
+    const data: QuotationComparisonData = { ...input, rows: input.rows.map(calcQuote) };
     await delay(500);
     const t = tickets.find(t => t.id === ticketId);
     if (!t) throw new Error('Work item not found');

@@ -12,6 +12,7 @@ function quotationMessage(ticket: Ticket, rows: QuoteRow[], url: string, validTi
   const lines = rows.map((r, i) => {
     const p = quotePremium(r);
     const parts = [p ? `OD ${inr(r.odPremium ?? 0)} + TP ${inr(r.tpPremium ?? 0)} + GST ${inr(p.gst)} = ${inr(p.total)}` : `Premium ${inr(r.policyAmount)}`];
+    if (r.offer) parts.push(`discount ${inr(r.offer)}`);
     if (r.payable != null) parts.push(`you pay ${inr(r.payable)}`);
     return `${i + 1}. ${r.insurer}${r.idv ? ` (IDV ${inr(r.idv)})` : ''}: ${parts.join(', ')}`;
   });
@@ -29,7 +30,7 @@ function quotationMessage(ticket: Ticket, rows: QuoteRow[], url: string, validTi
 /**
  * The quotations as the customer sees them: only the customer's columns (no percentage, commission, margin or grid
  * points). Clicking a row opens how that premium is made up: OD, TP, GST and the total. Read-only; the figures are
- * entered on the "Premium Intimation Askus" tab, and saving there makes this PDF too.
+ * entered on the "Internal Quotes" tab, and saving there makes this PDF too.
  */
 export default function QuotationCustomerView({ ticket }: { ticket: Ticket }) {
   const rows = ticket.quotationComparison?.rows ?? [];
@@ -39,19 +40,19 @@ export default function QuotationCustomerView({ ticket }: { ticket: Ticket }) {
     return (
       <Alert type="info" showIcon style={{ marginBottom: 16 }}
         message="No quotations yet"
-        description='Add the insurance companies on the "Premium Intimation Askus" tab and save. They appear here for the customer.' />
+        description='Add the insurance companies on the "Internal Quotes" tab and save. They appear here for the customer.' />
     );
   }
 
   const columns = [
-    { title: 'Insurance Company', dataIndex: 'insurer', render: (v: string) => <strong>{v}</strong> },
-    { title: 'Partners', dataIndex: 'partner', render: (v?: string) => v || '—' },
-    { title: 'Policy Type', dataIndex: 'policyType', render: (v?: string) => v || '—' },
-    { title: 'IDV', dataIndex: 'idv', align: 'right' as const, render: inr },
-    { title: 'Policy Amount (₹)', dataIndex: 'policyAmount', align: 'right' as const, render: (v?: number) => <strong>{inr(v)}</strong> },
-    { title: 'Offer (₹)', dataIndex: 'offer', align: 'right' as const, render: inr },
-    { title: 'Payable (₹)', dataIndex: 'payable', align: 'right' as const, render: (v?: number) => <strong style={{ color: '#166534' }}>{inr(v)}</strong> },
-    { title: 'OD Discount', dataIndex: 'odDiscount', align: 'right' as const, render: (v?: number) => (v == null ? '—' : `${v}%`) },
+    { title: 'Insurer', dataIndex: 'insurer', render: (v: string) => <strong>{v}</strong> },
+    { title: 'Booked Via', dataIndex: 'partner', render: (v?: string) => v || '—' },
+    { title: 'Cover Type', dataIndex: 'policyType', render: (v?: string) => v || '—' },
+    { title: 'IDV (₹)', dataIndex: 'idv', align: 'right' as const, render: inr },
+    { title: 'Total Premium (₹)', dataIndex: 'policyAmount', align: 'right' as const, render: (v?: number) => <strong>{inr(v)}</strong> },
+    { title: 'Customer Discount (₹)', dataIndex: 'offer', align: 'right' as const, render: inr },
+    { title: 'Customer Pays (₹)', dataIndex: 'payable', align: 'right' as const, render: (v?: number) => <strong style={{ color: '#166534' }}>{inr(v)}</strong> },
+    { title: 'OD Discount (%)', dataIndex: 'odDiscount', align: 'right' as const, render: (v?: number) => (v == null ? '—' : `${v}%`) },
   ];
 
   const breakdown = (r: QuoteRow) => {
@@ -69,8 +70,8 @@ export default function QuotationCustomerView({ ticket }: { ticket: Ticket }) {
         {line('Net premium (OD + TP)', inr(p.net))}
         {line(`GST @ ${QUOTE_GST_PERCENT}%`, inr(p.gst))}
         {line('Total premium', inr(p.total), true)}
-        {r.offer != null && line('Offer', `– ${inr(r.offer)}`)}
-        {r.payable != null && line('Payable', inr(r.payable), true)}
+        {r.offer != null && line('Customer discount', `– ${inr(r.offer)}`)}
+        {r.payable != null && line('You pay', inr(r.payable), true)}
       </div>
     );
   };

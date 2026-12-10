@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { Button, Input, InputNumber, Tooltip, message } from 'antd';
+import { AutoComplete, Button, Input, InputNumber, Tooltip, message } from 'antd';
 import { DeleteOutlined, FilePdfOutlined, PlusOutlined, SaveOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { useMutation } from '../hooks';
 import { api } from '../api/mockApi';
 import { openWorkItemFile } from '../api/workItemFiles';
-import { quotePremium } from '../lib/quotes';
+import { BOOKED_VIA_OPTIONS, calcQuote, marginTooHigh } from '../lib/quotes';
 import type { QuoteRow, QuotationComparisonData, Ticket } from '../types';
 
 /** A customer is offered quotes from at least this many different insurance companies. */
@@ -15,29 +15,32 @@ const MAX_QUOTES = 15;
 const emptyRow = (): QuoteRow => ({ insurer: '' });
 const companyKey = (r: QuoteRow) => r.insurer.trim().toLowerCase();
 
-type NumKey = 'idv' | 'odPremium' | 'tpPremium' | 'policyAmount' | 'commission' | 'margin' | 'offer' | 'payable' | 'odDiscount';
-type TextKey = 'insurer' | 'partner' | 'policyType' | 'percentage' | 'gridPoints';
+type NumKey = 'idv' | 'odPremium' | 'odDiscount' | 'tpPremium' | 'policyAmount' | 'odCommissionPct' | 'tpCommissionPct' | 'commission' | 'margin' | 'offer' | 'payable';
+type TextKey = 'insurer' | 'gridPoints' | 'partner' | 'policyType';
 
-const COLUMNS: { title: string; key: NumKey | TextKey; num?: boolean; width: number; placeholder?: string }[] = [
-  { title: 'Insurance Company', key: 'insurer', width: 160, placeholder: 'e.g. ICICI Lombard' },
-  { title: 'Partners', key: 'partner', width: 120 },
-  { title: 'Policy Type', key: 'policyType', width: 130 },
-  { title: 'IDV', key: 'idv', num: true, width: 110 },
-  { title: 'OD (₹)', key: 'odPremium', num: true, width: 100 },
-  { title: 'TP (₹)', key: 'tpPremium', num: true, width: 100 },
-  { title: 'Policy Amount (₹)', key: 'policyAmount', num: true, width: 120 },
-  { title: 'Percentage', key: 'percentage', width: 110, placeholder: 'OD-25% TP-35%' },
-  { title: 'Commission (₹)', key: 'commission', num: true, width: 110 },
-  { title: 'Margin (₹)', key: 'margin', num: true, width: 100 },
-  { title: 'Offer (₹)', key: 'offer', num: true, width: 100 },
-  { title: 'Payable (₹)', key: 'payable', num: true, width: 110 },
-  { title: 'OD Discount (%)', key: 'odDiscount', num: true, width: 100 },
-  { title: 'Grid Points', key: 'gridPoints', width: 120 },
+/** `auto` columns are worked out from the others (see calcQuote) and are not typed in. */
+const COLUMNS: { title: string; key: NumKey | TextKey; num?: boolean; pct?: boolean; auto?: boolean; width: number; placeholder?: string }[] = [
+  { title: 'Insurer', key: 'insurer', width: 150, placeholder: 'e.g. ICICI Lombard' },
+  { title: 'Grid Points', key: 'gridPoints', width: 100 },
+  { title: 'Booked Via', key: 'partner', width: 130 },
+  { title: 'Cover Type', key: 'policyType', width: 130, placeholder: 'Comprehensive' },
+  { title: 'IDV (₹)', key: 'idv', num: true, width: 110 },
+  { title: 'OD Premium (₹)', key: 'odPremium', num: true, width: 110 },
+  { title: 'OD Discount (%)', key: 'odDiscount', num: true, pct: true, width: 100 },
+  { title: 'TP Premium (₹)', key: 'tpPremium', num: true, width: 110 },
+  { title: 'Total Premium (₹)', key: 'policyAmount', num: true, auto: true, width: 120 },
+  { title: 'OD Comm. (%)', key: 'odCommissionPct', num: true, pct: true, width: 95 },
+  { title: 'TP Comm. (%)', key: 'tpCommissionPct', num: true, pct: true, width: 95 },
+  { title: 'Total Commission (₹)', key: 'commission', num: true, auto: true, width: 130 },
+  { title: 'Our Margin (₹)', key: 'margin', num: true, width: 110 },
+  { title: 'Customer Discount (₹)', key: 'offer', num: true, auto: true, width: 135 },
+  { title: 'Customer Pays (₹)', key: 'payable', num: true, auto: true, width: 125 },
 ];
+const inr = (n?: number) => (n == null ? '—' : `₹${Math.round(n).toLocaleString('en-IN')}`);
 
 /**
  * Askus's own comparison of the quotes gathered for this vehicle: one row per insurance company, with the
- * commission, margin and offer behind each. For staff only; it is never sent to the customer.
+ * commission, our margin and the discount passed on to the customer. For staff only; it is never sent to the customer.
  */
 export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket: Ticket; onSaved: () => void }) {
   const saved = ticket.quotationComparison;
@@ -60,13 +63,15 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
   const removeRow = (i: number) => setData((d) => ({ ...d, rows: d.rows.filter((_, ri) => ri !== i) }));
 
   const filled = data.rows.filter((r) => r.insurer.trim());
+  const overMargin = filled.find(marginTooHigh);
   const companies = new Set(filled.map(companyKey)).size;
   const duplicate = companies < filled.length;
 
   const handleSave = async () => {
     if (duplicate) { message.error('Each row must be a different insurance company.'); return; }
     if (companies < MIN_QUOTES) { message.error(`Add quotations from at least ${MIN_QUOTES} different insurance companies (${companies} added).`); return; }
-    const r = await save(ticket.id, { ...data, rows: filled.map((row) => ({ ...row, insurer: row.insurer.trim() })) });
+    if (overMargin) { message.error(`${overMargin.insurer}: our margin is more than the total commission.`); return; }
+    const r = await save(ticket.id, { ...data, rows: filled.map((row) => calcQuote({ ...row, insurer: row.insurer.trim() })) });
     if (!r) { message.error('Could not save the quotations'); return; }
     message.success(`${filled.length} quotations saved`);
     setSavedDocId(r.documentId);
@@ -82,7 +87,10 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
         <span style={{ fontSize: 12, fontWeight: 600, color: companies >= MIN_QUOTES && !duplicate ? '#166534' : '#b91c1c' }}>
           {duplicate ? 'The same insurance company is entered twice' : `${companies} of at least ${MIN_QUOTES} insurance companies`}
         </span>
-        <span style={{ fontSize: 12, color: '#64748b' }}>Askus only. Policy Amount = OD + TP + 18% GST, filled in automatically.</span>
+        <span style={{ fontSize: 12, color: '#64748b' }}>
+          Askus only. Grey columns fill in by themselves: Total Premium = OD + TP + 18% GST; Total Commission = OD × OD Comm.% + TP × TP Comm.%;
+          Customer Discount = Total Commission − Our Margin; Customer Pays = Total Premium − Customer Discount.
+        </span>
         <div style={{ flex: 1 }} />
         <label style={{ fontSize: 12 }}>Date <Input size="small" style={{ width: 110 }} value={data.quoteDate} onChange={(e) => setData({ ...data, quoteDate: e.target.value })} /></label>
         <label style={{ fontSize: 12 }}>SC/CC/GVW <Input size="small" style={{ width: 100 }} value={data.ccGvw} onChange={(e) => setData({ ...data, ccGvw: e.target.value })} /></label>
@@ -102,17 +110,22 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
             </tr>
           </thead>
           <tbody>
-            {data.rows.map((r, i) => (
+            {data.rows.map((r, i) => { const calc = calcQuote(r); const badMargin = marginTooHigh(r); return (
               <tr key={i} style={{ background: i % 2 ? '#f8fafc' : '#fff' }}>
                 <td style={{ ...cell, padding: '9px 6px', fontSize: 12, color: '#64748b' }}>{i + 1}</td>
                 {COLUMNS.map((c) => (
-                  <td key={c.key} style={cell}>
-                    {c.key === 'policyAmount' && quotePremium(r) ? (
-                      <div style={{ padding: '3px 6px', fontSize: 13, fontWeight: 600 }}>
-                        ₹{quotePremium(r)!.total.toLocaleString('en-IN')}
+                  <td key={c.key} style={{ ...cell, background: c.auto ? '#f1f5f9' : undefined }}>
+                    {c.auto ? (
+                      <div style={{ padding: '3px 6px', fontSize: 13, fontWeight: 600, color: c.key === 'payable' ? '#166534' : undefined }}>
+                        {inr(calc[c.key as NumKey])}
                       </div>
+                    ) : c.key === 'partner' ? (
+                      <AutoComplete size="small" style={{ width: '100%' }} options={BOOKED_VIA_OPTIONS.map((value) => ({ value }))}
+                        value={r.partner ?? ''} placeholder="Own Portal"
+                        onChange={(v) => setRow(i, { partner: v })} />
                     ) : c.num ? (
-                      <InputNumber size="small" min={0} max={c.key === 'odDiscount' ? 100 : undefined} style={{ width: '100%' }}
+                      <InputNumber size="small" min={0} max={c.pct ? 100 : undefined} style={{ width: '100%' }}
+                        status={c.key === 'margin' && badMargin ? 'error' : undefined}
                         value={r[c.key as NumKey] ?? null}
                         onChange={(v) => setRow(i, { [c.key]: v ?? undefined } as Partial<QuoteRow>)} />
                     ) : (
@@ -129,7 +142,7 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
                   </Tooltip>
                 </td>
               </tr>
-            ))}
+            ); })}
           </tbody>
         </table>
       </div>

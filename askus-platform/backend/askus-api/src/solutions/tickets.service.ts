@@ -18,7 +18,7 @@ import { StorageService } from '../storage/storage.service';
 import { TicketAccessService, isAdminOrSuper } from './ticket-access.service';
 import { TicketComment, TicketHistory } from './ticketing.entities';
 import { computePremiumIntimationTotals, renderPremiumIntimationPdf, type PremiumIntimationData } from './premium-intimation';
-import { renderQuotationComparisonPdf, withPolicyAmounts, type QuotationComparisonData } from './quotation-comparison';
+import { renderQuotationComparisonPdf, calcQuote, withQuoteCalculations, type QuotationComparisonData } from './quotation-comparison';
 
 // Fields a client may set; id, ticketNumber, documents, history and timestamps are server-owned.
 const WRITABLE_FIELDS = [
@@ -547,12 +547,14 @@ export class TicketsService {
   }
 
   async saveQuotationComparison(id: string, input: QuotationComparisonData, user: AuthUser) {
-    const data = withPolicyAmounts(input);
+    const data = withQuoteCalculations(input);
     const { ticket } = await this.load(id, user);
     if (ticket.ticketType !== 'Insurance') throw new BadRequestException('Quotations are only available on Insurance work items.');
     const companies = data.rows.map((r) => r.insurer.trim().toLowerCase());
     if (new Set(companies).size !== companies.length) throw new BadRequestException('Each quotation must be from a different insurance company.');
     if (companies.length < MIN_QUOTES) throw new BadRequestException(`Add quotations from at least ${MIN_QUOTES} different insurance companies.`);
+    const overMargin = input.rows.find((r) => { const c = calcQuote(r).commission; return c != null && (r.margin ?? 0) > c; });
+    if (overMargin) throw new BadRequestException(`${overMargin.insurer}: our margin is more than the total commission.`);
     const details = await this.insuranceDetailsOf(id);
     const ctx = {
       customerName: ticket.customerName,
