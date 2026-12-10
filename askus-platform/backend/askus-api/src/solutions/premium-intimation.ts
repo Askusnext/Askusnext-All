@@ -49,6 +49,19 @@ export function computePremiumIntimationTotals(d: Pick<PremiumIntimationData, 'o
 
 const signedRupee = (n: number) => (n < 0 ? `- ${rupee(Math.abs(n))}` : rupee(n));
 
+export interface PremiumIntimationDrawOpts {
+  /** Leave out the line-by-line OD/TP breakdown and show only each side's total. */
+  customerCopy?: boolean;
+  /** Replaces "PREMIUM INTIMATION • PRIVATE CAR". */
+  title?: string;
+  /** Replaces the four rows of label/value pairs under the title. */
+  facts?: string[][];
+  /** After the total premium: the discount Askus gives and what the customer finally pays. */
+  youPay?: { discount: number; pays: number };
+  /** Leave out the "quotation only" notice (to make room; the disclaimer at the bottom says the same). */
+  hideNotice?: boolean;
+}
+
 /**
  * Renders the branded Premium Intimation document for one Insurance work item. The customer copy leaves out the
  * line-by-line OD/TP breakdown and shows only each side's total; Askus's own copy shows every line.
@@ -56,8 +69,17 @@ const signedRupee = (n: number) => (n < 0 ? `- ${rupee(Math.abs(n))}` : rupee(n)
 export function renderPremiumIntimationPdf(
   ctx: PremiumIntimationContext, data: PremiumIntimationData, totals: PremiumIntimationTotals, opts: { customerCopy?: boolean } = {},
 ): Promise<Buffer> {
+  const { doc, pageW, top, margin, finish } = letterheadPdf();
+  drawPremiumIntimation(doc, pageW, top, margin, ctx, data, totals, opts);
+  return finish();
+}
+
+/** Draws one Premium Intimation page body (plate, facts, OD/TP, GST, totals) on the current letterhead page. */
+export function drawPremiumIntimation(
+  doc: PDFKit.PDFDocument, pageW: number, top: number, M: number,
+  ctx: PremiumIntimationContext, data: PremiumIntimationData, totals: PremiumIntimationTotals, opts: PremiumIntimationDrawOpts = {},
+) {
   const { navy, navyDeep, teal, gold, ink, muted, line, panel, panelStrong, amberBg, amberBorder, amberText, negative } = COLORS;
-  const { doc, pageW, top, margin: M, finish } = letterheadPdf();
   const contentW = pageW - M * 2;
   let y = top + 18;
 
@@ -75,12 +97,12 @@ export function renderPremiumIntimationPdf(
   doc.font('Helvetica-Bold').fontSize(16).fillColor(ink).text(plateText, plateX + indW + 14, y + 7, { characterSpacing: 2 });
   y += plateH + 16;
 
-  y = titlePill(doc, 'PREMIUM INTIMATION  •  PRIVATE CAR', y) + 18;
+  y = titlePill(doc, opts.title ?? 'PREMIUM INTIMATION  •  PRIVATE CAR', y) + 18;
 
   const asOn = data.asOnDate
     ? `${data.asOnDate}, for ${data.planYears ?? 1} Yr${(data.planYears ?? 1) > 1 ? 's' : ''}${data.vehicleAgeYears != null ? `, Age: ${data.vehicleAgeYears} Yrs` : ''}`
     : '—';
-  y = factsGrid(doc, M, y, [contentW * 0.2, contentW * 0.27, contentW * 0.17, contentW * 0.36], [
+  y = factsGrid(doc, M, y, [contentW * 0.2, contentW * 0.27, contentW * 0.17, contentW * 0.36], opts.facts ?? [
     ['Insured Name', ctx.insuredName || '—', 'Quote / Ref No.', data.quoteRefNo || 'NA'],
     ['Zone', data.zone || '—', 'Policy Type', ctx.policyTypeLabel || '—'],
     ['Capacity / Specs', data.capacitySpecs || '—', 'Total IDV', ctx.totalIdv ? rupee(ctx.totalIdv) : '—'],
@@ -88,14 +110,16 @@ export function renderPremiumIntimationPdf(
   ], 26) + 16;
 
   // ── Quotation-only notice ───────────────────────────────────────────────
-  const noticeH = 28;
-  doc.roundedRect(M, y, contentW, noticeH, 6).fillAndStroke(amberBg, amberBorder);
-  doc.font('Helvetica-Bold').fontSize(9).fillColor(amberText).text('THIS IS A QUOTATION ONLY, NOT A POLICY CERTIFICATE', M + 14, y + 9);
-  if (data.intermediary) {
-    const label = `Intermediary: ${data.intermediary}`;
-    doc.text(label, M + contentW - doc.widthOfString(label) - 14, y + 9);
+  if (!opts.hideNotice) {
+    const noticeH = 28;
+    doc.roundedRect(M, y, contentW, noticeH, 6).fillAndStroke(amberBg, amberBorder);
+    doc.font('Helvetica-Bold').fontSize(9).fillColor(amberText).text('THIS IS A QUOTATION ONLY, NOT A POLICY CERTIFICATE', M + 14, y + 9);
+    if (data.intermediary) {
+      const label = `Intermediary: ${data.intermediary}`;
+      doc.text(label, M + contentW - doc.widthOfString(label) - 14, y + 9);
+    }
+    y += noticeH + 16;
   }
-  y += noticeH + 16;
 
   // ── OD / TP twin tables ─────────────────────────────────────────────────
   const gap = 14;
@@ -150,10 +174,22 @@ export function renderPremiumIntimationPdf(
   doc.fillColor('#3a2400').text(chipText, M + contentW - chipW - 16, y + (payH - chipH) / 2 + 7, { width: chipW, align: 'center' });
   y += payH + 14;
 
+  // ── Askus discount and what the customer finally pays ───────────────────
+  if (opts.youPay) {
+    doc.roundedRect(M, y, contentW, payH, 10).fill('#166534');
+    doc.font('Helvetica-Bold').fontSize(12.5).fillColor('#fff').text('You Pay', M + 18, y + 9);
+    doc.font('Helvetica').fontSize(8.5).text(`after Askus discount of ${rupee(opts.youPay.discount)}`, M + 18, y + 26);
+    const paysText = rupee(opts.youPay.pays);
+    doc.fontSize(15);
+    const paysW = doc.widthOfString(paysText) + 28;
+    doc.roundedRect(M + contentW - paysW - 16, y + (payH - chipH) / 2, paysW, chipH, 6).fill(gold);
+    doc.fillColor('#3a2400').text(paysText, M + contentW - paysW - 16, y + (payH - chipH) / 2 + 7, { width: paysW, align: 'center' });
+    y += payH + 14;
+  }
+
   doc.font('Helvetica').fontSize(7.5).fillColor(muted).text(
     'Disclaimer: This is indicative premium intimation only; not a contract and creates no liability. In any dispute, only the official Policy Wordings shall strictly prevail.',
     M, y, { width: contentW, align: 'center' },
   );
-
-  return finish();
+  return y;
 }

@@ -1,4 +1,5 @@
 import { COLORS, factsGrid, letterheadPdf, rupee, titlePill } from './letterhead-pdf';
+import { computePremiumIntimationTotals, drawPremiumIntimation } from './premium-intimation';
 
 /** One insurer's quote for the vehicle. Every figure is typed in directly: nothing here is derived from another. */
 export interface QuoteRow {
@@ -99,19 +100,21 @@ const ASKUS_COLS: Col[] = [
   { t: 'Customer Pays', w: 0.07, a: 'right', v: (r) => money(r.payable) },
 ];
 
-/** What the customer sees: no grid points, commission or margin; OD, TP and GST spelled out instead. */
+/**
+ * The sheet sent to the customer: exactly these columns, in this order. Grid points, commission and our margin
+ * never appear on it.
+ */
 const CUSTOMER_COLS: Col[] = [
   { t: 'Insurer', w: 0.14, a: 'left', v: (r) => r.insurer || '—' },
   { t: 'Booked Via', w: 0.08, a: 'left', v: (r) => r.partner || '—' },
   { t: 'Cover Type', w: 0.12, a: 'left', v: (r) => r.policyType || '—' },
-  { t: 'IDV', w: 0.08, a: 'right', v: (r) => money(r.idv) },
-  { t: 'OD Premium', w: 0.08, a: 'right', v: (r) => money(r.odPremium) },
-  { t: 'TP Premium', w: 0.08, a: 'right', v: (r) => money(r.tpPremium) },
-  { t: `GST ${QUOTE_GST_PERCENT}%`, w: 0.07, a: 'right', v: (r) => money(quotePremium(r)?.gst) },
-  { t: 'Total Premium', w: 0.09, a: 'right', v: (r) => money(r.policyAmount) },
-  { t: 'Discount', w: 0.08, a: 'right', v: (r) => money(r.offer) },
-  { t: 'You Pay', w: 0.1, a: 'right', v: (r) => money(r.payable) },
-  { t: 'OD Discount', w: 0.08, a: 'right', v: odDisc },
+  { t: 'IDV (Rs.)', w: 0.09, a: 'right', v: (r) => money(r.idv) },
+  { t: 'OD Premium (Rs.)', w: 0.1, a: 'right', v: (r) => money(r.odPremium) },
+  { t: 'OD Discount (%)', w: 0.08, a: 'right', v: odDisc },
+  { t: 'TP Premium (Rs.)', w: 0.1, a: 'right', v: (r) => money(r.tpPremium) },
+  { t: 'Total Premium (Rs.)', w: 0.1, a: 'right', v: (r) => money(r.policyAmount) },
+  { t: 'Customer Discount (Rs.)', w: 0.1, a: 'right', v: (r) => money(r.offer) },
+  { t: 'Customer Pays (Rs.)', w: 0.09, a: 'right', v: (r) => money(r.payable) },
 ];
 
 /**
@@ -120,7 +123,9 @@ const CUSTOMER_COLS: Col[] = [
  */
 export function renderQuotationComparisonPdf(ctx: QuotationContext, data: QuotationComparisonData, opts: { customerCopy?: boolean } = {}): Promise<Buffer> {
   const { teal, ink, muted, line, panel } = COLORS;
-  const { doc, pageW, top, margin: M, finish } = letterheadPdf(true);
+  const { doc, pageW, top, margin: M, finish, addPage } = letterheadPdf(true);
+  // pdfkit has this (a link target on the current page), but its type definitions leave it out.
+  const destination = (name: string) => (doc as unknown as { addNamedDestination(n: string): void }).addNamedDestination(name);
   const contentW = pageW - M * 2;
   let y = titlePill(doc, 'MOTOR INSURANCE QUOTATION', top + 14) + 14;
 
@@ -133,34 +138,80 @@ export function renderQuotationComparisonPdf(ctx: QuotationContext, data: Quotat
   ], 20) + 14;
 
   const cols = (opts.customerCopy ? CUSTOMER_COLS : ASKUS_COLS).map((c) => ({ ...c, w: c.w * contentW }));
-  const headH = 26;
+  const headH = 28;
   const rowH = 17;
   const size = opts.customerCopy ? 8 : 7;
 
-  const drawRow = (cells: string[], ry: number, h: number, o: { font: string; size: number; color: string }) => {
+  const drawRow = (cells: string[], ry: number, h: number, o: { font: string; size: number; color: string; wrap?: boolean }) => {
     let x = M;
     cols.forEach((c, i) => {
-      doc.font(o.font).fontSize(o.size).fillColor(o.color)
-        .text(cells[i], x + 4, ry + (h - o.size) / 2, { width: c.w - 8, align: c.a, lineBreak: false, ellipsis: true });
+      doc.font(o.font).fontSize(o.size).fillColor(o.color);
+      // Header titles may take two lines; they are centred vertically on however many lines they need.
+      const textH = o.wrap ? doc.heightOfString(cells[i], { width: c.w - 8 }) : o.size;
+      doc.text(cells[i], x + 4, ry + (h - textH) / 2, o.wrap
+        ? { width: c.w - 8, align: c.a, height: h - 4 }
+        : { width: c.w - 8, align: c.a, lineBreak: false, ellipsis: true });
       x += c.w;
     });
   };
 
   doc.rect(M, y, contentW, headH).fill(teal);
-  drawRow(cols.map((c) => c.t), y, headH, { font: 'Helvetica-Bold', size, color: '#fff' });
+  drawRow(cols.map((c) => c.t), y, headH, { font: 'Helvetica-Bold', size, color: '#fff', wrap: true });
   y += headH;
 
+  // In the customer's copy each row is a link to that insurer's own page, with the full premium details.
+  if (opts.customerCopy) destination('summary');
   data.rows.forEach((r, i) => {
     doc.rect(M, y, contentW, rowH).fillAndStroke(i % 2 ? panel : '#fff', line);
-    drawRow(cols.map((c) => c.v(r)), y, rowH, { font: 'Helvetica', size, color: ink });
+    // The customer's copy draws the insurer itself below, as a link.
+    drawRow(cols.map((c, ci) => (opts.customerCopy && ci === 0 ? '' : c.v(r))), y, rowH, { font: 'Helvetica', size, color: ink });
+    if (opts.customerCopy) {
+      doc.font('Helvetica-Bold').fontSize(size).fillColor(COLORS.navy)
+        .text(r.insurer || '—', M + 4, y + (rowH - size) / 2, { width: cols[0].w - 8, lineBreak: false, ellipsis: true, underline: true });
+      doc.goTo(M, y, contentW, rowH, `quote-${i}`);
+    }
     y += rowH;
   });
   y += 10;
 
   doc.font('Helvetica').fontSize(7.5).fillColor(muted).text(
-    `Total Premium = OD + TP + GST @ ${QUOTE_GST_PERCENT}%. This is a quotation only, not a policy. Final premium and terms are as per the insurer at the time of issue.`,
+    `${opts.customerCopy ? 'Click an insurer to see its full premium details. ' : ''}Total Premium = OD + TP + GST @ ${QUOTE_GST_PERCENT}%. This is a quotation only, not a policy. Final premium and terms are as per the insurer at the time of issue.`,
     M, y, { width: contentW, align: 'center' },
   );
 
+  if (opts.customerCopy) data.rows.forEach((r, i) => drawInsurerPage(r, i));
   return finish();
+
+  /** One insurer's full details, in the Premium Intimation layout, with a link back to the summary. */
+  function drawInsurerPage(r: QuoteRow, i: number) {
+    const page = addPage(false);
+    destination(`quote-${i}`);
+    const back = '< Back to all quotes';
+    doc.font('Helvetica-Bold').fontSize(8.5).fillColor(COLORS.navy);
+    const backW = doc.widthOfString(back);
+    doc.text(back, page.pageW - M - backW, page.top + 4, { underline: true });
+    doc.goTo(page.pageW - M - backW, page.top + 2, backW, 14, 'summary');
+
+    const od = r.odPremium ?? 0;
+    const tp = r.tpPremium ?? 0;
+    const piData = {
+      odRows: [{ label: 'Own Damage premium', amount: od }],
+      tpRows: [{ label: 'Third Party premium', amount: tp }],
+      gstPercent: QUOTE_GST_PERCENT,
+    };
+    drawPremiumIntimation(doc, page.pageW, page.top, M,
+      { insuredName: ctx.customerName, vehicleRegNo: ctx.vehicleRegNo, policyTypeLabel: r.policyType ?? '', totalIdv: r.idv ?? null },
+      piData, computePremiumIntimationTotals(piData), {
+        customerCopy: true,
+        hideNotice: true,
+        title: `QUOTE ${i + 1} OF ${data.rows.length}  •  ${(r.insurer || 'INSURER').toUpperCase()}`,
+        facts: [
+          ['Insured Name', ctx.customerName || '—', 'Insurer', r.insurer || '—'],
+          ['Make / Model', ctx.makeModel || '—', 'Cover Type', r.policyType || '—'],
+          ['Booked Via', r.partner || '—', 'Total IDV', r.idv ? rupee(r.idv) : '—'],
+          ['OD Discount', r.odDiscount != null ? `${r.odDiscount}%` : '—', 'Quote Date', data.quoteDate || '—'],
+        ],
+        youPay: r.offer != null && r.payable != null ? { discount: r.offer, pays: r.payable } : undefined,
+      });
+  }
 }

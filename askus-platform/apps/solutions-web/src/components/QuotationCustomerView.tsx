@@ -11,10 +11,10 @@ const inr = (n?: number | null) => (n == null ? '—' : `₹${Math.round(n).toLo
 function quotationMessage(ticket: Ticket, rows: QuoteRow[], url: string, validTill: string) {
   const lines = rows.map((r, i) => {
     const p = quotePremium(r);
-    const parts = [p ? `OD ${inr(r.odPremium ?? 0)} + TP ${inr(r.tpPremium ?? 0)} + GST ${inr(p.gst)} = ${inr(p.total)}` : `Premium ${inr(r.policyAmount)}`];
+    const parts = [p ? `OD ${inr(r.odPremium ?? 0)}${r.odDiscount != null ? ` (${r.odDiscount}% OD discount)` : ''}, TP ${inr(r.tpPremium ?? 0)}, total premium ${inr(p.total)}` : `Total premium ${inr(r.policyAmount)}`];
     if (r.offer) parts.push(`discount ${inr(r.offer)}`);
     if (r.payable != null) parts.push(`you pay ${inr(r.payable)}`);
-    return `${i + 1}. ${r.insurer}${r.idv ? ` (IDV ${inr(r.idv)})` : ''}: ${parts.join(', ')}`;
+    return `${i + 1}. ${r.insurer}${r.policyType ? ` ${r.policyType}` : ''}${r.idv ? ` (IDV ${inr(r.idv)})` : ''}: ${parts.join(', ')}`;
   });
   return [
     `Dear ${ticket.customerName || 'Customer'},`,
@@ -45,14 +45,17 @@ export default function QuotationCustomerView({ ticket }: { ticket: Ticket }) {
   }
 
   const columns = [
+    // The same columns, in the same order, as the PDF sent to the customer.
     { title: 'Insurer', dataIndex: 'insurer', render: (v: string) => <strong>{v}</strong> },
     { title: 'Booked Via', dataIndex: 'partner', render: (v?: string) => v || '—' },
     { title: 'Cover Type', dataIndex: 'policyType', render: (v?: string) => v || '—' },
     { title: 'IDV (₹)', dataIndex: 'idv', align: 'right' as const, render: inr },
+    { title: 'OD Premium (₹)', dataIndex: 'odPremium', align: 'right' as const, render: inr },
+    { title: 'OD Discount (%)', dataIndex: 'odDiscount', align: 'right' as const, render: (v?: number) => (v == null ? '—' : `${v}%`) },
+    { title: 'TP Premium (₹)', dataIndex: 'tpPremium', align: 'right' as const, render: inr },
     { title: 'Total Premium (₹)', dataIndex: 'policyAmount', align: 'right' as const, render: (v?: number) => <strong>{inr(v)}</strong> },
     { title: 'Customer Discount (₹)', dataIndex: 'offer', align: 'right' as const, render: inr },
     { title: 'Customer Pays (₹)', dataIndex: 'payable', align: 'right' as const, render: (v?: number) => <strong style={{ color: '#166534' }}>{inr(v)}</strong> },
-    { title: 'OD Discount (%)', dataIndex: 'odDiscount', align: 'right' as const, render: (v?: number) => (v == null ? '—' : `${v}%`) },
   ];
 
   const breakdown = (r: QuoteRow) => {

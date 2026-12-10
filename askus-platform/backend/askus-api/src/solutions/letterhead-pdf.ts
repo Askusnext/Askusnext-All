@@ -12,7 +12,12 @@ export const COLORS = {
 // PDF base fonts have no ₹ glyph, so amounts print as "Rs.".
 export const rupee = (n: number) => `Rs. ${Math.round(n).toLocaleString('en-IN')}`;
 
-/** An A4 page on the Askus letterhead: header and footer images full bleed, content between `top` and `bottom`. */
+/**
+ * An A4 document on the Askus letterhead: every page gets the header and footer images, content goes between `top`
+ * and `bottom`. Portrait pages have them full bleed; a landscape page is too short for that (they would leave room
+ * for about one table row), so there they are capped in height and centred. `addPage` starts the next page, which
+ * may be the other way round.
+ */
 export function letterheadPdf(landscape = false) {
   const doc = new PDFDocument({ size: 'A4', layout: landscape ? 'landscape' : 'portrait', margin: 0 });
   const chunks: Buffer[] = [];
@@ -21,24 +26,32 @@ export function letterheadPdf(landscape = false) {
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
   });
-  const pageW = doc.page.width;
-  // Full bleed on a portrait page. A landscape page is too short for that (header and footer would leave room for
-  // about one table row), so there they are capped in height and centred.
-  const maxH = landscape ? 78 : Infinity;
-  const headerH = Math.min(pageW * (188 / 853), maxH);
-  const footerH = Math.min(pageW * (230 / 853), maxH);
-  const bottom = doc.page.height - footerH;
   const place = (file: string, y: number, h: number) => {
     const w = h * (853 / (file === 'header.png' ? 188 : 230));
-    doc.image(join(BRAND, file), (pageW - w) / 2, y, { width: w, height: h });
+    doc.image(join(BRAND, file), (doc.page.width - w) / 2, y, { width: w, height: h });
   };
-  place('header.png', 0, headerH);
+  const frame = (ls: boolean) => {
+    const pageW = doc.page.width;
+    const maxH = ls ? 78 : Infinity;
+    const headerH = Math.min(pageW * (188 / 853), maxH);
+    const footerH = Math.min(pageW * (230 / 853), maxH);
+    place('header.png', 0, headerH);
+    return { pageW, top: headerH, bottom: doc.page.height - footerH, footerH };
+  };
+  let cur = frame(landscape);
+  const footer = () => place('footer.png', cur.bottom, cur.footerH);
+  const addPage = (ls = false) => {
+    footer();
+    doc.addPage({ size: 'A4', layout: ls ? 'landscape' : 'portrait', margin: 0 });
+    cur = frame(ls);
+    return { pageW: cur.pageW, top: cur.top, bottom: cur.bottom };
+  };
   const finish = () => {
-    place('footer.png', bottom, footerH);
+    footer();
     doc.end();
     return done;
   };
-  return { doc, pageW, top: headerH, bottom, margin: 42, finish };
+  return { doc, pageW: cur.pageW, top: cur.top, bottom: cur.bottom, margin: 42, finish, addPage };
 }
 
 /** A centred navy pill title; returns the y just below it. */
