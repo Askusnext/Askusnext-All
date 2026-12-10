@@ -11,31 +11,41 @@ export function quotePremium(r: Pick<QuoteRow, 'odPremium' | 'tpPremium'>) {
   if (r.odPremium == null && r.tpPremium == null) return null;
   const net = (r.odPremium ?? 0) + (r.tpPremium ?? 0);
   const gst = Math.round((net * QUOTE_GST_PERCENT) / 100);
-  return { net, gst, total: net + gst };
+  return { net, gst, total: Math.round(net + gst) };
+}
+
+/** A quote filled in the current way (OD / TP / commission %). Older quotes had every figure typed by hand. */
+export const isAutoQuote = (r: QuoteRow) => [r.odPremium, r.tpPremium, r.odCommissionPct, r.tpCommissionPct].some((v) => v != null);
+
+/**
+ * Works out every figure that follows from others. The web app and the server use the same rules:
+ * - Total premium = OD + TP + GST, in whole rupees
+ * - Total commission = OD premium × OD commission % + TP premium × TP commission % (on premium before GST)
+ * - Customer discount = total commission − our margin (never below 0)
+ * - Customer pays = total premium − customer discount (the total premium when there is no commission)
+ * Each is worked out afresh, so a figure whose inputs were cleared is cleared too. Older quotes, typed by hand,
+ * are left exactly as they were.
+ */
+export function calcQuote(r: QuoteRow): QuoteRow {
+  if (!isAutoQuote(r)) return { ...r };
+  const policyAmount = quotePremium(r)?.total;
+  const commission = r.odCommissionPct != null || r.tpCommissionPct != null
+    ? Math.round(((r.odPremium ?? 0) * (r.odCommissionPct ?? 0) + (r.tpPremium ?? 0) * (r.tpCommissionPct ?? 0)) / 100)
+    : undefined;
+  const offer = commission != null ? Math.max(0, commission - (r.margin ?? 0)) : undefined;
+  const payable = policyAmount != null ? Math.max(0, policyAmount - (offer ?? 0)) : undefined;
+  return { ...r, policyAmount, commission, offer, payable };
 }
 
 /**
- * Fills in what follows from the figures typed in (mirrors the backend, which recomputes on save):
- * - Total premium = OD + TP + GST
- * - Total commission = OD premium × OD commission % + TP premium × TP commission % (on premium before GST)
- * - Customer discount = total commission − our margin (never below 0)
- * - Customer pays = total premium − customer discount
- * A figure is left as it was when what it is worked out from is missing (older quotes).
+ * What is wrong with a quote's margin, if anything. Our margin comes out of the commission, so it must be entered
+ * whenever there is a commission (0 passes all of it on) and cannot be more than the commission.
  */
-export function calcQuote(r: QuoteRow): QuoteRow {
-  const out = { ...r };
-  const p = quotePremium(r);
-  if (p) out.policyAmount = p.total;
-  if (r.odCommissionPct != null || r.tpCommissionPct != null) {
-    out.commission = Math.round(((r.odPremium ?? 0) * (r.odCommissionPct ?? 0) + (r.tpPremium ?? 0) * (r.tpCommissionPct ?? 0)) / 100);
-  }
-  if (out.commission != null) out.offer = Math.max(0, out.commission - (r.margin ?? 0));
-  if (out.policyAmount != null && out.offer != null) out.payable = Math.max(0, out.policyAmount - out.offer);
-  return out;
+export function marginProblem(r: QuoteRow): string | null {
+  const c = calcQuote(r).commission;
+  if (c == null) return null;
+  if (r.margin == null) return 'enter Our Margin (0 to pass the whole commission on)';
+  if (r.margin > c) return 'our margin is more than the total commission';
+  return null;
 }
 
-/** Our margin is taken out of the commission, so it cannot be more than the commission. */
-export const marginTooHigh = (r: QuoteRow) => {
-  const c = calcQuote(r).commission;
-  return c != null && (r.margin ?? 0) > c;
-};

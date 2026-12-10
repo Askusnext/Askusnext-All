@@ -3,12 +3,27 @@ import { Button, message } from 'antd';
 import { FilePdfOutlined, SaveOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import PremiumIntimationDoc from './PremiumIntimationDoc';
-import { useMutation } from '../hooks';
 import { api } from '../api/mockApi';
 import { openWorkItemFile } from '../api/workItemFiles';
 import SendToCustomer from './SendToCustomer';
 import { DEFAULT_PREMIUM_INTIMATION } from '../lib/premiumIntimation';
-import type { PremiumIntimationInput, Ticket } from '../types';
+import type { PremiumIntimationInput, PremiumIntimationLine, Ticket } from '../types';
+
+/**
+ * Only what the server accepts. A saved Premium Intimation also carries the totals worked out from it (odTotal,
+ * netPremium, ...); sending those back is refused, which made every save after the first one fail. Rows left
+ * completely empty are dropped, and a row with an amount but no name is called "Other".
+ */
+function toInput(d: PremiumIntimationInput): PremiumIntimationInput {
+  const rows = (rs: PremiumIntimationLine[]) => rs
+    .filter((r) => r.label.trim() || Number(r.amount))
+    .map((r) => ({ label: r.label.trim() || 'Other', amount: Number(r.amount) || 0 }));
+  return {
+    zone: d.zone, capacitySpecs: d.capacitySpecs, quoteRefNo: d.quoteRefNo, asOnDate: d.asOnDate,
+    planYears: d.planYears, vehicleAgeYears: d.vehicleAgeYears, intermediary: d.intermediary,
+    odRows: rows(d.odRows), tpRows: rows(d.tpRows), gstPercent: d.gstPercent,
+  };
+}
 
 /** The Insurance work item's Premium Intimation: fetches nothing on its own — everything it needs already
  *  came down with the ticket. Lets staff add/remove OD and TP rows, then saves a regenerated PDF. */
@@ -23,14 +38,21 @@ export default function PremiumIntimationEditor({ ticket, onSaved }: { ticket: T
   const [customerDocId, setCustomerDocId] = useState<string | null>(
     ticket.documents.find((d) => d.type === 'PremiumIntimationCustomer')?.id ?? null,
   );
-  const { mutate: save, loading } = useMutation(api.savePremiumIntimation);
+  const [loading, setLoading] = useState(false);
 
   const handleSave = async () => {
-    const r = await save(ticket.id, data);
-    if (!r) { message.error('Could not save the Premium Intimation'); return; }
-    message.success('Premium Intimation saved: customer PDF generated');
-    setCustomerDocId(r.customerDocumentId ?? null);
-    onSaved();
+    setLoading(true);
+    try {
+      const r = await api.savePremiumIntimation(ticket.id, toInput(data));
+      message.success('Premium Intimation saved: customer PDF generated');
+      setCustomerDocId(r.customerDocumentId ?? null);
+      onSaved();
+    } catch (e) {
+      // Say what the server objected to, not just that it failed.
+      message.error(`Could not save the Premium Intimation: ${e instanceof Error ? e.message : 'unknown error'}`, 8);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (

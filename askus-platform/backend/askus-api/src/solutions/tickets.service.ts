@@ -18,7 +18,7 @@ import { StorageService } from '../storage/storage.service';
 import { TicketAccessService, isAdminOrSuper } from './ticket-access.service';
 import { TicketComment, TicketHistory } from './ticketing.entities';
 import { computePremiumIntimationTotals, renderPremiumIntimationPdf, type PremiumIntimationData } from './premium-intimation';
-import { renderQuotationComparisonPdf, calcQuote, withQuoteCalculations, type QuotationComparisonData } from './quotation-comparison';
+import { renderQuotationComparisonPdf, marginProblem, withQuoteCalculations, type QuotationComparisonData } from './quotation-comparison';
 
 // Fields a client may set; id, ticketNumber, documents, history and timestamps are server-owned.
 const WRITABLE_FIELDS = [
@@ -46,8 +46,6 @@ const FILE_TYPES: Record<string, string> = {
   'application/msword': 'doc', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
 };
 
-/** A customer is offered quotes from at least this many different insurance companies. */
-const MIN_QUOTES = 4;
 /** Documents a customer may be sent a link to, and how long that link works (7 days is the most R2 allows). */
 const CUSTOMER_SHAREABLE: ITicketDocument['type'][] = ['QuotationCustomer', 'PremiumIntimationCustomer'];
 const CUSTOMER_LINK_DAYS = 7;
@@ -552,9 +550,11 @@ export class TicketsService {
     if (ticket.ticketType !== 'Insurance') throw new BadRequestException('Quotations are only available on Insurance work items.');
     const companies = data.rows.map((r) => r.insurer.trim().toLowerCase());
     if (new Set(companies).size !== companies.length) throw new BadRequestException('Each quotation must be from a different insurance company.');
-    if (companies.length < MIN_QUOTES) throw new BadRequestException(`Add quotations from at least ${MIN_QUOTES} different insurance companies.`);
-    const overMargin = input.rows.find((r) => { const c = calcQuote(r).commission; return c != null && (r.margin ?? 0) > c; });
-    if (overMargin) throw new BadRequestException(`${overMargin.insurer}: our margin is more than the total commission.`);
+    if (!companies.length) throw new BadRequestException('Add at least one insurance company.');
+    for (const r of input.rows) {
+      const problem = marginProblem(r);
+      if (problem) throw new BadRequestException(`${r.insurer}: ${problem}.`);
+    }
     const details = await this.insuranceDetailsOf(id);
     const ctx = {
       customerName: ticket.customerName,

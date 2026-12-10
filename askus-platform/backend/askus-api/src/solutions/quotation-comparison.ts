@@ -1,5 +1,4 @@
 import { COLORS, factsGrid, letterheadPdf, rupee, titlePill } from './letterhead-pdf';
-import { computePremiumIntimationTotals, drawPremiumIntimation } from './premium-intimation';
 
 /** One insurer's quote for the vehicle. Every figure is typed in directly: nothing here is derived from another. */
 export interface QuoteRow {
@@ -50,27 +49,42 @@ export function quotePremium(r: Pick<QuoteRow, 'odPremium' | 'tpPremium'>) {
   if (r.odPremium == null && r.tpPremium == null) return null;
   const net = (r.odPremium ?? 0) + (r.tpPremium ?? 0);
   const gst = Math.round((net * QUOTE_GST_PERCENT) / 100);
-  return { net, gst, total: net + gst };
+  return { net, gst, total: Math.round(net + gst) };
+}
+
+/** A quote filled in the current way (OD / TP / commission %). Older quotes had every figure typed by hand. */
+export const isAutoQuote = (r: QuoteRow) => [r.odPremium, r.tpPremium, r.odCommissionPct, r.tpCommissionPct].some((v) => v != null);
+
+/**
+ * Works out every figure that follows from others. The web app and the server use the same rules:
+ * - Total premium = OD + TP + GST, in whole rupees
+ * - Total commission = OD premium × OD commission % + TP premium × TP commission % (on premium before GST)
+ * - Customer discount = total commission − our margin (never below 0)
+ * - Customer pays = total premium − customer discount (the total premium when there is no commission)
+ * Each is worked out afresh, so a figure whose inputs were cleared is cleared too. Older quotes, typed by hand,
+ * are left exactly as they were.
+ */
+export function calcQuote(r: QuoteRow): QuoteRow {
+  if (!isAutoQuote(r)) return { ...r };
+  const policyAmount = quotePremium(r)?.total;
+  const commission = r.odCommissionPct != null || r.tpCommissionPct != null
+    ? Math.round(((r.odPremium ?? 0) * (r.odCommissionPct ?? 0) + (r.tpPremium ?? 0) * (r.tpCommissionPct ?? 0)) / 100)
+    : undefined;
+  const offer = commission != null ? Math.max(0, commission - (r.margin ?? 0)) : undefined;
+  const payable = policyAmount != null ? Math.max(0, policyAmount - (offer ?? 0)) : undefined;
+  return { ...r, policyAmount, commission, offer, payable };
 }
 
 /**
- * Works out every figure that follows from others, rather than trusting the client's (the web app does the same):
- * - Total premium = OD + TP + GST
- * - Total commission = OD premium × OD commission % + TP premium × TP commission % (on premium before GST)
- * - Customer discount (offer) = total commission − our margin (never below 0)
- * - Customer pays (payable) = total premium − customer discount
- * A figure is left as it was when what it is worked out from is missing (older quotes).
+ * What is wrong with a quote's margin, if anything. Our margin comes out of the commission, so it must be entered
+ * whenever there is a commission (0 passes all of it on) and cannot be more than the commission.
  */
-export function calcQuote(r: QuoteRow): QuoteRow {
-  const out = { ...r };
-  const p = quotePremium(r);
-  if (p) out.policyAmount = p.total;
-  if (r.odCommissionPct != null || r.tpCommissionPct != null) {
-    out.commission = Math.round(((r.odPremium ?? 0) * (r.odCommissionPct ?? 0) + (r.tpPremium ?? 0) * (r.tpCommissionPct ?? 0)) / 100);
-  }
-  if (out.commission != null) out.offer = Math.max(0, out.commission - (r.margin ?? 0));
-  if (out.policyAmount != null && out.offer != null) out.payable = Math.max(0, out.policyAmount - out.offer);
-  return out;
+export function marginProblem(r: QuoteRow): string | null {
+  const c = calcQuote(r).commission;
+  if (c == null) return null;
+  if (r.margin == null) return 'enter Our Margin (0 to pass the whole commission on)';
+  if (r.margin > c) return 'our margin is more than the total commission';
+  return null;
 }
 
 export function withQuoteCalculations(data: QuotationComparisonData): QuotationComparisonData {
@@ -100,36 +114,17 @@ const ASKUS_COLS: Col[] = [
   { t: 'Customer Pays', w: 0.07, a: 'right', v: (r) => money(r.payable) },
 ];
 
-/**
- * The sheet sent to the customer: exactly these columns, in this order. Grid points, commission and our margin
- * never appear on it.
- */
-const CUSTOMER_COLS: Col[] = [
-  { t: 'Insurer', w: 0.14, a: 'left', v: (r) => r.insurer || '—' },
-  { t: 'Booked Via', w: 0.08, a: 'left', v: (r) => r.partner || '—' },
-  { t: 'Cover Type', w: 0.12, a: 'left', v: (r) => r.policyType || '—' },
-  { t: 'IDV (Rs.)', w: 0.09, a: 'right', v: (r) => money(r.idv) },
-  { t: 'OD Premium (Rs.)', w: 0.1, a: 'right', v: (r) => money(r.odPremium) },
-  { t: 'OD Discount (%)', w: 0.08, a: 'right', v: odDisc },
-  { t: 'TP Premium (Rs.)', w: 0.1, a: 'right', v: (r) => money(r.tpPremium) },
-  { t: 'Total Premium (Rs.)', w: 0.1, a: 'right', v: (r) => money(r.policyAmount) },
-  { t: 'Customer Discount (Rs.)', w: 0.1, a: 'right', v: (r) => money(r.offer) },
-  { t: 'Customer Pays (Rs.)', w: 0.09, a: 'right', v: (r) => money(r.payable) },
-];
 
-/**
- * The quotation grid: every insurer side by side. Askus's copy has the commission, our margin and grid points behind each
- * quote; the customer's copy leaves those out and shows the OD / TP / GST make-up of each premium.
- */
+const fmtDate = (d?: string | null) => (d ? new Date(d).toLocaleDateString('en-GB').replace(/\//g, '-') : '—');
+
+/** The quotation grid with everything behind each quote (commission, our margin, grid points): Askus only. */
 export function renderQuotationComparisonPdf(ctx: QuotationContext, data: QuotationComparisonData, opts: { customerCopy?: boolean } = {}): Promise<Buffer> {
+  if (opts.customerCopy) return renderCustomerQuotePdf(ctx, data);
   const { teal, ink, muted, line, panel } = COLORS;
-  const { doc, pageW, top, margin: M, finish, addPage } = letterheadPdf(true);
-  // pdfkit has this (a link target on the current page), but its type definitions leave it out.
-  const destination = (name: string) => (doc as unknown as { addNamedDestination(n: string): void }).addNamedDestination(name);
+  const { doc, pageW, top, margin: M, finish } = letterheadPdf(true);
   const contentW = pageW - M * 2;
   let y = titlePill(doc, 'MOTOR INSURANCE QUOTATION', top + 14) + 14;
 
-  const fmtDate = (d?: string | null) => (d ? new Date(d).toLocaleDateString('en-GB').replace(/\//g, '-') : '—');
   const third = contentW / 3;
   y = factsGrid(doc, M, y, [third * 0.38, third * 0.62, third * 0.38, third * 0.62, third * 0.38, third * 0.62], [
     ['Customer', ctx.customerName || '—', 'Vehicle No.', ctx.vehicleRegNo || '—', 'Date', data.quoteDate || fmtDate(new Date().toISOString())],
@@ -137,10 +132,10 @@ export function renderQuotationComparisonPdf(ctx: QuotationContext, data: Quotat
     ['SC/CC/GVW', data.ccGvw || '—', '', '', '', ''],
   ], 20) + 14;
 
-  const cols = (opts.customerCopy ? CUSTOMER_COLS : ASKUS_COLS).map((c) => ({ ...c, w: c.w * contentW }));
+  const cols = ASKUS_COLS.map((c) => ({ ...c, w: c.w * contentW }));
   const headH = 28;
   const rowH = 17;
-  const size = opts.customerCopy ? 8 : 7;
+  const size = 7;
 
   const drawRow = (cells: string[], ry: number, h: number, o: { font: string; size: number; color: string; wrap?: boolean }) => {
     let x = M;
@@ -158,60 +153,105 @@ export function renderQuotationComparisonPdf(ctx: QuotationContext, data: Quotat
   doc.rect(M, y, contentW, headH).fill(teal);
   drawRow(cols.map((c) => c.t), y, headH, { font: 'Helvetica-Bold', size, color: '#fff', wrap: true });
   y += headH;
-
-  // In the customer's copy each row is a link to that insurer's own page, with the full premium details.
-  if (opts.customerCopy) destination('summary');
   data.rows.forEach((r, i) => {
     doc.rect(M, y, contentW, rowH).fillAndStroke(i % 2 ? panel : '#fff', line);
-    // The customer's copy draws the insurer itself below, as a link.
-    drawRow(cols.map((c, ci) => (opts.customerCopy && ci === 0 ? '' : c.v(r))), y, rowH, { font: 'Helvetica', size, color: ink });
-    if (opts.customerCopy) {
-      doc.font('Helvetica-Bold').fontSize(size).fillColor(COLORS.navy)
-        .text(r.insurer || '—', M + 4, y + (rowH - size) / 2, { width: cols[0].w - 8, lineBreak: false, ellipsis: true, underline: true });
-      doc.goTo(M, y, contentW, rowH, `quote-${i}`);
-    }
+    drawRow(cols.map((c) => c.v(r)), y, rowH, { font: 'Helvetica', size, color: ink });
     y += rowH;
   });
   y += 10;
 
   doc.font('Helvetica').fontSize(7.5).fillColor(muted).text(
-    `${opts.customerCopy ? 'Click an insurer to see its full premium details. ' : ''}Total Premium = OD + TP + GST @ ${QUOTE_GST_PERCENT}%. This is a quotation only, not a policy. Final premium and terms are as per the insurer at the time of issue.`,
+    `Total Premium = OD + TP + GST @ ${QUOTE_GST_PERCENT}%. This is a quotation only, not a policy. Final premium and terms are as per the insurer at the time of issue.`,
     M, y, { width: contentW, align: 'center' },
   );
-
-  if (opts.customerCopy) data.rows.forEach((r, i) => drawInsurerPage(r, i));
   return finish();
+}
 
-  /** One insurer's full details, in the Premium Intimation layout, with a link back to the summary. */
-  function drawInsurerPage(r: QuoteRow, i: number) {
-    const page = addPage(false);
-    destination(`quote-${i}`);
-    const back = '< Back to all quotes';
-    doc.font('Helvetica-Bold').fontSize(8.5).fillColor(COLORS.navy);
-    const backW = doc.widthOfString(back);
-    doc.text(back, page.pageW - M - backW, page.top + 4, { underline: true });
-    doc.goTo(page.pageW - M - backW, page.top + 2, backW, 14, 'summary');
+/**
+ * The quotation sent to the customer: every insurer already "expanded", as staff see it in the app. Each gets a bar
+ * with its name, then OD and TP side by side (premium, GST, total) and the total premium, our discount and what the
+ * customer pays. Cover type and IDV, when every insurer has the same, are stated once at the top. Booked-via, OD
+ * discount, grid points, commission and our margin never appear.
+ */
+function renderCustomerQuotePdf(ctx: QuotationContext, data: QuotationComparisonData): Promise<Buffer> {
+  const { navy, navyDeep, teal, ink, muted, line, panelStrong, negative } = COLORS;
+  const { doc, pageW, top, bottom, margin: M, finish, addPage } = letterheadPdf(true);
+  const contentW = pageW - M * 2;
+  let y = titlePill(doc, 'MOTOR INSURANCE QUOTATION', top + 12) + 12;
+  let pageBottom = bottom;
 
+  const same = <T,>(v: (r: QuoteRow) => T) => {
+    const vals = data.rows.map(v);
+    return vals.length && vals.every((x) => x === vals[0]) ? vals[0] : undefined;
+  };
+  const cover = same((r) => (r.policyType ?? '').trim() || undefined);
+  const idv = same((r) => r.idv);
+
+  const third = contentW / 3;
+  y = factsGrid(doc, M, y, [third * 0.38, third * 0.62, third * 0.38, third * 0.62, third * 0.38, third * 0.62], [
+    ['Customer', ctx.customerName || '—', 'Vehicle No.', ctx.vehicleRegNo || '—', 'Quote Date', data.quoteDate || fmtDate(new Date().toISOString())],
+    ['Make / Model', ctx.makeModel || '—', 'Reg. Date', fmtDate(ctx.registrationDate), 'Policy Expiry', fmtDate(ctx.expiryDate)],
+    ['Cover Type', cover ?? 'See each quote', 'IDV', idv != null ? rupee(idv) : 'See each quote', 'Quotes', String(data.rows.length)],
+  ], 20) + 12;
+
+  const barH = 22;
+  const lineH = 15;
+  const boxHeadH = 16;
+  const boxH = boxHeadH + lineH * 3;
+  const blockH = barH + 6 + boxH + 12;
+  const gap = 12;
+  const boxW = (contentW - gap * 2) / 3;
+
+  const box = (x: number, by: number, title: string, rows: [string, string, boolean?][], color = teal) => {
+    doc.lineWidth(0.6).rect(x, by, boxW, boxH).strokeColor(line).stroke();
+    doc.rect(x, by, boxW, boxHeadH).fill(color);
+    doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#fff').text(title, x, by + 4, { width: boxW, align: 'center' });
+    rows.forEach(([label, value, strong], i) => {
+      const ry = by + boxHeadH + i * lineH;
+      if (strong) doc.rect(x, ry, boxW, lineH).fill(panelStrong);
+      const isDiscount = value.startsWith('- ');
+      doc.font(strong ? 'Helvetica-Bold' : 'Helvetica').fontSize(8.5).fillColor(strong ? navy : ink)
+        .text(label, x + 8, ry + 4, { width: boxW * 0.6, lineBreak: false });
+      doc.fillColor(isDiscount ? negative : strong ? navy : ink)
+        .text(value, x + 8, ry + 4, { width: boxW - 16, align: 'right', lineBreak: false });
+    });
+  };
+
+  data.rows.forEach((r, i) => {
+    if (y + blockH > pageBottom - 4) {
+      const page = addPage(true);
+      y = page.top + 14;
+      pageBottom = page.bottom;
+    }
+    // ── Insurer bar ──
+    doc.roundedRect(M, y, contentW, barH, 5).fill(navyDeep);
+    doc.font('Helvetica-Bold').fontSize(10).fillColor('#fff').text(`${i + 1}.  ${(r.insurer || '—').toUpperCase()}`, M + 12, y + 6.5, { lineBreak: false });
+    const extra = [cover ? null : r.policyType?.trim() || null, idv != null ? null : r.idv != null ? `IDV ${rupee(r.idv)}` : null].filter(Boolean).join('   •   ');
+    if (extra) doc.font('Helvetica').fontSize(8.5).text(extra, M + 12, y + 7, { width: contentW - 24, align: 'center', lineBreak: false });
+    if (r.payable != null) {
+      doc.font('Helvetica-Bold').fontSize(10).text(`You Pay ${rupee(r.payable)}`, M + 12, y + 6.5, { width: contentW - 24, align: 'right', lineBreak: false });
+    }
+    y += barH + 6;
+
+    // ── OD | TP | totals ──
     const od = r.odPremium ?? 0;
     const tp = r.tpPremium ?? 0;
-    const piData = {
-      odRows: [{ label: 'Own Damage premium', amount: od }],
-      tpRows: [{ label: 'Third Party premium', amount: tp }],
-      gstPercent: QUOTE_GST_PERCENT,
-    };
-    drawPremiumIntimation(doc, page.pageW, page.top, M,
-      { insuredName: ctx.customerName, vehicleRegNo: ctx.vehicleRegNo, policyTypeLabel: r.policyType ?? '', totalIdv: r.idv ?? null },
-      piData, computePremiumIntimationTotals(piData), {
-        customerCopy: true,
-        hideNotice: true,
-        title: `QUOTE ${i + 1} OF ${data.rows.length}  •  ${(r.insurer || 'INSURER').toUpperCase()}`,
-        facts: [
-          ['Insured Name', ctx.customerName || '—', 'Insurer', r.insurer || '—'],
-          ['Make / Model', ctx.makeModel || '—', 'Cover Type', r.policyType || '—'],
-          ['Booked Via', r.partner || '—', 'Total IDV', r.idv ? rupee(r.idv) : '—'],
-          ['OD Discount', r.odDiscount != null ? `${r.odDiscount}%` : '—', 'Quote Date', data.quoteDate || '—'],
-        ],
-        youPay: r.offer != null && r.payable != null ? { discount: r.offer, pays: r.payable } : undefined,
-      });
-  }
+    const p = quotePremium(r);
+    const odGst = Math.round((od * QUOTE_GST_PERCENT) / 100);
+    const tpGst = (p?.gst ?? 0) - odGst; // the two sides add up to exactly the GST on the whole premium
+    box(M, y, 'OWN DAMAGE (OD)', [['Premium', rupee(od)], [`GST @ ${QUOTE_GST_PERCENT}%`, rupee(odGst)], ['Total incl. GST', rupee(od + odGst), true]]);
+    box(M + boxW + gap, y, 'THIRD PARTY (TP)', [['Premium', rupee(tp)], [`GST @ ${QUOTE_GST_PERCENT}%`, rupee(tpGst)], ['Total incl. GST', rupee(tp + tpGst), true]]);
+    box(M + (boxW + gap) * 2, y, 'YOUR PREMIUM', [
+      ['Total premium (incl. GST)', money(r.policyAmount)],
+      ['Customer discount', r.offer ? `- ${rupee(r.offer)}` : rupee(0)],
+      ['You pay', money(r.payable), true],
+    ], '#166534');
+    y += boxH + 12;
+  });
+
+  doc.font('Helvetica').fontSize(7.5).fillColor(muted).text(
+    `Total premium = OD + TP + GST @ ${QUOTE_GST_PERCENT}%. This is a quotation only, not a policy. Final premium and terms are as per the insurer at the time of issue.`,
+    M, Math.min(y, pageBottom - 14), { width: contentW, align: 'center' },
+  );
+  return finish();
 }

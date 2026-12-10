@@ -140,7 +140,7 @@ class QuotationComparisonDto {
   @IsOptional() @IsString() @MaxLength(30) ccGvw?: string;
 
   @IsArray()
-  @ArrayMinSize(4, { message: 'Add quotations from at least 4 different insurance companies.' })
+  @ArrayMinSize(1, { message: 'Add at least one insurance company.' })
   @ArrayMaxSize(15)
   @ValidateNested({ each: true })
   @Type(() => QuoteRowDto)

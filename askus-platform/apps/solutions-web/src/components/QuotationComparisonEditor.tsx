@@ -2,14 +2,13 @@ import { useState } from 'react';
 import { AutoComplete, Button, Input, InputNumber, Tooltip, message } from 'antd';
 import { DeleteOutlined, FilePdfOutlined, PlusOutlined, SaveOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
-import { useMutation } from '../hooks';
 import { api } from '../api/mockApi';
 import { openWorkItemFile } from '../api/workItemFiles';
-import { BOOKED_VIA_OPTIONS, calcQuote, marginTooHigh } from '../lib/quotes';
+import { BOOKED_VIA_OPTIONS, calcQuote, isAutoQuote, marginProblem } from '../lib/quotes';
 import type { QuoteRow, QuotationComparisonData, Ticket } from '../types';
 
-/** A customer is offered quotes from at least this many different insurance companies. */
-export const MIN_QUOTES = 4;
+/** Blank rows a new comparison starts with, for convenience; any number of insurers (one or more) can be saved. */
+const STARTING_ROWS = 4;
 const MAX_QUOTES = 15;
 
 const emptyRow = (): QuoteRow => ({ insurer: '' });
@@ -49,30 +48,46 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
     return {
       quoteDate: saved?.quoteDate ?? dayjs().format('DD-MM-YYYY'),
       ccGvw: saved?.ccGvw ?? '',
-      rows: [...rows, ...Array.from({ length: Math.max(0, MIN_QUOTES - rows.length) }, emptyRow)],
+      rows: rows.length ? rows : Array.from({ length: STARTING_ROWS }, emptyRow),
     };
   });
   const [savedDocId, setSavedDocId] = useState<string | null>(
     ticket.documents.find((d) => d.type === 'QuotationComparison')?.id ?? null,
   );
-  const { mutate: save, loading } = useMutation(api.saveQuotationComparison);
+  const [loading, setLoading] = useState(false);
+  const save = async (...args: Parameters<typeof api.saveQuotationComparison>) => {
+    setLoading(true);
+    try { return await api.saveQuotationComparison(...args); } finally { setLoading(false); }
+  };
 
+  // Once the last of OD / TP / commission % is cleared, the figures worked out from them go too.
   const setRow = (i: number, patch: Partial<QuoteRow>) =>
-    setData((d) => ({ ...d, rows: d.rows.map((r, ri) => (ri === i ? { ...r, ...patch } : r)) }));
+    setData((d) => ({ ...d, rows: d.rows.map((r, ri) => {
+      if (ri !== i) return r;
+      const next = { ...r, ...patch };
+      return isAutoQuote(r) && !isAutoQuote(next)
+        ? { ...next, policyAmount: undefined, commission: undefined, offer: undefined, payable: undefined }
+        : next;
+    }) }));
   const addRow = () => setData((d) => ({ ...d, rows: [...d.rows, emptyRow()] }));
   const removeRow = (i: number) => setData((d) => ({ ...d, rows: d.rows.filter((_, ri) => ri !== i) }));
 
   const filled = data.rows.filter((r) => r.insurer.trim());
-  const overMargin = filled.find(marginTooHigh);
+  const marginIssue = filled.map((r) => ({ r, problem: marginProblem(r) })).find((x) => x.problem);
   const companies = new Set(filled.map(companyKey)).size;
   const duplicate = companies < filled.length;
 
   const handleSave = async () => {
     if (duplicate) { message.error('Each row must be a different insurance company.'); return; }
-    if (companies < MIN_QUOTES) { message.error(`Add quotations from at least ${MIN_QUOTES} different insurance companies (${companies} added).`); return; }
-    if (overMargin) { message.error(`${overMargin.insurer}: our margin is more than the total commission.`); return; }
-    const r = await save(ticket.id, { ...data, rows: filled.map((row) => calcQuote({ ...row, insurer: row.insurer.trim() })) });
-    if (!r) { message.error('Could not save the quotations'); return; }
+    if (companies < 1) { message.error('Add at least one insurance company.'); return; }
+    if (marginIssue) { message.error(`${marginIssue.r.insurer}: ${marginIssue.problem}.`); return; }
+    let r;
+    try {
+      r = await save(ticket.id, { quoteDate: data.quoteDate, ccGvw: data.ccGvw, rows: filled.map((row) => calcQuote({ ...row, insurer: row.insurer.trim() })) });
+    } catch (e) {
+      message.error(`Could not save the quotations: ${e instanceof Error ? e.message : 'unknown error'}`, 8);
+      return;
+    }
     message.success(`${filled.length} quotations saved`);
     setSavedDocId(r.documentId);
     onSaved();
@@ -84,12 +99,8 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
   return (
     <div>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-        <span style={{ fontSize: 12, fontWeight: 600, color: companies >= MIN_QUOTES && !duplicate ? '#166534' : '#b91c1c' }}>
-          {duplicate ? 'The same insurance company is entered twice' : `${companies} of at least ${MIN_QUOTES} insurance companies`}
-        </span>
-        <span style={{ fontSize: 12, color: '#64748b' }}>
-          Askus only. Grey columns fill in by themselves: Total Premium = OD + TP + 18% GST; Total Commission = OD × OD Comm.% + TP × TP Comm.%;
-          Customer Discount = Total Commission − Our Margin; Customer Pays = Total Premium − Customer Discount.
+        <span style={{ fontSize: 12, fontWeight: 600, color: companies >= 1 && !duplicate ? '#166534' : '#b91c1c' }}>
+          {duplicate ? 'The same insurance company is entered twice' : `${companies} insurance compan${companies === 1 ? 'y' : 'ies'}`}
         </span>
         <div style={{ flex: 1 }} />
         <label style={{ fontSize: 12 }}>Date <Input size="small" style={{ width: 110 }} value={data.quoteDate} onChange={(e) => setData({ ...data, quoteDate: e.target.value })} /></label>
@@ -110,7 +121,7 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
             </tr>
           </thead>
           <tbody>
-            {data.rows.map((r, i) => { const calc = calcQuote(r); const badMargin = marginTooHigh(r); return (
+            {data.rows.map((r, i) => { const calc = calcQuote(r); const badMargin = !!r.insurer.trim() && !!marginProblem(r); return (
               <tr key={i} style={{ background: i % 2 ? '#f8fafc' : '#fff' }}>
                 <td style={{ ...cell, padding: '9px 6px', fontSize: 12, color: '#64748b' }}>{i + 1}</td>
                 {COLUMNS.map((c) => (
@@ -126,6 +137,7 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
                     ) : c.num ? (
                       <InputNumber size="small" min={0} max={c.pct ? 100 : undefined} style={{ width: '100%' }}
                         status={c.key === 'margin' && badMargin ? 'error' : undefined}
+                        title={c.key === 'margin' && badMargin ? marginProblem(r) ?? undefined : undefined}
                         value={r[c.key as NumKey] ?? null}
                         onChange={(v) => setRow(i, { [c.key]: v ?? undefined } as Partial<QuoteRow>)} />
                     ) : (
@@ -136,9 +148,9 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
                   </td>
                 ))}
                 <td style={cell}>
-                  <Tooltip title={data.rows.length <= MIN_QUOTES ? `At least ${MIN_QUOTES} rows` : 'Remove row'}>
+                  <Tooltip title={data.rows.length <= 1 ? 'At least one row' : 'Remove row'}>
                     <Button size="small" type="text" danger icon={<DeleteOutlined />}
-                      disabled={data.rows.length <= MIN_QUOTES} onClick={() => removeRow(i)} />
+                      disabled={data.rows.length <= 1} onClick={() => removeRow(i)} />
                   </Tooltip>
                 </td>
               </tr>
