@@ -257,6 +257,8 @@ export default function TicketFormPage() {
     const defaultStart = today.format('YYYY-MM-DD');
     const defaultExpiry = today.add(365, 'day').format('YYYY-MM-DD');
 
+    // The net premium typed in already includes 18% GST: it is what the customer pays. GST is only the part inside it.
+    const netPremium = (vals.netPremium as number) ?? 0;
     const basePayload: Partial<Ticket> = {
       title: `${vals.vehicleRegNo ?? 'New'} — ${selectedType}`,
       priority: vals.priority as Ticket['priority'],
@@ -273,9 +275,9 @@ export default function TicketFormPage() {
         policyType: (vals.policyType as Ticket['policy']['policyType']) ?? 'Comprehensive',
         policyNumber: vals.policyNumber as string,
         idv: vals.idv as number,
-        netPremium: (vals.netPremium as number) ?? 0,
-        gst: Math.round(((vals.netPremium as number) ?? 0) * 0.18),
-        totalPremium: Math.round(((vals.netPremium as number) ?? 0) * 1.18),
+        netPremium,
+        gst: Math.round(netPremium - netPremium / 1.18),
+        totalPremium: Math.round(netPremium),
         ncbPercent: vals.ncb as number ?? 0,
         lastInsuranceAmount: (vals.lastInsuranceAmount as number | null) ?? undefined,
         startDate: (vals.startDate as Dayjs)?.format('YYYY-MM-DD') ?? defaultStart,
@@ -283,7 +285,7 @@ export default function TicketFormPage() {
         insuranceStatus: (vals.insuranceStatus as Ticket['policy']['insuranceStatus']) ?? 'Active',
       },
       payment: {
-        amount: Math.round(((vals.netPremium as number) ?? 0) * 1.18),
+        amount: Math.round(netPremium),
         paymentStatus: 'Pending',
       },
     };
@@ -402,7 +404,12 @@ export default function TicketFormPage() {
 
     // Editing a real work item must never reset what has been recorded as paid; finalizing a draft is really
     // a create, so the payment just computed above is kept.
-    if (formIsEdit) delete basePayload.payment;
+    // Until it is paid, the amount still follows the premium, so a corrected premium corrects what is asked for.
+    if (formIsEdit) {
+      if (saved?.payment && saved.payment.paymentStatus === 'Pending' && selectedType === 'Insurance') {
+        basePayload.payment = { ...saved.payment, amount: Math.round(netPremium) };
+      } else delete basePayload.payment;
+    }
     if (isDraftTicket) basePayload.isDraft = false;
 
     if (isEdit && id) {
