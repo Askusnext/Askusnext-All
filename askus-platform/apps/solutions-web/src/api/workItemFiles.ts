@@ -1,12 +1,12 @@
 import { STAFF_KEYS, authFetch } from './session';
 
 /** Documents and photos of a work item. They go to private storage and are opened through short-lived links. */
-export type WorkItemFileKind = 'Insurance' | 'RC' | 'Aadhaar' | 'PAN' | 'VehiclePhoto' | 'SalarySlip' | 'BankStatement' | 'ITR' | 'IncomeProof' | 'CardImage' | 'PremiumIntimation' | 'QuotationComparison' | 'Other';
+export type WorkItemFileKind = 'Insurance' | 'RC' | 'Aadhaar' | 'PAN' | 'VehiclePhoto' | 'SalarySlip' | 'BankStatement' | 'ITR' | 'IncomeProof' | 'CardImage' | 'PremiumIntimation' | 'PremiumIntimationCustomer' | 'QuotationComparison' | 'QuotationCustomer' | 'Other';
 
 export const FILE_KIND_LABEL: Record<string, string> = {
   Insurance: 'Current insurance copy', RC: 'RC', Aadhaar: 'Aadhaar', PAN: 'PAN', VehiclePhoto: 'Vehicle photo',
   SalarySlip: 'Salary slip', BankStatement: 'Bank statement', ITR: 'ITR', IncomeProof: 'Income proof', CardImage: 'Credit card photo',
-  PremiumIntimation: 'Premium Intimation', QuotationComparison: 'Insurance quotations', Other: 'Document',
+  PremiumIntimation: 'Premium Intimation', PremiumIntimationCustomer: 'Premium Intimation (Customer)', QuotationComparison: 'Insurance quotations (Askus)', QuotationCustomer: 'Insurance quotations (Customer)', Other: 'Document',
 };
 
 /** An expired policy needs at least this many vehicle photos. */
@@ -24,4 +24,9 @@ export async function uploadWorkItemFile(ticketId: string, file: File, kind: Wor
 export async function openWorkItemFile(ticketId: string, docId: string) {
   const { url } = await authFetch<{ url: string }>(STAFF_KEYS, `/tickets/${ticketId}/files/${docId}/url`);
   window.open(url, '_blank', 'noopener');
+}
+
+/** A link the customer can open without signing in (customer copies only); it works for 7 days. */
+export async function customerShareLink(ticketId: string, docId: string) {
+  return authFetch<{ url: string; expiresAt: string }>(STAFF_KEYS, `/tickets/${ticketId}/files/${docId}/customer-link`, { method: 'POST' });
 }

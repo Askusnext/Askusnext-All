@@ -243,7 +243,7 @@ export interface GeneralTicketData {
 
 export interface TicketDocument {
   id: string;
-  type: 'RC' | 'Insurance' | 'Aadhaar' | 'PAN' | 'VehiclePhoto' | 'SalarySlip' | 'BankStatement' | 'ITR' | 'IncomeProof' | 'CardImage' | 'PremiumIntimation' | 'QuotationComparison' | 'Other';
+  type: 'RC' | 'Insurance' | 'Aadhaar' | 'PAN' | 'VehiclePhoto' | 'SalarySlip' | 'BankStatement' | 'ITR' | 'IncomeProof' | 'CardImage' | 'PremiumIntimation' | 'PremiumIntimationCustomer' | 'QuotationComparison' | 'QuotationCustomer' | 'Other';
   fileName: string;
   fileUrl: string;
   fileSizeBytes: number;
@@ -276,11 +276,20 @@ export interface QuoteRow {
   partner?: string;
   policyType?: string;
   idv?: number;
-  policyAmount: number;
+  /** Own Damage premium, before GST. */
+  odPremium?: number;
+  /** Third Party premium, before GST. */
+  tpPremium?: number;
+  /** OD + TP + GST; worked out from them whenever either is given. */
+  policyAmount?: number;
   percentage?: string;
   commission?: number;
+  margin?: number;
   offer?: number;
+  payable?: number;
+  /** OD discount, in percent. */
   odDiscount?: number;
+  gridPoints?: string;
 }
 
 export interface QuotationComparisonData {

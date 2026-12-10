@@ -49,8 +49,13 @@ export function computePremiumIntimationTotals(d: Pick<PremiumIntimationData, 'o
 
 const signedRupee = (n: number) => (n < 0 ? `- ${rupee(Math.abs(n))}` : rupee(n));
 
-/** Renders the branded Premium Intimation document for one Insurance work item. */
-export function renderPremiumIntimationPdf(ctx: PremiumIntimationContext, data: PremiumIntimationData, totals: PremiumIntimationTotals): Promise<Buffer> {
+/**
+ * Renders the branded Premium Intimation document for one Insurance work item. The customer copy leaves out the
+ * line-by-line OD/TP breakdown and shows only each side's total; Askus's own copy shows every line.
+ */
+export function renderPremiumIntimationPdf(
+  ctx: PremiumIntimationContext, data: PremiumIntimationData, totals: PremiumIntimationTotals, opts: { customerCopy?: boolean } = {},
+): Promise<Buffer> {
   const { navy, navyDeep, teal, gold, ink, muted, line, panel, panelStrong, amberBg, amberBorder, amberText, negative } = COLORS;
   const { doc, pageW, top, margin: M, finish } = letterheadPdf();
   const contentW = pageW - M * 2;
@@ -98,9 +103,9 @@ export function renderPremiumIntimationPdf(ctx: PremiumIntimationContext, data: 
   const tblHeadH = 22;
   const lineH = 18;
   const totalRowH = 22;
-  const odRows = data.odRows ?? [];
-  const tpRows = data.tpRows ?? [];
-  const maxRows = Math.max(odRows.length, tpRows.length, 1);
+  const odRows = opts.customerCopy ? [] : data.odRows ?? [];
+  const tpRows = opts.customerCopy ? [] : data.tpRows ?? [];
+  const maxRows = opts.customerCopy ? 0 : Math.max(odRows.length, tpRows.length, 1);
   const tblH = tblHeadH + maxRows * lineH + totalRowH;
 
   const drawTable = (x: number, title: string, rows: PremiumIntimationLine[], total: number, totalLabel: string) => {

@@ -15,6 +15,8 @@ import { FILE_KIND_LABEL, MIN_EXPIRED_PHOTOS, openWorkItemFile, uploadWorkItemFi
 import DeleteWorkItemButton from '../components/DeleteWorkItemButton';
 import PaymentLinkPanel from '../components/PaymentLinkPanel';
 import PremiumIntimationEditor from '../components/PremiumIntimationEditor';
+import QuotationComparisonEditor from '../components/QuotationComparisonEditor';
+import QuotationCustomerView from '../components/QuotationCustomerView';
 import { EMPLOYMENT_LABEL, SALARY_MODE_LABEL } from '../components/LoanDetailsFields';
 import { isPolicyExpired } from '../components/InsuranceCoverFields';
 import { isAdminRole } from '../access';
@@ -342,8 +344,18 @@ export default function TicketDetailPage() {
     ),
   };
   const premiumIntimationTab = {
-    key: 'premium-intimation', label: 'Premium Intimation',
-    children: <PremiumIntimationEditor ticket={ticket} onSaved={refetch} />,
+    // Askus's own side-by-side of the insurers' quotes (commission, margin, offer): staff only.
+    key: 'premium-intimation', label: 'Premium Intimation Askus',
+    children: <QuotationComparisonEditor ticket={ticket} onSaved={refetch} />,
+  };
+  const premiumIntimationCustomerTab = {
+    key: 'premium-intimation-customer', label: 'Premium Intimation to Customer',
+    children: (
+      <>
+        <QuotationCustomerView ticket={ticket} />
+        <PremiumIntimationEditor ticket={ticket} onSaved={refetch} />
+      </>
+    ),
   };
   const loan = ticket.loanDetails;
   const rupees = (v?: number | null) => (v == null ? undefined : `₹${v.toLocaleString('en-IN')}`);
@@ -378,7 +390,7 @@ export default function TicketDetailPage() {
 
   // General and Daily Activity work is never paid for, so there is nothing for a Payment tab to track.
   const noPayment = ticket.ticketType === 'General' || ticket.ticketType === 'DailyActivity';
-  const tabs = loanTabs ? [...loanTabs, ...viewTabs.filter((t) => t.key !== 'vehicle' && t.key !== 'insurance')] : isInsurance ? [...viewTabs.slice(0, 2), coverTab, premiumIntimationTab, ...viewTabs.slice(2)] : [detailsTab, ...viewTabs.filter((t) => t.key !== 'vehicle' && t.key !== 'insurance' && !(noPayment && t.key === 'payment'))];
+  const tabs = loanTabs ? [...loanTabs, ...viewTabs.filter((t) => t.key !== 'vehicle' && t.key !== 'insurance')] : isInsurance ? [...viewTabs.slice(0, 2), coverTab, premiumIntimationTab, premiumIntimationCustomerTab, ...viewTabs.slice(2)] : [detailsTab, ...viewTabs.filter((t) => t.key !== 'vehicle' && t.key !== 'insurance' && !(noPayment && t.key === 'payment'))];
 
   /* ═══════════════════════════════════════════════════════════════════ */
   return (

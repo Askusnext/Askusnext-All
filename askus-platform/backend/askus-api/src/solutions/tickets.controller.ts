@@ -7,7 +7,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
-  ArrayMaxSize, IsArray, IsIn, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, Max, MaxLength, Min, ValidateNested,
+  ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, Max, MaxLength, Min, ValidateNested,
 } from 'class-validator';
 import { randomUUID } from 'crypto';
 import { existsSync, mkdirSync } from 'fs';
@@ -121,6 +121,8 @@ class QuoteRowDto {
   @IsOptional() @IsString() @MaxLength(40) partner?: string;
   @IsOptional() @IsString() @MaxLength(40) policyType?: string;
   @IsOptional() @IsNumber() @Min(0) @Max(100_000_000) idv?: number;
+  @IsOptional() @IsNumber() @Min(0) @Max(10_000_000) odPremium?: number;
+  @IsOptional() @IsNumber() @Min(0) @Max(10_000_000) tpPremium?: number;
   @IsOptional() @IsNumber() @Min(0) @Max(10_000_000) policyAmount?: number;
   @IsOptional() @IsString() @MaxLength(40) percentage?: string;
   @IsOptional() @IsNumber() @Min(0) @Max(10_000_000) commission?: number;
@@ -128,6 +130,7 @@ class QuoteRowDto {
   @IsOptional() @IsNumber() @Min(0) @Max(10_000_000) offer?: number;
   @IsOptional() @IsNumber() @Min(0) @Max(10_000_000) payable?: number;
   @IsOptional() @IsNumber() @Min(0) @Max(100) odDiscount?: number;
+  @IsOptional() @IsString() @MaxLength(40) gridPoints?: string;
 }
 
 class QuotationComparisonDto {
@@ -135,6 +138,7 @@ class QuotationComparisonDto {
   @IsOptional() @IsString() @MaxLength(30) ccGvw?: string;
 
   @IsArray()
+  @ArrayMinSize(4, { message: 'Add quotations from at least 4 different insurance companies.' })
   @ArrayMaxSize(15)
   @ValidateNested({ each: true })
   @Type(() => QuoteRowDto)
@@ -250,6 +254,11 @@ export class TicketsController {
     const r = await this.tickets.addFile(id, dto, user);
     await this.track(user, id, 'ticket.document_added', (l) => `Ticket ${l}: attached ${dto.kind}`, { type: dto.kind });
     return r;
+  }
+
+  @Post(':id/files/:docId/customer-link')
+  customerLink(@Param('id', ParseUUIDPipe) id: string, @Param('docId') docId: string, @CurrentUser() user: AuthUser, @Req() req: Request) {
+    return this.tickets.customerShareLink(id, docId, user, apiBase(req));
   }
 
   @Get(':id/files/:docId/url')

@@ -18,7 +18,7 @@ import { StorageService } from '../storage/storage.service';
 import { TicketAccessService, isAdminOrSuper } from './ticket-access.service';
 import { TicketComment, TicketHistory } from './ticketing.entities';
 import { computePremiumIntimationTotals, renderPremiumIntimationPdf, type PremiumIntimationData } from './premium-intimation';
-import { renderQuotationComparisonPdf, type QuotationComparisonData } from './quotation-comparison';
+import { renderQuotationComparisonPdf, withPolicyAmounts, type QuotationComparisonData } from './quotation-comparison';
 
 // Fields a client may set; id, ticketNumber, documents, history and timestamps are server-owned.
 const WRITABLE_FIELDS = [
@@ -46,6 +46,11 @@ const FILE_TYPES: Record<string, string> = {
   'application/msword': 'doc', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
 };
 
+/** A customer is offered quotes from at least this many different insurance companies. */
+const MIN_QUOTES = 4;
+/** Documents a customer may be sent a link to, and how long that link works (7 days is the most R2 allows). */
+const CUSTOMER_SHAREABLE: ITicketDocument['type'][] = ['QuotationCustomer', 'PremiumIntimationCustomer'];
+const CUSTOMER_LINK_DAYS = 7;
 const DRAFT_TTL_MS = 48 * 60 * 60_000;
 /** Set on a draft being finalized, besides the fields a form writes; never worth a line in the history timeline. */
 const SILENT_FIELDS = new Set(['isDraft', 'draftExpiresAt', 'draftFormData', 'customerId', 'vehicleId']);
@@ -525,39 +530,44 @@ export class TicketsService {
     if (ticket.ticketType !== 'Insurance') throw new BadRequestException('Premium Intimation is only available on Insurance work items.');
     const totals = computePremiumIntimationTotals(data);
     const details = await this.insuranceDetailsOf(id);
-    const pdf = await renderPremiumIntimationPdf(
-      {
-        insuredName: ticket.customerName,
-        vehicleRegNo: ticket.vehicleRegNo ?? '',
-        policyTypeLabel: details?.newCoverType ?? ticket.policy?.policyType ?? '',
-        totalIdv: details?.newIdv ?? ticket.policy?.idv ?? null,
-        fuelType: details?.fuelType ?? null,
-      },
-      data,
-      totals,
-    );
+    const ctx = {
+      insuredName: ticket.customerName,
+      vehicleRegNo: ticket.vehicleRegNo ?? '',
+      policyTypeLabel: details?.newCoverType ?? ticket.policy?.policyType ?? '',
+      totalIdv: details?.newIdv ?? ticket.policy?.idv ?? null,
+      fuelType: details?.fuelType ?? null,
+    };
+    // This is what goes to the customer, so its PDF leaves out the OD/TP line items and shows only the totals.
+    const customerPdf = await renderPremiumIntimationPdf(ctx, data, totals, { customerCopy: true });
     ticket.premiumIntimation = { ...data, ...totals } as unknown as Record<string, unknown>;
-    const documentId = await this.storeGeneratedPdf(ticket, 'PremiumIntimation', 'premium-intimation', 'Premium Intimation', pdf, user);
-    return { message: 'Premium Intimation saved', data: ticket.premiumIntimation, documentId };
+    const customerDocumentId = await this.storeGeneratedPdf(
+      ticket, 'PremiumIntimationCustomer', 'premium-intimation-customer', 'Premium Intimation (Customer)', customerPdf, user,
+    );
+    return { message: 'Premium Intimation saved', data: ticket.premiumIntimation, documentId: customerDocumentId, customerDocumentId };
   }
 
-  async saveQuotationComparison(id: string, data: QuotationComparisonData, user: AuthUser) {
+  async saveQuotationComparison(id: string, input: QuotationComparisonData, user: AuthUser) {
+    const data = withPolicyAmounts(input);
     const { ticket } = await this.load(id, user);
     if (ticket.ticketType !== 'Insurance') throw new BadRequestException('Quotations are only available on Insurance work items.');
+    const companies = data.rows.map((r) => r.insurer.trim().toLowerCase());
+    if (new Set(companies).size !== companies.length) throw new BadRequestException('Each quotation must be from a different insurance company.');
+    if (companies.length < MIN_QUOTES) throw new BadRequestException(`Add quotations from at least ${MIN_QUOTES} different insurance companies.`);
     const details = await this.insuranceDetailsOf(id);
-    const pdf = await renderQuotationComparisonPdf(
-      {
-        customerName: ticket.customerName,
-        vehicleRegNo: ticket.vehicleRegNo ?? '',
-        makeModel: ticket.vehicleName ?? '',
-        expiryDate: ticket.policy?.expiryDate || null,
-        registrationDate: details?.registrationDate ?? null,
-      },
-      data,
-    );
+    const ctx = {
+      customerName: ticket.customerName,
+      vehicleRegNo: ticket.vehicleRegNo ?? '',
+      makeModel: ticket.vehicleName ?? '',
+      expiryDate: ticket.policy?.expiryDate || null,
+      registrationDate: details?.registrationDate ?? null,
+    };
+    // One save makes both: Askus's copy (commission, margin, grid) and the customer's (OD / TP / GST per insurer).
+    const pdf = await renderQuotationComparisonPdf(ctx, data);
+    const customerPdf = await renderQuotationComparisonPdf(ctx, data, { customerCopy: true });
     ticket.quotationComparison = data as unknown as Record<string, unknown>;
-    const documentId = await this.storeGeneratedPdf(ticket, 'QuotationComparison', 'quotation-comparison', 'Insurance Quotation', pdf, user);
-    return { message: 'Quotations saved', data: ticket.quotationComparison, documentId };
+    const documentId = await this.storeGeneratedPdf(ticket, 'QuotationComparison', 'quotation-comparison', 'Insurance Quotation (Askus)', pdf, user);
+    const customerDocumentId = await this.storeGeneratedPdf(ticket, 'QuotationCustomer', 'quotation-customer', 'Insurance Quotation', customerPdf, user);
+    return { message: 'Quotations saved', data: ticket.quotationComparison, documentId, customerDocumentId };
   }
 
   /**
@@ -625,6 +635,27 @@ export class TicketsService {
       ? this.storage.signDownload(doc.storageKey, doc.fileName)
       : this.storage.signLocal('GET', doc.storageKey, 0, baseUrl);
     return { url };
+  }
+
+  /**
+   * A link the customer can open without signing in, for sending on WhatsApp, SMS or email. Only the customer copies
+   * (never Askus's own quotation with commission and margin) can be shared this way, and the link stops working after
+   * CUSTOMER_LINK_DAYS days.
+   */
+  async customerShareLink(id: string, docId: string, user: AuthUser, baseUrl: string) {
+    const { ticket } = await this.load(id, user);
+    const doc = (ticket.documents ?? []).find((d) => d.id === docId);
+    if (!doc?.storageKey) throw new NotFoundException('Document not found');
+    if (!CUSTOMER_SHAREABLE.includes(doc.type)) throw new ForbiddenException('Only the customer copy can be sent to the customer.');
+    const seconds = CUSTOMER_LINK_DAYS * 24 * 60 * 60;
+    const url = this.storage.configured
+      ? this.storage.signDownload(doc.storageKey, doc.fileName, seconds)
+      : this.storage.signLocal('GET', doc.storageKey, 0, baseUrl, seconds);
+    await this.activity.log(user, {
+      module: 'tickets', action: 'ticket.customer_copy_shared', entityType: 'ticket', entityId: id, entityLabel: ticket.ticketNumber,
+      summary: `${ticket.ticketNumber}: made a customer link for ${doc.type}`,
+    });
+    return { url, expiresAt: new Date(Date.now() + seconds * 1000).toISOString() };
   }
 
   async deleteDocument(id: string, docId: string, user: AuthUser) {

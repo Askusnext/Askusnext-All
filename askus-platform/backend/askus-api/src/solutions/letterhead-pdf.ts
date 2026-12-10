@@ -22,15 +22,23 @@ export function letterheadPdf(landscape = false) {
     doc.on('error', reject);
   });
   const pageW = doc.page.width;
-  const footerH = pageW * (230 / 853);
+  // Full bleed on a portrait page. A landscape page is too short for that (header and footer would leave room for
+  // about one table row), so there they are capped in height and centred.
+  const maxH = landscape ? 78 : Infinity;
+  const headerH = Math.min(pageW * (188 / 853), maxH);
+  const footerH = Math.min(pageW * (230 / 853), maxH);
   const bottom = doc.page.height - footerH;
-  doc.image(join(BRAND, 'header.png'), 0, 0, { width: pageW });
+  const place = (file: string, y: number, h: number) => {
+    const w = h * (853 / (file === 'header.png' ? 188 : 230));
+    doc.image(join(BRAND, file), (pageW - w) / 2, y, { width: w, height: h });
+  };
+  place('header.png', 0, headerH);
   const finish = () => {
-    doc.image(join(BRAND, 'footer.png'), 0, bottom, { width: pageW });
+    place('footer.png', bottom, footerH);
     doc.end();
     return done;
   };
-  return { doc, pageW, top: pageW * (188 / 853), bottom, margin: 42, finish };
+  return { doc, pageW, top: headerH, bottom, margin: 42, finish };
 }
 
 /** A centred navy pill title; returns the y just below it. */

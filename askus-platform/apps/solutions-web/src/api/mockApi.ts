@@ -1,3 +1,4 @@
+import { quotePremium } from '../lib/quotes';
 import type { Ticket, DashboardKPIs, PaginatedResponse, User, UserRole, OTPResponse, AuthResponse, TicketStatus, Priority, PolicyType, InsuranceStatus, PaymentStatus, PremiumIntimationData, PremiumIntimationInput, QuotationComparisonData } from '../types';
 import { apiClient } from './api';
 import type { OtherContact } from './session';
@@ -610,22 +611,23 @@ const mockImpl = {
     return tickets.find(t => t.id === ticketId)?.premiumIntimation ?? null;
   },
 
-  savePremiumIntimation: async (ticketId: string, input: PremiumIntimationInput): Promise<{ message: string; data: PremiumIntimationData; documentId: string }> => {
+  savePremiumIntimation: async (ticketId: string, input: PremiumIntimationInput): Promise<{ message: string; data: PremiumIntimationData; documentId: string; customerDocumentId?: string }> => {
     await delay(500);
     const t = tickets.find(t => t.id === ticketId);
     if (!t) throw new Error('Work item not found');
     const totals = computePremiumIntimationTotals(input);
     const data: PremiumIntimationData = { ...input, ...totals };
     t.premiumIntimation = data;
-    const existing = t.documents.find(d => d.type === 'PremiumIntimation');
-    const fileName = `Premium Intimation - ${t.vehicleRegNo || t.ticketNumber}.pdf`;
-    if (existing) { existing.uploadedAt = new Date().toISOString(); }
-    else t.documents.push({ id: 'doc-' + Date.now(), type: 'PremiumIntimation', fileName, fileUrl: '', fileSizeBytes: 0, uploadedAt: new Date().toISOString() });
+    const customer = t.documents.find(d => d.type === 'PremiumIntimationCustomer');
+    if (customer) { customer.uploadedAt = new Date().toISOString(); }
+    else t.documents.push({ id: 'doc-c-' + Date.now(), type: 'PremiumIntimationCustomer', fileName: `Premium Intimation (Customer) - ${t.vehicleRegNo || t.ticketNumber}.pdf`, fileUrl: '', fileSizeBytes: 0, uploadedAt: new Date().toISOString() });
     t.activityLog.push({ id: 'log-' + Date.now(), action: 'generated Premium Intimation', performedByName: 'You', createdAt: new Date().toISOString() });
-    return { message: 'Premium Intimation saved', data, documentId: (existing ?? t.documents[t.documents.length - 1]).id };
+    const customerDocumentId = t.documents.find(d => d.type === 'PremiumIntimationCustomer')!.id;
+    return { message: 'Premium Intimation saved', data, documentId: customerDocumentId, customerDocumentId };
   },
 
-  saveQuotationComparison: async (ticketId: string, data: QuotationComparisonData): Promise<{ message: string; data: QuotationComparisonData; documentId: string }> => {
+  saveQuotationComparison: async (ticketId: string, input: QuotationComparisonData): Promise<{ message: string; data: QuotationComparisonData; documentId: string; customerDocumentId?: string }> => {
+    const data: QuotationComparisonData = { ...input, rows: input.rows.map((r) => { const p = quotePremium(r); return p ? { ...r, policyAmount: p.total } : r; }) };
     await delay(500);
     const t = tickets.find(t => t.id === ticketId);
     if (!t) throw new Error('Work item not found');
@@ -634,8 +636,9 @@ const mockImpl = {
     const fileName = `Insurance Quotation - ${t.vehicleRegNo || t.ticketNumber}.pdf`;
     if (existing) { existing.uploadedAt = new Date().toISOString(); }
     else t.documents.push({ id: 'doc-' + Date.now(), type: 'QuotationComparison', fileName, fileUrl: '', fileSizeBytes: 0, uploadedAt: new Date().toISOString() });
+    if (!t.documents.some(d => d.type === 'QuotationCustomer')) t.documents.push({ id: 'doc-qc-' + Date.now(), type: 'QuotationCustomer', fileName: `Insurance Quotation (Customer) - ${t.vehicleRegNo || t.ticketNumber}.pdf`, fileUrl: '', fileSizeBytes: 0, uploadedAt: new Date().toISOString() });
     t.activityLog.push({ id: 'log-' + Date.now(), action: `generated ${data.rows.length} insurance quotations`, performedByName: 'You', createdAt: new Date().toISOString() });
-    return { message: 'Quotations saved', data, documentId: (existing ?? t.documents[t.documents.length - 1]).id };
+    return { message: 'Quotations saved', data, documentId: t.documents.find(d => d.type === 'QuotationComparison')!.id, customerDocumentId: t.documents.find(d => d.type === 'QuotationCustomer')!.id };
   },
 
   sendReminder: async (_ticketId: string): Promise<void> => { await delay(500); },

@@ -1,0 +1,58 @@
+import { useState } from 'react';
+import { Button, Modal, message } from 'antd';
+import { SendOutlined } from '@ant-design/icons';
+import dayjs from 'dayjs';
+import ShareLink from './ShareLink';
+import { customerShareLink } from '../api/workItemFiles';
+import type { Ticket } from '../types';
+
+interface Props {
+  ticket: Ticket;
+  /** The customer copy to send; the button is disabled until it exists. */
+  docId?: string | null;
+  label?: string;
+  subject: string;
+  /** The message, given the link to the PDF. */
+  text: (url: string, validTill: string) => string;
+}
+
+/**
+ * Sends a customer copy (quotation or Premium Intimation PDF) on WhatsApp, SMS or email. It makes a 7-day link to the
+ * PDF, then opens the chosen app with the customer's number and the message filled in; staff press send there.
+ */
+export default function SendToCustomer({ ticket, docId, label = 'Send to customer', subject, text }: Props) {
+  const [link, setLink] = useState<{ url: string; expiresAt: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const openDialog = async () => {
+    if (!docId) return;
+    setBusy(true);
+    try { setLink(await customerShareLink(ticket.id, docId)); }
+    catch (e) { message.error(e instanceof Error ? e.message : 'Could not make the link'); }
+    finally { setBusy(false); }
+  };
+
+  const validTill = link ? dayjs(link.expiresAt).format('DD MMM YYYY') : '';
+  return (
+    <>
+      <Button icon={<SendOutlined />} loading={busy} disabled={!docId} onClick={openDialog}
+        title={docId ? undefined : 'Save first to make the customer PDF'}>
+        {label}
+      </Button>
+      <Modal open={!!link} onCancel={() => setLink(null)} footer={null} title={`${label}: ${ticket.customerName || ticket.customerMobile}`} width={640}>
+        {link && (
+          <>
+            <div style={{ fontSize: 12, color: '#475569', marginBottom: 8 }}>
+              {ticket.customerMobile ? `Mobile ${ticket.customerMobile}. ` : 'No mobile number on this work item. '}
+              The link opens the PDF and works until {validTill}. Pick how to send it; the message opens ready, press send in that app.
+            </div>
+            <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12, background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: 10, maxHeight: 220, overflow: 'auto' }}>
+              {text(link.url, validTill)}
+            </pre>
+            <ShareLink url={link.url} subject={subject} mobile={ticket.customerMobile} text={text(link.url, validTill)} />
+          </>
+        )}
+      </Modal>
+    </>
+  );
+}

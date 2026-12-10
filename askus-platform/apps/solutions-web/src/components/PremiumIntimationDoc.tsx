@@ -14,11 +14,13 @@ export interface PremiumIntimationDocProps {
   data: PremiumIntimationInput;
   /** Present to render an editable form-in-place; absent to render a plain read-only copy. */
   onChange?: (data: PremiumIntimationInput) => void;
+  /** The customer's copy: the OD/TP line items are left out and only each side's total is shown. */
+  customerCopy?: boolean;
 }
 
 /** The Askus-branded Premium Intimation card. Doubles as the editor's live preview when `onChange` is given. */
-export default function PremiumIntimationDoc({ insuredName, vehicleRegNo, policyTypeLabel, totalIdv, fuelType, data, onChange }: PremiumIntimationDocProps) {
-  const editable = !!onChange;
+export default function PremiumIntimationDoc({ insuredName, vehicleRegNo, policyTypeLabel, totalIdv, fuelType, data, onChange, customerCopy }: PremiumIntimationDocProps) {
+  const editable = !!onChange && !customerCopy;
   const totals = computePremiumIntimationTotals(data);
   const set = <K extends keyof PremiumIntimationInput>(key: K, value: PremiumIntimationInput[K]) => onChange?.({ ...data, [key]: value });
 
@@ -45,7 +47,7 @@ export default function PremiumIntimationDoc({ insuredName, vehicleRegNo, policy
         </div>
         <table>
           <tbody>
-            {rows.map((r, i) => (
+            {!customerCopy && rows.map((r, i) => (
               <tr key={i}>
                 <td>
                   {editable ? (
@@ -68,7 +70,7 @@ export default function PremiumIntimationDoc({ insuredName, vehicleRegNo, policy
                 )}
               </tr>
             ))}
-            {rows.length === 0 && <tr><td colSpan={2} style={{ color: 'var(--muted)', fontStyle: 'italic' }}>No rows yet</td></tr>}
+            {!customerCopy && rows.length === 0 && <tr><td colSpan={2} style={{ color: 'var(--muted)', fontStyle: 'italic' }}>No rows yet</td></tr>}
             <tr className="pi-total">
               <td>Total {title.split(' ')[0] === 'OWN' ? 'OD' : 'TP'} Premium</td>
               <td className="pi-r" colSpan={editable ? 2 : 1}>{rupee(total)}</td>

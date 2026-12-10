@@ -162,10 +162,10 @@ export const apiClient = {
     get<PremiumIntimationData | null>(`/tickets/${ticketId}/premium-intimation`),
 
   savePremiumIntimation: (ticketId: string, data: PremiumIntimationInput) =>
-    put<{ message: string; data: PremiumIntimationData; documentId: string }>(`/tickets/${ticketId}/premium-intimation`, data),
+    put<{ message: string; data: PremiumIntimationData; documentId: string; customerDocumentId?: string }>(`/tickets/${ticketId}/premium-intimation`, data),
 
   saveQuotationComparison: (ticketId: string, data: QuotationComparisonData) =>
-    put<{ message: string; data: QuotationComparisonData; documentId: string }>(`/tickets/${ticketId}/quotation-comparison`, data),
+    put<{ message: string; data: QuotationComparisonData; documentId: string; customerDocumentId?: string }>(`/tickets/${ticketId}/quotation-comparison`, data),
 
   sendReminder: (_ticketId: string): Promise<void> =>
     Promise.resolve(),
