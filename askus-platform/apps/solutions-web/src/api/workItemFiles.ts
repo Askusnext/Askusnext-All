@@ -10,7 +10,7 @@ export const FILE_KIND_LABEL: Record<string, string> = {
 };
 
 /** An expired policy needs at least this many vehicle photos. */
-export const MIN_EXPIRED_PHOTOS = 8;
+export const MIN_EXPIRED_PHOTOS = 12;
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 export async function uploadWorkItemFile(ticketId: string, file: File, kind: WorkItemFileKind) {

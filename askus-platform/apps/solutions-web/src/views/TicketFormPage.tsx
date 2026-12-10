@@ -88,9 +88,12 @@ export default function TicketFormPage() {
   }, [requested, isEdit, form]);
 
   const [loadingTicket, setLoadingTicket] = useState(isEdit);
-  const { mutate: create, loading: creating } = useMutation(api.createTicket);
-  const { mutate: update, loading: updating } = useMutation(api.updateTicket);
+  const { mutate: create, loading: creating, error: createError } = useMutation(api.createTicket);
+  const { mutate: update, loading: updating, error: updateError } = useMutation(api.updateTicket);
   const saving = creating || updating;
+  // A refused save (for example a vehicle that already has an insurance work item) says why, instead of doing nothing.
+  useEffect(() => { if (createError) message.error(createError, 8); }, [createError]);
+  useEffect(() => { if (updateError) message.error(updateError, 8); }, [updateError]);
 
   /* ── Load existing ticket when editing ─────────────────────────────── */
   useEffect(() => {

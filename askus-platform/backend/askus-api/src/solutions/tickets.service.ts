@@ -1,9 +1,9 @@
 import { promises as fs } from 'fs';
 import { basename, join } from 'path';
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'crypto';
-import { EntityManager, Repository, In, LessThan } from 'typeorm';
+import { Brackets, EntityManager, Repository, In, LessThan } from 'typeorm';
 import { AuthUser } from '../common/access';
 import { User } from '../identity/identity.entities';
 import { CounterService } from './counter.service';
@@ -295,12 +295,49 @@ export class TicketsService {
     return this.format(saved);
   }
 
+  /**
+   * One vehicle gets one insurance work item: creating (or editing into) a second one with the same vehicle number,
+   * chassis number or engine number is refused. Closed, draft and deleted work items do not count (a closed one
+   * can be followed by a new one, for example next year's renewal). Spaces, dashes and case
+   * are ignored, so "TN 01 AB 1234" and "tn01ab1234" are the same vehicle.
+   */
+  private async assertVehicleNotTaken(regNo: unknown, chassis: unknown, engine: unknown, exceptTicketId?: string) {
+    const norm = (v: unknown) => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const reg = norm(regNo), ch = norm(chassis), en = norm(engine);
+    if (!reg && !ch && !en) return;
+    const clean = (col: string) => `regexp_replace(upper(coalesce(${col}, '')), '[^A-Z0-9]', '', 'g')`;
+    const qb = this.tickets.createQueryBuilder('t')
+      .leftJoin(InsuranceDetails, 'd', 'd.ticket_id = t.id')
+      .select('t.ticket_number', 'ticketNumber')
+      .addSelect(clean('t.vehicle_reg_no'), 'reg')
+      .addSelect(clean('d.chassis_number'), 'chassis')
+      .addSelect(clean('d.engine_number'), 'engine')
+      .where('t.ticket_type = :type', { type: 'Insurance' })
+      .andWhere('t.is_draft = false')
+      .andWhere('t.status <> :closed', { closed: 'Closed' })
+      .andWhere(new Brackets((w) => {
+        if (reg) w.orWhere(`${clean('t.vehicle_reg_no')} = :reg`, { reg });
+        if (ch) w.orWhere(`${clean('d.chassis_number')} = :ch`, { ch });
+        if (en) w.orWhere(`${clean('d.engine_number')} = :en`, { en });
+      }));
+    if (exceptTicketId) qb.andWhere('t.id <> :exceptTicketId', { exceptTicketId });
+    const hit = await qb.limit(1).getRawOne<{ ticketNumber: string; reg: string; chassis: string; engine: string }>();
+    if (!hit) return;
+    const same = [
+      reg && hit.reg === reg ? 'vehicle number' : null,
+      ch && hit.chassis === ch ? 'chassis number' : null,
+      en && hit.engine === en ? 'engine number' : null,
+    ].filter(Boolean).join(', ');
+    throw new ConflictException(`An insurance work item already exists for this vehicle (${hit.ticketNumber}, same ${same}). Open that work item instead of creating a new one.`);
+  }
+
   async create(body: Record<string, any>, user: AuthUser) {
     if (body.isDraft) return this.createDraft(body, user);
     const loan = body.loanDetails && body.ticketType === 'Loans' ? parseLoanDetails(body.loanDetails) : null;
     // Checked before anything is written, so a bad value leaves no half-created work item behind.
     const insurance = body.insuranceDetails && body.ticketType === 'Insurance' ? parseInsuranceDetails(body.insuranceDetails) : null;
     const card = CREDIT_CARD_TYPES.includes(body.ticketType) ? parseCreditCardDetails(body.creditCardTicketData) : null;
+    if (body.ticketType === 'Insurance') await this.assertVehicleNotTaken(body.vehicleRegNo, insurance?.chassisNumber, insurance?.engineNumber);
     const ticketNumber = await this.counter.nextTicketNumber();
     const { customer, vehicle } = await this.resolveCustomerAndVehicle(body);
 
@@ -355,6 +392,16 @@ export class TicketsService {
     const loan = loanDetails && (rest.ticketType ?? ticket.ticketType) === 'Loans' ? parseLoanDetails(loanDetails) : null;
     const insurance = insuranceDetails && (rest.ticketType ?? ticket.ticketType) === 'Insurance' ? parseInsuranceDetails(insuranceDetails) : null;
     const changes = pickWritable(rest) as Record<string, any>;
+    // Finishing a draft or changing the vehicle on an insurance work item must not produce a duplicate either.
+    if ((changes.ticketType ?? ticket.ticketType) === 'Insurance' && (finalizingDraft || insurance || changes.vehicleRegNo !== undefined)) {
+      const current = insurance ? null : await this.insuranceDetailsOf(ticket.id);
+      await this.assertVehicleNotTaken(
+        changes.vehicleRegNo ?? ticket.vehicleRegNo,
+        insurance ? insurance.chassisNumber : current?.chassisNumber,
+        insurance ? insurance.engineNumber : current?.engineNumber,
+        ticket.id,
+      );
+    }
     if (changes.creditCardTicketData !== undefined) {
       if (CREDIT_CARD_TYPES.includes(changes.ticketType ?? ticket.ticketType)) changes.creditCardTicketData = parseCreditCardDetails(changes.creditCardTicketData);
       else delete changes.creditCardTicketData;
