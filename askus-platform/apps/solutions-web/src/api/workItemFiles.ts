@@ -1,11 +1,12 @@
 import { STAFF_KEYS, authFetch } from './session';
 
 /** Documents and photos of a work item. They go to private storage and are opened through short-lived links. */
-export type WorkItemFileKind = 'Insurance' | 'RC' | 'Aadhaar' | 'PAN' | 'VehiclePhoto' | 'SalarySlip' | 'BankStatement' | 'ITR' | 'IncomeProof' | 'CardImage' | 'Other';
+export type WorkItemFileKind = 'Insurance' | 'RC' | 'Aadhaar' | 'PAN' | 'VehiclePhoto' | 'SalarySlip' | 'BankStatement' | 'ITR' | 'IncomeProof' | 'CardImage' | 'PremiumIntimation' | 'QuotationComparison' | 'Other';
 
 export const FILE_KIND_LABEL: Record<string, string> = {
   Insurance: 'Current insurance copy', RC: 'RC', Aadhaar: 'Aadhaar', PAN: 'PAN', VehiclePhoto: 'Vehicle photo',
-  SalarySlip: 'Salary slip', BankStatement: 'Bank statement', ITR: 'ITR', IncomeProof: 'Income proof', CardImage: 'Credit card photo', Other: 'Document',
+  SalarySlip: 'Salary slip', BankStatement: 'Bank statement', ITR: 'ITR', IncomeProof: 'Income proof', CardImage: 'Credit card photo',
+  PremiumIntimation: 'Premium Intimation', QuotationComparison: 'Insurance quotations', Other: 'Document',
 };
 
 /** An expired policy needs at least this many vehicle photos. */

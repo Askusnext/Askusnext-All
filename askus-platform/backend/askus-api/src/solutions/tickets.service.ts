@@ -17,6 +17,8 @@ import { ActivityService } from '../activity/activity.service';
 import { StorageService } from '../storage/storage.service';
 import { TicketAccessService, isAdminOrSuper } from './ticket-access.service';
 import { TicketComment, TicketHistory } from './ticketing.entities';
+import { computePremiumIntimationTotals, renderPremiumIntimationPdf, type PremiumIntimationData } from './premium-intimation';
+import { renderQuotationComparisonPdf, type QuotationComparisonData } from './quotation-comparison';
 
 // Fields a client may set; id, ticketNumber, documents, history and timestamps are server-owned.
 const WRITABLE_FIELDS = [
@@ -467,6 +469,72 @@ export class TicketsService {
       }));
     });
     return { message: 'Document uploaded', fileUrl };
+  }
+
+  // ───────────────────────── Premium Intimation (generated document) ─────────────────────────
+
+  async savePremiumIntimation(id: string, data: PremiumIntimationData, user: AuthUser) {
+    const { ticket } = await this.load(id, user);
+    if (ticket.ticketType !== 'Insurance') throw new BadRequestException('Premium Intimation is only available on Insurance work items.');
+    const totals = computePremiumIntimationTotals(data);
+    const details = await this.insuranceDetailsOf(id);
+    const pdf = await renderPremiumIntimationPdf(
+      {
+        insuredName: ticket.customerName,
+        vehicleRegNo: ticket.vehicleRegNo ?? '',
+        policyTypeLabel: details?.newCoverType ?? ticket.policy?.policyType ?? '',
+        totalIdv: details?.newIdv ?? ticket.policy?.idv ?? null,
+        fuelType: details?.fuelType ?? null,
+      },
+      data,
+      totals,
+    );
+    ticket.premiumIntimation = { ...data, ...totals } as unknown as Record<string, unknown>;
+    const documentId = await this.storeGeneratedPdf(ticket, 'PremiumIntimation', 'premium-intimation', 'Premium Intimation', pdf, user);
+    return { message: 'Premium Intimation saved', data: ticket.premiumIntimation, documentId };
+  }
+
+  async saveQuotationComparison(id: string, data: QuotationComparisonData, user: AuthUser) {
+    const { ticket } = await this.load(id, user);
+    if (ticket.ticketType !== 'Insurance') throw new BadRequestException('Quotations are only available on Insurance work items.');
+    const details = await this.insuranceDetailsOf(id);
+    const pdf = await renderQuotationComparisonPdf(
+      {
+        customerName: ticket.customerName,
+        vehicleRegNo: ticket.vehicleRegNo ?? '',
+        makeModel: ticket.vehicleName ?? '',
+        expiryDate: ticket.policy?.expiryDate || null,
+        registrationDate: details?.registrationDate ?? null,
+      },
+      data,
+    );
+    ticket.quotationComparison = data as unknown as Record<string, unknown>;
+    const documentId = await this.storeGeneratedPdf(ticket, 'QuotationComparison', 'quotation-comparison', 'Insurance Quotation', pdf, user);
+    return { message: 'Quotations saved', data: ticket.quotationComparison, documentId };
+  }
+
+  /**
+   * Stores a PDF the server generated under a fixed key per work item, so regenerating replaces it, and saves the
+   * ticket (including any field the caller already set on it) with the document attached once.
+   */
+  private async storeGeneratedPdf(ticket: Ticket, type: ITicketDocument['type'], slug: string, title: string, pdf: Buffer, user: AuthUser) {
+    const key = `ticket-docs/${ticket.id}/${slug}.pdf`;
+    await this.storage.putObject(key, pdf, 'application/pdf');
+    const existing = (ticket.documents ?? []).find((d) => d.type === type);
+    const doc: ITicketDocument = existing
+      ? { ...existing, fileSizeBytes: pdf.length, uploadedAt: new Date().toISOString() }
+      : {
+          id: randomUUID(), type, fileName: `${title} - ${ticket.vehicleRegNo || ticket.ticketNumber}.pdf`,
+          fileUrl: '', storageKey: key, fileSizeBytes: pdf.length, uploadedAt: new Date().toISOString(),
+        };
+    ticket.documents = existing ? ticket.documents.map((d) => (d.id === existing.id ? doc : d)) : [...(ticket.documents ?? []), doc];
+    await this.tickets.manager.transaction(async (m) => {
+      await m.getRepository(Ticket).save(ticket);
+      await m.getRepository(TicketHistory).save(m.getRepository(TicketHistory).create({
+        ticketId: ticket.id, changedById: user.id, changedByName: user.name, fieldChanged: 'document', oldValue: null, newValue: `${title} generated`,
+      }));
+    });
+    return doc.id;
   }
 
   // ───────────────────────── private files (customer documents and photos) ─────────────────────────

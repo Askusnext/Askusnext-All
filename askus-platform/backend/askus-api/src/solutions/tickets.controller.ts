@@ -5,7 +5,10 @@ import {
 import type { Request } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize, IsArray, IsIn, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, Max, MaxLength, Min, ValidateNested,
+} from 'class-validator';
 import { randomUUID } from 'crypto';
 import { existsSync, mkdirSync } from 'fs';
 import { diskStorage } from 'multer';
@@ -72,6 +75,70 @@ class CommentDto {
   @IsString()
   @MaxLength(2000)
   note: string;
+}
+
+class PremiumIntimationLineDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(80)
+  label: string;
+
+  @IsNumber()
+  @Min(-1_000_000)
+  @Max(10_000_000)
+  amount: number;
+}
+
+class PremiumIntimationDto {
+  @IsOptional() @IsString() @MaxLength(40) zone?: string;
+  @IsOptional() @IsString() @MaxLength(60) capacitySpecs?: string;
+  @IsOptional() @IsString() @MaxLength(40) quoteRefNo?: string;
+  @IsOptional() @IsString() @MaxLength(60) asOnDate?: string;
+  @IsOptional() @IsInt() @Min(1) @Max(5) planYears?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(50) vehicleAgeYears?: number;
+  @IsOptional() @IsString() @MaxLength(60) intermediary?: string;
+
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => PremiumIntimationLineDto)
+  odRows: PremiumIntimationLineDto[];
+
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => PremiumIntimationLineDto)
+  tpRows: PremiumIntimationLineDto[];
+
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  gstPercent: number;
+}
+
+class QuoteRowDto {
+  @IsString() @IsNotEmpty() @MaxLength(60) insurer: string;
+  @IsOptional() @IsString() @MaxLength(40) partner?: string;
+  @IsOptional() @IsString() @MaxLength(40) policyType?: string;
+  @IsOptional() @IsNumber() @Min(0) @Max(100_000_000) idv?: number;
+  @IsOptional() @IsNumber() @Min(0) @Max(10_000_000) policyAmount?: number;
+  @IsOptional() @IsString() @MaxLength(40) percentage?: string;
+  @IsOptional() @IsNumber() @Min(0) @Max(10_000_000) commission?: number;
+  @IsOptional() @IsNumber() @Min(0) @Max(10_000_000) margin?: number;
+  @IsOptional() @IsNumber() @Min(0) @Max(10_000_000) offer?: number;
+  @IsOptional() @IsNumber() @Min(0) @Max(10_000_000) payable?: number;
+  @IsOptional() @IsNumber() @Min(0) @Max(100) odDiscount?: number;
+}
+
+class QuotationComparisonDto {
+  @IsOptional() @IsString() @MaxLength(20) quoteDate?: string;
+  @IsOptional() @IsString() @MaxLength(30) ccGvw?: string;
+
+  @IsArray()
+  @ArrayMaxSize(15)
+  @ValidateNested({ each: true })
+  @Type(() => QuoteRowDto)
+  rows: QuoteRowDto[];
 }
 
 @ApiTags('solutions-tickets')
@@ -154,6 +221,22 @@ export class TicketsController {
   async addComment(@Param('id', ParseUUIDPipe) id: string, @Body() dto: CommentDto, @CurrentUser() user: AuthUser) {
     const r = await this.tickets.addComment(id, dto.note, user);
     await this.track(user, id, 'ticket.commented', (l) => `Ticket ${l}: added a comment`, { note: dto.note.slice(0, 200) });
+    return r;
+  }
+
+  @Roles(Role.Employee)
+  @Put(':id/premium-intimation')
+  async savePremiumIntimation(@Param('id', ParseUUIDPipe) id: string, @Body() dto: PremiumIntimationDto, @CurrentUser() user: AuthUser) {
+    const r = await this.tickets.savePremiumIntimation(id, dto, user);
+    await this.track(user, id, 'ticket.premium_intimation_generated', (l) => `Ticket ${l}: generated Premium Intimation`, { gstPercent: dto.gstPercent });
+    return r;
+  }
+
+  @Roles(Role.Employee)
+  @Put(':id/quotation-comparison')
+  async saveQuotationComparison(@Param('id', ParseUUIDPipe) id: string, @Body() dto: QuotationComparisonDto, @CurrentUser() user: AuthUser) {
+    const r = await this.tickets.saveQuotationComparison(id, dto, user);
+    await this.track(user, id, 'ticket.quotations_generated', (l) => `Ticket ${l}: generated ${dto.rows.length} insurance quotations`, { quotes: dto.rows.length });
     return r;
   }
 

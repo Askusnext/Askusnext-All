@@ -243,11 +243,59 @@ export interface GeneralTicketData {
 
 export interface TicketDocument {
   id: string;
-  type: 'RC' | 'Insurance' | 'Aadhaar' | 'PAN' | 'VehiclePhoto' | 'SalarySlip' | 'BankStatement' | 'ITR' | 'IncomeProof' | 'CardImage' | 'Other';
+  type: 'RC' | 'Insurance' | 'Aadhaar' | 'PAN' | 'VehiclePhoto' | 'SalarySlip' | 'BankStatement' | 'ITR' | 'IncomeProof' | 'CardImage' | 'PremiumIntimation' | 'QuotationComparison' | 'Other';
   fileName: string;
   fileUrl: string;
   fileSizeBytes: number;
   uploadedAt: string;
+}
+
+/** One editable line of the Own Damage / Third Party breakdown; a negative amount is a deduction (e.g. NCB). */
+export interface PremiumIntimationLine {
+  label: string;
+  amount: number;
+}
+
+/** What staff fill in to generate a work item's Premium Intimation document. */
+export interface PremiumIntimationInput {
+  zone?: string;
+  capacitySpecs?: string;
+  quoteRefNo?: string;
+  asOnDate?: string;
+  planYears?: number;
+  vehicleAgeYears?: number;
+  intermediary?: string;
+  odRows: PremiumIntimationLine[];
+  tpRows: PremiumIntimationLine[];
+  gstPercent: number;
+}
+
+/** One insurer's quote for the vehicle. `percentage` is free text ("20%", "OD-25% TP-35%"). */
+export interface QuoteRow {
+  insurer: string;
+  partner?: string;
+  policyType?: string;
+  idv?: number;
+  policyAmount: number;
+  percentage?: string;
+  commission?: number;
+  offer?: number;
+  odDiscount?: number;
+}
+
+export interface QuotationComparisonData {
+  quoteDate?: string;
+  ccGvw?: string;
+  rows: QuoteRow[];
+}
+
+/** The saved input plus the totals computed from it when it was last generated. */
+export interface PremiumIntimationData extends PremiumIntimationInput {
+  odTotal: number;
+  tpTotal: number;
+  netPremium: number;
+  gstAmount: number;
+  totalPayable: number;
 }
 
 export interface ActivityLog {
@@ -290,6 +338,10 @@ export interface Ticket {
   creditCardTicketData?: CreditCardTicketData;
   loanDetails?: (LoanDetails & { ticketId?: string }) | null;
   insuranceDetails?: InsuranceDetails | null;
+  /** The editable rows behind the generated Premium Intimation PDF (Insurance work items only). */
+  premiumIntimation?: PremiumIntimationData | null;
+  /** The insurer-by-insurer quotes offered for this vehicle (Insurance work items only). */
+  quotationComparison?: QuotationComparisonData | null;
   /** List rows of insurance items only. */
   vehicleType?: string | null;
   newInsuranceTicketData?: NewInsuranceTicketData;

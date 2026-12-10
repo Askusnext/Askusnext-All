@@ -1,6 +1,7 @@
-import type { Ticket, DashboardKPIs, PaginatedResponse, User, UserRole, OTPResponse, AuthResponse, TicketStatus, Priority, PolicyType, InsuranceStatus, PaymentStatus } from '../types';
+import type { Ticket, DashboardKPIs, PaginatedResponse, User, UserRole, OTPResponse, AuthResponse, TicketStatus, Priority, PolicyType, InsuranceStatus, PaymentStatus, PremiumIntimationData, PremiumIntimationInput, QuotationComparisonData } from '../types';
 import { apiClient } from './api';
 import type { OtherContact } from './session';
+import { computePremiumIntimationTotals } from '../lib/premiumIntimation';
 
 // ── Feature flag: use real backend when VITE_API_BASE_URL is set ──────────────
 export const USE_REAL_API = Boolean(process.env.NEXT_PUBLIC_API_BASE_URL);
@@ -604,6 +605,39 @@ const mockImpl = {
     if (t) t.documents = t.documents.filter(d => d.id !== docId);
   },
 
+  getPremiumIntimation: async (ticketId: string): Promise<PremiumIntimationData | null> => {
+    await delay(200);
+    return tickets.find(t => t.id === ticketId)?.premiumIntimation ?? null;
+  },
+
+  savePremiumIntimation: async (ticketId: string, input: PremiumIntimationInput): Promise<{ message: string; data: PremiumIntimationData; documentId: string }> => {
+    await delay(500);
+    const t = tickets.find(t => t.id === ticketId);
+    if (!t) throw new Error('Work item not found');
+    const totals = computePremiumIntimationTotals(input);
+    const data: PremiumIntimationData = { ...input, ...totals };
+    t.premiumIntimation = data;
+    const existing = t.documents.find(d => d.type === 'PremiumIntimation');
+    const fileName = `Premium Intimation - ${t.vehicleRegNo || t.ticketNumber}.pdf`;
+    if (existing) { existing.uploadedAt = new Date().toISOString(); }
+    else t.documents.push({ id: 'doc-' + Date.now(), type: 'PremiumIntimation', fileName, fileUrl: '', fileSizeBytes: 0, uploadedAt: new Date().toISOString() });
+    t.activityLog.push({ id: 'log-' + Date.now(), action: 'generated Premium Intimation', performedByName: 'You', createdAt: new Date().toISOString() });
+    return { message: 'Premium Intimation saved', data, documentId: (existing ?? t.documents[t.documents.length - 1]).id };
+  },
+
+  saveQuotationComparison: async (ticketId: string, data: QuotationComparisonData): Promise<{ message: string; data: QuotationComparisonData; documentId: string }> => {
+    await delay(500);
+    const t = tickets.find(t => t.id === ticketId);
+    if (!t) throw new Error('Work item not found');
+    t.quotationComparison = data;
+    const existing = t.documents.find(d => d.type === 'QuotationComparison');
+    const fileName = `Insurance Quotation - ${t.vehicleRegNo || t.ticketNumber}.pdf`;
+    if (existing) { existing.uploadedAt = new Date().toISOString(); }
+    else t.documents.push({ id: 'doc-' + Date.now(), type: 'QuotationComparison', fileName, fileUrl: '', fileSizeBytes: 0, uploadedAt: new Date().toISOString() });
+    t.activityLog.push({ id: 'log-' + Date.now(), action: `generated ${data.rows.length} insurance quotations`, performedByName: 'You', createdAt: new Date().toISOString() });
+    return { message: 'Quotations saved', data, documentId: (existing ?? t.documents[t.documents.length - 1]).id };
+  },
+
   sendReminder: async (_ticketId: string): Promise<void> => { await delay(500); },
 
   createPaymentOrder: async (_ticketId: string): Promise<{ orderId: string; paymentSessionId: string; env: string; amount: number }> => {
@@ -657,6 +691,9 @@ export const api: typeof mockImpl & {
       addComment:          (id, note) => apiClient.addComment(id, note),
       uploadDocument:      (id, file, type) => apiClient.uploadDocument(id, file, type),
       deleteDocument:      (ticketId, docId) => apiClient.deleteDocument(ticketId, docId),
+      getPremiumIntimation: (ticketId) => apiClient.getPremiumIntimation(ticketId),
+      savePremiumIntimation: (ticketId, data) => apiClient.savePremiumIntimation(ticketId, data),
+      saveQuotationComparison: (ticketId, data) => apiClient.saveQuotationComparison(ticketId, data),
       sendReminder:        (id) => apiClient.sendReminder(id),
       createPaymentOrder:  (ticketId) => apiClient.createPaymentOrder(ticketId),
       verifyPaymentOrder:  (ticketId, orderId) => apiClient.verifyPaymentOrder(ticketId, orderId),

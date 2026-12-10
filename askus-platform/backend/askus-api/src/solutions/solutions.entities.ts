@@ -41,7 +41,7 @@ export interface ITicketPayment {
 
 export interface ITicketDocument {
   id: string;
-  type: 'RC' | 'Insurance' | 'Aadhaar' | 'PAN' | 'VehiclePhoto' | 'SalarySlip' | 'BankStatement' | 'ITR' | 'IncomeProof' | 'CardImage' | 'Other';
+  type: 'RC' | 'Insurance' | 'Aadhaar' | 'PAN' | 'VehiclePhoto' | 'SalarySlip' | 'BankStatement' | 'ITR' | 'IncomeProof' | 'CardImage' | 'PremiumIntimation' | 'QuotationComparison' | 'Other';
   fileName: string;
   /** Empty for files in private storage, which are opened through a signed link. */
   fileUrl: string;
@@ -287,6 +287,14 @@ export class Ticket {
   /** The raw, unvalidated form values of a draft, exactly as the client last saved them. */
   @Column({ type: 'jsonb', nullable: true })
   draftFormData: Record<string, unknown> | null;
+
+  /** The editable rows behind the generated Premium Intimation PDF (the latest copy lives in `documents`). */
+  @Column({ type: 'jsonb', nullable: true })
+  premiumIntimation: Record<string, unknown> | null;
+
+  /** The insurer-by-insurer quotes offered for this vehicle (the customer's PDF copy lives in `documents`). */
+  @Column({ type: 'jsonb', nullable: true })
+  quotationComparison: Record<string, unknown> | null;
 
   @CreateDateColumn()
   createdAt: Date;

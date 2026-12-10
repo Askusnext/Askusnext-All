@@ -2,7 +2,7 @@ import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHmac, timingSafeEqual } from 'crypto';
 import { promises as fs } from 'fs';
-import { join } from 'path';
+import { dirname, join } from 'path';
 import { presign } from './sigv4';
 
 // Private Cloudflare R2 bucket; the browser uploads/downloads directly through short-lived signed URLs.
@@ -99,6 +99,24 @@ export class StorageService {
     const url = presign({ method: 'HEAD', host: r.host, path: `/${r.bucket}/${key}`, region: 'auto', service: 's3', accessKey: r.accessKey, secretKey: r.secretKey, expiresSeconds: 60 });
     const res = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(10_000) }).catch(() => null);
     return !!res?.ok;
+  }
+
+  /** Writes a file the server itself produced (no browser round trip), under the same key scheme as a client upload. */
+  async putObject(key: string, buffer: Buffer, contentType: string) {
+    if (!this.configured) {
+      const path = join(__dirname, '..', '..', 'private-uploads', ...key.split('/'));
+      await fs.mkdir(dirname(path), { recursive: true });
+      await fs.writeFile(path, buffer);
+      return;
+    }
+    const r = this.r2;
+    const url = presign({
+      method: 'PUT', host: r.host, path: `/${r.bucket}/${key}`, region: 'auto', service: 's3',
+      accessKey: r.accessKey, secretKey: r.secretKey, expiresSeconds: 60,
+      signedHeaders: { 'content-type': contentType, 'content-length': String(buffer.length) },
+    });
+    const res = await fetch(url, { method: 'PUT', headers: { 'Content-Type': contentType }, body: new Uint8Array(buffer), signal: AbortSignal.timeout(20_000) });
+    if (!res.ok) throw new ServiceUnavailableException('Could not store the generated document.');
   }
 
   async delete(key: string) {

@@ -2,7 +2,8 @@
  * Staff API client for the central AskUs API (NestJS + PostgreSQL).
  */
 import type {
-  Ticket, DashboardKPIs, PaginatedResponse, AuthResponse, User,
+  Ticket, DashboardKPIs, PaginatedResponse, AuthResponse, User, PremiumIntimationData, PremiumIntimationInput,
+  QuotationComparisonData,
 } from '../types';
 import { BASE, STAFF_KEYS, authFetch, requestOtp, signInWithOtp, type OtherContact } from './session';
 import type { Me } from './session';
@@ -156,6 +157,15 @@ export const apiClient = {
 
   deleteDocument: (ticketId: string, docId: string) =>
     del<void>(`/tickets/${ticketId}/documents/${docId}`),
+
+  getPremiumIntimation: (ticketId: string) =>
+    get<PremiumIntimationData | null>(`/tickets/${ticketId}/premium-intimation`),
+
+  savePremiumIntimation: (ticketId: string, data: PremiumIntimationInput) =>
+    put<{ message: string; data: PremiumIntimationData; documentId: string }>(`/tickets/${ticketId}/premium-intimation`, data),
+
+  saveQuotationComparison: (ticketId: string, data: QuotationComparisonData) =>
+    put<{ message: string; data: QuotationComparisonData; documentId: string }>(`/tickets/${ticketId}/quotation-comparison`, data),
 
   sendReminder: (_ticketId: string): Promise<void> =>
     Promise.resolve(),
