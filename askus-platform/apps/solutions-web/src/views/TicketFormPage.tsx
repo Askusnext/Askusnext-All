@@ -609,22 +609,6 @@ export default function TicketFormPage() {
               {draftSaving ? <Spin size="small" /> : 'Save as Draft'}
             </button>
           )}
-          {isInsurance && (
-          <button
-            className="action-button tf-ghost"
-            type="button"
-            style={{
-              ...ghostBtn,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-            }}
-            onClick={sendWhatsApp}
-          >
-            <WhatsAppOutlined style={{ fontSize: 16 }} />
-            Send via WhatsApp
-          </button>
-          )}
           <button
             className="action-button tf-primary"
             style={{ ...primaryBtn, opacity: loading ? 0.8 : 1 }}
