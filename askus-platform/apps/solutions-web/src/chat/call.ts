@@ -81,6 +81,8 @@ export class CallEngine {
   private state: CallState = idleState();
   private readonly listeners = new Set<() => void>();
   private peers = new Map<string, Peer>();
+  // One line of handshake messages per person, handled strictly in order of arrival.
+  private signals = new Map<string, Promise<void>>();
   private readonly offs: (() => void)[] = [];
   private seq = 0; // bumped on every new call/cleanup so a late async step can tell it is stale
 
@@ -101,7 +103,7 @@ export class CallEngine {
       s.on('call:joined', (m) => this.onJoined(m)),
       s.on('call:peer-joined', (m) => this.onPeerJoined(m)),
       s.on('call:peer-left', (m) => this.onPeerLeft(m)),
-      s.on('call:signal', (m) => void this.onSignal(m)),
+      s.on('call:signal', (m) => this.queueSignal(m)),
       s.on('call:declined', (m) => this.onDeclined(m)),
       s.on('call:handled', (m) => this.onHandled(m)),
       s.on('call:ended', (m) => this.onEnded(m)),
@@ -259,6 +261,16 @@ export class CallEngine {
     this.set({ participants: this.state.participants.filter((p) => p.userId !== m.userId) });
   }
 
+  /**
+   * Candidates follow an offer immediately, but building the connection for that offer takes a moment (it fetches the
+   * ICE servers). Handled side by side they found no connection yet and were lost, so the call never connected.
+   */
+  private queueSignal(m: ServerEvent) {
+    const from: string = m.from;
+    const next = (this.signals.get(from) ?? Promise.resolve()).then(() => this.onSignal(m)).catch(() => undefined);
+    this.signals.set(from, next);
+  }
+
   private async onSignal(m: ServerEvent) {
     if (this.state.callId !== m.callId || (this.state.phase !== 'in-call' && this.state.phase !== 'calling')) return;
     const from: string = m.from;
@@ -374,6 +386,7 @@ export class CallEngine {
 
   private cleanup() {
     this.seq++;
+    this.signals.clear();
     for (const id of [...this.peers.keys()]) this.closePeer(id);
     this.state.localStream?.getTracks().forEach((t) => t.stop());
     this.set(idleState());

@@ -98,6 +98,19 @@ describe('starting a call', () => {
     expect(pc.ice).toEqual([{ candidate: 'c1' }]);
   });
 
+  it('keeps candidates that arrive right behind the offer, while the connection is still being set up', async () => {
+    const { socket, engine } = setup();
+    await engine.start('c1', 'audio');
+    socket.emit('call:started', { callId: 'k1', conversationId: 'c1' });
+    socket.emit('call:peer-joined', { callId: 'k1', userId: 'u2' });
+    socket.emit('call:signal', { callId: 'k1', from: 'u2', data: { sdp: { type: 'offer', sdp: 'o' } } });
+    socket.emit('call:signal', { callId: 'k1', from: 'u2', data: { candidate: { candidate: 'c1' } } });
+    socket.emit('call:signal', { callId: 'k1', from: 'u2', data: { candidate: { candidate: 'c2' } } });
+    await flush();
+    expect(FakePC.all).toHaveLength(1);
+    expect(FakePC.all[0].ice).toEqual([{ candidate: 'c1' }, { candidate: 'c2' }]);
+  });
+
   it('does not ring for a microphone that is blocked: friendly error, nothing sent, back to idle', async () => {
     const { socket, engine } = setup(async () => { throw Object.assign(new Error('x'), { name: 'NotAllowedError' }); });
     await engine.start('c1', 'video');
