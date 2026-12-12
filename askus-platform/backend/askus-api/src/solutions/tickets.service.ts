@@ -121,7 +121,7 @@ export class TicketsService {
 
   async findAll(user: AuthUser, query: {
     search?: string; status?: string; priority?: string; insurer?: string;
-    ticketType?: string; assignedToId?: string; createdById?: string; page?: string; pageSize?: string; drafts?: string;
+    ticketType?: string; excludeType?: string; assignedToId?: string; createdById?: string; page?: string; pageSize?: string; drafts?: string;
   }) {
     const page = Math.max(1, parseInt(query.page || '1', 10) || 1);
     const pageSize = Math.min(100, Math.max(1, parseInt(query.pageSize || '20', 10) || 20));
@@ -138,6 +138,7 @@ export class TicketsService {
     if (query.status) qb.andWhere('t.status = :status', { status: query.status });
     if (query.priority) qb.andWhere('t.priority = :priority', { priority: query.priority });
     if (query.ticketType) qb.andWhere('t.ticketType = :ticketType', { ticketType: query.ticketType });
+    if (query.excludeType) qb.andWhere('t.ticketType != :excludeType', { excludeType: query.excludeType });
     if (query.assignedToId) qb.andWhere('t.assignedToId = :assignee', { assignee: query.assignedToId });
     if (query.createdById) qb.andWhere('t.createdById = :creator', { creator: query.createdById });
     if (query.insurer) qb.andWhere(`t.policy ->> 'insurer' = :insurer`, { insurer: query.insurer });

@@ -103,13 +103,14 @@ export const apiClient = {
   // ── Tickets ────────────────────────────────────────────────────────────────
   getTickets: (params: {
     search?: string; status?: string; priority?: string;
-    insurer?: string; ticketType?: string; createdById?: string; page?: number; pageSize?: number; drafts?: boolean;
+    insurer?: string; ticketType?: string; excludeType?: string; createdById?: string; page?: number; pageSize?: number; drafts?: boolean;
   }) => {
     const q = new URLSearchParams();
     if (params.search)   q.set('search',   params.search);
     if (params.status)   q.set('status',   params.status);
     if (params.priority) q.set('priority', params.priority);
     if (params.insurer)  q.set('insurer',  params.insurer);
+    if (params.excludeType) q.set('excludeType', params.excludeType);
     if (params.ticketType) q.set('ticketType', params.ticketType);
     if (params.createdById) q.set('createdById', params.createdById);
     if (params.page)     q.set('page',     String(params.page));

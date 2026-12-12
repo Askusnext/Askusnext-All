@@ -81,7 +81,7 @@ export class TicketReportsService implements OnModuleInit {
       category: CATEGORY_KEY[c], ticketType: c, total: n(all, c), queue: n(queue, c), open: n(open, c),
       expiring: c === 'Insurance' ? expiring : 0, expired: c === 'Insurance' ? expired : 0,
     }));
-    const sum = (k: 'total' | 'queue' | 'open' | 'expiring' | 'expired') => categories.reduce((a, c) => a + c[k], 0);
+    const sum = (k: 'total' | 'queue' | 'open' | 'expiring' | 'expired') => categories.filter((c) => c.ticketType !== 'DailyActivity').reduce((a, c) => a + c[k], 0);
     return { asOf: today, categories, totals: { total: sum('total'), queue: sum('queue'), open: sum('open'), expiring: sum('expiring'), expired: sum('expired') } };
   }
 

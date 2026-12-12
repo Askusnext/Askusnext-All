@@ -41,7 +41,7 @@ export function useMonthlyData(userId?: string) {
 }
 
 // ── Tickets ──────────────────────────────────────────────────────────────────
-export function useTickets(params: { search?: string; status?: string; priority?: string; insurer?: string; ticketType?: string; createdById?: string; page?: number; pageSize?: number; drafts?: boolean }) {
+export function useTickets(params: { search?: string; status?: string; priority?: string; insurer?: string; ticketType?: string; excludeType?: string; createdById?: string; page?: number; pageSize?: number; drafts?: boolean }) {
   const key = JSON.stringify(params);
   return useAsync<PaginatedResponse<Ticket>>(
     () => api.getTickets(params),

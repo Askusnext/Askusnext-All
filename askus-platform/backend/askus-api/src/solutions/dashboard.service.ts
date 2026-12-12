@@ -70,12 +70,14 @@ export class DashboardService {
         .select(`COALESCE(SUM((t.payment ->> 'amount')::numeric), 0)`, 'total')
         .andWhere(`t.ticketType = 'Insurance' AND t.payment ->> 'paymentStatus' IN (:...statuses)`, { statuses })
         .getRawOne<{ total: string }>();
+    // Daily Activity has its own tab and count; the overall work item figures leave it out, like the All Work Items list.
+    const workItems = async () => (await base()).andWhere(`t.ticketType != 'DailyActivity'`);
     const policies = async () => (await base()).andWhere(LIVE_POLICY).andWhere(`t.ticketType = 'Insurance'`);
 
     const [total, open, newThisWeek, expiring, expired, byType, paid, pending] = await Promise.all([
-      (await base()).getCount(),
-      (await base()).andWhere('t.status IN (:...s)', { s: OPEN_STATES }).getCount(),
-      (await base()).andWhere('t.createdAt >= :weekAgo', { weekAgo }).getCount(),
+      (await workItems()).getCount(),
+      (await workItems()).andWhere('t.status IN (:...s)', { s: OPEN_STATES }).getCount(),
+      (await workItems()).andWhere('t.createdAt >= :weekAgo', { weekAgo }).getCount(),
       (await policies()).andWhere(`t.policy ->> 'expiryDate' >= :today AND t.policy ->> 'expiryDate' <= :in30`, { today, in30 }).getCount(),
       (await policies()).andWhere(`t.policy ->> 'expiryDate' < :today`, { today }).getCount(),
       // Every ticket of that type, open or closed — matches what the Work Items tab for that type shows.

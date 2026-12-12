@@ -21,7 +21,10 @@ export default function TicketsPage() {
   const initialType = params.get('type') || 'all';
   const [activeTab, setActiveTab] = useState<string>(initialType);
   const [filters, setFilters] = useState({ search:'', status: params.get('status') || '', priority:'', insurer:'', ticketType: initialType === 'all' ? '' : initialType, createdById:'', page:1, pageSize:20 });
-  const { data, loading, refetch } = useTickets(filters);
+  // Daily Activity is listed only on its own tab, never mixed into All Work Items.
+  const { data, loading, refetch } = useTickets(
+    activeTab === 'all' && !filters.ticketType ? { ...filters, excludeType: 'DailyActivity' } : filters
+  );
   const set = (k: string, v: string) => setFilters(f => ({ ...f, [k]: v, page:1 }));
   // Tabs and the "Work item type" select both drive the same server-side filter, so every tab's
   // count and pagination come straight from the backend instead of being re-filtered client-side.
@@ -86,7 +89,7 @@ export default function TicketsPage() {
           </Select>
           {activeTab === 'all' && (
             <Select placeholder="Work item type" allowClear style={{ width:150 }} onChange={v => set('ticketType', v ?? '')}>
-              {[...WORK_ITEM_TYPES.map(t => t.value), 'O2Taxi'].map(i =>
+              {[...WORK_ITEM_TYPES.map(t => t.value).filter(v => v !== 'DailyActivity'), 'O2Taxi'].map(i =>
                 <Select.Option key={i} value={i}>{typeLabel(i)}</Select.Option>)}
             </Select>
           )}
