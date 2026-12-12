@@ -190,3 +190,16 @@ input::placeholder, textarea::placeholder { color: #475569; opacity: 1; }
 .dash-kpi.is-link:focus-visible, .dash-tile.is-link:focus-visible { outline: 3px solid #1d4ed8; outline-offset: 3px; }
 .dash-tile.is-link { transition: transform .15s ease, box-shadow .15s ease; }
 .dash-tile.is-link:hover { transform: translateY(-2px); box-shadow: 0 10px 22px -14px rgba(15,23,42,.35); }
+
+/* Sign-in on a phone: no card frame, content from the top so the button stays above the keyboard. */
+@media (max-width: 640px) {
+  .auth-page { min-height: 100dvh; place-items: start center; padding: 24px 20px; background: #fff; }
+  .auth-card { padding: 0; border: 0; border-radius: 0; box-shadow: none; }
+  .auth-brand { margin: 0 auto 16px; }
+  .auth-back { margin-bottom: 16px; }
+  .auth-card h1 { font-size: 26px; }
+  .auth-intro { margin-bottom: 20px; }
+  /* Under 16px an iPhone zooms the page in on tap and stays zoomed. */
+  .auth-form input { font-size: 16px; min-height: 48px; }
+  .auth-submit { min-height: 48px; }
+}

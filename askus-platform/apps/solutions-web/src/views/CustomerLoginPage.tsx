@@ -87,7 +87,7 @@ export default function CustomerLoginPage() {
 					value={identifier}
 					onChange={(e) => setIdentifier(e.target.value)}
 					onKeyDown={(e) => e.key === 'Enter' && !codeSent && handleSendCode()}
-					placeholder="9876543210 or you@example.com"
+					placeholder="Mobile number or email"
 					readOnly={codeSent || !!needs}
 					autoFocus
 				/>
