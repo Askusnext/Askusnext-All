@@ -30,6 +30,15 @@ export class DocumentsStorage {
     return join(this.root, ...key.split('/'));
   }
 
+  /**
+   * A link the browser can PUT one file to, so a large video never passes through this server. Null without R2
+   * (local development). The type and size are signed, so nothing else can be uploaded with it.
+   */
+  directUploadUrl(key: string, mime: string, size: number): string | null {
+    if (!KEY.test(key)) throw new BadGatewayException('Invalid storage key.');
+    return this.storage.configured ? this.storage.signUpload(key, mime, size, 6 * 3600) : null;
+  }
+
   /** Stores the uploaded temporary file under `key`. Large videos are streamed, never held in memory. */
   async put(key: string, tempPath: string, mime: string, size: number) {
     if (!KEY.test(key)) throw new BadGatewayException('Invalid storage key.');

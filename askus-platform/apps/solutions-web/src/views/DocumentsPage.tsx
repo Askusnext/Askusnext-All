@@ -97,7 +97,7 @@ function UploadModal({ open, folderId, onClose, onSaved }: { open: boolean; fold
         }}>
         <p className="ant-upload-drag-icon"><InboxOutlined /></p>
         <p className="ant-upload-text">{file ? file.name : 'Click or drag a file here'}</p>
-        <p className="ant-upload-hint">{file ? formatSize(file.size) : `PDF or Word (.doc, .docx) up to ${MAX_DOC_MB} MB · Video (.mp4, .webm, .mov) up to ${MAX_VIDEO_MB} MB`}</p>
+        <p className="ant-upload-hint">{file ? formatSize(file.size) : `PDF or Word (.doc, .docx) up to ${MAX_DOC_MB} MB · Video (.mp4, .webm, .mov) up to ${Math.ceil(MAX_VIDEO_MB / 1024)} GB`}</p>
       </Upload.Dragger>
       <Form form={form} layout="vertical" requiredMark={false} style={{ marginTop: 16 }}>
         <Form.Item name="title" label="Title" rules={[{ max: 200 }]}><Input placeholder="Taken from the file name if left empty" /></Form.Item>

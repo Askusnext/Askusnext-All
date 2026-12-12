@@ -32,6 +32,8 @@ async function bootstrap() {
 
   const port = Number(process.env.PORT ?? 4000);
   await app.listen(port);
+  // Node cuts off a request that takes over 5 minutes to arrive, which a few hundred MB on a slow line does.
+  app.getHttpServer().requestTimeout = 15 * 60_000;
   Logger.log(`AskUs API listening on :${port} (docs at /docs)`, 'Bootstrap');
 }
 

@@ -8,7 +8,7 @@ import { ActivityService } from '../activity/activity.service';
 import type { AuthUser } from '../common/access';
 import { canEditDocument, canManageDocuments, canUseDocuments, documentRights } from './documents.access';
 import { DocFolder, DocItem, DocItemVersion } from './documents.entities';
-import { detectFileType, parseRange, textToHtml, wordToHtml } from './documents.files';
+import { detectFileType, FILE_TYPES, MAX_DIRECT_VIDEO_BYTES, parseRange, textToHtml, wordToHtml } from './documents.files';
 import { DocumentsStorage } from './documents.storage';
 
 export interface UploadedTemp {
@@ -330,13 +330,70 @@ export class DocumentsService {
     };
   }
 
+  private uploadSig(data: string) {
+    return createHmac('sha256', this.config.getOrThrow<string>('JWT_SECRET')).update(`doc-upload|${data}`).digest('hex');
+  }
+
+  /** Step 1 of a large video: where the browser should send it. */
+  async startVideoUpload(user: AuthUser, fileName: string, sizeBytes: number) {
+    this.assertStaff(user);
+    const ext = (fileName.split('.').pop() ?? '').toLowerCase();
+    const type = FILE_TYPES[ext];
+    if (type?.kind !== 'video') throw new BadRequestException('Only video (.mp4, .webm, .mov) files can be sent this way.');
+    if (sizeBytes > MAX_DIRECT_VIDEO_BYTES) throw new BadRequestException('The file is larger than 5 GB.');
+    const id = randomUUID();
+    const key = `doc-library/${id}/${randomUUID()}.${ext}`;
+    const url = this.files.directUploadUrl(key, type.mime, sizeBytes);
+    if (!url) return { direct: false as const };
+    const data = Buffer.from(JSON.stringify({ u: user.id, id, k: key, s: sizeBytes, e: Math.floor(Date.now() / 1000) + 12 * 3600 })).toString('base64url');
+    return { direct: true as const, url, mime: type.mime, token: `${data}.${this.uploadSig(data)}` };
+  }
+
+  /** Step 2: the file has arrived in storage; check it really is a video and add it to the library. */
+  async finishVideoUpload(user: AuthUser, body: { token: string; fileName: string; title?: string; description?: string; folderId?: string | null }) {
+    this.assertStaff(user);
+    const [data, sig] = body.token.split('.');
+    const want = Buffer.from(this.uploadSig(data ?? ''));
+    const got = Buffer.from(sig ?? '');
+    const bad = () => new BadRequestException('This upload has expired or is not valid. Please upload the file again.');
+    if (want.length !== got.length || !timingSafeEqual(want, got)) throw bad();
+    const t = JSON.parse(Buffer.from(data, 'base64url').toString()) as { u: string; id: string; k: string; s: number; e: number };
+    if (t.u !== user.id || t.e < Date.now() / 1000) throw bad();
+    const folderId = body.folderId || null;
+    if (folderId) await this.folderOrFail(folderId);
+    // A second call for the same upload must not touch the file of the document already made.
+    if (await this.items.existsBy({ id: t.id })) return this.getItem(user, t.id);
+
+    const read = await this.files.read(t.k, 0, 15);
+    const chunks: Buffer[] = [];
+    for await (const c of read.stream) chunks.push(Buffer.from(c as Buffer));
+    const ext = t.k.split('.').pop() as string;
+    let type: ReturnType<typeof detectFileType>;
+    try {
+      type = detectFileType(`video.${ext}`, Buffer.concat(chunks), t.s, MAX_DIRECT_VIDEO_BYTES);
+    } catch (e) {
+      await this.files.remove(t.k).catch(() => undefined);
+      throw e;
+    }
+    return this.addFileDocument(user, t.id, folderId, body, body.fileName, {
+      kind: type.kind, format: type.ext, mimeType: type.mime, fileName: body.fileName.slice(0, 200), sizeBytes: t.s, storageKey: t.k, previewHtml: null,
+    });
+  }
+
   async createFromUpload(user: AuthUser, body: { title?: string; description?: string; folderId?: string | null }, file: UploadedTemp) {
     this.assertStaff(user);
     const folderId = body.folderId || null;
     if (folderId) await this.folderOrFail(folderId);
     const id = randomUUID();
     const stored = await this.storeUpload(id, file);
-    const title = clean(body.title, 200) ?? clean(file.originalname.replace(/\.[^.]+$/, ''), 200) ?? 'Untitled';
+    return this.addFileDocument(user, id, folderId, body, file.originalname, stored);
+  }
+
+  private async addFileDocument(
+    user: AuthUser, id: string, folderId: string | null, body: { title?: string; description?: string }, originalName: string,
+    stored: Awaited<ReturnType<DocumentsService['storeUpload']>>,
+  ) {
+    const title = clean(body.title, 200) ?? clean(originalName.replace(/\.[^.]+$/, ''), 200) ?? 'Untitled';
     try {
       await this.db.transaction(async (m) => {
         await m.getRepository(DocItem).insert({

@@ -4,7 +4,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import { IsOptional, IsString, IsUUID, MaxLength, MinLength, ValidateIf } from 'class-validator';
+import { IsInt, IsOptional, IsString, IsUUID, MaxLength, Min, MinLength, ValidateIf } from 'class-validator';
 import type { Response } from 'express';
 import { promises as fs } from 'fs';
 import { diskStorage } from 'multer';
@@ -33,6 +33,16 @@ class UploadDto {
   @IsOptional() @IsString() @MaxLength(200) title?: string;
   @IsOptional() @IsString() @MaxLength(1000) description?: string;
   @IsOptional() @ValidateIf((_, v) => v !== '') @IsUUID() folderId?: string;
+}
+
+class VideoUploadDto {
+  @IsString() @MinLength(1) @MaxLength(255) fileName: string;
+  @IsInt() @Min(1) sizeBytes: number;
+}
+
+class FinishVideoUploadDto extends UploadDto {
+  @IsString() @MaxLength(1000) token: string;
+  @IsString() @MinLength(1) @MaxLength(255) fileName: string;
 }
 
 class ReplaceFileDto {
@@ -160,6 +170,17 @@ export class DocumentsStaffController {
     } finally {
       await removeTemp(file);
     }
+  }
+
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Post('items/upload-url')
+  uploadUrl(@CurrentUser() u: AuthUser, @Body() dto: VideoUploadDto) {
+    return this.docs.startVideoUpload(u, dto.fileName, dto.sizeBytes);
+  }
+
+  @Post('items/upload-complete')
+  uploadComplete(@CurrentUser() u: AuthUser, @Body() dto: FinishVideoUploadDto) {
+    return this.docs.finishVideoUpload(u, dto);
   }
 
   @Post('items/note')

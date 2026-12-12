@@ -2,7 +2,10 @@ import { BadRequestException } from '@nestjs/common';
 import type { DocItemKind } from './documents.entities';
 
 export const MAX_DOCUMENT_BYTES = 50 * 1024 * 1024;
+/** Largest video that may pass through this server. */
 export const MAX_VIDEO_BYTES = 500 * 1024 * 1024;
+/** Largest video the browser may send straight to storage: R2's ceiling for a single upload, 5 GiB less 5 MiB. */
+export const MAX_DIRECT_VIDEO_BYTES = 5 * 1024 * 1024 * 1024 - 5 * 1024 * 1024;
 
 interface FileType {
   kind: Exclude<DocItemKind, 'note'>;
@@ -27,12 +30,12 @@ export const FILE_TYPES: Record<string, FileType> = {
 export const ACCEPTED_EXTENSIONS = Object.keys(FILE_TYPES);
 
 /** Works out the type from the name and checks the content really is that type. */
-export function detectFileType(fileName: string, head: Buffer, size: number) {
+export function detectFileType(fileName: string, head: Buffer, size: number, maxVideo = MAX_VIDEO_BYTES) {
   const ext = (fileName.split('.').pop() ?? '').toLowerCase();
   const type = FILE_TYPES[ext];
   if (!type) throw new BadRequestException('Only PDF, Word (.doc, .docx) and video (.mp4, .webm, .mov) files can be added.');
   if (!type.magic(head)) throw new BadRequestException('The file content does not match its type.');
-  const max = type.kind === 'video' ? MAX_VIDEO_BYTES : MAX_DOCUMENT_BYTES;
+  const max = type.kind === 'video' ? maxVideo : MAX_DOCUMENT_BYTES;
   if (size > max) throw new BadRequestException(`The file is larger than ${max / 1024 / 1024} MB.`);
   return { ext, ...type };
 }

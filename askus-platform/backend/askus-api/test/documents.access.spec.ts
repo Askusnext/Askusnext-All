@@ -1,5 +1,5 @@
 import { canEditDocument, canManageDocuments, canUseDocuments, docRole, documentRights } from '../src/documents/documents.access';
-import { cleanHtml, detectFileType, parseRange, textToHtml } from '../src/documents/documents.files';
+import { cleanHtml, detectFileType, MAX_DIRECT_VIDEO_BYTES, parseRange, textToHtml } from '../src/documents/documents.files';
 import { Role } from '../src/common/roles';
 
 const u = (role: Role, id = 'me') => ({ id, roles: [role] });
@@ -67,5 +67,16 @@ describe('document files', () => {
     expect(parseRange('bytes=100-', 100)).toBe(false);
     expect(parseRange('bytes=5-1', 100)).toBe(false);
     expect(parseRange('items=0-1', 100)).toBe(false);
+  });
+});
+
+describe('a large video sent straight to storage', () => {
+  const head = Buffer.concat([Buffer.alloc(4), Buffer.from('ftypisom'), Buffer.alloc(4)]);
+  const GB = 1024 ** 3;
+  it('may be bigger than one that passes through the server, up to the direct limit', () => {
+    expect(() => detectFileType('a.mp4', head, 2 * GB)).toThrow(/larger than 500 MB/);
+    expect(detectFileType('a.mp4', head, 2 * GB, 4 * GB)).toMatchObject({ kind: 'video', ext: 'mp4' });
+    expect(detectFileType('a.mp4', head, 4.9 * GB, MAX_DIRECT_VIDEO_BYTES)).toMatchObject({ kind: 'video' });
+    expect(() => detectFileType('a.mp4', head, 5 * GB, MAX_DIRECT_VIDEO_BYTES)).toThrow(/larger than/);
   });
 });

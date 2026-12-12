@@ -73,7 +73,11 @@ export interface Listing {
 
 export const ACCEPT = '.pdf,.doc,.docx,.mp4,.webm,.mov';
 export const MAX_DOC_MB = 50;
-export const MAX_VIDEO_MB = 500;
+// 5 GB less 5 MB, the most storage takes in one upload.
+export const MAX_VIDEO_MB = 5 * 1024 - 5;
+/** Above this a video can only go straight to storage, which also means it cannot be used to replace a file. */
+const MAX_SERVER_VIDEO_MB = 500;
+const isVideo = (name: string) => /\.(mp4|webm|mov)$/i.test(name);
 
 /** Checked again by the server; this only saves a wasted upload. */
 export function checkFile(file: File): string | null {
@@ -81,7 +85,7 @@ export function checkFile(file: File): string | null {
   const video = ['mp4', 'webm', 'mov'].includes(ext);
   if (!video && !['pdf', 'doc', 'docx'].includes(ext)) return 'Only PDF, Word (.doc, .docx) and video (.mp4, .webm, .mov) files can be added.';
   const max = video ? MAX_VIDEO_MB : MAX_DOC_MB;
-  if (file.size > max * 1024 * 1024) return `${file.name} is larger than ${max} MB.`;
+  if (file.size > max * 1024 * 1024) return `${file.name} is larger than ${video ? '5 GB' : `${max} MB`}.`;
   return null;
 }
 
@@ -89,6 +93,20 @@ const q = (params: Record<string, string | undefined>) => {
   const s = new URLSearchParams(Object.entries(params).filter((e): e is [string, string] => Boolean(e[1]))).toString();
   return s ? `?${s}` : '';
 };
+
+/** Sends a file straight to storage with progress. */
+function putToStorage(url: string, mime: string, file: File, onProgress?: (pct: number) => void) {
+  return new Promise<void>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    const failed = () => reject(new Error('Upload failed. Check your connection and try again.'));
+    xhr.open('PUT', url);
+    xhr.setRequestHeader('Content-Type', mime);
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress?.(Math.round((e.loaded / e.total) * 100)); };
+    xhr.onload = () => (xhr.status < 300 ? resolve() : failed());
+    xhr.onerror = failed;
+    xhr.send(file);
+  });
+}
 
 /** Multipart upload with progress (videos can be large). Retries once after a token refresh. */
 function sendFile(method: 'POST' | 'PUT', path: string, form: FormData, onProgress?: (pct: number) => void): Promise<DocItemDetail> {
@@ -136,9 +154,25 @@ export const documentsApi = {
     if (fields.description) form.append('description', fields.description);
     if (fields.folderId) form.append('folderId', fields.folderId);
     form.append('file', file);
-    return sendFile('POST', '/documents/items/upload', form, onProgress);
+    const viaServer = () => sendFile('POST', '/documents/items/upload', form, onProgress);
+    if (!isVideo(file.name)) return viaServer();
+    return authFetch<{ direct: boolean; url: string; mime: string; token: string }>(STAFF_KEYS, '/documents/items/upload-url', { method: 'POST', body: { fileName: file.name, sizeBytes: file.size } })
+      .then(async (to) => {
+        if (!to.direct) return viaServer();
+        try {
+          await putToStorage(to.url, to.mime, file, onProgress);
+        } catch (e) {
+          if (file.size > MAX_SERVER_VIDEO_MB * 1024 * 1024) throw e;
+          return viaServer();
+        }
+        return authFetch<DocItemDetail>(STAFF_KEYS, '/documents/items/upload-complete', {
+          method: 'POST',
+          body: { token: to.token, fileName: file.name, title: fields.title || undefined, description: fields.description || undefined, folderId: fields.folderId || undefined },
+        });
+      });
   },
   replaceFile: (id: string, file: File, changeNote?: string, onProgress?: (pct: number) => void) => {
+    if (file.size > MAX_SERVER_VIDEO_MB * 1024 * 1024) return Promise.reject(new Error(`A replacement file can be up to ${MAX_SERVER_VIDEO_MB} MB. Upload this one as a new video.`));
     const form = new FormData();
     if (changeNote) form.append('changeNote', changeNote);
     form.append('file', file);
