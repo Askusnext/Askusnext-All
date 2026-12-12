@@ -93,21 +93,36 @@ function refreshTokens(keys: SessionKeys): Promise<boolean> {
   const pending = refreshing.get(keys.refresh);
   if (pending) return pending;
 
-  const refreshToken = localStorage.getItem(keys.refresh);
-  const run = (async () => {
+  const seen = localStorage.getItem(keys.refresh);
+  const run = oneTabAtATime(`askus-refresh-${keys.refresh}`, async () => {
+    const refreshToken = localStorage.getItem(keys.refresh);
     if (!refreshToken) return false;
-    try {
-      saveTokens(keys, await postJson<Tokens>('/auth/refresh', { refreshToken }));
+    // Another tab renewed it while we waited: use that. Sending the old token again would look like theft to the
+    // server, which then signs the person out everywhere.
+    if (refreshToken !== seen) return true;
+    const res = await fetch(`${BASE}/auth/refresh`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken }),
+    }).catch(() => null);
+    if (res?.ok) {
+      saveTokens(keys, (await res.json()) as Tokens);
       return true;
-    } catch {
+    }
+    // Only a refusal ends the session. No network, or the server restarting, is tried again on the next request.
+    if (res && (res.status === 401 || res.status === 403)) {
       localStorage.removeItem(keys.access);
       localStorage.removeItem(keys.refresh);
       localStorage.removeItem(`${keys.access}_exp`);
-      return false;
     }
-  })().finally(() => refreshing.delete(keys.refresh));
+    return false;
+  }).finally(() => refreshing.delete(keys.refresh));
   refreshing.set(keys.refresh, run);
   return run;
+}
+
+/** Holds a lock shared by every tab of this site, where the browser has one. */
+function oneTabAtATime<T>(name: string, work: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+  return locks ? (locks.request(name, work) as Promise<T>) : work();
 }
 
 export async function authFetch<T>(
@@ -129,7 +144,8 @@ export async function authFetch<T>(
 
   let res = await send();
   if (res.status === 401 && (await refreshTokens(keys))) res = await send();
-  if (res.status === 401) {
+  // Still holding a refresh token means the renewal could not be made just now, not that the session ended.
+  if (res.status === 401 && !localStorage.getItem(keys.refresh)) {
     notification.warning({ message: 'Session expired', description: 'Please sign in again.', key: 'session-expired' });
   }
   return parse<T>(res);
