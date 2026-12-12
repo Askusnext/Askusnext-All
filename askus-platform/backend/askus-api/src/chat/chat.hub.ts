@@ -228,9 +228,24 @@ export class ChatHub implements OnApplicationBootstrap, OnModuleDestroy {
       case 'call:join': {
         const callId = String(msg.callId ?? '');
         const conversationId = this.calls.conversationOf(callId);
-        const ctx = conversationId ? await this.chat.callContext(userId, conversationId).catch(() => null) : null;
+        let ctx: { memberIds: string[] } | null = conversationId ? await this.chat.callContext(userId, conversationId).catch(() => null) : null;
+        // Added from inside the call: may join the call without being part of the conversation.
+        if (!ctx && this.calls.isInvited(callId, userId)) ctx = { memberIds: [userId] };
         if (!ctx) return this.send(c, { type: 'call:error', error: conversationId ? 'not-a-member' : 'no-such-call' });
-        return this.apply(this.calls.join({ userId, connId: c.id, callId, memberIds: ctx.memberIds }), c);
+        return this.apply(this.calls.join({ userId, userName: c.name, connId: c.id, callId, memberIds: ctx.memberIds }), c);
+      }
+      case 'call:invite': {
+        const callId = String(msg.callId ?? '');
+        const invitee = String(msg.userId ?? '');
+        // Never a call:error here: that ends the call on the inviter's screen.
+        const fail = (reason: string) => this.send(c, { type: 'call:invite-failed', callId, userId: invitee, reason });
+        if (!(await this.chat.canBeCalled(invitee).catch(() => false))) return fail('not-allowed');
+        if (![...this.conns.values()].some((x) => x.userId === invitee)) return fail('offline');
+        const r = this.calls.invite({ connId: c.id, callId, userId: invitee });
+        if (!r.ok) return fail(r.error);
+        this.apply(r);
+        setTimeout(() => this.apply(this.calls.expireInvite(callId, invitee)), RING_MS).unref();
+        return;
       }
       case 'call:decline':
         return this.apply(this.calls.decline({ userId, connId: c.id, callId: String(msg.callId ?? '') }), c);

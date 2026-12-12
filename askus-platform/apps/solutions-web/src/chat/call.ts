@@ -61,6 +61,12 @@ export const CALL_ERRORS: Record<string, string> = {
   'call-full': 'This call is full (up to 6 people can join).',
 };
 
+const INVITE_ERRORS: Record<string, (who: string) => string> = {
+  offline: (who) => `${who} is offline.`,
+  'already-in-call': (who) => `${who} is already in a call.`,
+  'call-full': () => 'This call is full (up to 6 people can join).',
+};
+
 /** A readable reason for a getUserMedia failure. */
 export function mediaProblem(e: unknown, wantsVideo: boolean): { text: string; noCamera: boolean } {
   const name = (e as { name?: string })?.name ?? '';
@@ -108,6 +114,9 @@ export class CallEngine {
       s.on('call:handled', (m) => this.onHandled(m)),
       s.on('call:ended', (m) => this.onEnded(m)),
       s.on('call:media', (m) => this.onMedia(m)),
+      s.on('call:invited', (m) => this.onInviteNews(m, (who) => `Calling ${who}…`)),
+      s.on('call:no-answer', (m) => this.onInviteNews(m, (who) => `${who} did not answer.`)),
+      s.on('call:invite-failed', (m) => this.onInviteNews(m, (who) => INVITE_ERRORS[m.reason]?.(who) ?? `${who} could not be added.`)),
       s.on('call:error', (m) => this.onError(m)),
     );
     if (s.onStatus) this.offs.push(s.onStatus((st) => { if (st === 'closed' && this.state.phase !== 'idle') this.finish('The connection was lost, so the call ended.'); }));
@@ -178,6 +187,13 @@ export class CallEngine {
     this.cleanup();
   }
 
+  /** Ring one more person into the current call. */
+  invite(userId: string) {
+    const s = this.state;
+    if (!s.callId || (s.phase !== 'calling' && s.phase !== 'in-call')) return;
+    this.d.socket.send({ type: 'call:invite', callId: s.callId, userId });
+  }
+
   toggleMic() { this.toggle('audio'); }
   toggleCamera() { this.toggle('video'); }
   private toggle(kind: 'audio' | 'video') {
@@ -242,7 +258,7 @@ export class CallEngine {
     const seq = this.seq;
     // We joined, so we make the offer to everybody already here.
     for (const userId of peers) {
-      this.setParticipant(userId, {});
+      this.setParticipant(userId, m.names?.[userId] ? { name: m.names[userId] } : {});
       await this.connectTo(userId, true, seq);
     }
   }
@@ -252,7 +268,7 @@ export class CallEngine {
     if (s.callId !== m.callId || (s.phase !== 'calling' && s.phase !== 'in-call')) return;
     // Waits for that person's offer. The first one to arrive makes this an answered call.
     this.set({ phase: 'in-call', startedAt: s.startedAt ?? Date.now() });
-    this.setParticipant(m.userId, {});
+    this.setParticipant(m.userId, m.name ? { name: m.name } : {});
   }
 
   private onPeerLeft(m: ServerEvent) {
@@ -304,6 +320,11 @@ export class CallEngine {
   private onDeclined(m: ServerEvent) {
     if (this.state.callId !== m.callId) return;
     this.set({ notice: `${this.d.nameOf(m.userId)} declined the call.` });
+  }
+
+  private onInviteNews(m: ServerEvent, text: (who: string) => string) {
+    if (this.state.callId !== m.callId) return;
+    this.set({ notice: text(this.d.nameOf(m.userId)) });
   }
 
   private onHandled(m: ServerEvent) {

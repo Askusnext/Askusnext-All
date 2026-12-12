@@ -209,3 +209,37 @@ describe('a group call', () => {
     expect(msgs(m)).toEqual([{ to: { conn: 'ca' }, msg: { type: 'call:media', callId: 'call1', userId: 'b', audio: false, video: true } }]);
   });
 });
+
+describe('adding someone to a running call', () => {
+  const answered = () => {
+    const x = reg();
+    x.r.start({ userId: 'a', userName: 'Asha', connId: 'ca', conversationId: 'c1', memberIds: ['a', 'b'], mode: 'audio', title: null, isGroup: false });
+    x.r.join({ userId: 'b', userName: 'Bala', connId: 'cb', callId: 'call1', memberIds: ['a', 'b'] });
+    return x;
+  };
+
+  it('rings them, lets them join and connects them to everyone', () => {
+    const { r } = answered();
+    const ring = r.invite({ connId: 'ca', callId: 'call1', userId: 'x' });
+    expect(ring.ok && ring.effects[0]).toMatchObject({ to: { users: ['x'] }, msg: { type: 'call:incoming', from: { id: 'a', name: 'Asha' } } });
+    expect(r.isInvited('call1', 'x')).toBe(true);
+    const joined = r.join({ userId: 'x', userName: 'Xavier', connId: 'cx', callId: 'call1', memberIds: ['x'] });
+    expect(joined.ok && joined.effects[0].msg).toMatchObject({ type: 'call:joined', peers: ['a', 'b'], names: { a: 'Asha', b: 'Bala' } });
+    expect(r.isInvited('call1', 'x')).toBe(false);
+  });
+
+  it('only someone in the call can add, and not a person already there', () => {
+    const { r } = answered();
+    expect(r.invite({ connId: 'stranger', callId: 'call1', userId: 'x' })).toEqual({ ok: false, error: 'not-in-call' });
+    expect(r.invite({ connId: 'ca', callId: 'call1', userId: 'b' })).toEqual({ ok: false, error: 'already-in-call' });
+  });
+
+  it('stops ringing them if they do not answer, and the call carries on', () => {
+    const { r } = answered();
+    r.invite({ connId: 'ca', callId: 'call1', userId: 'x' });
+    const gone = r.expireInvite('call1', 'x');
+    expect(gone.ok && gone.effects.map((e) => e.msg.type)).toEqual(['call:handled', 'call:no-answer', 'call:no-answer']);
+    expect(r.size).toBe(1);
+    expect(r.isInvited('call1', 'x')).toBe(false);
+  });
+});

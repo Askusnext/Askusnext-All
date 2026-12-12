@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { message } from 'antd';
-import { AudioMutedOutlined, AudioOutlined, PhoneFilled, VideoCameraAddOutlined, VideoCameraOutlined } from '@ant-design/icons';
+import { AudioMutedOutlined, AudioOutlined, PhoneFilled, UserAddOutlined, VideoCameraAddOutlined, VideoCameraOutlined } from '@ant-design/icons';
+import AddToCall from './AddToCall';
 import { useChat } from './ChatProvider';
 import { formatDuration, initials } from './utils';
 
@@ -37,6 +38,9 @@ function Elapsed({ since }: { since: number | null }) {
 /** The incoming-call popup and the call screen. Rendered once, from the app layout, so a call rings on every page. */
 export default function CallOverlay() {
   const { enabled, call, acceptCall, declineCall, hangup, toggleMic, toggleCamera, clearCallMessages, nameOf } = useChat();
+
+  const [adding, setAdding] = useState(false);
+  useEffect(() => { if (call.phase === 'idle') setAdding(false); }, [call.phase]);
 
   // Problems and passing messages (declined, denied microphone...) show as a toast, once.
   useEffect(() => {
@@ -90,8 +94,14 @@ export default function CallOverlay() {
             {call.cameraOn ? <VideoCameraOutlined /> : <VideoCameraAddOutlined />}
           </button>
         )}
+        {call.callId && tiles.length < 5 && (
+          <button type="button" className="call-btn" onClick={() => setAdding(true)} aria-label="Add person" title="Add person">
+            <UserAddOutlined />
+          </button>
+        )}
         <button type="button" className="call-btn is-decline" onClick={hangup} aria-label="Hang up"><PhoneFilled /></button>
       </footer>
+      <AddToCall open={adding} onClose={() => setAdding(false)} />
     </div>
   );
 }

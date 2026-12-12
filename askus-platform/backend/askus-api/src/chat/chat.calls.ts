@@ -29,6 +29,9 @@ interface Call {
   memberIds: string[];
   joined: Map<string, string>; // userId -> connId
   declined: Set<string>;
+  /** People added to a running call who are still being rung. */
+  invited: Set<string>;
+  names: Map<string, string>;
   startedAt: number;
   answeredAt: number | null;
 }
@@ -69,7 +72,7 @@ export class CallRegistry {
     const call: Call = {
       id: this.newId(), conversationId: a.conversationId, mode: a.mode, startedById: a.userId, startedByName: a.userName,
       title: a.title, isGroup: a.isGroup, memberIds: [...a.memberIds], joined: new Map([[a.userId, a.connId]]),
-      declined: new Set(), startedAt: this.now(), answeredAt: null,
+      declined: new Set(), invited: new Set(), names: new Map([[a.userId, a.userName]]), startedAt: this.now(), answeredAt: null,
     };
     this.calls.set(call.id, call);
     this.byConversation.set(call.conversationId, call.id);
@@ -84,7 +87,43 @@ export class CallRegistry {
     };
   }
 
-  join(a: { userId: string; connId: string; callId: string; memberIds: string[] }): CallResult {
+  /** Rings someone new into a running call. Only a person in the call can do it; it gives no access to the chat itself. */
+  invite(a: { connId: string; callId: string; userId: string }): CallResult {
+    const call = this.calls.get(a.callId);
+    if (!call || this.byConn.get(a.connId) !== call.id) return { ok: false, error: 'not-in-call' };
+    const from = [...call.joined.entries()].find(([, c]) => c === a.connId)?.[0];
+    if (!from) return { ok: false, error: 'not-in-call' };
+    if (call.joined.has(a.userId) || this.userBusy(a.userId)) return { ok: false, error: 'already-in-call' };
+    if (call.joined.size >= MAX_CALL_PARTICIPANTS) return { ok: false, error: 'call-full' };
+    call.invited.add(a.userId);
+    call.declined.delete(a.userId);
+    if (!call.memberIds.includes(a.userId)) call.memberIds.push(a.userId);
+    return {
+      ok: true, callId: call.id,
+      effects: [
+        { to: { users: [a.userId] }, msg: { type: 'call:incoming', callId: call.id, conversationId: call.conversationId, mode: call.mode, from: { id: from, name: call.names.get(from) }, title: call.title, isGroup: true } },
+        { to: { conn: a.connId }, msg: { type: 'call:invited', callId: call.id, userId: a.userId } },
+      ],
+    };
+  }
+
+  isInvited(callId: string, userId: string) { return this.calls.get(callId)?.invited.has(userId) ?? false; }
+
+  /** An added person did not pick up in time: stop ringing them and tell those in the call. The call carries on. */
+  expireInvite(callId: string, userId: string): CallResult {
+    const call = this.calls.get(callId);
+    if (!call || !call.invited.has(userId) || call.joined.has(userId) || call.declined.has(userId)) return { ok: false, error: 'no-such-call' };
+    call.invited.delete(userId);
+    return {
+      ok: true, callId: call.id,
+      effects: [
+        { to: { users: [userId] }, msg: { type: 'call:handled', callId: call.id } },
+        ...[...call.joined.values()].map((conn): Effect => ({ to: { conn }, msg: { type: 'call:no-answer', callId: call.id, userId } })),
+      ],
+    };
+  }
+
+  join(a: { userId: string; userName?: string; connId: string; callId: string; memberIds: string[] }): CallResult {
     const call = this.calls.get(a.callId);
     if (!call) return { ok: false, error: 'no-such-call' };
     if (!a.memberIds.includes(a.userId)) return { ok: false, error: 'not-a-member' };
@@ -96,13 +135,15 @@ export class CallRegistry {
     call.joined.set(a.userId, a.connId);
     call.memberIds = [...new Set([...call.memberIds, ...a.memberIds])];
     call.declined.delete(a.userId);
+    call.invited.delete(a.userId);
+    if (a.userName) call.names.set(a.userId, a.userName);
     if (!call.answeredAt && call.joined.size >= 2) call.answeredAt = this.now();
     this.byConn.set(a.connId, call.id);
     return {
       ok: true, callId: call.id,
       effects: [
-        { to: { conn: a.connId }, msg: { type: 'call:joined', callId: call.id, conversationId: call.conversationId, mode: call.mode, peers } },
-        ...peerConns.map((conn): Effect => ({ to: { conn }, msg: { type: 'call:peer-joined', callId: call.id, userId: a.userId } })),
+        { to: { conn: a.connId }, msg: { type: 'call:joined', callId: call.id, conversationId: call.conversationId, mode: call.mode, peers, names: Object.fromEntries(call.names) } },
+        ...peerConns.map((conn): Effect => ({ to: { conn }, msg: { type: 'call:peer-joined', callId: call.id, userId: a.userId, name: a.userName } })),
         // The same person's other browsers stop ringing.
         { to: { users: [a.userId], exceptConn: a.connId }, msg: { type: 'call:handled', callId: call.id } },
       ],

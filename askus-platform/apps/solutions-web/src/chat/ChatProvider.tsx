@@ -22,6 +22,7 @@ export interface ChatContextValue {
   startCall: (conversationId: string, mode: 'audio' | 'video') => void;
   acceptCall: (mode?: 'audio' | 'video') => void;
   declineCall: () => void;
+  invite: (userId: string) => void;
   hangup: () => void;
   toggleMic: () => void;
   toggleCamera: () => void;
@@ -42,7 +43,7 @@ const IDLE_CALL: CallState = {
 const noop = () => undefined;
 const Inert: ChatContextValue = {
   enabled: false, meId: null, status: 'closed', conversations: [], loaded: true, unreadTotal: 0, online: new Set(), typing: {}, socket: null, call: IDLE_CALL,
-  startCall: noop, acceptCall: noop, declineCall: noop, hangup: noop, toggleMic: noop, toggleCamera: noop, clearCallMessages: noop,
+  startCall: noop, acceptCall: noop, declineCall: noop, invite: noop, hangup: noop, toggleMic: noop, toggleCamera: noop, clearCallMessages: noop,
   setActiveConversation: noop, refresh: async () => undefined, markRead: noop, upsertConversation: noop, nameOf: () => 'Someone', sendTyping: noop,
 };
 
@@ -198,6 +199,7 @@ export default function ChatProvider({ enabled, children }: { enabled: boolean; 
       startCall: (id, mode) => { const c = meta(id); void engine?.start(id, mode, { title: c ? conversationName(c, meId) : null, isGroup: c?.kind === 'group' }); },
       acceptCall: (mode) => void engine?.accept(mode),
       declineCall: () => engine?.decline(),
+      invite: (userId) => engine?.invite(userId),
       hangup: () => engine?.hangup(),
       toggleMic: () => engine?.toggleMic(),
       toggleCamera: () => engine?.toggleCamera(),

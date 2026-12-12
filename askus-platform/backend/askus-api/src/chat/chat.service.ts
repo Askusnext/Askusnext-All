@@ -108,6 +108,11 @@ export class ChatService {
   }
 
   /** For the live connection: the details a call needs about a conversation the person belongs to. */
+  /** Whether this person may be added to a call: the same staff who may use chat at all. */
+  async canBeCalled(userId: string) {
+    return /^[0-9a-f-]{36}$/i.test(userId) && (await this.eligible([userId])).length > 0;
+  }
+
   async callContext(userId: string, conversationId: string) {
     const { conversation } = await this.mine(conversationId, userId);
     return { memberIds: await this.memberIds(conversationId), title: conversation.title, isGroup: conversation.kind === 'group' };
