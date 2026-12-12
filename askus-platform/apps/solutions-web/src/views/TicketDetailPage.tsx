@@ -144,7 +144,7 @@ export default function TicketDetailPage() {
   /* ── shared form field style ────────────────────────────────────── */
   const fw = { width: '100%' };
   const fl: React.CSSProperties = { fontSize: 11, color: '#666' };
-  const grid2: React.CSSProperties = { display:'grid', gridTemplateColumns:'1fr 1fr', gap:'0 16px' };
+  const grid2: React.CSSProperties = { display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(240px, 1fr))', gap:'0 16px' };
 
   /* ── VIEW-mode tab content ──────────────────────────────────────── */
   const viewTabs = [
@@ -396,7 +396,7 @@ export default function TicketDetailPage() {
   return (
     <div>
       {/* ── Header ──────────────────────────────────────────────────── */}
-      <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:16 }}>
+      <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', flexWrap:'wrap', gap:12, marginBottom:16 }}>
         <div style={{ display:'flex', alignItems:'center', gap:10 }}>
           <Button onClick={() => navigate('/tickets')}>← Back</Button>
           <div>
@@ -407,7 +407,7 @@ export default function TicketDetailPage() {
           </div>
         </div>
 
-        <div style={{ display:'flex', gap:8, alignItems:'center' }}>
+        <div style={{ display:'flex', gap:8, alignItems:'center', flexWrap:'wrap' }}>
           <>
               <Button icon={<EyeOutlined />} disabled>View</Button>
               {ticket.ticketType !== 'NewInsurance' && (
@@ -430,7 +430,7 @@ export default function TicketDetailPage() {
       </Card>
 
       {/* ── Main 2-column layout ────────────────────────────────────── */}
-      <div style={{ display:'grid', gridTemplateColumns:'1fr 260px', gap:14 }}>
+      <div className="td-layout">
 
         {/* LEFT — view tabs OR edit form */}
         <Card style={{ borderRadius:10 }}>

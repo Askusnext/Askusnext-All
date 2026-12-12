@@ -514,3 +514,13 @@ body.ws-app .tf-form .ant-input-number-focused,
 body.ws-app .tf-form .ant-select-focused:not(.ant-select-customize-input) .ant-select-selector {
   border-color: #6366f1 !important; box-shadow: 0 0 0 3px rgba(99,102,241,.14) !important;
 }
+
+/* ═══════════ Work item page ═══════════ */
+/* minmax(0, ...) lets wide content inside a tab scroll in place instead of stretching the whole page. */
+.td-layout { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 14px; }
+@media (max-width: 900px) { .td-layout { grid-template-columns: minmax(0, 1fr); } }
+
+/* iPhones zoom the page in when a field with text under 16px is tapped, and do not zoom back out. */
+@media (max-width: 900px) and (pointer: coarse) {
+  body.ws-app input, body.ws-app textarea, body.ws-app select, body.ws-app .ant-select-selection-search-input { font-size: 16px !important; }
+}

@@ -88,7 +88,7 @@ export function WorkflowSteps({ current }: { current: TicketStatus }) {
     <div style={{ display: 'flex', alignItems: 'center' }}>
       {STEPS.map((step, i) => (
         <div key={step.key} style={{ display: 'flex', alignItems: 'center', flex: i < STEPS.length - 1 ? 1 : 'none' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, minWidth: 60 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, minWidth: 48 }}>
             <div style={{
               width: 22, height: 22, borderRadius: '50%',
               background: i < idx ? '#52c41a' : i === idx ? '#1677ff' : '#f0f0f0',
@@ -97,7 +97,7 @@ export function WorkflowSteps({ current }: { current: TicketStatus }) {
             }}>
               {i < idx && <span style={{ color: '#fff', fontSize: 10 }}>✓</span>}
             </div>
-            <span style={{ fontSize: 10, color: i === idx ? '#1e40af' : i < idx ? '#166534' : '#475569', fontWeight: i === idx ? 600 : 400, whiteSpace: 'nowrap' }}>
+            <span style={{ fontSize: 10, color: i === idx ? '#1e40af' : i < idx ? '#166534' : '#475569', fontWeight: i === idx ? 600 : 400, textAlign: 'center', lineHeight: 1.25 }}>
               {step.label}
             </span>
           </div>
