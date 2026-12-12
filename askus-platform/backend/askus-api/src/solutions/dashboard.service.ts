@@ -54,6 +54,8 @@ export class DashboardService {
    */
   private async visible(user: AuthUser, ownerId?: string): Promise<SelectQueryBuilder<Ticket>> {
     const qb = this.access.restrict(this.tickets.createQueryBuilder('t'), 't', await this.access.scopeFor(user));
+    // Unfinished drafts are not work items yet: the list leaves them out, so every figure here does too.
+    qb.andWhere('t.isDraft = false');
     return ownerId ? this.access.ownedBy(qb, 't', ownerId) : qb;
   }
 
