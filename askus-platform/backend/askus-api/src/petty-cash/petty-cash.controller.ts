@@ -5,7 +5,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Type } from 'class-transformer';
-import { IsIn, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, IsNotEmpty } from 'class-validator';
+import { IsIn, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, IsNotEmpty } from 'class-validator';
 import type { Response } from 'express';
 import { promises as fs } from 'fs';
 import { diskStorage } from 'multer';
@@ -24,6 +24,7 @@ class CreateEntryDto {
   @IsIn(PETTY_CASH_TYPES as unknown as string[]) type: PettyCashType;
   @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(10_000_000) amount: number;
   @IsString() @IsNotEmpty() @MaxLength(60) category: string;
+  @IsUUID(undefined, { message: 'Select the employee.' }) employeeId: string;
   @IsOptional() @IsString() @MaxLength(120) party?: string;
   @IsOptional() @IsString() @MaxLength(2000) remarks?: string;
 }
@@ -33,6 +34,7 @@ class UpdateEntryDto {
   @IsOptional() @IsIn(PETTY_CASH_TYPES as unknown as string[]) type?: PettyCashType;
   @IsOptional() @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(10_000_000) amount?: number;
   @IsOptional() @IsString() @MaxLength(60) category?: string;
+  @IsOptional() @IsUUID(undefined, { message: 'Select the employee.' }) employeeId?: string;
   @IsOptional() @IsString() @MaxLength(120) party?: string;
   @IsOptional() @IsString() @MaxLength(2000) remarks?: string;
   // Sent as the text "true" alongside multipart fields; compared as a string, not coerced to boolean.
@@ -60,6 +62,11 @@ const safeName = (name: string) => name.replace(/[^\w.\- ]/g, '_');
 @Controller('petty-cash')
 export class PettyCashController {
   constructor(private readonly pettyCash: PettyCashService) {}
+
+  @Get('staff')
+  staff(@CurrentUser() u: AuthUser) {
+    return this.pettyCash.staff(u);
+  }
 
   @Get('entries')
   list(@CurrentUser() u: AuthUser, @Query('from') from?: string, @Query('to') to?: string, @Query('type') type?: string) {

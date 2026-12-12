@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { promises as fs } from 'fs';
 import { Repository } from 'typeorm';
 import { randomUUID } from 'crypto';
+import { User } from '../identity/identity.entities';
 import type { AuthUser } from '../common/access';
 import { canEditPettyCashEntry, canManagePettyCash, canUsePettyCash } from './petty-cash.access';
 import { PettyCashEntry, type PettyCashType } from './petty-cash.entities';
@@ -14,6 +15,7 @@ export interface EntryInput {
   type: PettyCashType;
   amount: number;
   category: string;
+  employeeId: string;
   party?: string;
   remarks?: string;
 }
@@ -34,6 +36,7 @@ export class PettyCashService {
   constructor(
     @InjectRepository(PettyCashEntry) private readonly entries: Repository<PettyCashEntry>,
     private readonly files: PettyCashStorage,
+    @InjectRepository(User) private readonly users: Repository<User>,
   ) {}
 
   // ───────────────────────── guards ─────────────────────────
@@ -63,6 +66,31 @@ export class PettyCashService {
       canEdit: canEditPettyCashEntry(user, e.createdById),
       canDelete: canEditPettyCashEntry(user, e.createdById),
     };
+  }
+
+  // ───────────────────────── staff ─────────────────────────
+
+  private nameOf(u: User) {
+    return clean(u.fullName || u.email || u.mobile, 120) ?? 'Staff';
+  }
+
+  /** Active Askus staff who can be named on an entry. Agents and customers are never listed. */
+  async staff(user: AuthUser) {
+    this.assertStaff(user);
+    const people = await this.users.createQueryBuilder('u')
+      .where('u.isActive = true')
+      .andWhere('(u.roles LIKE :employee OR u.roles LIKE :admin)', { employee: '%EMPLOYEE%', admin: '%ADMIN%' })
+      .getMany();
+    return people
+      .filter((p) => canUsePettyCash(p))
+      .map((p) => ({ id: p.id, name: this.nameOf(p) }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  private async employeeOrFail(id: string) {
+    const person = await this.users.findOne({ where: { id, isActive: true } });
+    if (!person || !canUsePettyCash(person)) throw new BadRequestException('Select an active Askus employee.');
+    return { employeeId: person.id, employeeName: this.nameOf(person) };
   }
 
   // ───────────────────────── reading ─────────────────────────
@@ -122,12 +150,14 @@ export class PettyCashService {
   async create(user: AuthUser, input: EntryInput, file?: UploadedTemp) {
     this.assertStaff(user);
     this.validate(input);
+    const employee = await this.employeeOrFail(input.employeeId);
     const receipt = file ? await this.storeReceipt(file) : null;
     const entry = this.entries.create({
       entryDate: input.entryDate,
       type: input.type,
       amount: input.amount,
       category: clean(input.category, 60)!,
+      ...employee,
       party: clean(input.party, 120),
       remarks: clean(input.remarks, 2000),
       receiptKey: receipt?.key ?? null,
@@ -148,10 +178,13 @@ export class PettyCashService {
       type: input.type ?? entry.type,
       amount: input.amount ?? entry.amount,
       category: input.category ?? entry.category,
+      employeeId: input.employeeId ?? entry.employeeId ?? '',
       party: input.party ?? entry.party ?? undefined,
       remarks: input.remarks ?? entry.remarks ?? undefined,
     };
     this.validate(merged);
+    // Looked up only when it changes, so an old entry stays editable after that person has left.
+    if (merged.employeeId !== entry.employeeId) Object.assign(entry, await this.employeeOrFail(merged.employeeId));
     if (file) {
       await this.files.remove(entry.receiptKey);
       const receipt = await this.storeReceipt(file);

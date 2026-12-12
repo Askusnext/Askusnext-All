@@ -9,6 +9,8 @@ export interface PettyCashEntry {
   type: PettyCashType;
   amount: number;
   category: string;
+  employeeId: string | null;
+  employeeName: string | null;
   party: string | null;
   remarks: string | null;
   receiptFileName: string | null;
@@ -47,11 +49,12 @@ export interface PettyCashInput {
   type: PettyCashType;
   amount: number;
   category: string;
+  employeeId: string;
   party?: string;
   remarks?: string;
 }
 
-export const PETTY_CASH_CATEGORIES = ['Stationery', 'Tea / Snacks', 'Conveyance', 'Courier', 'Maintenance', 'Printing', 'Top-up', 'Reimbursement', 'Miscellaneous', 'Other'];
+export const PETTY_CASH_CATEGORIES = ['Stationery', 'Tea / Snacks', 'Conveyance', 'Courier', 'Maintenance', 'Printing', 'Top-up', 'Reimbursement', 'Insurance Cash', 'Miscellaneous', 'Other'];
 
 export const RECEIPT_ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp';
 export const MAX_RECEIPT_MB = 10;
@@ -75,6 +78,7 @@ const toForm = (input: Partial<PettyCashInput>, file?: File | null, removeReceip
   if (input.type) form.append('type', input.type);
   if (input.amount !== undefined) form.append('amount', String(input.amount));
   if (input.category) form.append('category', input.category);
+  if (input.employeeId) form.append('employeeId', input.employeeId);
   if (input.party) form.append('party', input.party);
   if (input.remarks) form.append('remarks', input.remarks);
   if (file) form.append('file', file);
@@ -83,6 +87,8 @@ const toForm = (input: Partial<PettyCashInput>, file?: File | null, removeReceip
 };
 
 export const pettyCashApi = {
+  staff: () => authFetch<{ id: string; name: string }[]>(STAFF_KEYS, '/petty-cash/staff'),
+
   list: (filters: PettyCashFilters = {}) =>
     authFetch<PettyCashListing>(STAFF_KEYS, `/petty-cash/entries${q({ from: filters.from, to: filters.to, type: filters.type })}`),
 

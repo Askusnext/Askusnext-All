@@ -39,6 +39,12 @@ function EntryModal({ open, entry, onClose, onSaved }: { open: boolean; entry: P
   const [saving, setSaving] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [removeReceipt, setRemoveReceipt] = useState(false);
+  const [staff, setStaff] = useState<{ id: string; name: string }[]>([]);
+  const byLabel = Form.useWatch('type', form) === 'IN' ? 'Received by' : 'Spent by';
+
+  useEffect(() => {
+    if (open) pettyCashApi.staff().then(setStaff).catch((e) => message.error(errText(e)));
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -46,7 +52,7 @@ function EntryModal({ open, entry, onClose, onSaved }: { open: boolean; entry: P
     setRemoveReceipt(false);
     form.setFieldsValue(
       entry
-        ? { entryDate: dayjs(entry.entryDate) as unknown as never, type: entry.type, amount: entry.amount, category: entry.category, party: entry.party ?? undefined, remarks: entry.remarks ?? undefined }
+        ? { entryDate: dayjs(entry.entryDate) as unknown as never, type: entry.type, amount: entry.amount, category: entry.category, employeeId: entry.employeeId ?? undefined, party: entry.party ?? undefined, remarks: entry.remarks ?? undefined }
         : { entryDate: dayjs() as unknown as never, type: 'OUT' },
     );
   }, [open, entry, form]);
@@ -85,6 +91,14 @@ function EntryModal({ open, entry, onClose, onSaved }: { open: boolean; entry: P
         <Form.Item name="category" label="Category / Purpose" rules={[{ required: true, message: 'Required' }]}>
           <Select showSearch placeholder="Select or type a category" options={PETTY_CASH_CATEGORIES.map((c) => ({ value: c, label: c }))}
             onSearch={(v) => v && !PETTY_CASH_CATEGORIES.includes(v) && form.setFieldValue('category', v)} />
+        </Form.Item>
+        <Form.Item name="employeeId" label={`${byLabel} (employee)`} rules={[{ required: true, message: 'Select the employee' }]}>
+          <Select showSearch optionFilterProp="label" placeholder="Select employee"
+            options={[
+              ...staff.map((s) => ({ value: s.id, label: s.name })),
+              // Someone who has since left still shows by name on their old entry.
+              ...(entry?.employeeId && !staff.some((s) => s.id === entry.employeeId) ? [{ value: entry.employeeId, label: entry.employeeName ?? 'Former staff' }] : []),
+            ]} />
         </Form.Item>
         <Form.Item name="party" label="Paid to / Received from"><Input maxLength={120} placeholder="Name of vendor or person" /></Form.Item>
         <Form.Item name="remarks" label="Remarks"><Input.TextArea rows={2} maxLength={2000} /></Form.Item>
@@ -158,6 +172,7 @@ export default function PettyCashPage() {
     { title: 'Date', dataIndex: 'entryDate', width: 110, render: when },
     { title: 'Type', dataIndex: 'type', width: 90, render: (t: PettyCashType) => <Tag color={t === 'IN' ? 'green' : 'red'}>{t === 'IN' ? 'Received' : 'Spent'}</Tag> },
     { title: 'Category', dataIndex: 'category', width: 140 },
+    { title: 'Spent / Received by', dataIndex: 'employeeName', width: 160, render: (n: string | null) => n || '—' },
     { title: 'Paid to / Received from', dataIndex: 'party', render: (p: string | null) => p || '—' },
     { title: 'Remarks', dataIndex: 'remarks', render: (r: string | null) => r || '—', ellipsis: true },
     { title: 'Amount', dataIndex: 'amount', width: 120, align: 'right', render: (a: number, r) => <span style={{ color: r.type === 'IN' ? '#16a34a' : '#dc2626' }}>{r.type === 'IN' ? '+' : '-'}{inr(a)}</span> },
@@ -202,7 +217,7 @@ export default function PettyCashPage() {
 
       <Table<PettyCashEntry>
         rowKey="id" size="small" loading={loading} columns={columns} dataSource={entries} pagination={{ pageSize: 20 }}
-        locale={{ emptyText: <Empty description="No entries yet" /> }} scroll={{ x: 1000 }}
+        locale={{ emptyText: <Empty description="No entries yet" /> }} scroll={{ x: 1160 }}
       />
 
       <EntryModal

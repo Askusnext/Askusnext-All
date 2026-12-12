@@ -33,6 +33,13 @@ export class PettyCashEntry {
   @Column({ type: 'varchar', length: 60 })
   category: string;
 
+  /** The staff member who spent or received the cash. Null only on entries made before this was recorded. */
+  @Column({ type: 'uuid', nullable: true })
+  employeeId: string | null;
+
+  @Column({ type: 'varchar', length: 120, nullable: true })
+  employeeName: string | null;
+
   /** Who was paid, or who the cash was received from. */
   @Column({ type: 'varchar', length: 120, nullable: true })
   party: string | null;
