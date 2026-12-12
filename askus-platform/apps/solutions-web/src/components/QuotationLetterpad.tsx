@@ -1,0 +1,136 @@
+import { useState } from 'react';
+import './PremiumIntimationDoc.css';
+import { QUOTE_GST_PERCENT, quotePremium, splitAddons } from '../lib/quotes';
+import type { QuoteRow } from '../types';
+
+const inr = (n?: number | null) => (n == null ? '—' : `₹${Math.round(n).toLocaleString('en-IN')}`);
+const day = (d?: string | null) => (d ? new Date(d).toLocaleDateString('en-GB') : '—');
+
+export interface LetterpadData {
+  customerName: string;
+  vehicleRegNo: string;
+  makeModel?: string | null;
+  fuelType?: string | null;
+  expiryDate?: string | null;
+  registrationDate?: string | null;
+  quoteDate?: string | null;
+  ccGvw?: string | null;
+  rows: QuoteRow[];
+}
+
+/** One insurer's OD and TP with their add-ons, then the totals. */
+function Breakdown({ r }: { r: QuoteRow }) {
+  const p = quotePremium(r);
+  if (!p) return <div className="ql-note">OD and TP are not entered for this quote yet.</div>;
+  const odGst = Math.round(((r.odPremium ?? 0) * QUOTE_GST_PERCENT) / 100);
+  const gst = { OD: odGst, TP: p.gst - odGst }; // the two sides add up to exactly the GST on the whole premium
+  const side = (title: string, key: 'OD' | 'TP') => {
+    const s = splitAddons(r, key);
+    const line = (label: string, value: number, i?: number) => (
+      <tr key={`${label}${i ?? ''}`}><td>{label}</td><td className="pi-r">{inr(value)}</td></tr>
+    );
+    return (
+      <div className="pi-tbl">
+        <div className="pi-head">{title}</div>
+        <table>
+          <tbody>
+            {line(`${key} premium`, s.basic)}
+            {s.addons.map((a, i) => line(a.label, a.amount, i))}
+            {line(`GST @ ${QUOTE_GST_PERCENT}%`, gst[key])}
+            <tr className="pi-total"><td>Total {key}</td><td className="pi-r">{inr(s.total + gst[key])}</td></tr>
+          </tbody>
+        </table>
+      </div>
+    );
+  };
+  return (
+    <>
+      <div className="pi-tables">
+        {side('OWN DAMAGE (OD)', 'OD')}
+        {side('THIRD PARTY (TP)', 'TP')}
+      </div>
+      <div className="ql-totals">
+        <div><span>Total premium (incl. GST)</span><b>{inr(r.policyAmount ?? p.total)}</b></div>
+        {!!r.offer && <div><span>Discount</span><b className="pi-neg">– {inr(r.offer)}</b></div>}
+        <div className="ql-pay"><span>You pay</span><b>{inr(r.payable ?? r.policyAmount ?? p.total)}</b></div>
+      </div>
+    </>
+  );
+}
+
+/** The Askus letterhead with every insurer's quotation; each one opens and closes. Customer figures only. */
+export default function QuotationLetterpad({ data }: { data: LetterpadData }) {
+  const [open, setOpen] = useState<Set<number>>(new Set());
+  const allOpen = open.size === data.rows.length;
+  const toggle = (i: number) => setOpen((s) => { const n = new Set(s); if (!n.delete(i)) n.add(i); return n; });
+
+  // What every insurer shares is stated once at the top; what differs is shown on each insurer's own line.
+  const same = <T,>(v: (r: QuoteRow) => T) => {
+    const vals = data.rows.map(v);
+    return vals.every((x) => x === vals[0]) ? vals[0] : undefined;
+  };
+  const cover = same((r) => r.policyType?.trim() || undefined);
+  const idv = same((r) => r.idv);
+
+  const facts: [string, string][] = [
+    ['Insured Name', data.customerName || '—'],
+    ['Make / Model', data.makeModel || '—'],
+    ['Policy Type', cover ?? 'See each company'],
+    ['IDV', idv != null ? inr(idv) : 'See each company'],
+    ['Fuel Type', data.fuelType || '—'],
+    ['SC / CC / GVW', data.ccGvw || '—'],
+    ['Previous Expiry', day(data.expiryDate)],
+    ['Quote Date', data.quoteDate || '—'],
+  ];
+
+  return (
+    <div className="pi-card">
+      <img className="pi-letterhead" src="/premium-intimation-header.png" alt="Askus Next Global Solutions" />
+      <div className="pi-body">
+        <div className="pi-plate-row">
+          <div className="pi-rule" />
+          <div className="pi-plate">
+            <div className="pi-rivet" />
+            <div className="pi-ind"><span />IND</div>
+            <div className="pi-reg">{data.vehicleRegNo || '—'}</div>
+            <div className="pi-rivet" />
+          </div>
+          <div className="pi-rule" />
+        </div>
+
+        <div className="pi-banner-pill"><span>MOTOR INSURANCE QUOTATION</span></div>
+
+        <dl className="ql-facts">
+          {facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+        </dl>
+
+        <div className="ql-bar">
+          <span>{data.rows.length} quotation{data.rows.length === 1 ? '' : 's'}. Tap a company to see the details.</span>
+          <button type="button" onClick={() => setOpen(allOpen ? new Set() : new Set(data.rows.map((_, i) => i)))}>
+            {allOpen ? 'Close all' : 'Open all'}
+          </button>
+        </div>
+
+        {data.rows.map((r, i) => {
+          const shown = open.has(i);
+          const extra = [cover ? null : r.policyType, idv != null || r.idv == null ? null : `IDV ${inr(r.idv)}`].filter(Boolean).join(' • ');
+          return (
+            <section key={`${r.insurer}${i}`} className={`ql-item${shown ? ' is-open' : ''}`}>
+              <button type="button" className="ql-head" aria-expanded={shown} onClick={() => toggle(i)}>
+                <span className="ql-sign" aria-hidden>{shown ? '−' : '+'}</span>
+                <span className="ql-name">{r.insurer}{extra && <small>{extra}</small>}</span>
+                <span className="ql-price"><small>You pay</small>{inr(r.payable ?? r.policyAmount)}</span>
+              </button>
+              {shown && <div className="ql-body"><Breakdown r={r} /></div>}
+            </section>
+          );
+        })}
+
+        <div className="pi-disclaimer">
+          This is a quotation only, not a policy certificate. Final premium and terms are as per the insurer at the time of issue.
+        </div>
+      </div>
+      <img className="pi-letterhead" src="/premium-intimation-footer.png" alt="Askus contact details" />
+    </div>
+  );
+}

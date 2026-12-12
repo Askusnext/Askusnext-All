@@ -43,6 +43,7 @@ import DocumentsPage from './views/DocumentsPage';
 import ChatPage from './views/ChatPage';
 import DocumentViewerPage from './views/DocumentViewerPage';
 import PettyCashPage from './views/PettyCashPage';
+import PublicQuotationPage from './views/PublicQuotationPage';
 import { erpRoutes } from './erp/routes';
 import type { Permission } from './types';
 import { canUseDocuments, hasPermission, homePath, isAdminRole } from './access';
@@ -147,6 +148,7 @@ export default function App() {
       <ConfigProvider theme={solutionsTheme}>
         <BrowserRouter>
           <Routes>
+            <Route path="/q/:token" element={<PublicQuotationPage />} />
             <Route path="/login"           element={<LoginPage />} />
             <Route path="/register"        element={<Navigate to="/login" replace />} />
             <Route path="/forgot-password" element={<Navigate to="/login" replace />} />

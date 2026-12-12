@@ -5,7 +5,8 @@ import dayjs from 'dayjs';
 import { api } from '../api/mockApi';
 import { openWorkItemFile } from '../api/workItemFiles';
 import { COVERS } from './InsuranceCoverFields';
-import { BOOKED_VIA_OPTIONS, calcQuote, isAutoQuote, marginProblem } from '../lib/quotes';
+import { addonProblem, BOOKED_VIA_OPTIONS, calcQuote, isAutoQuote, marginProblem } from '../lib/quotes';
+import QuoteAddons from './QuoteAddons';
 import type { QuoteRow, QuotationComparisonData, Ticket } from '../types';
 
 /** Blank rows a new comparison starts with, for convenience; any number of insurers (one or more) can be saved. */
@@ -83,9 +84,13 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
     if (duplicate) { message.error('Each row must be a different insurance company.'); return; }
     if (companies < 1) { message.error('Add at least one insurance company.'); return; }
     if (marginIssue) { message.error(`${marginIssue.r.insurer}: ${marginIssue.problem}.`); return; }
+    // A line with no name or amount is not an add-on.
+    const rows = filled.map((row) => calcQuote({ ...row, insurer: row.insurer.trim(), addons: row.addons?.filter((a) => a.label.trim() && a.amount > 0).map((a) => ({ ...a, label: a.label.trim() })) }));
+    const addonIssue = rows.map((row) => ({ row, problem: addonProblem(row) })).find((x) => x.problem);
+    if (addonIssue) { message.error(`${addonIssue.row.insurer}: ${addonIssue.problem}.`); return; }
     let r;
     try {
-      r = await save(ticket.id, { quoteDate: data.quoteDate, ccGvw: data.ccGvw, rows: filled.map((row) => calcQuote({ ...row, insurer: row.insurer.trim() })) });
+      r = await save(ticket.id, { quoteDate: data.quoteDate, ccGvw: data.ccGvw, rows });
     } catch (e) {
       message.error(`Could not save the quotations: ${e instanceof Error ? e.message : 'unknown error'}`, 8);
       return;
@@ -119,6 +124,7 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
             <tr>
               <th style={{ ...head, width: 28 }}>#</th>
               {COLUMNS.map((c) => <th key={c.key} style={{ ...head, width: c.width }}>{c.title}</th>)}
+              <th style={{ ...head, width: 90 }}>Add-ons</th>
               <th style={{ ...head, width: 36 }} />
             </tr>
           </thead>
@@ -155,6 +161,7 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
                     )}
                   </td>
                 ))}
+                <td style={cell}><QuoteAddons row={r} onChange={(addons) => setRow(i, { addons })} /></td>
                 <td style={cell}>
                   <Tooltip title={data.rows.length <= 1 ? 'At least one row' : 'Remove row'}>
                     <Button size="small" type="text" danger icon={<DeleteOutlined />}

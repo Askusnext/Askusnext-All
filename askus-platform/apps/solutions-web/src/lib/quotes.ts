@@ -49,3 +49,16 @@ export function marginProblem(r: QuoteRow): string | null {
   return null;
 }
 
+/** One side's premium split into the plain cover and its add-ons. Mirrors the backend. */
+export function splitAddons(r: Pick<QuoteRow, 'odPremium' | 'tpPremium' | 'addons'>, side: 'OD' | 'TP') {
+  const addons = (r.addons ?? []).filter((a) => a.side === side);
+  const total = (side === 'OD' ? r.odPremium : r.tpPremium) ?? 0;
+  return { addons, total, basic: total - addons.reduce((s, a) => s + a.amount, 0) };
+}
+
+export function addonProblem(r: Pick<QuoteRow, 'odPremium' | 'tpPremium' | 'addons'>): string | null {
+  for (const side of ['OD', 'TP'] as const) {
+    if (splitAddons(r, side).basic < 0) return `the ${side} add-ons are more than the ${side} premium`;
+  }
+  return null;
+}

@@ -14,7 +14,6 @@ import { typeLabel } from '../components/workItemTypes';
 import { FILE_KIND_LABEL, MIN_EXPIRED_PHOTOS, openWorkItemFile, uploadWorkItemFile, type WorkItemFileKind } from '../api/workItemFiles';
 import DeleteWorkItemButton from '../components/DeleteWorkItemButton';
 import PaymentLinkPanel from '../components/PaymentLinkPanel';
-import PremiumIntimationEditor from '../components/PremiumIntimationEditor';
 import QuotationComparisonEditor from '../components/QuotationComparisonEditor';
 import QuotationCustomerView from '../components/QuotationCustomerView';
 import { EMPLOYMENT_LABEL, SALARY_MODE_LABEL } from '../components/LoanDetailsFields';
@@ -351,10 +350,7 @@ export default function TicketDetailPage() {
   const premiumIntimationCustomerTab = {
     key: 'premium-intimation-customer', label: 'Quote to Customer',
     children: (
-      <>
-        <QuotationCustomerView ticket={ticket} />
-        <PremiumIntimationEditor ticket={ticket} onSaved={refetch} />
-      </>
+      <QuotationCustomerView ticket={ticket} />
     ),
   };
   const loan = ticket.loanDetails;

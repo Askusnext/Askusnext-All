@@ -116,7 +116,14 @@ class PremiumIntimationDto {
   gstPercent: number;
 }
 
+class QuoteAddonDto {
+  @IsString() @IsNotEmpty() @MaxLength(40) label: string;
+  @IsNumber() @Min(0) @Max(10_000_000) amount: number;
+  @IsIn(['OD', 'TP']) side: 'OD' | 'TP';
+}
+
 class QuoteRowDto {
+  @IsOptional() @IsArray() @ArrayMaxSize(15) @ValidateNested({ each: true }) @Type(() => QuoteAddonDto) addons?: QuoteAddonDto[];
   @IsString() @IsNotEmpty() @MaxLength(60) insurer: string;
   @IsOptional() @IsString() @MaxLength(40) partner?: string;
   @IsOptional() @IsString() @MaxLength(40) policyType?: string;
@@ -166,6 +173,11 @@ export class TicketsController {
       try { label = ((await this.tickets.findOne(id, user)) as { ticketNumber?: string }).ticketNumber ?? id; } catch { /* keep the id */ }
     }
     await this.activity.log(user, { module: 'tickets', action, entityType: 'ticket', entityId: id, entityLabel: label, summary: summary(label), metadata });
+  }
+
+  @Post(':id/quotation-link')
+  quotationLink(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+    return this.tickets.quotationWebLink(id, user);
   }
 
   @Get()

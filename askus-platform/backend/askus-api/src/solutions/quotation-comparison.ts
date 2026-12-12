@@ -1,7 +1,30 @@
 import { COLORS, factsGrid, letterheadPdf, rupee, titlePill } from './letterhead-pdf';
 
+/** An add-on cover. Its amount is part of that side's premium (before GST), listed so the customer can see it. */
+export interface QuoteAddon {
+  label: string;
+  amount: number;
+  side: 'OD' | 'TP';
+}
+
+/** One side's premium split into the plain cover and its add-ons. */
+export function splitAddons(r: Pick<QuoteRow, 'odPremium' | 'tpPremium' | 'addons'>, side: 'OD' | 'TP') {
+  const addons = (r.addons ?? []).filter((a) => a.side === side);
+  const total = (side === 'OD' ? r.odPremium : r.tpPremium) ?? 0;
+  return { addons, total, basic: total - addons.reduce((s, a) => s + a.amount, 0) };
+}
+
+/** Add-ons can never come to more than the premium they are part of. */
+export function addonProblem(r: Pick<QuoteRow, 'odPremium' | 'tpPremium' | 'addons'>): string | null {
+  for (const side of ['OD', 'TP'] as const) {
+    if (splitAddons(r, side).basic < 0) return `the ${side} add-ons are more than the ${side} premium`;
+  }
+  return null;
+}
+
 /** One insurer's quote for the vehicle. Every figure is typed in directly: nothing here is derived from another. */
 export interface QuoteRow {
+  addons?: QuoteAddon[];
   insurer: string;
   partner?: string;
   policyType?: string;
@@ -197,12 +220,10 @@ function renderCustomerQuotePdf(ctx: QuotationContext, data: QuotationComparison
   const barH = 22;
   const lineH = 15;
   const boxHeadH = 16;
-  const boxH = boxHeadH + lineH * 3;
-  const blockH = barH + 6 + boxH + 12;
   const gap = 12;
   const boxW = (contentW - gap * 2) / 3;
 
-  const box = (x: number, by: number, title: string, rows: [string, string, boolean?][], color = teal) => {
+  const box = (x: number, by: number, boxH: number, title: string, rows: [string, string, boolean?][], color = teal) => {
     doc.lineWidth(0.6).rect(x, by, boxW, boxH).strokeColor(line).stroke();
     doc.rect(x, by, boxW, boxHeadH).fill(color);
     doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#fff').text(title, x, by + 4, { width: boxW, align: 'center' });
@@ -218,6 +239,11 @@ function renderCustomerQuotePdf(ctx: QuotationContext, data: QuotationComparison
   };
 
   data.rows.forEach((r, i) => {
+    // A side lists its plain premium, each add-on, GST and the total; the block is as tall as the longer side.
+    const odSide = splitAddons(r, 'OD');
+    const tpSide = splitAddons(r, 'TP');
+    const boxH = boxHeadH + lineH * (3 + Math.max(odSide.addons.length, tpSide.addons.length));
+    const blockH = barH + 6 + boxH + 12;
     if (y + blockH > pageBottom - 4) {
       const page = addPage(true);
       y = page.top + 14;
@@ -239,9 +265,15 @@ function renderCustomerQuotePdf(ctx: QuotationContext, data: QuotationComparison
     const p = quotePremium(r);
     const odGst = Math.round((od * QUOTE_GST_PERCENT) / 100);
     const tpGst = (p?.gst ?? 0) - odGst; // the two sides add up to exactly the GST on the whole premium
-    box(M, y, 'OWN DAMAGE (OD)', [['Premium', rupee(od)], [`GST @ ${QUOTE_GST_PERCENT}%`, rupee(odGst)], ['Total incl. GST', rupee(od + odGst), true]]);
-    box(M + boxW + gap, y, 'THIRD PARTY (TP)', [['Premium', rupee(tp)], [`GST @ ${QUOTE_GST_PERCENT}%`, rupee(tpGst)], ['Total incl. GST', rupee(tp + tpGst), true]]);
-    box(M + (boxW + gap) * 2, y, 'YOUR PREMIUM', [
+    const lines = (s: ReturnType<typeof splitAddons>, gstOn: number): [string, string, boolean?][] => [
+      ['Premium', rupee(s.basic)],
+      ...s.addons.map((a): [string, string] => [a.label, rupee(a.amount)]),
+      [`GST @ ${QUOTE_GST_PERCENT}%`, rupee(gstOn)],
+      ['Total incl. GST', rupee(s.total + gstOn), true],
+    ];
+    box(M, y, boxH, 'OWN DAMAGE (OD)', lines(odSide, odGst));
+    box(M + boxW + gap, y, boxH, 'THIRD PARTY (TP)', lines(tpSide, tpGst));
+    box(M + (boxW + gap) * 2, y, boxH, 'YOUR PREMIUM', [
       ['Total premium (incl. GST)', money(r.policyAmount)],
       ['Customer discount', r.offer ? `- ${rupee(r.offer)}` : rupee(0)],
       ['You pay', money(r.payable), true],

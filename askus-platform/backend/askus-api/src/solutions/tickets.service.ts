@@ -1,6 +1,6 @@
 import { promises as fs } from 'fs';
 import { basename, join } from 'path';
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { InternalServerErrorException, BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'crypto';
 import { Brackets, EntityManager, Repository, In, LessThan } from 'typeorm';
@@ -18,7 +18,8 @@ import { StorageService } from '../storage/storage.service';
 import { TicketAccessService, isAdminOrSuper } from './ticket-access.service';
 import { TicketComment, TicketHistory } from './ticketing.entities';
 import { computePremiumIntimationTotals, renderPremiumIntimationPdf, type PremiumIntimationData } from './premium-intimation';
-import { renderQuotationComparisonPdf, marginProblem, withQuoteCalculations, type QuotationComparisonData } from './quotation-comparison';
+import { addonProblem, renderQuotationComparisonPdf, marginProblem, withQuoteCalculations, type QuotationComparisonData } from './quotation-comparison';
+import { customerQuotation, makeQuoteToken, readQuoteToken } from './quotation-link';
 
 // Fields a client may set; id, ticketNumber, documents, history and timestamps are server-owned.
 const WRITABLE_FIELDS = [
@@ -556,6 +557,10 @@ export class TicketsService {
       const problem = marginProblem(r);
       if (problem) throw new BadRequestException(`${r.insurer}: ${problem}.`);
     }
+    for (const r of data.rows) {
+      const problem = addonProblem(r);
+      if (problem) throw new BadRequestException(`${r.insurer}: ${problem}.`);
+    }
     const details = await this.insuranceDetailsOf(id);
     const ctx = {
       customerName: ticket.customerName,
@@ -659,6 +664,48 @@ export class TicketsService {
       summary: `${ticket.ticketNumber}: made a customer link for ${doc.type}`,
     });
     return { url, expiresAt: new Date(Date.now() + seconds * 1000).toISOString() };
+  }
+
+  private get linkSecret() {
+    const secret = process.env.JWT_SECRET;
+    if (!secret) throw new InternalServerErrorException('Links are not configured.');
+    return secret;
+  }
+
+  /** A 7-day link to the web page that shows this vehicle's quotations to the customer. */
+  async quotationWebLink(id: string, user: AuthUser) {
+    const { ticket } = await this.load(id, user);
+    if (!(ticket.quotationComparison as unknown as QuotationComparisonData | null)?.rows?.length) {
+      throw new BadRequestException('Save the quotations on the Internal Quotes tab first.');
+    }
+    const expiresAt = Date.now() + CUSTOMER_LINK_DAYS * 24 * 60 * 60_000;
+    await this.activity.log(user, {
+      module: 'tickets', action: 'ticket.customer_copy_shared', entityType: 'ticket', entityId: id, entityLabel: ticket.ticketNumber,
+      summary: `${ticket.ticketNumber}: made a customer web link for the quotations`,
+    });
+    return { token: makeQuoteToken(this.linkSecret, id, expiresAt), expiresAt: new Date(expiresAt).toISOString() };
+  }
+
+  /** The page behind that link. It shows the quotations as saved now, so a correction reaches the customer. */
+  async publicQuotation(token: string) {
+    const gone = () => new NotFoundException('This link has expired or is not valid. Please ask Askus for a new one.');
+    const id = readQuoteToken(this.linkSecret, token);
+    const ticket = id ? await this.tickets.findOne({ where: { id } }) : null;
+    const data = ticket?.quotationComparison as unknown as QuotationComparisonData | null | undefined;
+    if (!ticket || !data?.rows?.length) throw gone();
+    const details = await this.insuranceDetailsOf(ticket.id);
+    const pdf = (ticket.documents ?? []).find((d) => d.type === 'QuotationCustomer');
+    return {
+      ...customerQuotation({
+        customerName: ticket.customerName,
+        vehicleRegNo: ticket.vehicleRegNo ?? '',
+        makeModel: ticket.vehicleName ?? '',
+        expiryDate: ticket.policy?.expiryDate || null,
+        registrationDate: details?.registrationDate ?? null,
+        fuelType: details?.fuelType ?? null,
+      }, data),
+      pdfUrl: pdf?.storageKey && this.storage.configured ? this.storage.signDownload(pdf.storageKey, pdf.fileName, 3600) : null,
+    };
   }
 
   async deleteDocument(id: string, docId: string, user: AuthUser) {

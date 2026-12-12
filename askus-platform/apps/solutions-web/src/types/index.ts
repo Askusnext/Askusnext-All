@@ -270,8 +270,16 @@ export interface PremiumIntimationInput {
   gstPercent: number;
 }
 
+/** An add-on cover; its amount is part of that side's premium (before GST). */
+export interface QuoteAddon {
+  label: string;
+  amount: number;
+  side: 'OD' | 'TP';
+}
+
 /** One insurer's quote for the vehicle. `percentage` is free text ("20%", "OD-25% TP-35%"). */
 export interface QuoteRow {
+  addons?: QuoteAddon[];
   insurer: string;
   partner?: string;
   policyType?: string;

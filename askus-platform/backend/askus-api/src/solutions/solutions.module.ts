@@ -1,3 +1,4 @@
+import { PublicQuotationController } from './public-quotation.controller';
 import { LoanDetails } from './loan-details.entities';
 import { InsuranceDetails, InsuranceNominee } from './insurance-details.entities';
 import { Module } from '@nestjs/common';
@@ -64,6 +65,7 @@ import { UsersService } from './users.service';
     LeadsController,
     LeadsPublicController,
     PublicEnquiryController,
+    PublicQuotationController,
     CustomerTicketsController,
     DashboardController,
     TimesheetController,
