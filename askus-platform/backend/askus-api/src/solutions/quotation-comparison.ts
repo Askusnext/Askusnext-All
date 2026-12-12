@@ -252,8 +252,19 @@ function renderCustomerQuotePdf(ctx: QuotationContext, data: QuotationComparison
     // ── Insurer bar ──
     doc.roundedRect(M, y, contentW, barH, 5).fill(navyDeep);
     doc.font('Helvetica-Bold').fontSize(10).fillColor('#fff').text(`${i + 1}.  ${(r.insurer || '—').toUpperCase()}`, M + 12, y + 6.5, { lineBreak: false });
-    const extra = [cover ? null : r.policyType?.trim() || null, idv != null ? null : r.idv != null ? `IDV ${rupee(r.idv)}` : null].filter(Boolean).join('   •   ');
-    if (extra) doc.font('Helvetica').fontSize(8.5).text(extra, M + 12, y + 7, { width: contentW - 24, align: 'center', lineBreak: false });
+    // The space between the name and "You Pay" carries the figures a customer compares first.
+    const extra = [
+      cover ? null : r.policyType?.trim() || null,
+      r.idv != null ? `IDV ${rupee(r.idv)}` : null,
+      r.policyAmount != null ? `Total Premium ${rupee(r.policyAmount)}` : null,
+      r.offer ? `Offer ${rupee(r.offer)}` : null,
+    ].filter(Boolean).join('   •   ');
+    // Kept clear of the name on the left, however long, and of "You Pay" on the right.
+    if (extra) {
+      doc.font('Helvetica-Bold').fontSize(10);
+      const from = Math.max(M + 150, M + 12 + doc.widthOfString(`${i + 1}.  ${(r.insurer || '—').toUpperCase()}`) + 14);
+      doc.font('Helvetica').fontSize(8.5).text(extra, from, y + 7, { width: M + contentW - 125 - from, align: 'center', lineBreak: false, ellipsis: true });
+    }
     if (r.payable != null) {
       doc.font('Helvetica-Bold').fontSize(10).text(`You Pay ${rupee(r.payable)}`, M + 12, y + 6.5, { width: contentW - 24, align: 'right', lineBreak: false });
     }
