@@ -17,6 +17,7 @@ import Brand from './Brand';
 import { stopPresenceForLogout } from '../presence/session';
 import ChatProvider, { useChat } from '../chat/ChatProvider';
 import CallOverlay from '../chat/CallOverlay';
+import NotificationButton from '../chat/NotificationButton';
 import '../styles/erp.css';
 import '../styles/chat.css';
 
@@ -214,6 +215,7 @@ export default function AppLayout() {
 					<span><strong>{pageLabel}</strong></span>
 					<span className="workspace-heading-actions">
 						<span className="workspace-heading-slot" ref={setHeaderLeft} />
+						<NotificationButton />
 						<button type="button" className="workspace-visit" onClick={() => setSwitcherOpen(true)}><AppstoreAddOutlined aria-hidden /> Apps</button>
 						<span className="workspace-heading-slot" ref={setHeaderRight} />
 					</span>

@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { chatApi, type ChatMessage, type Conversation, type Person } from '../api/chat';
 import { useAppSelector } from '../store';
 import { CallEngine, type CallState } from './call';
+import { isAway, notify, startRingtone, unlockSoundOnFirstUse } from './alerts';
 import { ChatSocket, type SocketStatus } from './socket';
 import { conversationName, previewOf } from './utils';
 
@@ -49,20 +50,6 @@ const ChatContext = createContext<ChatContextValue>(Inert);
 export const useChat = () => useContext(ChatContext);
 
 const TYPING_MS = 4000;
-
-function notify(title: string, body: string) {
-  try {
-    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-    new Notification(title, { body, tag: 'askus-chat' });
-  } catch { /* some browsers only allow this from a service worker */ }
-}
-
-/** Ask once, lazily, the first time there is something to show while the tab is in the background. */
-export function askNotificationPermission() {
-  try {
-    if (typeof Notification !== 'undefined' && Notification.permission === 'default') void Notification.requestPermission();
-  } catch { /* unsupported */ }
-}
 
 /**
  * Everything live about team chat for the signed-in person, mounted once inside the app layout. Only Admin, Super
@@ -156,8 +143,7 @@ export default function ChatProvider({ enabled, children }: { enabled: boolean; 
         if (viewing && !mine) void chatApi.markRead(msg.conversationId).catch(() => undefined);
         if (!mine && !viewing && msg.kind !== 'system') {
           const c = convRef.current.find((x) => x.id === msg.conversationId);
-          askNotificationPermission();
-          if (typeof document !== 'undefined' && document.hidden) notify(c ? conversationName(c, meRef.current.id) : 'Team chat', `${c?.kind === 'group' ? `${msg.senderName}: ` : ''}${previewOf({ ...msg, senderId: null }, null)}`);
+          if (isAway()) notify(c ? conversationName(c, meRef.current.id) : 'Team chat', `${c?.kind === 'group' ? `${msg.senderName}: ` : ''}${previewOf({ ...msg, senderId: null }, null)}`);
         }
       }),
     ];
@@ -190,6 +176,19 @@ export default function ChatProvider({ enabled, children }: { enabled: boolean; 
     document.title = unreadTotal ? `(${unreadTotal}) ${base}` : base;
     return () => { document.title = base; };
   }, [unreadTotal, enabled]);
+
+  useEffect(() => (enabled ? unlockSoundOnFirstUse() : undefined), [enabled]);
+
+  // An incoming call rings, and is announced outside the page to someone who is looking elsewhere.
+  const ringingId = call.phase === 'ringing-in' ? call.callId : null;
+  const caller = call.from?.name ?? 'Someone';
+  const callKind = call.mode === 'audio' ? 'voice' : 'video';
+  useEffect(() => {
+    if (!ringingId) return undefined;
+    const stopRinging = startRingtone();
+    const dismiss = isAway() ? notify(`${caller} is calling`, `Incoming ${callKind} call. Click to answer.`, { tag: 'askus-call', requireInteraction: true }) : null;
+    return () => { stopRinging(); dismiss?.(); };
+  }, [ringingId, caller, callKind]);
 
   const value = useMemo<ChatContextValue>(() => {
     if (!enabled) return Inert;
