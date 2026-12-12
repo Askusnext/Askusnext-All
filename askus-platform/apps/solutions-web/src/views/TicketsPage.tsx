@@ -107,7 +107,7 @@ export default function TicketsPage() {
       <Card style={{ borderRadius:10 }} styles={{ body:{ padding:0 } }}>
         {loading ? <Spin style={{ display:'block', margin:40, textAlign:'center' }} /> : (
           <div style={{ overflowX:'auto' }}>
-          <table style={{ width:'100%', borderCollapse:'collapse' }}>
+          <table className="wi-table" style={{ width:'100%', borderCollapse:'collapse' }}>
             <thead>
               <tr style={{ background:'#f8fafc', borderBottom:'1px solid #e2e8f0' }}>
                 {['Work Item','Type','Details','Created by','Insurer','Expiry','Status','Priority','Actions'].map(h => (
@@ -124,24 +124,24 @@ export default function TicketsPage() {
                   onMouseEnter={e => (e.currentTarget as HTMLTableRowElement).style.background=`${tone}26`}
                   onMouseLeave={e => (e.currentTarget as HTMLTableRowElement).style.background=tint}
                   onClick={() => navigate(`/tickets/${t.id}`)}>
-                  <td style={{ padding:'10px 14px' }}>
+                  <td className="wi-number" style={{ padding:'10px 14px' }}>
                     <span style={{ color:'#1d4ed8', fontWeight:800, fontSize:12 }}>{t.ticketNumber}</span>
                   </td>
-                  <td style={{ padding:'10px 14px', fontWeight:600, fontSize:12, color:'#1e293b' }}>
+                  <td className="wi-type" style={{ padding:'10px 14px', fontWeight:600, fontSize:12, color:'#1e293b' }}>
                     {typeLabel(t.ticketType)}{t.vehicleType ? <div style={{ fontSize:11, fontWeight:600, color:'#475569' }}>{t.vehicleType}</div> : null}
                   </td>
-                  <td style={{ padding:'10px 14px' }}>
+                  <td className="wi-details" style={{ padding:'10px 14px' }}>
                     <div style={{ fontWeight:700, fontSize:12.5, color:'#0f172a' }}>{t.vehicleRegNo ? `${t.vehicleRegNo} · ${t.vehicleName}` : t.title}</div>
                     <div style={{ fontSize:11, color:'#64748b', fontWeight:500 }}>{t.customerName}</div>
                   </td>
-                  <td style={{ padding:'10px 14px', fontSize:12, fontWeight:600, color:'#334155' }}>{t.createdByName || '—'}</td>
-                  <td style={{ padding:'10px 14px', fontSize:12, fontWeight:600, color:'#334155' }}>{t.policy?.insurer || '—'}</td>
-                  <td style={{ padding:'10px 14px' }}>{t.policy?.expiryDate ? <ExpiryTag date={t.policy.expiryDate} /> : '—'}</td>
-                  <td style={{ padding:'10px 14px' }}><StatusBadge status={t.status as TicketStatus} /></td>
-                  <td style={{ padding:'10px 14px' }}><PriorityTag priority={t.priority as Priority} /></td>
-                  <td style={{ padding:'10px 14px' }} onClick={e => e.stopPropagation()}>
+                  <td className={`wi-by${t.createdByName ? '' : ' wi-empty'}`} data-label="By" style={{ padding:'10px 14px', fontSize:12, fontWeight:600, color:'#334155' }}>{t.createdByName || '—'}</td>
+                  <td className={`wi-insurer${t.policy?.insurer ? '' : ' wi-empty'}`} data-label="Insurer" style={{ padding:'10px 14px', fontSize:12, fontWeight:600, color:'#334155' }}>{t.policy?.insurer || '—'}</td>
+                  <td className={`wi-expiry${t.policy?.expiryDate ? '' : ' wi-empty'}`} style={{ padding:'10px 14px' }}>{t.policy?.expiryDate ? <ExpiryTag date={t.policy.expiryDate} /> : '—'}</td>
+                  <td className="wi-status" style={{ padding:'10px 14px' }}><StatusBadge status={t.status as TicketStatus} /></td>
+                  <td className="wi-priority" style={{ padding:'10px 14px' }}><PriorityTag priority={t.priority as Priority} /></td>
+                  <td className="wi-actions" style={{ padding:'10px 14px' }} onClick={e => e.stopPropagation()}>
                     <div style={{ display:'flex', gap:5 }}>
-                      <Button size="small" onClick={() => navigate(`/tickets/${t.id}`)}>View</Button>
+                      <Button className="wi-view" size="small" onClick={() => navigate(`/tickets/${t.id}`)}>View</Button>
                       <Button size="small" type="primary"
                         onClick={() => navigate(`/tickets/${t.id}`)}>Edit</Button>
                       <DeleteWorkItemButton size="small" id={t.id} number={t.ticketNumber} onDeleted={refetch} />

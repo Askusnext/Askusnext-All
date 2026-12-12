@@ -524,3 +524,33 @@ body.ws-app .tf-form .ant-select-focused:not(.ant-select-customize-input) .ant-s
 @media (max-width: 900px) and (pointer: coarse) {
   body.ws-app input, body.ws-app textarea, body.ws-app select, body.ws-app .ant-select-selection-search-input { font-size: 16px !important; }
 }
+
+/* ═══════════ Work items on a phone: one card per item instead of a nine-column table ═══════════ */
+@media (max-width: 640px) {
+  .wi-table thead { display: none; }
+  .wi-table, .wi-table tbody { display: block; }
+  .wi-table tbody { padding: 10px; }
+  .wi-table tr {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: center;
+    grid-template-areas: "number status" "details details" "type priority" "insurer expiry" "by by" "actions actions";
+    margin-bottom: 10px; padding: 12px 14px; border: 1px solid #e2e8f0; border-radius: 14px;
+  }
+  .wi-table td { display: block; min-width: 0; padding: 0 !important; }
+  .wi-table .wi-number { grid-area: number; }
+  .wi-table .wi-number span { font-size: 14px !important; }
+  .wi-table .wi-status { grid-area: status; justify-self: end; }
+  .wi-table .wi-details { grid-area: details; }
+  .wi-table .wi-details > div:first-child { font-size: 15px !important; }
+  .wi-table .wi-type { grid-area: type; }
+  .wi-table .wi-priority { grid-area: priority; justify-self: end; }
+  .wi-table .wi-insurer { grid-area: insurer; }
+  .wi-table .wi-expiry { grid-area: expiry; justify-self: end; }
+  .wi-table .wi-by { grid-area: by; }
+  .wi-table td[data-label]::before { content: attr(data-label) ": "; font-weight: 400; color: #64748b; }
+  .wi-table .wi-empty { display: none; }
+  .wi-table .wi-actions { grid-area: actions; margin-top: 4px; padding-top: 10px !important; border-top: 1px solid #e2e8f0; }
+  .wi-table .wi-actions > div { gap: 8px !important; }
+  .wi-table .wi-actions .ant-btn { flex: 1; height: 38px; }
+  /* Tapping the card already opens the item, which is all View does. */
+  .wi-table .wi-actions .wi-view { display: none; }
+}
