@@ -289,6 +289,7 @@ export class ChatHub implements OnApplicationBootstrap, OnModuleDestroy {
     if (!this.byUser.has(c.userId!)) this.byUser.set(c.userId!, new Set());
     this.byUser.get(c.userId!)!.add(c.id);
     this.send(c, { type: 'ready', userId: c.userId, online: [...this.byUser.keys()] });
+    this.calls.ringingFor(c.userId!).forEach((m) => this.send(c, m));
     if (!wasOnline) this.broadcast({ type: 'presence', userId: c.userId, online: true });
   }
 }

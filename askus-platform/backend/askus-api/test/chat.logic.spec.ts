@@ -234,6 +234,16 @@ describe('adding someone to a running call', () => {
     expect(r.invite({ connId: 'ca', callId: 'call1', userId: 'b' })).toEqual({ ok: false, error: 'already-in-call' });
   });
 
+  it('rings again for a browser that connects while the call is still ringing', () => {
+    const { r } = reg();
+    r.start({ userId: 'a', userName: 'Asha', connId: 'ca', conversationId: 'c1', memberIds: ['a', 'b'], mode: 'audio', title: null, isGroup: false });
+    expect(r.ringingFor('b')).toMatchObject([{ type: 'call:incoming', callId: 'call1', from: { name: 'Asha' } }]);
+    expect(r.ringingFor('a')).toEqual([]);
+    expect(r.ringingFor('stranger')).toEqual([]);
+    r.join({ userId: 'b', connId: 'cb', callId: 'call1', memberIds: ['a', 'b'] });
+    expect(r.ringingFor('b')).toEqual([]);
+  });
+
   it('stops ringing them if they do not answer, and the call carries on', () => {
     const { r } = answered();
     r.invite({ connId: 'ca', callId: 'call1', userId: 'x' });

@@ -188,7 +188,12 @@ export default function ChatProvider({ enabled, children }: { enabled: boolean; 
     if (!ringingId) return undefined;
     const stopRinging = startRingtone();
     const dismiss = isAway() ? notify(`${caller} is calling`, `Incoming ${callKind} call. Click to answer.`, { tag: 'askus-call', requireInteraction: true }) : null;
-    return () => { stopRinging(); dismiss?.(); };
+    // The tab's own title says so too, which needs no permission.
+    const before = document.title;
+    const alarm = `📞 ${caller} is calling`;
+    document.title = alarm;
+    const blink = setInterval(() => { document.title = document.title === alarm ? before : alarm; }, 1000);
+    return () => { stopRinging(); dismiss?.(); clearInterval(blink); document.title = before; };
   }, [ringingId, caller, callKind]);
 
   const value = useMemo<ChatContextValue>(() => {

@@ -107,6 +107,14 @@ export class CallRegistry {
     };
   }
 
+  /** Calls still ringing this person, for a browser that connects (or reconnects) after the ring went out. */
+  ringingFor(userId: string): Record<string, unknown>[] {
+    if (this.userBusy(userId)) return [];
+    return [...this.calls.values()]
+      .filter((c) => c.memberIds.includes(userId) && !c.declined.has(userId) && (!c.answeredAt || c.invited.has(userId)))
+      .map((c) => ({ type: 'call:incoming', callId: c.id, conversationId: c.conversationId, mode: c.mode, from: { id: c.startedById, name: c.startedByName }, title: c.title, isGroup: c.isGroup }));
+  }
+
   isInvited(callId: string, userId: string) { return this.calls.get(callId)?.invited.has(userId) ?? false; }
 
   /** An added person did not pick up in time: stop ringing them and tell those in the call. The call carries on. */
