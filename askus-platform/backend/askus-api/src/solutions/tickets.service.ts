@@ -576,7 +576,7 @@ export class TicketsService {
     // A PDF is kept and reopened, so the link inside it lasts longer than a sent one.
     const origin = webOrigin(process.env);
     const webUrl = origin && process.env.JWT_SECRET ? `${origin}/q/${makeQuoteToken(process.env.JWT_SECRET, ticket.id, Date.now() + PDF_LINK_DAYS * 24 * 60 * 60_000)}` : null;
-    const customerPdf = await renderQuotationComparisonPdf(ctx, data, { customerCopy: true, webUrl });
+    const customerPdf = await renderQuotationComparisonPdf(ctx, data, { customerCopy: true, webUrl, upi: !!upiPayee(process.env) });
     ticket.quotationComparison = data as unknown as Record<string, unknown>;
     const documentId = await this.storeGeneratedPdf(ticket, 'QuotationComparison', 'quotation-comparison', 'Insurance Quotation (Askus)', pdf, user);
     const customerDocumentId = await this.storeGeneratedPdf(ticket, 'QuotationCustomer', 'quotation-customer', 'Insurance Quotation', customerPdf, user);

@@ -49,7 +49,7 @@ function money(doc: PDFKit.PDFDocument, n: number, right: number, y: number, siz
   doc.font(BOLD).fontSize(size).fillColor(color).text(digits(n), x + size * 0.68, y, { lineBreak: false });
 }
 
-export function renderCustomerQuotePdf(ctx: QuotationContext, data: QuotationComparisonData, webUrl?: string | null): Promise<Buffer> {
+export function renderCustomerQuotePdf(ctx: QuotationContext, data: QuotationComparisonData, webUrl?: string | null, upi = false): Promise<Buffer> {
   const { navy, teal, ink, muted, line, negative } = COLORS;
   const green = '#166534';
   const doc = new PDFDocument({ size: 'A4', margin: 0 });
@@ -133,12 +133,18 @@ export function renderCustomerQuotePdf(ctx: QuotationContext, data: QuotationCom
   y += 16;
 
   // ── One line per insurer, as on the web page ──
-  const cardH = 42;
+  const headH = 42;
+  const payH = 25;
   const gap = 7;
   const disclaimerH = 20;
   const fullFooter = (frameW - 2) * FOOTER_RATIO;
   const smallFooter = 80;
   data.rows.forEach((r, i) => {
+    // A Pay button, as on the web page: this insurer's own link, or else the company's UPI address when set up.
+    const own = r.paymentLink || null;
+    const amount = payable(r) ?? 0;
+    const canPay = !!own || (upi && !!webUrl && amount > 0);
+    const cardH = canPay ? headH + payH + 7 : headH;
     // The footer gives up height before a line is pushed to a second page.
     if (y + cardH > frameBottom - smallFooter - disclaimerH) {
       closePage(smallFooter);
@@ -146,19 +152,19 @@ export function renderCustomerQuotePdf(ctx: QuotationContext, data: QuotationCom
       y = openPage();
     }
     doc.lineWidth(0.7).roundedRect(x0, y, w, cardH, 8).strokeColor(line).stroke();
-    const mid = y + cardH / 2;
+    const mid = y + headH / 2;
     doc.circle(x0 + 18, mid, 8).fill(teal);
     doc.lineWidth(1.4).strokeColor('#fff').moveTo(x0 + 14, mid).lineTo(x0 + 22, mid).stroke().moveTo(x0 + 18, mid - 4).lineTo(x0 + 18, mid + 4).stroke();
 
     // Cover type and IDV sit under the name only when the insurers differ, as on the web page.
-    const own = [cover ? null : r.policyType?.trim(), idv != null || r.idv == null ? null : `IDV ${digits(r.idv)}`].filter(Boolean).join('  •  ');
+    const under = [cover ? null : r.policyType?.trim(), idv != null || r.idv == null ? null : `IDV ${digits(r.idv)}`].filter(Boolean).join('  •  ');
     const nameW = w - 34 - 258;
     const name = titleCase(r.insurer || '—');
     let size = 10.5;
     doc.font(BOLD).fontSize(size);
     while (size > 7 && doc.widthOfString(name) > nameW) doc.fontSize((size -= 0.5));
-    text(name, x0 + 34, mid - (own ? 11 : 5), { width: nameW, size, color: navy });
-    if (own) text(own, x0 + 34, mid + 4, { width: nameW, size: 7.5, color: muted });
+    text(name, x0 + 34, mid - (under ? 11 : 5), { width: nameW, size, color: navy });
+    if (under) text(under, x0 + 34, mid + 4, { width: nameW, size: 7.5, color: muted });
 
     const figure = (label: string, value: number, right: number, color: string, big: number, sign = '') => {
       text(label, right - 100, y + 8, { width: 100, size: 7, align: 'right' });
@@ -170,13 +176,31 @@ export function renderCustomerQuotePdf(ctx: QuotationContext, data: QuotationCom
     else text('—', right - 40, mid - 5, { width: 40, align: 'right' });
     if (r.offer) figure('Discount', r.offer, right - 76, negative, 10, '–');
     if (r.policyAmount != null) figure('Total premium (incl. GST)', r.policyAmount, right - 150, navy, 10);
-    // "You pay" goes straight to the payment page when there is one; the rest of the line opens the web page. PDF
-    // viewers do not follow upi: links, so those are paid from the web page's button.
-    const direct = r.paymentLink && /^https:/i.test(r.paymentLink) ? r.paymentLink : null;
-    if (direct || (webUrl && r.paymentLink)) text('Pay now >', right - 70, y + 34, { width: 70, size: 7, color: green, align: 'right' });
-    const payW = direct ? 84 : 0;
-    if (webUrl) doc.link(x0, y, w - payW, cardH, `${webUrl}?open=${i}`);
-    if (direct) doc.link(x0 + w - payW, y, payW, cardH, direct);
+    // PDF viewers do not follow upi: links, so those are paid from the button on the web page.
+    const payUrl = own && /^https:/i.test(own) ? own : webUrl ? `${webUrl}?open=${i}` : null;
+    if (canPay) {
+      const by = y + headH;
+      doc.roundedRect(x0 + 10, by, w - 20, payH, 6).fill(green);
+      const label = 'Pay ';
+      const tail = own ? '' : ' by UPI';
+      const size = 11;
+      doc.font(BOLD).fontSize(size);
+      if (amount > 0) {
+        const amountW = moneyWidth(doc, amount, size);
+        doc.font(BOLD).fontSize(size);
+        const labelW = doc.widthOfString(label);
+        const tailW = doc.widthOfString(tail);
+        const from = x0 + (w - labelW - amountW - tailW) / 2;
+        doc.fillColor('#fff').text(label, from, by + 7.5, { lineBreak: false });
+        money(doc, amount, from + labelW + amountW, by + 7.5, size, '#ffffff');
+        if (tail) doc.font(BOLD).fontSize(size).fillColor('#fff').text(tail, from + labelW + amountW, by + 7.5, { lineBreak: false });
+      } else {
+        text('Pay now', x0, by + 7.5, { width: w, size, color: '#fff', align: 'center' });
+      }
+      if (payUrl) doc.link(x0 + 10, by, w - 20, payH, payUrl);
+    }
+    // The line above the button opens this insurer on the web page.
+    if (webUrl) doc.link(x0, y, w, headH, `${webUrl}?open=${i}`);
     y += cardH + gap;
   });
 
