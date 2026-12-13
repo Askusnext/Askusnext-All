@@ -5,7 +5,7 @@ import dayjs from 'dayjs';
 import { api } from '../api/mockApi';
 import { openWorkItemFile } from '../api/workItemFiles';
 import { COVERS } from './InsuranceCoverFields';
-import { addonProblem, BOOKED_VIA_OPTIONS, calcQuote, isAutoQuote, marginProblem } from '../lib/quotes';
+import { addonProblem, BOOKED_VIA_OPTIONS, calcQuote, isAutoQuote, isPaymentLink, marginProblem } from '../lib/quotes';
 import QuoteAddons from './QuoteAddons';
 import type { QuoteRow, QuotationComparisonData, Ticket } from '../types';
 
@@ -85,9 +85,11 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
     if (companies < 1) { message.error('Add at least one insurance company.'); return; }
     if (marginIssue) { message.error(`${marginIssue.r.insurer}: ${marginIssue.problem}.`); return; }
     // A line with no name or amount is not an add-on.
-    const rows = filled.map((row) => calcQuote({ ...row, insurer: row.insurer.trim(), addons: row.addons?.filter((a) => a.label.trim() && a.amount > 0).map((a) => ({ ...a, label: a.label.trim() })) }));
+    const rows = filled.map((row) => calcQuote({ ...row, insurer: row.insurer.trim(), paymentLink: row.paymentLink?.trim() || undefined, addons: row.addons?.filter((a) => a.label.trim() && a.amount > 0).map((a) => ({ ...a, label: a.label.trim() })) }));
     const addonIssue = rows.map((row) => ({ row, problem: addonProblem(row) })).find((x) => x.problem);
     if (addonIssue) { message.error(`${addonIssue.row.insurer}: ${addonIssue.problem}.`); return; }
+    const badLink = rows.find((row) => row.paymentLink && !isPaymentLink(row.paymentLink));
+    if (badLink) { message.error(`${badLink.insurer}: the payment link must start with https:// or upi://pay.`); return; }
     let r;
     try {
       r = await save(ticket.id, { quoteDate: data.quoteDate, ccGvw: data.ccGvw, rows });
@@ -119,12 +121,13 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
       </div>
 
       <div style={{ overflowX: 'auto', border: '1px solid #e5e7eb', borderRadius: 8 }}>
-        <table style={{ borderCollapse: 'collapse', width: '100%', minWidth: COLUMNS.reduce((s, c) => s + c.width, 40) }}>
+        <table style={{ borderCollapse: 'collapse', width: '100%', minWidth: COLUMNS.reduce((s, c) => s + c.width, 350) }}>
           <thead>
             <tr>
               <th style={{ ...head, width: 28 }}>#</th>
               {COLUMNS.map((c) => <th key={c.key} style={{ ...head, width: c.width }}>{c.title}</th>)}
               <th style={{ ...head, width: 90 }}>Add-ons</th>
+              <th style={{ ...head, width: 220 }}>Payment Link</th>
               <th style={{ ...head, width: 36 }} />
             </tr>
           </thead>
@@ -162,6 +165,11 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
                   </td>
                 ))}
                 <td style={cell}><QuoteAddons row={r} onChange={(addons) => setRow(i, { addons })} /></td>
+                <td style={{ ...cell, minWidth: 220 }}>
+                  <Input size="small" maxLength={500} placeholder="https:// or upi://pay link" value={r.paymentLink ?? ''}
+                    status={r.paymentLink && !isPaymentLink(r.paymentLink.trim()) ? 'error' : undefined}
+                    onChange={(e) => setRow(i, { paymentLink: e.target.value })} />
+                </td>
                 <td style={cell}>
                   <Tooltip title={data.rows.length <= 1 ? 'At least one row' : 'Remove row'}>
                     <Button size="small" type="text" danger icon={<DeleteOutlined />}

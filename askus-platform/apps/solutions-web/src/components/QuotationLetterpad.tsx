@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import './PremiumIntimationDoc.css';
-import { QUOTE_GST_PERCENT, quotePremium, splitAddons, upiLink, type UpiPayee } from '../lib/quotes';
+import { QUOTE_GST_PERCENT, quotePremium, splitAddons, isPaymentLink, upiLink, type UpiPayee } from '../lib/quotes';
 import type { QuoteRow } from '../types';
 
 const inr = (n?: number | null) => (n == null ? '—' : `₹${Math.round(n).toLocaleString('en-IN')}`);
@@ -131,11 +131,17 @@ export default function QuotationLetterpad({ data, initialOpen }: { data: Letter
                   <span className="ql-price"><small>You pay</small>{inr(r.payable ?? r.policyAmount)}</span>
                 </span>
               </button>
-              {data.upi && (r.payable ?? r.policyAmount ?? 0) > 0 && (
-                <a className="ql-paybtn" href={upiLink(data.upi, r.payable ?? r.policyAmount!, `${data.reference ?? data.vehicleRegNo} ${r.insurer}`)}>
-                  Pay {inr(r.payable ?? r.policyAmount)} by UPI
-                </a>
-              )}
+              {(() => {
+                // The link entered for this insurer comes first; otherwise the company's UPI address, if set up.
+                const amount = r.payable ?? r.policyAmount ?? 0;
+                const own = r.paymentLink && isPaymentLink(r.paymentLink) ? r.paymentLink : null;
+                const href = own ?? (data.upi && amount > 0 ? upiLink(data.upi, amount, `${data.reference ?? data.vehicleRegNo} ${r.insurer}`) : null);
+                return href && (
+                  <a className="ql-paybtn" href={href} target={own?.startsWith('https:') ? '_blank' : undefined} rel="noopener noreferrer">
+                    {amount > 0 ? `Pay ${inr(amount)}` : 'Pay now'}{own ? '' : ' by UPI'}
+                  </a>
+                );
+              })()}
               {shown && <div className="ql-body"><Breakdown r={r} /></div>}
             </section>
           );

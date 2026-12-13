@@ -49,7 +49,7 @@ export function customerQuotation(ctx: QuotationContext & { fuelType?: string | 
     rows: data.rows.map((r) => ({
       insurer: r.insurer, policyType: r.policyType, idv: r.idv, odPremium: r.odPremium, tpPremium: r.tpPremium,
       addons: (r.addons ?? []).map((a) => ({ label: a.label, amount: a.amount, side: a.side })),
-      policyAmount: r.policyAmount, offer: r.offer, payable: r.payable,
+      policyAmount: r.policyAmount, offer: r.offer, payable: r.payable, paymentLink: r.paymentLink,
     })),
   };
 }

@@ -15,6 +15,9 @@ export function splitAddons(r: Pick<QuoteRow, 'odPremium' | 'tpPremium' | 'addon
   return { addons, total, basic: total - addons.reduce((s, a) => s + a.amount, 0) };
 }
 
+/** Only a web payment page or a UPI link may be handed to a customer (never javascript: and the like). */
+export const isPaymentLink = (url: string) => /^(https:\/\/[^\s/]+\.[^\s]+|upi:\/\/pay\?[^\s]+)$/i.test(url);
+
 /** Add-ons can never come to more than the premium they are part of. */
 export function addonProblem(r: Pick<QuoteRow, 'odPremium' | 'tpPremium' | 'addons'>): string | null {
   for (const side of ['OD', 'TP'] as const) {
@@ -26,6 +29,8 @@ export function addonProblem(r: Pick<QuoteRow, 'odPremium' | 'tpPremium' | 'addo
 /** One insurer's quote for the vehicle. Every figure is typed in directly: nothing here is derived from another. */
 export interface QuoteRow {
   addons?: QuoteAddon[];
+  /** Where the customer pays for this insurer's policy: an https:// payment page or a upi://pay link. */
+  paymentLink?: string;
   insurer: string;
   partner?: string;
   policyType?: string;

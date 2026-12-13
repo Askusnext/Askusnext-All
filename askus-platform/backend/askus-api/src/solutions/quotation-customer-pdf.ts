@@ -170,7 +170,13 @@ export function renderCustomerQuotePdf(ctx: QuotationContext, data: QuotationCom
     else text('—', right - 40, mid - 5, { width: 40, align: 'right' });
     if (r.offer) figure('Discount', r.offer, right - 76, negative, 10, '–');
     if (r.policyAmount != null) figure('Total premium (incl. GST)', r.policyAmount, right - 150, navy, 10);
-    if (webUrl) doc.link(x0, y, w, cardH, `${webUrl}?open=${i}`);
+    // "You pay" goes straight to the payment page when there is one; the rest of the line opens the web page. PDF
+    // viewers do not follow upi: links, so those are paid from the web page's button.
+    const direct = r.paymentLink && /^https:/i.test(r.paymentLink) ? r.paymentLink : null;
+    if (direct || (webUrl && r.paymentLink)) text('Pay now >', right - 70, y + 34, { width: 70, size: 7, color: green, align: 'right' });
+    const payW = direct ? 84 : 0;
+    if (webUrl) doc.link(x0, y, w - payW, cardH, `${webUrl}?open=${i}`);
+    if (direct) doc.link(x0 + w - payW, y, payW, cardH, direct);
     y += cardH + gap;
   });
 

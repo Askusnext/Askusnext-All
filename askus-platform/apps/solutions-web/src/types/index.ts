@@ -280,6 +280,8 @@ export interface QuoteAddon {
 /** One insurer's quote for the vehicle. `percentage` is free text ("20%", "OD-25% TP-35%"). */
 export interface QuoteRow {
   addons?: QuoteAddon[];
+  /** https:// payment page or upi://pay link for this insurer. */
+  paymentLink?: string;
   insurer: string;
   partner?: string;
   policyType?: string;

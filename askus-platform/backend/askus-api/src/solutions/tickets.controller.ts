@@ -123,6 +123,7 @@ class QuoteAddonDto {
 }
 
 class QuoteRowDto {
+  @IsOptional() @IsString() @MaxLength(500) paymentLink?: string;
   @IsOptional() @IsArray() @ArrayMaxSize(15) @ValidateNested({ each: true }) @Type(() => QuoteAddonDto) addons?: QuoteAddonDto[];
   @IsString() @IsNotEmpty() @MaxLength(60) insurer: string;
   @IsOptional() @IsString() @MaxLength(40) partner?: string;

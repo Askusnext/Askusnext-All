@@ -18,7 +18,7 @@ import { StorageService } from '../storage/storage.service';
 import { TicketAccessService, isAdminOrSuper } from './ticket-access.service';
 import { TicketComment, TicketHistory } from './ticketing.entities';
 import { computePremiumIntimationTotals, renderPremiumIntimationPdf, type PremiumIntimationData } from './premium-intimation';
-import { addonProblem, renderQuotationComparisonPdf, marginProblem, withQuoteCalculations, type QuotationComparisonData } from './quotation-comparison';
+import { addonProblem, isPaymentLink, renderQuotationComparisonPdf, marginProblem, withQuoteCalculations, type QuotationComparisonData } from './quotation-comparison';
 import { customerQuotation, makeQuoteToken, readQuoteToken, upiPayee, webOrigin } from './quotation-link';
 
 // Fields a client may set; id, ticketNumber, documents, history and timestamps are server-owned.
@@ -559,7 +559,7 @@ export class TicketsService {
       if (problem) throw new BadRequestException(`${r.insurer}: ${problem}.`);
     }
     for (const r of data.rows) {
-      const problem = addonProblem(r);
+      const problem = addonProblem(r) ?? (r.paymentLink && !isPaymentLink(r.paymentLink) ? 'the payment link must start with https:// or upi://pay' : null);
       if (problem) throw new BadRequestException(`${r.insurer}: ${problem}.`);
     }
     const details = await this.insuranceDetailsOf(id);
