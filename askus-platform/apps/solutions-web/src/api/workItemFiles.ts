@@ -1,4 +1,4 @@
-import { STAFF_KEYS, authFetch } from './session';
+import { STAFF_KEYS, authFetch, authFileUrl } from './session';
 
 /** Documents and photos of a work item. They go to private storage and are opened through short-lived links. */
 export type WorkItemFileKind = 'Insurance' | 'RC' | 'Aadhaar' | 'PAN' | 'VehiclePhoto' | 'SalarySlip' | 'BankStatement' | 'ITR' | 'IncomeProof' | 'CardImage' | 'PremiumIntimation' | 'PremiumIntimationCustomer' | 'QuotationComparison' | 'QuotationCustomer' | 'Other';
@@ -29,4 +29,15 @@ export async function openWorkItemFile(ticketId: string, docId: string) {
 /** A link the customer can open without signing in (customer copies only); it works for 7 days. */
 export async function customerShareLink(ticketId: string, docId: string) {
   return authFetch<{ url: string; expiresAt: string }>(STAFF_KEYS, `/tickets/${ticketId}/files/${docId}/customer-link`, { method: 'POST' });
+}
+
+/** The customer copy as a file, ready to attach to a message. */
+export async function customerFile(ticketId: string, docId: string, fileName: string) {
+  const local = await authFileUrl(STAFF_KEYS, `/tickets/${ticketId}/files/${docId}/customer-file`);
+  try {
+    const blob = await (await fetch(local)).blob();
+    return new File([blob], fileName, { type: 'application/pdf' });
+  } finally {
+    URL.revokeObjectURL(local);
+  }
 }

@@ -3,7 +3,8 @@ import { Button, Modal, message } from 'antd';
 import { SendOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import ShareLink from './ShareLink';
-import { customerShareLink } from '../api/workItemFiles';
+import ShareFile from './ShareFile';
+import { customerFile, customerShareLink } from '../api/workItemFiles';
 import type { Ticket } from '../types';
 
 interface Props {
@@ -17,19 +18,26 @@ interface Props {
   /** Makes the link to send, when it is not the PDF itself. */
   makeLink?: () => Promise<{ url: string; expiresAt: string }>;
   linkNote?: string;
+  /** Offer the PDF itself as well, under this file name. */
+  fileName?: string;
 }
 
 /**
  * Sends a customer copy (quotation or Premium Intimation PDF) on WhatsApp, SMS or email. It makes a 7-day link to the
  * PDF, then opens the chosen app with the customer's number and the message filled in; staff press send there.
  */
-export default function SendToCustomer({ ticket, docId, label = 'Send to customer', subject, text, makeLink, linkNote = 'The link opens the PDF' }: Props) {
+export default function SendToCustomer({ ticket, docId, label = 'Send to customer', subject, text, makeLink, linkNote = 'The link opens the PDF', fileName }: Props) {
   const [link, setLink] = useState<{ url: string; expiresAt: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
 
   const openDialog = async () => {
     if (!docId) return;
     setBusy(true);
+    setFile(null);
+    if (fileName) {
+      customerFile(ticket.id, docId, fileName).then(setFile).catch((e) => message.warning(`The PDF file is not available: ${e instanceof Error ? e.message : 'unknown error'}`));
+    }
     try { setLink(await (makeLink ? makeLink() : customerShareLink(ticket.id, docId))); }
     catch (e) { message.error(e instanceof Error ? e.message : 'Could not make the link'); }
     finally { setBusy(false); }
@@ -52,6 +60,16 @@ export default function SendToCustomer({ ticket, docId, label = 'Send to custome
             <pre style={{ whiteSpace: 'pre-wrap', fontSize: 14, background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: 10, maxHeight: 220, overflow: 'auto' }}>
               {text(link.url, validTill)}
             </pre>
+            {fileName && (
+              <div style={{ marginBottom: 10 }}>
+                <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 6 }}>Send the PDF file</div>
+                {file
+                  ? <ShareFile file={file} text={text(link.url, validTill)} />
+                  : <span style={{ fontSize: 14 }}>Preparing the PDF…</span>}
+                <div style={{ fontSize: 13 }}>To attach it on WhatsApp yourself: Download PDF, open the chat below, then attach the downloaded file.</div>
+              </div>
+            )}
+            <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 6 }}>Or send the message with the link</div>
             <ShareLink url={link.url} subject={subject} mobile={ticket.customerMobile} text={text(link.url, validTill)} />
           </>
         )}

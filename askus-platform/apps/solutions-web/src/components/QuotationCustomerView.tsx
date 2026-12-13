@@ -53,7 +53,7 @@ export default function QuotationCustomerView({ ticket }: { ticket: Ticket }) {
           onClick={() => doc && openWorkItemFile(ticket.id, doc.id)}>
           View customer quotation PDF
         </Button>
-        <SendToCustomer ticket={ticket} docId={doc?.id} label="Send quotations" makeLink={() => quotationWebLink(ticket.id)}
+        <SendToCustomer ticket={ticket} docId={doc?.id} label="Send quotations" fileName={`Insurance_Quotation_${ticket.vehicleRegNo || ticket.ticketNumber}.pdf`} makeLink={() => quotationWebLink(ticket.id)}
           linkNote="The link opens a web page where the customer can open each company"
           subject={`Motor insurance quotations for ${ticket.vehicleRegNo || ticket.ticketNumber}`}
           text={(url, till) => quotationMessage(ticket, rows, url, till)} />

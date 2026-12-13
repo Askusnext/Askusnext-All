@@ -1,4 +1,4 @@
-import {
+import { Header, StreamableFile,
   BadRequestException, Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query,
   Req, UploadedFile, UseGuards, UseInterceptors,
 } from '@nestjs/common';
@@ -269,6 +269,13 @@ export class TicketsController {
     const r = await this.tickets.addFile(id, dto, user);
     await this.track(user, id, 'ticket.document_added', (l) => `Ticket ${l}: attached ${dto.kind}`, { type: dto.kind });
     return r;
+  }
+
+  @Get(':id/files/:docId/customer-file')
+  @Header('Cache-Control', 'private, no-store')
+  async customerFile(@Param('id', ParseUUIDPipe) id: string, @Param('docId') docId: string, @CurrentUser() user: AuthUser, @Req() req: Request) {
+    const { fileName, bytes } = await this.tickets.customerFile(id, docId, user, apiBase(req));
+    return new StreamableFile(bytes, { type: 'application/pdf', disposition: `inline; filename="${fileName.replace(/[^\w.-]/g, '_')}"` });
   }
 
   @Post(':id/files/:docId/customer-link')

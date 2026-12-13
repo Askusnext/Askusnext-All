@@ -715,6 +715,23 @@ export class TicketsService {
     };
   }
 
+  /**
+   * The customer copy's own bytes, so staff can send the file itself and not only a link. Served from here because the
+   * browser is not always allowed to read the storage bucket directly.
+   */
+  async customerFile(id: string, docId: string, user: AuthUser, baseUrl: string) {
+    const { ticket } = await this.load(id, user);
+    const doc = (ticket.documents ?? []).find((d) => d.id === docId);
+    if (!doc?.storageKey) throw new NotFoundException('Document not found');
+    if (!CUSTOMER_SHAREABLE.includes(doc.type)) throw new ForbiddenException('Only the customer copy can be sent to the customer.');
+    const url = this.storage.configured
+      ? this.storage.signDownload(doc.storageKey, doc.fileName, 60)
+      : this.storage.signLocal('GET', doc.storageKey, 0, baseUrl, 60);
+    const res = await fetch(url, { signal: AbortSignal.timeout(20_000) }).catch(() => null);
+    if (!res?.ok) throw new NotFoundException('The PDF could not be read. Save the quotations again.');
+    return { fileName: doc.fileName, bytes: Buffer.from(await res.arrayBuffer()) };
+  }
+
   async deleteDocument(id: string, docId: string, user: AuthUser) {
     const { ticket } = await this.load(id, user);
     const doc = (ticket.documents ?? []).find((d) => d.id === docId);
