@@ -19,7 +19,7 @@ import { TicketAccessService, isAdminOrSuper } from './ticket-access.service';
 import { TicketComment, TicketHistory } from './ticketing.entities';
 import { computePremiumIntimationTotals, renderPremiumIntimationPdf, type PremiumIntimationData } from './premium-intimation';
 import { addonProblem, isPaymentLink, renderQuotationComparisonPdf, marginProblem, withQuoteCalculations, type QuotationComparisonData } from './quotation-comparison';
-import { customerQuotation, makeQuoteToken, readQuoteToken, upiPayee, webOrigin } from './quotation-link';
+import { customerQuotation, gatewayConfigured, makeQuoteToken, readQuoteToken, upiPayee, webOrigin } from './quotation-link';
 
 // Fields a client may set; id, ticketNumber, documents, history and timestamps are server-owned.
 const WRITABLE_FIELDS = [
@@ -576,7 +576,7 @@ export class TicketsService {
     // A PDF is kept and reopened, so the link inside it lasts longer than a sent one.
     const origin = webOrigin(process.env);
     const webUrl = origin && process.env.JWT_SECRET ? `${origin}/q/${makeQuoteToken(process.env.JWT_SECRET, ticket.id, Date.now() + PDF_LINK_DAYS * 24 * 60 * 60_000)}` : null;
-    const customerPdf = await renderQuotationComparisonPdf(ctx, data, { customerCopy: true, webUrl, upi: !!upiPayee(process.env) });
+    const customerPdf = await renderQuotationComparisonPdf(ctx, data, { customerCopy: true, webUrl, upi: !!upiPayee(process.env), gateway: gatewayConfigured(process.env) });
     ticket.quotationComparison = data as unknown as Record<string, unknown>;
     const documentId = await this.storeGeneratedPdf(ticket, 'QuotationComparison', 'quotation-comparison', 'Insurance Quotation (Askus)', pdf, user);
     const customerDocumentId = await this.storeGeneratedPdf(ticket, 'QuotationCustomer', 'quotation-customer', 'Insurance Quotation', customerPdf, user);
@@ -711,6 +711,8 @@ export class TicketsService {
       }, data),
       reference: ticket.ticketNumber,
       upi: upiPayee(process.env),
+      gateway: gatewayConfigured(process.env),
+      paid: ticket.payment?.paymentStatus === 'Paid',
       pdfUrl: pdf?.storageKey && this.storage.configured ? this.storage.signDownload(pdf.storageKey, pdf.fileName, 3600) : null,
     };
   }

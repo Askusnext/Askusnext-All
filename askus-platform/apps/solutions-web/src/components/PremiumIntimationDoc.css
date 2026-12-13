@@ -118,3 +118,6 @@
 .ql-paybtn:hover { background: #14532d; color: #fff; }
 .ql-item.is-open .ql-paybtn { margin-top: 12px; margin-bottom: 0; }
 .ql-upi { margin: 4px 0 10px; font-size: 12px; text-align: center; color: var(--muted); }
+button.ql-paybtn { width: calc(100% - 24px); border: 0; font-family: inherit; font-size: 15px; cursor: pointer; }
+.ql-item.is-open button.ql-paybtn { margin-top: 12px; }
+button.ql-paybtn:disabled { opacity: .7; }

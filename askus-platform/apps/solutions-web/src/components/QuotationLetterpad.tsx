@@ -19,6 +19,10 @@ export interface LetterpadData {
   /** Present on the customer's page once Askus's UPI address is set up. */
   upi?: UpiPayee | null;
   reference?: string | null;
+  /** Online payment through Askus's gateway is available. */
+  gateway?: boolean;
+  /** Already paid: no more Pay buttons. */
+  paid?: boolean;
 }
 
 /** One insurer's OD and TP with their add-ons, then the totals. */
@@ -62,7 +66,8 @@ function Breakdown({ r }: { r: QuoteRow }) {
 }
 
 /** The Askus letterhead with every insurer's quotation; each one opens and closes. Customer figures only. */
-export default function QuotationLetterpad({ data, initialOpen }: { data: LetterpadData; initialOpen?: number }) {
+export default function QuotationLetterpad({ data, initialOpen, onPay }: { data: LetterpadData; initialOpen?: number; onPay?: (row: number) => Promise<void> }) {
+  const [paying, setPaying] = useState<number | null>(null);
   const [open, setOpen] = useState<Set<number>>(() => new Set(initialOpen != null && data.rows[initialOpen] ? [initialOpen] : []));
   // Bring the tapped company into view once, not again on every later tap.
   const wanted = useRef<HTMLElement>(null);
@@ -131,10 +136,18 @@ export default function QuotationLetterpad({ data, initialOpen }: { data: Letter
                   <span className="ql-price"><small>You pay</small>{inr(r.payable ?? r.policyAmount)}</span>
                 </span>
               </button>
-              {(() => {
+              {!data.paid && (() => {
                 // The link entered for this insurer comes first; otherwise the company's UPI address, if set up.
                 const amount = r.payable ?? r.policyAmount ?? 0;
                 const own = r.paymentLink && isPaymentLink(r.paymentLink) ? r.paymentLink : null;
+                if (!own && data.gateway && onPay && amount > 0) {
+                  return (
+                    <button type="button" className="ql-paybtn" disabled={paying !== null}
+                      onClick={() => { setPaying(i); onPay(i).catch(() => setPaying(null)); }}>
+                      {paying === i ? 'Opening payment…' : `Pay ${inr(amount)}`}
+                    </button>
+                  );
+                }
                 const href = own ?? (data.upi && amount > 0 ? upiLink(data.upi, amount, `${data.reference ?? data.vehicleRegNo} ${r.insurer}`) : null);
                 return href && (
                   <a className="ql-paybtn" href={href} target={own?.startsWith('https:') ? '_blank' : undefined} rel="noopener noreferrer">

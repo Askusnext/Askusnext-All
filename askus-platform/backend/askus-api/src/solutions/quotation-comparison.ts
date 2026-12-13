@@ -148,8 +148,8 @@ const ASKUS_COLS: Col[] = [
 const fmtDate = (d?: string | null) => (d ? new Date(d).toLocaleDateString('en-GB').replace(/\//g, '-') : '—');
 
 /** The quotation grid with everything behind each quote (commission, our margin, grid points): Askus only. */
-export function renderQuotationComparisonPdf(ctx: QuotationContext, data: QuotationComparisonData, opts: { customerCopy?: boolean; webUrl?: string | null; upi?: boolean } = {}): Promise<Buffer> {
-  if (opts.customerCopy) return renderCustomerQuotePdf(ctx, data, opts.webUrl, opts.upi);
+export function renderQuotationComparisonPdf(ctx: QuotationContext, data: QuotationComparisonData, opts: { customerCopy?: boolean; webUrl?: string | null; upi?: boolean; gateway?: boolean } = {}): Promise<Buffer> {
+  if (opts.customerCopy) return renderCustomerQuotePdf(ctx, data, opts.webUrl, opts.upi, opts.gateway);
   const { teal, ink, muted, line, panel } = COLORS;
   const { doc, pageW, top, margin: M, finish } = letterheadPdf(true);
   const contentW = pageW - M * 2;

@@ -49,7 +49,7 @@ function money(doc: PDFKit.PDFDocument, n: number, right: number, y: number, siz
   doc.font(BOLD).fontSize(size).fillColor(color).text(digits(n), x + size * 0.68, y, { lineBreak: false });
 }
 
-export function renderCustomerQuotePdf(ctx: QuotationContext, data: QuotationComparisonData, webUrl?: string | null, upi = false): Promise<Buffer> {
+export function renderCustomerQuotePdf(ctx: QuotationContext, data: QuotationComparisonData, webUrl?: string | null, upi = false, gateway = false): Promise<Buffer> {
   const { navy, teal, ink, muted, line, negative } = COLORS;
   const green = '#166534';
   const doc = new PDFDocument({ size: 'A4', margin: 0 });
@@ -143,7 +143,7 @@ export function renderCustomerQuotePdf(ctx: QuotationContext, data: QuotationCom
     // A Pay button, as on the web page: this insurer's own link, or else the company's UPI address when set up.
     const own = r.paymentLink || null;
     const amount = payable(r) ?? 0;
-    const canPay = !!own || (upi && !!webUrl && amount > 0);
+    const canPay = !!own || ((upi || gateway) && !!webUrl && amount > 0);
     const cardH = canPay ? headH + payH + 7 : headH;
     // The footer gives up height before a line is pushed to a second page.
     if (y + cardH > frameBottom - smallFooter - disclaimerH) {
@@ -182,7 +182,7 @@ export function renderCustomerQuotePdf(ctx: QuotationContext, data: QuotationCom
       const by = y + headH;
       doc.roundedRect(x0 + 10, by, w - 20, payH, 6).fill(green);
       const label = 'Pay ';
-      const tail = own ? '' : ' by UPI';
+      const tail = own || gateway ? '' : ' by UPI';
       const size = 11;
       doc.font(BOLD).fontSize(size);
       if (amount > 0) {

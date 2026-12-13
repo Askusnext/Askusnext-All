@@ -23,6 +23,9 @@ export function upiPayee(env: { UPI_PAYEE_ID?: string; UPI_PAYEE_NAME?: string }
   return { id, name: env.UPI_PAYEE_NAME?.trim() || 'Askus Next Global Solutions' };
 }
 
+/** Whether Cashfree keys are set, so customers can be offered online payment. */
+export const gatewayConfigured = (env: { CASHFREE_APP_ID?: string; CASHFREE_SECRET_KEY?: string }) => !!(env.CASHFREE_APP_ID && env.CASHFREE_SECRET_KEY);
+
 /** The work item a token is for; null when it is forged or out of date. */
 export function readQuoteToken(secret: string, token: string, now = Date.now()): string | null {
   const [id, exp, sig] = token.split('.');

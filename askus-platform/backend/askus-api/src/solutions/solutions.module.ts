@@ -1,4 +1,5 @@
-import { PublicQuotationController } from './public-quotation.controller';
+import { CashfreeWebhookController, PublicQuotationController } from './public-quotation.controller';
+import { QuotationPaymentService } from './quotation-payment.service';
 import { LoanDetails } from './loan-details.entities';
 import { InsuranceDetails, InsuranceNominee } from './insurance-details.entities';
 import { Module } from '@nestjs/common';
@@ -66,6 +67,7 @@ import { UsersService } from './users.service';
     LeadsPublicController,
     PublicEnquiryController,
     PublicQuotationController,
+    CashfreeWebhookController,
     CustomerTicketsController,
     DashboardController,
     TimesheetController,
@@ -103,6 +105,7 @@ import { UsersService } from './users.service';
     DeviceAuthGuard,
     KbService,
     PaymentsService,
+    QuotationPaymentService,
     UsersService,
     PresenceBus,
     StaffHierarchyService,
