@@ -1,32 +1,68 @@
-import { Link } from 'react-router-dom';
-import SiteChrome from '../components/SiteChrome';
+import PolicyLayout from '../components/PolicyLayout';
 
 /** General privacy notice. It must keep matching what the application actually collects. */
 export default function PrivacyPage() {
   return (
-    <SiteChrome>
-      <div style={{ maxWidth: 760, margin: '0 auto', padding: '32px 16px 48px' }}>
-        <h1>Privacy policy</h1>
-        <p>This explains how Askus Next Global Solutions Private Limited handles personal information.</p>
-        <h2>What we collect</h2>
-        <ul>
-          <li>Contact details: name, mobile number, email and address.</li>
-          <li>For insurance, loans and car services: vehicle and policy details, and the documents and photos you give us, which may include identity documents such as Aadhaar or PAN.</li>
-          <li>For purchases: what you bought, the amount and the payment reference. Card, bank and UPI details are entered on the payment provider's page; we do not store them.</li>
-          <li>Technical information needed to run and protect the website, and the sign-in data your browser keeps.</li>
-        </ul>
-        <h2>Why we use it</h2>
-        <p>To provide the service you ask for, prepare quotations and applications, take payments, contact you about your request or renewal, prevent misuse, and meet legal duties.</p>
-        <h2>Who receives it</h2>
-        <p>Only those needed to provide the service: insurers and lenders for your request, payment providers, the services that host our systems and deliver messages, and authorities where the law requires it. We do not sell personal information.</p>
-        <h2>Keeping and protecting it</h2>
-        <p>We keep information for as long as the service or the law needs it. Access is limited to staff who need it, and documents are kept in private storage. No system is completely secure.</p>
-        <h2>Your choices</h2>
-        <p>You can ask to see, correct or delete your information, or to stop promotional messages. Some records must be kept where the law requires.</p>
-        <h2>Contact</h2>
-        <p><a href="mailto:contact@askussolutions.in">contact@askussolutions.in</a> · <a href="tel:+917358447586">73584 47586</a></p>
-        <p><Link to="/terms">Terms of use</Link> · <Link to="/refund-policy">Refund and cancellation</Link></p>
-      </div>
-    </SiteChrome>
+    <PolicyLayout
+      title="Privacy policy"
+      summary="What personal information Askus Next Global Solutions Private Limited collects, why we need it, who receives it and the choices you have."
+      highlights={[
+        { heading: 'We do not sell your data', text: 'Your personal information is not sold to anyone.' },
+        { heading: 'No card or UPI details stored', text: 'You enter them on the payment provider’s own page.' },
+        { heading: 'You have a say', text: 'Ask us to see, correct or delete your information.' },
+      ]}
+      sections={[
+        { id: 'collect', title: 'What we collect', body: <>
+          <ul>
+            <li><strong>Contact details:</strong> name, mobile number, email and address.</li>
+            <li><strong>Insurance, loan and car service details:</strong> vehicle, policy and application information.</li>
+            <li><strong>Documents and photos you give us:</strong> these may include identity documents such as Aadhaar or PAN.</li>
+            <li><strong>Purchases:</strong> what you bought, the amount and the payment reference.</li>
+            <li><strong>Technical information:</strong> what is needed to run and protect the website, and sign-in data kept in your browser.</li>
+          </ul>
+        </> },
+        { id: 'how', title: 'How we get it', body: <>
+          <ul>
+            <li>From you, when you fill a form, upload a document, pay, call or write to us.</li>
+            <li>From our staff, when they record a request you make in person or by phone.</li>
+            <li>From payment providers, who tell us whether a payment succeeded.</li>
+          </ul>
+        </> },
+        { id: 'why', title: 'Why we use it', body: <>
+          <ul>
+            <li>to provide the plan or service you ask for;</li>
+            <li>to prepare quotations, renewals and applications;</li>
+            <li>to take payments and keep records of them;</li>
+            <li>to contact you about your request, renewal or payment;</li>
+            <li>to prevent misuse and meet legal duties.</li>
+          </ul>
+        </> },
+        { id: 'share', title: 'Who receives it', body: <>
+          <p>Only those needed to provide the service:</p>
+          <ul>
+            <li>insurers and lenders, for your quotation, policy or application;</li>
+            <li>payment providers, to take your payment;</li>
+            <li>the services that host our systems, store files and deliver messages;</li>
+            <li>government or legal authorities, where the law requires it.</li>
+          </ul>
+          <p className="pl-note">We do not sell personal information.</p>
+        </> },
+        { id: 'links', title: 'Private links', body: <p>A quotation we send you may open through a private link without signing in. Anyone who has the link can see that quotation until it expires, so share it only with people you trust.</p> },
+        { id: 'keep', title: 'Keeping and protecting it', body: <>
+          <p>We keep information for as long as the service or the law needs it. Access is limited to staff who need it for their work, and documents are kept in private storage.</p>
+          <p>We work to protect your information, though no system can be completely secure.</p>
+        </> },
+        { id: 'choices', title: 'Your choices', body: <>
+          <ul>
+            <li>Ask what information we hold about you.</li>
+            <li>Ask us to correct what is wrong.</li>
+            <li>Ask us to delete it. Some records must be kept where the law requires.</li>
+            <li>Ask us to stop promotional messages.</li>
+          </ul>
+          <p>Write to us using the contact details below. We may need to confirm who you are first.</p>
+        </> },
+        { id: 'changes', title: 'Changes to this policy', body: <p>We may update this policy when our services or the law change. The version on this page applies from the date shown at the top.</p> },
+      ]}
+    />
   );
 }

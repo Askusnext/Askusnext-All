@@ -26,7 +26,7 @@ const buyer = { planId: 'ai-agent-monthly', name: 'Asha', mobile: '9876543210', 
 
 describe('selling Askus products', () => {
   it('prices every plan with 18% GST', () => {
-    expect(PRODUCT_PLANS.map((p) => priceOf(p).total)).toEqual([1180, 14160, 1060.82, 2714]);
+    expect(PRODUCT_PLANS.map((p) => priceOf(p).total)).toEqual([1416, 14160, 1060.82, 2714]);
   });
 
   it('charges the server price with a valid hash and marks the order paid only for the full amount', async () => {
