@@ -62,3 +62,11 @@ export function addonProblem(r: Pick<QuoteRow, 'odPremium' | 'tpPremium' | 'addo
   }
   return null;
 }
+
+export interface UpiPayee { id: string; name: string }
+
+/** Opens the customer's UPI app (GPay, PhonePe...) with the amount filled in. Only phones can follow it. */
+export function upiLink(payee: UpiPayee, amount: number, note: string) {
+  const q = { pa: payee.id, pn: payee.name, am: amount.toFixed(2), cu: 'INR', tn: note.slice(0, 80) };
+  return `upi://pay?${Object.entries(q).map(([k, v]) => `${k}=${encodeURIComponent(v).replace(/%40/g, '@')}`).join('&')}`;
+}

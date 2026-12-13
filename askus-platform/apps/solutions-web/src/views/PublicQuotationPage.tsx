@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { Alert, Spin } from 'antd';
 import QuotationLetterpad from '../components/QuotationLetterpad';
 import { publicQuotation } from '../api/quotationLink';
@@ -7,6 +7,10 @@ import { publicQuotation } from '../api/quotationLink';
 /** What a customer sees from the link sent to them. No sign-in and no staff navigation. */
 export default function PublicQuotationPage() {
   const { token = '' } = useParams();
+  // Set when the customer tapped one company in the PDF.
+  const [query] = useSearchParams();
+  const wanted = query.get('open');
+  const initialOpen = wanted && /^\d+$/.test(wanted) ? Number(wanted) : undefined;
   const [data, setData] = useState<Awaited<ReturnType<typeof publicQuotation>> | null>(null);
   const [error, setError] = useState('');
 
@@ -20,7 +24,7 @@ export default function PublicQuotationPage() {
       {!data && !error && <Spin style={{ display: 'block', margin: '80px auto' }} />}
       {data && (
         <>
-          <QuotationLetterpad data={data} />
+          <QuotationLetterpad data={data} initialOpen={initialOpen} />
           {data.pdfUrl && <p style={{ textAlign: 'center', marginTop: 16 }}><a href={data.pdfUrl}>Download as PDF</a></p>}
         </>
       )}

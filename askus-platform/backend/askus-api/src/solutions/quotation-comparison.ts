@@ -1,4 +1,5 @@
 import { COLORS, factsGrid, letterheadPdf, rupee, titlePill } from './letterhead-pdf';
+import { renderCustomerQuotePdf } from './quotation-customer-pdf';
 
 /** An add-on cover. Its amount is part of that side's premium (before GST), listed so the customer can see it. */
 export interface QuoteAddon {
@@ -60,6 +61,7 @@ export interface QuotationContext {
   makeModel: string;
   expiryDate?: string | null;
   registrationDate?: string | null;
+  fuelType?: string | null;
 }
 
 const money = (n?: number) => (n != null ? rupee(n) : '—');
@@ -141,8 +143,8 @@ const ASKUS_COLS: Col[] = [
 const fmtDate = (d?: string | null) => (d ? new Date(d).toLocaleDateString('en-GB').replace(/\//g, '-') : '—');
 
 /** The quotation grid with everything behind each quote (commission, our margin, grid points): Askus only. */
-export function renderQuotationComparisonPdf(ctx: QuotationContext, data: QuotationComparisonData, opts: { customerCopy?: boolean } = {}): Promise<Buffer> {
-  if (opts.customerCopy) return renderCustomerQuotePdf(ctx, data);
+export function renderQuotationComparisonPdf(ctx: QuotationContext, data: QuotationComparisonData, opts: { customerCopy?: boolean; webUrl?: string | null } = {}): Promise<Buffer> {
+  if (opts.customerCopy) return renderCustomerQuotePdf(ctx, data, QUOTE_GST_PERCENT, opts.webUrl);
   const { teal, ink, muted, line, panel } = COLORS;
   const { doc, pageW, top, margin: M, finish } = letterheadPdf(true);
   const contentW = pageW - M * 2;
@@ -186,115 +188,6 @@ export function renderQuotationComparisonPdf(ctx: QuotationContext, data: Quotat
   doc.font('Helvetica').fontSize(7.5).fillColor(muted).text(
     `Total Premium = OD + TP + GST @ ${QUOTE_GST_PERCENT}%. This is a quotation only, not a policy. Final premium and terms are as per the insurer at the time of issue.`,
     M, y, { width: contentW, align: 'center' },
-  );
-  return finish();
-}
-
-/**
- * The quotation sent to the customer: every insurer already "expanded", as staff see it in the app. Each gets a bar
- * with its name, then OD and TP side by side (premium, GST, total) and the total premium, our discount and what the
- * customer pays. Cover type and IDV, when every insurer has the same, are stated once at the top. Booked-via, OD
- * discount, grid points, commission and our margin never appear.
- */
-function renderCustomerQuotePdf(ctx: QuotationContext, data: QuotationComparisonData): Promise<Buffer> {
-  const { navy, navyDeep, teal, ink, muted, line, panelStrong, negative } = COLORS;
-  const { doc, pageW, top, bottom, margin: M, finish, addPage } = letterheadPdf(true);
-  const contentW = pageW - M * 2;
-  let y = titlePill(doc, 'MOTOR INSURANCE QUOTATION', top + 12) + 12;
-  let pageBottom = bottom;
-
-  const same = <T,>(v: (r: QuoteRow) => T) => {
-    const vals = data.rows.map(v);
-    return vals.length && vals.every((x) => x === vals[0]) ? vals[0] : undefined;
-  };
-  const cover = same((r) => (r.policyType ?? '').trim() || undefined);
-  const idv = same((r) => r.idv);
-
-  const third = contentW / 3;
-  y = factsGrid(doc, M, y, [third * 0.38, third * 0.62, third * 0.38, third * 0.62, third * 0.38, third * 0.62], [
-    ['Customer', ctx.customerName || '—', 'Vehicle No.', ctx.vehicleRegNo || '—', 'Quote Date', data.quoteDate || fmtDate(new Date().toISOString())],
-    ['Make / Model', ctx.makeModel || '—', 'Reg. Date', fmtDate(ctx.registrationDate), 'Policy Expiry', fmtDate(ctx.expiryDate)],
-    ['Cover Type', cover ?? 'See each quote', 'IDV', idv != null ? rupee(idv) : 'See each quote', 'Quotes', String(data.rows.length)],
-  ], 20) + 12;
-
-  const barH = 22;
-  const lineH = 15;
-  const boxHeadH = 16;
-  const gap = 12;
-  const boxW = (contentW - gap * 2) / 3;
-
-  const box = (x: number, by: number, boxH: number, title: string, rows: [string, string, boolean?][], color = teal) => {
-    doc.lineWidth(0.6).rect(x, by, boxW, boxH).strokeColor(line).stroke();
-    doc.rect(x, by, boxW, boxHeadH).fill(color);
-    doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#fff').text(title, x, by + 4, { width: boxW, align: 'center' });
-    rows.forEach(([label, value, strong], i) => {
-      const ry = by + boxHeadH + i * lineH;
-      if (strong) doc.rect(x, ry, boxW, lineH).fill(panelStrong);
-      const isDiscount = value.startsWith('- ');
-      doc.font(strong ? 'Helvetica-Bold' : 'Helvetica').fontSize(8.5).fillColor(strong ? navy : ink)
-        .text(label, x + 8, ry + 4, { width: boxW * 0.6, lineBreak: false });
-      doc.fillColor(isDiscount ? negative : strong ? navy : ink)
-        .text(value, x + 8, ry + 4, { width: boxW - 16, align: 'right', lineBreak: false });
-    });
-  };
-
-  data.rows.forEach((r, i) => {
-    // A side lists its plain premium, each add-on, GST and the total; the block is as tall as the longer side.
-    const odSide = splitAddons(r, 'OD');
-    const tpSide = splitAddons(r, 'TP');
-    const boxH = boxHeadH + lineH * (3 + Math.max(odSide.addons.length, tpSide.addons.length));
-    const blockH = barH + 6 + boxH + 12;
-    if (y + blockH > pageBottom - 4) {
-      const page = addPage(true);
-      y = page.top + 14;
-      pageBottom = page.bottom;
-    }
-    // ── Insurer bar ──
-    doc.roundedRect(M, y, contentW, barH, 5).fill(navyDeep);
-    doc.font('Helvetica-Bold').fontSize(10).fillColor('#fff').text(`${i + 1}.  ${(r.insurer || '—').toUpperCase()}`, M + 12, y + 6.5, { lineBreak: false });
-    // The space between the name and "You Pay" carries the figures a customer compares first.
-    const extra = [
-      cover ? null : r.policyType?.trim() || null,
-      r.idv != null ? `IDV ${rupee(r.idv)}` : null,
-      r.policyAmount != null ? `Total Premium ${rupee(r.policyAmount)}` : null,
-      r.offer ? `Offer ${rupee(r.offer)}` : null,
-    ].filter(Boolean).join('   •   ');
-    // Kept clear of the name on the left, however long, and of "You Pay" on the right.
-    if (extra) {
-      doc.font('Helvetica-Bold').fontSize(10);
-      const from = Math.max(M + 150, M + 12 + doc.widthOfString(`${i + 1}.  ${(r.insurer || '—').toUpperCase()}`) + 14);
-      doc.font('Helvetica').fontSize(8.5).text(extra, from, y + 7, { width: M + contentW - 125 - from, align: 'center', lineBreak: false, ellipsis: true });
-    }
-    if (r.payable != null) {
-      doc.font('Helvetica-Bold').fontSize(10).text(`You Pay ${rupee(r.payable)}`, M + 12, y + 6.5, { width: contentW - 24, align: 'right', lineBreak: false });
-    }
-    y += barH + 6;
-
-    // ── OD | TP | totals ──
-    const od = r.odPremium ?? 0;
-    const tp = r.tpPremium ?? 0;
-    const p = quotePremium(r);
-    const odGst = Math.round((od * QUOTE_GST_PERCENT) / 100);
-    const tpGst = (p?.gst ?? 0) - odGst; // the two sides add up to exactly the GST on the whole premium
-    const lines = (s: ReturnType<typeof splitAddons>, gstOn: number): [string, string, boolean?][] => [
-      ['Premium', rupee(s.basic)],
-      ...s.addons.map((a): [string, string] => [a.label, rupee(a.amount)]),
-      [`GST @ ${QUOTE_GST_PERCENT}%`, rupee(gstOn)],
-      ['Total incl. GST', rupee(s.total + gstOn), true],
-    ];
-    box(M, y, boxH, 'OWN DAMAGE (OD)', lines(odSide, odGst));
-    box(M + boxW + gap, y, boxH, 'THIRD PARTY (TP)', lines(tpSide, tpGst));
-    box(M + (boxW + gap) * 2, y, boxH, 'YOUR PREMIUM', [
-      ['Total premium (incl. GST)', money(r.policyAmount)],
-      ['Customer discount', r.offer ? `- ${rupee(r.offer)}` : rupee(0)],
-      ['You pay', money(r.payable), true],
-    ], '#166534');
-    y += boxH + 12;
-  });
-
-  doc.font('Helvetica').fontSize(7.5).fillColor(muted).text(
-    `Total premium = OD + TP + GST @ ${QUOTE_GST_PERCENT}%. This is a quotation only, not a policy. Final premium and terms are as per the insurer at the time of issue.`,
-    M, Math.min(y, pageBottom - 14), { width: contentW, align: 'center' },
   );
   return finish();
 }

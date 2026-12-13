@@ -9,6 +9,20 @@ export function makeQuoteToken(secret: string, ticketId: string, expiresAt: numb
   return `${data}.${sign(secret, data)}`;
 }
 
+/** The website's own address, for links written into documents. Null when none is configured. */
+export function webOrigin(env: { PUBLIC_WEB_URL?: string; CORS_ORIGINS?: string }) {
+  const listed = (env.CORS_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  const url = env.PUBLIC_WEB_URL?.trim() || listed.find((s) => s.startsWith('https://')) || listed[0];
+  return url ? url.replace(/\/+$/, '') : null;
+}
+
+/** Askus's UPI address, shown to customers so they can pay. Null until UPI_PAYEE_ID is set (or if it is not one). */
+export function upiPayee(env: { UPI_PAYEE_ID?: string; UPI_PAYEE_NAME?: string }) {
+  const id = env.UPI_PAYEE_ID?.trim();
+  if (!id || !/^[\w.-]+@[\w.-]+$/.test(id)) return null;
+  return { id, name: env.UPI_PAYEE_NAME?.trim() || 'Askus Next Global Solutions' };
+}
+
 /** The work item a token is for; null when it is forged or out of date. */
 export function readQuoteToken(secret: string, token: string, now = Date.now()): string | null {
   const [id, exp, sig] = token.split('.');

@@ -93,8 +93,10 @@
 .ql-item.is-open .ql-head { background: var(--panel-strong); }
 .ql-sign { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--teal); color: #fff; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
 .ql-name { flex: 1; min-width: 0; font-weight: 700; color: var(--navy); text-transform: capitalize; }
-.ql-name small, .ql-price small { display: block; font-size: 11px; font-weight: 500; color: var(--muted); }
-.ql-price { flex: none; text-align: right; font-size: 16px; font-weight: 800; color: #166534; }
+.ql-name small, .ql-figures small { display: block; font-size: 11px; font-weight: 500; color: var(--muted); }
+.ql-figures { display: flex; align-items: flex-end; gap: 22px; text-align: right; font-size: 14px; font-weight: 700; color: var(--navy); white-space: nowrap; }
+.ql-off { color: #b42318; }
+.ql-price { font-size: 16px; font-weight: 800; color: #166534; }
 .ql-body { padding: 12px; }
 .ql-note { font-size: 12.5px; color: var(--muted); }
 .ql-totals { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
@@ -105,4 +107,14 @@
   .pi-card .pi-tables { flex-direction: column; }
   .ql-facts { grid-template-columns: minmax(0, 1fr); }
   .pi-card .pi-body { padding-left: 12px; padding-right: 12px; }
+  /* No room beside the name on a phone: the three figures take their own line under it. */
+  .ql-head { flex-wrap: wrap; }
+  .ql-figures { flex: 1 0 100%; justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px dashed var(--line); font-size: 13px; }
+  .ql-figures small { font-size: 10px; }
+  .ql-figures > span:first-child { text-align: left; }
 }
+
+.ql-paybtn, .ql-paybtn:visited { display: block; margin: 0 12px 12px; padding: 11px; border-radius: 10px; background: #166534; color: #fff; font-weight: 700; text-align: center; text-decoration: none; }
+.ql-paybtn:hover { background: #14532d; color: #fff; }
+.ql-item.is-open .ql-paybtn { margin-top: 12px; margin-bottom: 0; }
+.ql-upi { margin: 4px 0 10px; font-size: 12px; text-align: center; color: var(--muted); }

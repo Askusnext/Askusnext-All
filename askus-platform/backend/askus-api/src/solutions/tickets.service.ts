@@ -19,7 +19,7 @@ import { TicketAccessService, isAdminOrSuper } from './ticket-access.service';
 import { TicketComment, TicketHistory } from './ticketing.entities';
 import { computePremiumIntimationTotals, renderPremiumIntimationPdf, type PremiumIntimationData } from './premium-intimation';
 import { addonProblem, renderQuotationComparisonPdf, marginProblem, withQuoteCalculations, type QuotationComparisonData } from './quotation-comparison';
-import { customerQuotation, makeQuoteToken, readQuoteToken } from './quotation-link';
+import { customerQuotation, makeQuoteToken, readQuoteToken, upiPayee, webOrigin } from './quotation-link';
 
 // Fields a client may set; id, ticketNumber, documents, history and timestamps are server-owned.
 const WRITABLE_FIELDS = [
@@ -50,6 +50,7 @@ const FILE_TYPES: Record<string, string> = {
 /** Documents a customer may be sent a link to, and how long that link works (7 days is the most R2 allows). */
 const CUSTOMER_SHAREABLE: ITicketDocument['type'][] = ['QuotationCustomer', 'PremiumIntimationCustomer'];
 const CUSTOMER_LINK_DAYS = 7;
+const PDF_LINK_DAYS = 30;
 const DRAFT_TTL_MS = 48 * 60 * 60_000;
 /** Set on a draft being finalized, besides the fields a form writes; never worth a line in the history timeline. */
 const SILENT_FIELDS = new Set(['isDraft', 'draftExpiresAt', 'draftFormData', 'customerId', 'vehicleId']);
@@ -568,10 +569,14 @@ export class TicketsService {
       makeModel: ticket.vehicleName ?? '',
       expiryDate: ticket.policy?.expiryDate || null,
       registrationDate: details?.registrationDate ?? null,
+      fuelType: details?.fuelType ?? null,
     };
     // One save makes both: Askus's copy (commission, margin, grid) and the customer's (OD / TP / GST per insurer).
     const pdf = await renderQuotationComparisonPdf(ctx, data);
-    const customerPdf = await renderQuotationComparisonPdf(ctx, data, { customerCopy: true });
+    // A PDF is kept and reopened, so the link inside it lasts longer than a sent one.
+    const origin = webOrigin(process.env);
+    const webUrl = origin && process.env.JWT_SECRET ? `${origin}/q/${makeQuoteToken(process.env.JWT_SECRET, ticket.id, Date.now() + PDF_LINK_DAYS * 24 * 60 * 60_000)}` : null;
+    const customerPdf = await renderQuotationComparisonPdf(ctx, data, { customerCopy: true, webUrl });
     ticket.quotationComparison = data as unknown as Record<string, unknown>;
     const documentId = await this.storeGeneratedPdf(ticket, 'QuotationComparison', 'quotation-comparison', 'Insurance Quotation (Askus)', pdf, user);
     const customerDocumentId = await this.storeGeneratedPdf(ticket, 'QuotationCustomer', 'quotation-customer', 'Insurance Quotation', customerPdf, user);
@@ -704,6 +709,8 @@ export class TicketsService {
         registrationDate: details?.registrationDate ?? null,
         fuelType: details?.fuelType ?? null,
       }, data),
+      reference: ticket.ticketNumber,
+      upi: upiPayee(process.env),
       pdfUrl: pdf?.storageKey && this.storage.configured ? this.storage.signDownload(pdf.storageKey, pdf.fileName, 3600) : null,
     };
   }

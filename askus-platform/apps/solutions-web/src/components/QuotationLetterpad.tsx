@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import './PremiumIntimationDoc.css';
-import { QUOTE_GST_PERCENT, quotePremium, splitAddons } from '../lib/quotes';
+import { QUOTE_GST_PERCENT, quotePremium, splitAddons, upiLink, type UpiPayee } from '../lib/quotes';
 import type { QuoteRow } from '../types';
 
 const inr = (n?: number | null) => (n == null ? '—' : `₹${Math.round(n).toLocaleString('en-IN')}`);
@@ -16,6 +16,9 @@ export interface LetterpadData {
   quoteDate?: string | null;
   ccGvw?: string | null;
   rows: QuoteRow[];
+  /** Present on the customer's page once Askus's UPI address is set up. */
+  upi?: UpiPayee | null;
+  reference?: string | null;
 }
 
 /** One insurer's OD and TP with their add-ons, then the totals. */
@@ -59,8 +62,11 @@ function Breakdown({ r }: { r: QuoteRow }) {
 }
 
 /** The Askus letterhead with every insurer's quotation; each one opens and closes. Customer figures only. */
-export default function QuotationLetterpad({ data }: { data: LetterpadData }) {
-  const [open, setOpen] = useState<Set<number>>(new Set());
+export default function QuotationLetterpad({ data, initialOpen }: { data: LetterpadData; initialOpen?: number }) {
+  const [open, setOpen] = useState<Set<number>>(() => new Set(initialOpen != null && data.rows[initialOpen] ? [initialOpen] : []));
+  // Bring the tapped company into view once, not again on every later tap.
+  const wanted = useRef<HTMLElement>(null);
+  useEffect(() => { wanted.current?.scrollIntoView?.({ block: 'start' }); }, []);
   const allOpen = open.size === data.rows.length;
   const toggle = (i: number) => setOpen((s) => { const n = new Set(s); if (!n.delete(i)) n.add(i); return n; });
 
@@ -115,16 +121,31 @@ export default function QuotationLetterpad({ data }: { data: LetterpadData }) {
           const shown = open.has(i);
           const extra = [cover ? null : r.policyType, idv != null || r.idv == null ? null : `IDV ${inr(r.idv)}`].filter(Boolean).join(' • ');
           return (
-            <section key={`${r.insurer}${i}`} className={`ql-item${shown ? ' is-open' : ''}`}>
+            <section key={`${r.insurer}${i}`} ref={i === initialOpen ? wanted : undefined} className={`ql-item${shown ? ' is-open' : ''}`}>
               <button type="button" className="ql-head" aria-expanded={shown} onClick={() => toggle(i)}>
                 <span className="ql-sign" aria-hidden>{shown ? '−' : '+'}</span>
                 <span className="ql-name">{r.insurer}{extra && <small>{extra}</small>}</span>
-                <span className="ql-price"><small>You pay</small>{inr(r.payable ?? r.policyAmount)}</span>
+                <span className="ql-figures">
+                  {r.policyAmount != null && <span><small>Total premium (incl. GST)</small>{inr(r.policyAmount)}</span>}
+                  {!!r.offer && <span className="ql-off"><small>Discount</small>– {inr(r.offer)}</span>}
+                  <span className="ql-price"><small>You pay</small>{inr(r.payable ?? r.policyAmount)}</span>
+                </span>
               </button>
+              {data.upi && (r.payable ?? r.policyAmount ?? 0) > 0 && (
+                <a className="ql-paybtn" href={upiLink(data.upi, r.payable ?? r.policyAmount!, `${data.reference ?? data.vehicleRegNo} ${r.insurer}`)}>
+                  Pay {inr(r.payable ?? r.policyAmount)} by UPI
+                </a>
+              )}
               {shown && <div className="ql-body"><Breakdown r={r} /></div>}
             </section>
           );
         })}
+
+        {data.upi && (
+          <div className="ql-upi">
+            On a computer, pay from your phone to UPI ID <b>{data.upi.id}</b> ({data.upi.name}).
+          </div>
+        )}
 
         <div className="pi-disclaimer">
           This is a quotation only, not a policy certificate. Final premium and terms are as per the insurer at the time of issue.
