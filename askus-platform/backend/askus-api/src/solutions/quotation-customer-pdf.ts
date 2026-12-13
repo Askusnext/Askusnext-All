@@ -1,6 +1,6 @@
 import PDFDocument from 'pdfkit';
 import { join } from 'path';
-import { COLORS, rupee } from './letterhead-pdf';
+import { COLORS } from './letterhead-pdf';
 import type { QuotationComparisonData, QuotationContext, QuoteRow } from './quotation-comparison';
 
 /**
@@ -19,20 +19,38 @@ const fmtDate = (d?: string | null) => (d ? new Date(d).toLocaleDateString('en-G
 const titleCase = (s: string) => s.replace(/(^|\s)([a-z])/g, (_, a, b) => a + b.toUpperCase());
 const payable = (r: QuoteRow) => r.payable ?? r.policyAmount;
 
-/** OD and TP with their GST, which add up to the GST on the whole premium, plus any add-ons by name. */
-function detail(r: QuoteRow, gstPercent: number) {
-  const od = r.odPremium ?? 0;
-  const tp = r.tpPremium ?? 0;
-  const odGst = Math.round((od * gstPercent) / 100);
-  const tpGst = Math.round(((od + tp) * gstPercent) / 100) - odGst;
-  return [
-    r.odPremium != null || r.tpPremium != null ? `OD ${rupee(od + odGst)}   •   TP ${rupee(tp + tpGst)} (incl. GST)` : null,
-    r.addons?.length ? `Add-ons: ${r.addons.map((a) => `${a.label} ${rupee(a.amount)}`).join(', ')}` : null,
-  ].filter(Boolean).join('   •   ');
+const digits = (n: number) => Math.round(n).toLocaleString('en-IN');
+
+/** How wide `money` will draw: an optional sign, the rupee sign and the digits. */
+function moneyWidth(doc: PDFKit.PDFDocument, n: number, size: number, sign = '') {
+  doc.font(BOLD).fontSize(size);
+  return (sign ? doc.widthOfString(`${sign} `) : 0) + size * 0.68 + doc.widthOfString(digits(n));
 }
 
-export function renderCustomerQuotePdf(ctx: QuotationContext, data: QuotationComparisonData, gstPercent: number, webUrl?: string | null): Promise<Buffer> {
-  const { navy, teal, ink, muted, line, panelStrong, negative } = COLORS;
+/**
+ * An amount ending at `right`, written as on the web page. The PDF's built-in fonts have no ₹, so the sign is drawn:
+ * two bars, the bowl and the stroke to the lower right.
+ */
+function money(doc: PDFKit.PDFDocument, n: number, right: number, y: number, size: number, color: string, sign = '') {
+  let x = right - moneyWidth(doc, n, size, sign);
+  if (sign) {
+    doc.fillColor(color).text(sign, x, y, { lineBreak: false });
+    x += doc.widthOfString(`${sign} `);
+  }
+  const w = size * 0.52;
+  const top = y + size * 0.04;
+  const h = size * 0.7;
+  doc.save().lineWidth(size * 0.11).strokeColor(color).lineCap('butt').lineJoin('miter')
+    .moveTo(x, top).lineTo(x + w, top).stroke()
+    .moveTo(x, top + h * 0.27).lineTo(x + w, top + h * 0.27).stroke()
+    .moveTo(x + w * 0.2, top).bezierCurveTo(x + w * 0.95, top, x + w * 0.95, top + h * 0.54, x + w * 0.2, top + h * 0.54)
+    .lineTo(x, top + h * 0.54).lineTo(x + w * 0.72, top + h).stroke()
+    .restore();
+  doc.font(BOLD).fontSize(size).fillColor(color).text(digits(n), x + size * 0.68, y, { lineBreak: false });
+}
+
+export function renderCustomerQuotePdf(ctx: QuotationContext, data: QuotationComparisonData, webUrl?: string | null): Promise<Buffer> {
+  const { navy, teal, ink, muted, line, negative } = COLORS;
   const green = '#166534';
   const doc = new PDFDocument({ size: 'A4', margin: 0 });
   const chunks: Buffer[] = [];
@@ -95,7 +113,7 @@ export function renderCustomerQuotePdf(ctx: QuotationContext, data: QuotationCom
   const idv = same((r) => r.idv);
   const facts: [string, string][] = [
     ['Insured Name', ctx.customerName || '—'], ['Make / Model', ctx.makeModel || '—'],
-    ['Policy Type', cover ?? 'See each company'], ['IDV', idv != null ? rupee(idv) : 'See each company'],
+    ['Policy Type', cover ?? 'See each company'], ['IDV', idv != null ? '' : 'See each company'],
     ['Fuel Type', ctx.fuelType || '—'], ['SC / CC / GVW', data.ccGvw || '—'],
     ['Previous Expiry', fmtDate(ctx.expiryDate)], ['Quote Date', data.quoteDate || fmtDate(new Date().toISOString())],
   ];
@@ -103,26 +121,24 @@ export function renderCustomerQuotePdf(ctx: QuotationContext, data: QuotationCom
   facts.forEach(([label, value], i) => {
     const x = x0 + (i % 2) * (half + 16);
     const fy = y + Math.floor(i / 2) * 19;
-    text(label, x, fy + 5, { width: half * 0.4, color: muted });
+    text(label, x, fy + 5, { width: half * 0.4 });
     text(value, x + half * 0.4, fy + 5, { width: half * 0.6, align: 'right' });
+    if (label === 'IDV' && idv != null) money(doc, idv, x + half, fy + 5, 8.5, ink);
     doc.lineWidth(0.5).strokeColor(line).moveTo(x, fy + 18).lineTo(x + half, fy + 18).stroke();
   });
   y += 4 * 19 + 10;
 
-  text(`${data.rows.length} quotation${data.rows.length === 1 ? '' : 's'}.${webUrl ? ' Tap a company to open it online and pay.' : ''}`, x0, y, { width: w, color: muted });
+  text(`${data.rows.length} quotation${data.rows.length === 1 ? '' : 's'}.${webUrl ? ' Tap a company to see the details.' : ''}`, x0, y, { width: w });
   if (webUrl) doc.link(x0, y - 2, w, 14, webUrl);
   y += 16;
 
-  // ── One line per insurer ──
-  const gap = 6;
+  // ── One line per insurer, as on the web page ──
+  const cardH = 42;
+  const gap = 7;
   const disclaimerH = 20;
   const fullFooter = (frameW - 2) * FOOTER_RATIO;
   const smallFooter = 80;
   data.rows.forEach((r, i) => {
-    // Many add-ons wrap onto further lines rather than being cut off, and the line grows with them.
-    const more = detail(r, gstPercent);
-    doc.font(BOLD).fontSize(7.2);
-    const cardH = 43 + Math.max(9, doc.heightOfString(more, { width: w - 20 }));
     // The footer gives up height before a line is pushed to a second page.
     if (y + cardH > frameBottom - smallFooter - disclaimerH) {
       closePage(smallFooter);
@@ -130,31 +146,30 @@ export function renderCustomerQuotePdf(ctx: QuotationContext, data: QuotationCom
       y = openPage();
     }
     doc.lineWidth(0.7).roundedRect(x0, y, w, cardH, 8).strokeColor(line).stroke();
-    doc.circle(x0 + 16, y + 18, 7.5).fill(teal);
-    doc.lineWidth(1.4).strokeColor('#fff').moveTo(x0 + 12.5, y + 18).lineTo(x0 + 19.5, y + 18).stroke()
-      .moveTo(x0 + 16, y + 14.5).lineTo(x0 + 16, y + 21.5).stroke();
-    const own = cover ? null : r.policyType?.trim() || null;
-    // The four figures take the right side; a long company name is set smaller so that it still shows in full.
-    const nameW = w - 30 - 316;
+    const mid = y + cardH / 2;
+    doc.circle(x0 + 18, mid, 8).fill(teal);
+    doc.lineWidth(1.4).strokeColor('#fff').moveTo(x0 + 14, mid).lineTo(x0 + 22, mid).stroke().moveTo(x0 + 18, mid - 4).lineTo(x0 + 18, mid + 4).stroke();
+
+    // Cover type and IDV sit under the name only when the insurers differ, as on the web page.
+    const own = [cover ? null : r.policyType?.trim(), idv != null || r.idv == null ? null : `IDV ${digits(r.idv)}`].filter(Boolean).join('  •  ');
+    const nameW = w - 34 - 258;
     const name = titleCase(r.insurer || '—');
-    let size = 10;
+    let size = 10.5;
     doc.font(BOLD).fontSize(size);
     while (size > 7 && doc.widthOfString(name) > nameW) doc.fontSize((size -= 0.5));
-    text(name, x0 + 30, y + (own ? 8 : 13), { width: nameW, size, color: navy });
-    if (own) text(own, x0 + 30, y + 22, { width: nameW, size: 7.5, color: muted });
+    text(name, x0 + 34, mid - (own ? 11 : 5), { width: nameW, size, color: navy });
+    if (own) text(own, x0 + 34, mid + 4, { width: nameW, size: 7.5, color: muted });
 
-    const figure = (label: string, value: string, right: number, width: number, color: string, size: number) => {
-      text(label, right - width, y + 7, { width, size: 6.5, color: muted, align: 'right' });
-      text(value, right - width, y + 17, { width, size, color, align: 'right' });
+    const figure = (label: string, value: number, right: number, color: string, big: number, sign = '') => {
+      text(label, right - 100, y + 8, { width: 100, size: 7, align: 'right' });
+      money(doc, value, right, y + 21, big, color, sign);
     };
-    const right = x0 + w - 10;
-    figure('You pay', payable(r) != null ? rupee(payable(r) as number) : '—', right, 78, green, 11.5);
-    if (r.offer) figure('Discount', `- ${rupee(r.offer)}`, right - 82, 60, negative, 9);
-    if (r.policyAmount != null) figure('Total premium (incl. GST)', rupee(r.policyAmount), right - 148, 96, navy, 9);
-    if (r.idv != null) figure('IDV', rupee(r.idv), right - 250, 66, navy, 9);
-
-    doc.rect(x0 + 1, y + 34, w - 2, 0.6).fill(panelStrong);
-    doc.font(BOLD).fontSize(7.2).fillColor(muted).text(more, x0 + 10, y + 40, { width: w - 20 });
+    const right = x0 + w - 12;
+    const pays = payable(r);
+    if (pays != null) figure('You pay', pays, right, green, 12);
+    else text('—', right - 40, mid - 5, { width: 40, align: 'right' });
+    if (r.offer) figure('Discount', r.offer, right - 76, negative, 10, '–');
+    if (r.policyAmount != null) figure('Total premium (incl. GST)', r.policyAmount, right - 150, navy, 10);
     if (webUrl) doc.link(x0, y, w, cardH, `${webUrl}?open=${i}`);
     y += cardH + gap;
   });

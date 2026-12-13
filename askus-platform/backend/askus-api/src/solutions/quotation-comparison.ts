@@ -144,7 +144,7 @@ const fmtDate = (d?: string | null) => (d ? new Date(d).toLocaleDateString('en-G
 
 /** The quotation grid with everything behind each quote (commission, our margin, grid points): Askus only. */
 export function renderQuotationComparisonPdf(ctx: QuotationContext, data: QuotationComparisonData, opts: { customerCopy?: boolean; webUrl?: string | null } = {}): Promise<Buffer> {
-  if (opts.customerCopy) return renderCustomerQuotePdf(ctx, data, QUOTE_GST_PERCENT, opts.webUrl);
+  if (opts.customerCopy) return renderCustomerQuotePdf(ctx, data, opts.webUrl);
   const { teal, ink, muted, line, panel } = COLORS;
   const { doc, pageW, top, margin: M, finish } = letterheadPdf(true);
   const contentW = pageW - M * 2;
