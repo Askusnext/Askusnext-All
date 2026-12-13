@@ -22,9 +22,29 @@ async function publicJson<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
-/** The Cashfree page for one insurer's amount. */
+export type PaymentStart = { url?: string; form?: { action: string; fields: Record<string, string> } };
+
+/** Where to pay one insurer's amount. */
 export const startPayment = (token: string, row: number) =>
-  publicJson<{ url: string }>(`${encodeURIComponent(token)}/pay`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ row }) });
+  publicJson<PaymentStart>(`${encodeURIComponent(token)}/pay`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ row }) });
+
+/** Leaves for the gateway: a page to open, or (PayU) a form that has to be posted. */
+export function goToPayment(start: PaymentStart) {
+  if (start.url) { window.location.href = start.url; return; }
+  if (!start.form?.action.startsWith('https://')) throw new Error('Could not start the payment.');
+  const form = document.createElement('form');
+  form.method = 'POST';
+  form.action = start.form.action;
+  for (const [name, value] of Object.entries(start.form.fields)) {
+    const input = document.createElement('input');
+    input.type = 'hidden';
+    input.name = name;
+    input.value = value;
+    form.appendChild(input);
+  }
+  document.body.appendChild(form);
+  form.submit();
+}
 
 export const paymentStatus = (token: string, linkId: string) =>
   publicJson<{ paid: boolean; amount?: number; insurer?: string }>(`${encodeURIComponent(token)}/payment/${encodeURIComponent(linkId)}`);

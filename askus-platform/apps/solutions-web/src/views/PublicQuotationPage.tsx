@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { Alert, Spin } from 'antd';
 import QuotationLetterpad from '../components/QuotationLetterpad';
-import { paymentStatus, publicQuotation, startPayment } from '../api/quotationLink';
+import { goToPayment, paymentStatus, publicQuotation, startPayment } from '../api/quotationLink';
 
 /** What a customer sees from the link sent to them. No sign-in and no staff navigation. */
 export default function PublicQuotationPage() {
@@ -25,7 +25,7 @@ export default function PublicQuotationPage() {
   const pay = (row: number) => {
     setPayError('');
     return startPayment(token, row)
-      .then(({ url }) => { window.location.href = url; })
+      .then(goToPayment)
       .catch((e) => { setPayError(e instanceof Error ? e.message : 'Could not start the payment.'); throw e; });
   };
 

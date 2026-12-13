@@ -1,8 +1,8 @@
-import { Body, Controller, Get, Header, HttpCode, Param, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Param, Post, Query, Req, Res } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { IsInt, Max, Min } from 'class-validator';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { webOrigin } from './quotation-link';
 import { QuotationPaymentService } from './quotation-payment.service';
 import { TicketsService } from './tickets.service';
@@ -57,5 +57,19 @@ export class CashfreeWebhookController {
     const linkId = String(body?.data?.link_id ?? body?.link_id ?? '');
     if (linkId) await this.payments.confirm(linkId);
     return { ok: true };
+  }
+
+  /**
+   * Where PayU posts the result, both from the customer's browser (then sent back to their quotation) and from its
+   * webhook. Nothing is recorded unless PayU's signature is right and PayU confirms the money.
+   */
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @Post('payu')
+  async payu(@Body() body: Record<string, unknown>, @Query('return') token: string | undefined, @Res() res: Response) {
+    const txnid = await this.payments.payuResult(body ?? {});
+    const web = webOrigin(process.env);
+    // Only a token-shaped value is followed, and only back to Askus's own site.
+    if (web && token && /^[\w-]+\.\d+\.[\w-]+$/.test(token)) return res.redirect(303, `${web}/q/${token}?paid=${encodeURIComponent(txnid ?? String(body?.txnid ?? 'unknown'))}`);
+    return res.status(200).json({ ok: true });
   }
 }

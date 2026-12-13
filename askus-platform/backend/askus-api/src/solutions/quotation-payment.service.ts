@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash } from 'crypto';
 import { Repository } from 'typeorm';
+import { isPayuTxn, newTxnId, payuAction, payuConfig, payuText, requestHash, responseIsGenuine, verifyPayment, type PayuFields } from './payu';
 import type { QuotationComparisonData } from './quotation-comparison';
 import { readQuoteToken } from './quotation-link';
 import { Ticket } from './solutions.entities';
@@ -20,15 +21,21 @@ interface CashfreeLink {
   link_notes?: { insurer?: string };
 }
 
+const fromLink = (l: CashfreeLink) => ({ id: l.link_id, amount: Number(l.link_amount_paid ?? l.link_amount), insurer: l.link_notes?.insurer });
+
 /** The work item a payment link was made for, read from the link's own id; null for any other link. */
 export function ticketOfLink(linkId: string): string | null {
   const hex = LINK_ID.exec(linkId)?.[1];
   return hex ? `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}` : null;
 }
 
+/** Where to send the customer: a page to open (Cashfree) or a form to post (PayU). */
+export type PaymentStart = { url: string } | { form: { action: string; fields: Record<string, string> } };
+
 /**
- * Cashfree payment for a quotation. The customer taps Pay, a link for exactly that insurer's amount is made, and the
- * work item is marked paid only after asking Cashfree itself: nothing sent by a browser or a webhook is believed.
+ * Online payment for a quotation, through PayU when its keys are set and otherwise Cashfree. The amount always comes
+ * from the saved quotation, and the work item is marked paid only after asking the gateway itself: nothing sent by a
+ * browser or a webhook is believed on its own.
  */
 @Injectable()
 export class QuotationPaymentService {
@@ -62,7 +69,7 @@ export class QuotationPaymentService {
   }
 
   /** The page to send the customer to, for one insurer of their quotation. */
-  async start(token: string, row: number, webOrigin: string, apiBase: string) {
+  async start(token: string, row: number, webOrigin: string, apiBase: string): Promise<PaymentStart> {
     const ticket = await this.quoted(token);
     const quote = (ticket.quotationComparison as unknown as QuotationComparisonData | null)?.rows?.[row];
     // The amount always comes from the saved quotation, never from the request.
@@ -72,6 +79,25 @@ export class QuotationPaymentService {
     const phone = (ticket.customerMobile || '').replace(/\D/g, '').slice(-10);
     if (phone.length !== 10) throw new BadRequestException('Please contact Askus to pay: your mobile number is not on record.');
 
+    const payu = payuConfig(this.payuEnv());
+    if (payu) {
+      const fields: PayuFields = {
+        key: payu.key,
+        txnid: newTxnId(),
+        amount: amount.toFixed(2),
+        // Said plainly to the gateway and its lenders: what is being paid for.
+        productinfo: payuText(`Motor insurance premium ${quote.insurer} ${ticket.ticketNumber}`, 100),
+        firstname: payuText(ticket.customerName || 'Customer', 60),
+        email: this.config.get<string>('PAYU_RECEIPT_EMAIL')?.trim() || 'contact@askussolutions.in',
+        udf1: ticket.id,
+        udf2: String(row),
+        udf3: payuText(quote.insurer, 60),
+      };
+      // PayU posts the result here, and the customer's browser comes with it.
+      const back = `${apiBase}/public/payments/payu?return=${encodeURIComponent(token)}`;
+      return { form: { action: payuAction(payu), fields: { ...fields, phone, surl: back, furl: back, hash: requestHash(fields, payu.salt) } } };
+    }
+
     const base = `q-${ticket.id.replace(/-/g, '')}-${row}-${createHash('sha256').update(`${quote.insurer}|${amount}`).digest('hex').slice(0, 6)}`;
     // Tapping Pay again reuses the same link; a new one is made only once that has expired or been cancelled.
     for (let attempt = 0; attempt < 5; attempt++) {
@@ -80,7 +106,7 @@ export class QuotationPaymentService {
       if (found.status === 200) {
         if (found.data.link_status === 'ACTIVE') return { url: found.data.link_url };
         if (found.data.link_status === 'PAID') {
-          await this.record(ticket.id, found.data);
+          await this.record(ticket.id, fromLink(found.data), 'Cashfree');
           throw new BadRequestException('This has already been paid. Thank you.');
         }
         continue;
@@ -107,11 +133,42 @@ export class QuotationPaymentService {
     throw new BadRequestException('Could not start the payment. Please try again, or contact Askus.');
   }
 
-  /** What the customer is shown on coming back from Cashfree. */
-  async status(token: string, linkId: string) {
+  private payuEnv() {
+    const get = (k: string) => this.config.get<string>(k);
+    return { PAYU_MERCHANT_KEY: get('PAYU_MERCHANT_KEY'), PAYU_MERCHANT_SALT: get('PAYU_MERCHANT_SALT'), PAYU_ENV: get('PAYU_ENV') };
+  }
+
+  /** What the customer is shown on coming back from the gateway. */
+  async status(token: string, id: string) {
     const ticket = await this.quoted(token);
-    if (ticketOfLink(linkId) !== ticket.id) throw new NotFoundException('Payment not found.');
-    return this.confirm(linkId);
+    if (isPayuTxn(id)) return this.confirmPayu(id, ticket.id);
+    if (ticketOfLink(id) !== ticket.id) throw new NotFoundException('Payment not found.');
+    return this.confirm(id);
+  }
+
+  /**
+   * PayU's result, posted by the customer's browser or by its webhook. The signature shows it came from PayU; whether
+   * the money arrived is then asked of PayU. Returns the transaction id so the customer can be sent back to see it.
+   */
+  async payuResult(body: Record<string, unknown>) {
+    const payu = payuConfig(this.payuEnv());
+    if (!payu || !responseIsGenuine(body, payu)) return null;
+    const txnid = String(body.txnid ?? '');
+    const ticketId = String(body.udf1 ?? '');
+    if (!isPayuTxn(txnid) || !/^[0-9a-f-]{36}$/.test(ticketId)) return null;
+    await this.confirmPayu(txnid, ticketId);
+    return txnid;
+  }
+
+  private async confirmPayu(txnid: string, ticketId: string) {
+    const payu = payuConfig(this.payuEnv());
+    const found = payu ? await verifyPayment(payu, txnid) : null;
+    // udf1 is the work item this transaction was started for: another item's payment must not count here.
+    if (found?.status !== 'success' || found.udf1 !== ticketId) return { paid: false };
+    const amount = Number(found.amt);
+    if (!(amount > 0)) return { paid: false };
+    await this.record(ticketId, { id: txnid, amount, insurer: found.udf3 }, 'PayU');
+    return { paid: true, amount, insurer: found.udf3 };
   }
 
   /** Asks Cashfree about a link and records it if it has been paid. Safe to call any number of times. */
@@ -120,23 +177,24 @@ export class QuotationPaymentService {
     if (!ticketId) return { paid: false };
     const found = await this.cashfree(`/links/${linkId}`);
     if (found.status !== 200 || found.data.link_status !== 'PAID') return { paid: false };
-    await this.record(ticketId, found.data);
-    return { paid: true, amount: Number(found.data.link_amount_paid ?? found.data.link_amount), insurer: found.data.link_notes?.insurer };
+    const payment = fromLink(found.data);
+    await this.record(ticketId, payment, 'Cashfree');
+    return { paid: true, amount: payment.amount, insurer: payment.insurer };
   }
 
-  private async record(ticketId: string, link: CashfreeLink) {
+  private async record(ticketId: string, payment: { id: string; amount: number; insurer?: string }, gateway: 'Cashfree' | 'PayU') {
     // Locked, so the webhook and the returning customer cannot both write the same payment.
     await this.tickets.manager.transaction(async (m) => {
       const ticket = await m.getRepository(Ticket).findOne({ where: { id: ticketId }, lock: { mode: 'pessimistic_write' } });
-      if (!ticket || ticket.activityLog?.some((a) => a.action?.includes(link.link_id))) return;
-      const amount = Number(link.link_amount_paid ?? link.link_amount);
-      const insurer = link.link_notes?.insurer ?? 'the chosen company';
+      if (!ticket || ticket.activityLog?.some((a) => a.action?.includes(payment.id))) return;
+      const { amount } = payment;
+      const insurer = payment.insurer ?? 'the chosen company';
       const already = ticket.payment?.paymentStatus === 'Paid';
       if (!already) {
-        ticket.payment = { ...ticket.payment, amount, paymentStatus: 'Paid', paymentMode: 'Cashfree', transactionId: link.link_id, paidAt: new Date().toISOString() };
+        ticket.payment = { ...ticket.payment, amount, paymentStatus: 'Paid', paymentMode: gateway, transactionId: payment.id, paidAt: new Date().toISOString() };
       }
       const what = already ? 'ANOTHER payment (check for a duplicate)' : 'payment';
-      ticket.activityLog = [...(ticket.activityLog ?? []), logEntry(`Online ${what} of ₹${amount} for ${insurer} received (${link.link_id})`, 'Customer (Cashfree)')];
+      ticket.activityLog = [...(ticket.activityLog ?? []), logEntry(`Online ${what} of ₹${amount} for ${insurer} received (${payment.id})`, `Customer (${gateway})`)];
       await m.getRepository(Ticket).save(ticket);
     });
   }

@@ -71,3 +71,59 @@ describe('paying a quotation through Cashfree', () => {
     await expect(start(service)).rejects.toThrow(/not set up/);
   });
 });
+
+describe('paying a quotation through PayU', () => {
+  const KEY = 'mkey';
+  const SALT = 'msalt';
+  const sha = (s: string) => require('crypto').createHash('sha512').update(s).digest('hex');
+
+  /** PayU's verify_payment answers from `known`; its posted result is signed the way PayU signs it. */
+  function payu() {
+    const ctx = setup();
+    Object.assign(ctx.env, { PAYU_MERCHANT_KEY: KEY, PAYU_MERCHANT_SALT: SALT });
+    const known: Record<string, any> = {};
+    global.fetch = jest.fn(async (url: string, init: any) => {
+      expect(url).toBe('https://test.payu.in/merchant/postservice.php?form=2');
+      const id = new URLSearchParams(init.body).get('var1')!;
+      return new Response(JSON.stringify({ transaction_details: { [id]: known[id] ?? { status: 'Not Found' } } }));
+    }) as never;
+    const started = async (row = 0) => ((await ctx.service.start(token(), row, 'https://askus.example', 'https://api.example/api')) as any).form;
+    const posted = (f: Record<string, string>, status: string) => ({
+      ...f, status,
+      hash: sha([SALT, status, '', '', '', '', '', '', '', f.udf3, f.udf2, f.udf1, f.email, f.firstname, f.productinfo, f.amount, f.txnid, KEY].join('|')),
+    });
+    return { ...ctx, known, started, posted };
+  }
+
+  it('posts the saved amount with an honest description and a valid hash, never the salt', async () => {
+    const { started } = payu();
+    const { action, fields: f } = await started();
+    expect(action).toBe('https://test.payu.in/_payment');
+    expect(f.amount).toBe('9108.00');
+    expect(f.productinfo).toBe('Motor insurance premium national TKT-1');
+    expect(f.hash).toBe(sha(`${KEY}|${f.txnid}|9108.00|${f.productinfo}|C|${f.email}|${ID}|0|national||||||||${SALT}`));
+    expect(JSON.stringify(f)).not.toContain(SALT);
+    expect(f.txnid.length).toBeLessThanOrEqual(25);
+    expect(f.surl).toContain('/public/payments/payu?return=');
+  });
+
+  it('records the payment once PayU confirms it', async () => {
+    const { service, ticket, known, started, posted } = payu();
+    const { fields: f } = await started(1);
+    known[f.txnid] = { status: 'success', amt: '12803.00', udf1: ID, udf3: 'new india' };
+    expect(await service.payuResult(posted(f, 'success'))).toBe(f.txnid);
+    expect(await service.status(token(), f.txnid)).toMatchObject({ paid: true, amount: 12803 });
+    expect(ticket.payment).toMatchObject({ paymentStatus: 'Paid', paymentMode: 'PayU', transactionId: f.txnid, amount: 12803 });
+    expect(ticket.activityLog).toHaveLength(1);
+  });
+
+  it('records nothing for a forged result, or one PayU does not confirm', async () => {
+    const { service, ticket, known, started, posted } = payu();
+    const { fields: f } = await started();
+    expect(await service.payuResult({ ...posted(f, 'failure'), status: 'success' })).toBeNull();
+    await service.payuResult(posted(f, 'success')); // genuine signature, but PayU has no such payment
+    known[f.txnid] = { status: 'success', amt: '9108.00', udf1: 'another-work-item' };
+    expect(await service.status(token(), f.txnid)).toEqual({ paid: false });
+    expect(ticket.payment.paymentStatus).toBe('Pending');
+  });
+});
