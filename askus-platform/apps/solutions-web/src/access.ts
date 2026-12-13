@@ -37,6 +37,7 @@ export const NAV_ITEMS: { to: string; label: string; permission?: Permission; ad
   { to: '/chat', label: 'Team Chat', staffOnly: true },
   { to: '/documents', label: 'Documents', staffOnly: true },
   { to: '/petty-cash', label: 'Petty Cash', staffOnly: true },
+  { to: '/product-orders', label: 'Product Orders', adminOnly: true },
   { to: '/users', label: 'User Management', adminOnly: true },
 ];
 

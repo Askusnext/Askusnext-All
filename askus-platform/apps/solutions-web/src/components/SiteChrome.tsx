@@ -10,6 +10,7 @@ const navLinks = [
 	{ to: '/home', label: 'Home' },
 	{ to: '/about', label: 'About Us' },
 	{ to: '/products', label: 'Solutions' },
+	{ to: '/plans', label: 'Pricing' },
 	{ to: '/careers', label: 'Careers' },
 	{ to: '/contact', label: 'Contact' },
 ];
@@ -65,7 +66,12 @@ export default function SiteChrome({ children }: { children: ReactNode }) {
 						</div>
 						<div>
 							<h2>Company</h2>
-							<ul>{navLinks.filter((link) => link.to !== '/products').map((link) => <li key={link.to}><Link to={link.to}>{link.label}</Link></li>)}</ul>
+							<ul>
+								{navLinks.filter((link) => link.to !== '/products').map((link) => <li key={link.to}><Link to={link.to}>{link.label}</Link></li>)}
+								<li><Link to="/terms">Terms of use</Link></li>
+								<li><Link to="/privacy">Privacy policy</Link></li>
+								<li><Link to="/refund-policy">Refund and cancellation</Link></li>
+							</ul>
 						</div>
 						<div>
 							<h2>Our solutions</h2>

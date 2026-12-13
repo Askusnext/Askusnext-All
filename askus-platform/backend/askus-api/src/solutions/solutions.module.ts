@@ -1,5 +1,8 @@
 import { CashfreeWebhookController, PublicQuotationController } from './public-quotation.controller';
 import { QuotationPaymentService } from './quotation-payment.service';
+import { ProductOrder } from './product-order.entity';
+import { ProductOrdersController, PublicProductsController } from './product-orders.controller';
+import { ProductOrdersService } from './product-orders.service';
 import { LoanDetails } from './loan-details.entities';
 import { InsuranceDetails, InsuranceNominee } from './insurance-details.entities';
 import { Module } from '@nestjs/common';
@@ -59,7 +62,7 @@ import { UsersService } from './users.service';
     ActivityHeartbeat, ActivitySession, DailySummary, DeviceToken, AgentPairingCode, MonitoringConsent, MonitoringSetting,
     CalendarConnection, Meeting, MeetingAttendee, ActivityFeedItem, TeamMember, TicketHistory, TicketComment, InsuranceDetails, InsuranceNominee, LoanDetails,
     Lead, LeadEvent, LeadDocument, LeadNotification, CommissionRule,
-    StaffAssignmentAudit, PresenceConsent, PresenceSession, PresenceCurrent, PresenceTransition])],
+    StaffAssignmentAudit, PresenceConsent, PresenceSession, PresenceCurrent, PresenceTransition, ProductOrder])],
   controllers: [
     TicketsController,
     TicketReportsController,
@@ -68,6 +71,8 @@ import { UsersService } from './users.service';
     PublicEnquiryController,
     PublicQuotationController,
     CashfreeWebhookController,
+    PublicProductsController,
+    ProductOrdersController,
     CustomerTicketsController,
     DashboardController,
     TimesheetController,
@@ -106,6 +111,7 @@ import { UsersService } from './users.service';
     KbService,
     PaymentsService,
     QuotationPaymentService,
+    ProductOrdersService,
     UsersService,
     PresenceBus,
     StaffHierarchyService,

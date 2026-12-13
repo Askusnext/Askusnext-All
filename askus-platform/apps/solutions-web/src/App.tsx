@@ -43,6 +43,11 @@ import DocumentsPage from './views/DocumentsPage';
 import ChatPage from './views/ChatPage';
 import DocumentViewerPage from './views/DocumentViewerPage';
 import PettyCashPage from './views/PettyCashPage';
+import PlansPage from './views/PlansPage';
+import RefundPolicyPage from './views/RefundPolicyPage';
+import TermsPage from './views/TermsPage';
+import PrivacyPage from './views/PrivacyPage';
+import ProductOrdersPage from './views/ProductOrdersPage';
 import PublicQuotationPage from './views/PublicQuotationPage';
 import { erpRoutes } from './erp/routes';
 import type { Permission } from './types';
@@ -160,6 +165,10 @@ export default function App() {
             <Route path="/contact"                       element={<ContactPage />} />
             <Route path="/careers"                       element={<CareersPage />} />
             <Route path="/enquiry"                       element={<EnquiryPage />} />
+            <Route path="/plans" element={<PlansPage />} />
+            <Route path="/refund-policy" element={<RefundPolicyPage />} />
+            <Route path="/terms" element={<TermsPage />} />
+            <Route path="/privacy" element={<PrivacyPage />} />
             <Route path="/products"                      element={<ProductsPage />} />
             <Route path="/products/ai-agents"             element={<AIAgentsPage />} />
             <Route path="/products/o2-taxi"               element={<O2TaxiPage />} />
@@ -296,6 +305,7 @@ export default function App() {
                   <PettyCashPage />
                 </RoleRoute></ProtectedRoute>
               } />
+              <Route path="product-orders" element={<RoleRoute adminOnly><ProductOrdersPage /></RoleRoute>} />
               <Route path="users" element={
                 <ProtectedRoute><RoleRoute adminOnly>
                   <UserManagementPage />

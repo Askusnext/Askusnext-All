@@ -39,6 +39,7 @@ const NAV_ICONS: Record<string, ReactNode> = {
 	'/chat': <MessageOutlined />,
 	'/documents': <FolderOpenOutlined />,
 	'/petty-cash': <WalletOutlined />,
+	'/product-orders': <WalletOutlined />,
 	'/users': <UserOutlined />,
 };
 
