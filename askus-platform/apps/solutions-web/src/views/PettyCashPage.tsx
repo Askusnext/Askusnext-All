@@ -26,7 +26,7 @@ function SummaryCards({ summary }: { summary: PettyCashSummary }) {
     <Space size={16} wrap style={{ marginBottom: 16 }}>
       {cards.map((c) => (
         <Card key={c.label} size="small" style={{ minWidth: 180 }}>
-          <Text type="secondary" style={{ fontSize: 12 }}>{c.label}</Text>
+          <Text type="secondary" style={{ fontSize: 14 }}>{c.label}</Text>
           <div style={{ fontSize: 20, fontWeight: 700, color: c.color }}>{inr(c.value)}</div>
         </Card>
       ))}
@@ -116,7 +116,7 @@ function EntryModal({ open, entry, onClose, onSaved }: { open: boolean; entry: P
           >
             {!file && <Button icon={<UploadOutlined />}>Attach receipt</Button>}
           </Upload>
-          {entry?.hasReceipt && !file && !removeReceipt && <Text type="secondary" style={{ fontSize: 12 }}>Current receipt: {entry.receiptFileName}. Remove it above to replace.</Text>}
+          {entry?.hasReceipt && !file && !removeReceipt && <Text type="secondary" style={{ fontSize: 14 }}>Current receipt: {entry.receiptFileName}. Remove it above to replace.</Text>}
         </Form.Item>
       </Form>
     </Modal>

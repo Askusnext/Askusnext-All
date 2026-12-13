@@ -87,7 +87,7 @@ const styles: Record<string, React.CSSProperties> = {
 	},
 	bannerSubtitle: {
 		marginTop: 12,
-		color: '#334155',
+		color: '#111827',
 		fontSize: '1rem',
 	},
 	search: {
@@ -121,7 +121,7 @@ const styles: Record<string, React.CSSProperties> = {
 		borderRadius: 14,
 		padding: '40px 24px',
 		textAlign: 'center',
-		color: '#334155',
+		color: '#111827',
 		border: '1px solid #dbe5f4',
 	},
 	grid: {

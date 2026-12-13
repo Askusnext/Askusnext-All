@@ -35,7 +35,7 @@ export default function PaymentLinkPanel({ ticket, onSaved }: { ticket: Ticket; 
 
   return (
     <div style={{ marginTop: 16, border: '1px solid #dbeafe', borderRadius: 10, padding: 14 }}>
-      <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 10 }}>🔗 Payment link</div>
+      <div style={{ fontWeight: 600, fontSize: 15, marginBottom: 10 }}>🔗 Payment link</div>
       {canEdit && (
         <Space direction="vertical" style={{ width: '100%', marginBottom: linkUrl ? 14 : 0 }}>
           <Space wrap>
@@ -50,13 +50,13 @@ export default function PaymentLinkPanel({ ticket, onSaved }: { ticket: Ticket; 
       )}
       {linkUrl && linkAmount ? (
         <>
-          <div style={{ fontSize: 12, marginBottom: 10, wordBreak: 'break-all' }}>
+          <div style={{ fontSize: 14, marginBottom: 10, wordBreak: 'break-all' }}>
             <strong>₹{linkAmount.toLocaleString('en-IN')}</strong> · <a href={linkUrl} target="_blank" rel="noreferrer" style={{ color: '#1e40af' }}>{linkUrl}</a>
           </div>
           <ShareLink url={linkUrl} subject={`Payment link for ${ticket.ticketNumber}`} mobile={ticket.customerMobile}
             text={paymentMessage(ticket.customerName, linkAmount, linkUrl, ticket.ticketNumber)} />
         </>
-      ) : !canEdit && <div style={{ fontSize: 12, color: '#475569' }}>No payment link yet. It needs the Payments permission to create one.</div>}
+      ) : !canEdit && <div style={{ fontSize: 14, color: '#111827' }}>No payment link yet. It needs the Payments permission to create one.</div>}
     </div>
   );
 }

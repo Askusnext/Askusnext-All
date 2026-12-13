@@ -109,17 +109,17 @@ function DayCell({
           position: 'relative',
         }}>
           {isSunday ? (
-            <div style={{ fontSize: 10, color: '#475569', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 3 }}>
+            <div style={{ fontSize: 12, color: '#111827', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 3 }}>
               <LockOutlined style={{ fontSize: 9 }} /> SUN
             </div>
           ) : hasEntry ? (
-            <div style={{ fontSize: 11, fontWeight: 600, color: STATUS_COLOR[entry.status], display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 3 }}>
+            <div style={{ fontSize: 13, fontWeight: 600, color: STATUS_COLOR[entry.status], display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 3 }}>
               {isPastOrFuture && <LockOutlined style={{ fontSize: 9 }} />}
               {STATUS_ICON[entry.status]}{' '}
               {(entry.status === 'Present' || entry.status === 'Half Day') ? `${entry.hours}h` : entry.status.slice(0, 3)}
             </div>
           ) : (
-            <div style={{ fontSize: 10, color: '#d9d9d9' }}>—</div>
+            <div style={{ fontSize: 12, color: '#d9d9d9' }}>—</div>
           )}
         </div>
       </Tooltip>
@@ -156,7 +156,7 @@ function DayCell({
         onMouseEnter={e => (e.currentTarget as HTMLElement).style.opacity = '0.75'}
         onMouseLeave={e => (e.currentTarget as HTMLElement).style.opacity = '1'}
       >
-        <div style={{ fontSize: 11, fontWeight: 600, color: STATUS_COLOR[entry.status] }}>
+        <div style={{ fontSize: 13, fontWeight: 600, color: STATUS_COLOR[entry.status] }}>
           <EditOutlined style={{ fontSize: 8, marginRight: 3 }} />
           {STATUS_ICON[entry.status]}{' '}
           {(entry.status === 'Present' || entry.status === 'Half Day')
@@ -231,7 +231,7 @@ function MyEntryTab({ userId, userName, allRows, setAllRows, isAdmin = false, on
           <div style={{ fontWeight: 700, fontSize: 16, color: '#1f1f1f' }}>
             My Attendance Entry
           </div>
-          <div style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
+          <div style={{ fontSize: 14, color: '#111827', marginTop: 2 }}>
             <CalendarOutlined /> Week: {weekLabel}
           </div>
         </div>
@@ -239,7 +239,7 @@ function MyEntryTab({ userId, userName, allRows, setAllRows, isAdmin = false, on
           {isAdmin && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <Button size="small" icon={<span>‹</span>} onClick={() => setMyWeekStart(w => w.subtract(1, 'week'))} />
-              <span style={{ fontSize: 12, fontWeight: 600, color: isCurrentWk ? '#1e40af' : '#555' }}>
+              <span style={{ fontSize: 14, fontWeight: 600, color: isCurrentWk ? '#1e40af' : '#555' }}>
                 {weekLabel}
               </span>
               <Button size="small" icon={<span>›</span>} onClick={() => setMyWeekStart(w => w.add(1, 'week'))} disabled={isCurrentWk} />
@@ -254,7 +254,7 @@ function MyEntryTab({ userId, userName, allRows, setAllRows, isAdmin = false, on
             <Alert
               type="info" showIcon
               message="Only current week (Mon–Sat) is editable. Sunday is non-working."
-              style={{ fontSize: 11, padding: '4px 12px' }}
+              style={{ fontSize: 13, padding: '4px 12px' }}
             />
           )}
           <Button
@@ -284,7 +284,7 @@ function MyEntryTab({ userId, userName, allRows, setAllRows, isAdmin = false, on
         ].map(s => (
           <Col key={s.label} xs={12} sm={6}>
             <Card style={{ borderRadius: 8 }} styles={{ body: { padding: '10px 14px' } }}>
-              <div style={{ fontSize: 11, color: '#475569' }}>{s.label}</div>
+              <div style={{ fontSize: 13, color: '#111827' }}>{s.label}</div>
               <div style={{ fontSize: 22, fontWeight: 700, color: s.color }}>{s.val}</div>
             </Card>
           </Col>
@@ -314,7 +314,7 @@ function MyEntryTab({ userId, userName, allRows, setAllRows, isAdmin = false, on
                 background: isSun ? '#f8fafc' : isToday ? '#dbeafe' : editable ? '#eff6ff' : '#f8fafc',
                 textAlign: 'center',
               }}>
-                <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase',
+                <div style={{ fontSize: 13, fontWeight: 700, textTransform: 'uppercase',
                   color: isSun || (!isToday && !editable) ? '#475569' : '#1e40af' }}>
                   {WEEK_DAYS[i]}
                 </div>
@@ -322,7 +322,7 @@ function MyEntryTab({ userId, userName, allRows, setAllRows, isAdmin = false, on
                   color: isSun || (!isToday && !editable) ? '#475569' : '#1e40af', lineHeight: 1.1 }}>
                   {d.format('DD')}
                 </div>
-                <div style={{ fontSize: 10, color: '#334155' }}>
+                <div style={{ fontSize: 12, color: '#111827' }}>
                   {d.format('MMM')}
                 </div>
               </div>
@@ -332,7 +332,7 @@ function MyEntryTab({ userId, userName, allRows, setAllRows, isAdmin = false, on
                 {isSun ? (
                   <div style={{ textAlign: 'center', padding: '8px 0' }}>
                     <LockOutlined style={{ color: '#d9d9d9', fontSize: 16 }} />
-                    <div style={{ fontSize: 10, color: '#475569', marginTop: 4 }}>Sunday</div>
+                    <div style={{ fontSize: 12, color: '#111827', marginTop: 4 }}>Sunday</div>
                     <div style={{ fontSize: 9, color: '#d9d9d9' }}>Non-working</div>
                   </div>
                 ) : editable ? (
@@ -350,7 +350,7 @@ function MyEntryTab({ userId, userName, allRows, setAllRows, isAdmin = false, on
                         onChange={e => updateDay(dateKey, { ...entry, hours: parseFloat(e.target.value) || 0 })} />
                     )}
                     <div style={{
-                      fontSize: 10, textAlign: 'center', fontWeight: 600,
+                      fontSize: 12, textAlign: 'center', fontWeight: 600,
                       color: STATUS_COLOR[entry.status], padding: '2px 0',
                     }}>
                       {STATUS_ICON[entry.status]} {(entry.status === 'Present' || entry.status === 'Half Day') ? `${entry.hours}h` : entry.status}
@@ -359,12 +359,12 @@ function MyEntryTab({ userId, userName, allRows, setAllRows, isAdmin = false, on
                 ) : (
                   // Past or future — read-only
                   <div style={{ textAlign: 'center', padding: '6px 0' }}>
-                    <LockOutlined style={{ color: '#d9d9d9', fontSize: 12, marginBottom: 4, display: 'block' }} />
-                    <div style={{ fontSize: 11, fontWeight: 600, color: STATUS_COLOR[entry.status] }}>
+                    <LockOutlined style={{ color: '#d9d9d9', fontSize: 14, marginBottom: 4, display: 'block' }} />
+                    <div style={{ fontSize: 13, fontWeight: 600, color: STATUS_COLOR[entry.status] }}>
                       {STATUS_ICON[entry.status]}{' '}
                       {(entry.status === 'Present' || entry.status === 'Half Day') ? `${entry.hours}h` : entry.status}
                     </div>
-                    <div style={{ fontSize: 9, color: '#475569', marginTop: 2 }}>
+                    <div style={{ fontSize: 9, color: '#111827', marginTop: 2 }}>
                       {d.isBefore(currentWkStart) ? 'Past' : 'Future'}
                     </div>
                   </div>
@@ -377,14 +377,14 @@ function MyEntryTab({ userId, userName, allRows, setAllRows, isAdmin = false, on
 
       {/* Legend */}
       <div style={{ display: 'flex', gap: 12, marginTop: 16, flexWrap: 'wrap', alignItems: 'center' }}>
-        <span style={{ fontSize: 11, color: '#475569', fontWeight: 600 }}>Status:</span>
+        <span style={{ fontSize: 13, color: '#111827', fontWeight: 600 }}>Status:</span>
         {STATUS_OPTIONS.map(s => (
-          <span key={s} style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11 }}>
+          <span key={s} style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 13 }}>
             <span style={{ width: 8, height: 8, borderRadius: 2, background: STATUS_COLOR[s], display: 'inline-block' }} />
-            <span style={{ color: '#595959' }}>{s}</span>
+            <span style={{ color: '#111827' }}>{s}</span>
           </span>
         ))}
-        <span style={{ fontSize: 11, color: '#475569', marginLeft: 8 }}>
+        <span style={{ fontSize: 13, color: '#111827', marginLeft: 8 }}>
           <LockOutlined /> = Non-editable
         </span>
       </div>
@@ -606,15 +606,15 @@ export default function TimesheetPage() {
       title: 'Staff', key: 'emp', fixed: 'left' as const, width: 190,
       render: (_: any, r: StaffRow) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Avatar size={32} style={{ background: ROLE_COLOR[r.role], fontSize: 12, fontWeight: 700, flexShrink: 0 }}>
+          <Avatar size={32} style={{ background: ROLE_COLOR[r.role], fontSize: 14, fontWeight: 700, flexShrink: 0 }}>
             {r.employeeName.split(' ').map((n: string) => n[0]).join('').slice(0, 2)}
           </Avatar>
           <div>
-            <div style={{ fontWeight: 600, fontSize: 13 }}>
+            <div style={{ fontWeight: 600, fontSize: 15 }}>
               {r.employeeName}
               {r.id === userId && <Tag color="blue" style={{ marginLeft: 5, fontSize: 9 }}>You</Tag>}
             </div>
-            <div style={{ fontSize: 11, color: '#475569' }}>
+            <div style={{ fontSize: 13, color: '#111827' }}>
               {r.employeeId} · <span style={{ color: ROLE_COLOR[r.role] }}>{roleLabel(r.role)}</span>
             </div>
           </div>
@@ -631,19 +631,19 @@ export default function TimesheetPage() {
         title: (
           <div style={{ textAlign: 'center' as const }}>
             <div style={{
-              fontSize: 10, fontWeight: 700, textTransform: 'uppercase' as const,
+              fontSize: 12, fontWeight: 700, textTransform: 'uppercase' as const,
               color: isSun ? '#b91c1c' : i >= 5 ? '#9a3412' : '#475569',
             }}>
               {isSun ? '🔒' : ''}{WEEK_DAYS[i]}
             </div>
             <div style={{
-              fontSize: 12, fontWeight: 600,
+              fontSize: 14, fontWeight: 600,
               color: isToday ? '#1e40af' : isSun ? '#475569' : '#262626',
             }}>
               {d.format('DD')}
             </div>
             {!editable && !isSun && (
-              <div style={{ fontSize: 9, color: '#475569' }}>
+              <div style={{ fontSize: 9, color: '#111827' }}>
                 {isPastFut && <LockOutlined style={{ fontSize: 8 }} />}
               </div>
             )}
@@ -672,7 +672,7 @@ export default function TimesheetPage() {
         return (
           <div style={{ textAlign: 'center' }}>
             <div style={{ fontWeight: 700, fontSize: 14, color: h >= 40 ? '#166534' : h > 0 ? '#854d0e' : '#d9d9d9' }}>{h}h</div>
-            <div style={{ fontSize: 10, color: '#475569' }}>{d}d</div>
+            <div style={{ fontSize: 12, color: '#111827' }}>{d}d</div>
           </div>
         );
       },
@@ -726,11 +726,11 @@ export default function TimesheetPage() {
             </div>
           </div>
           <div style={{ marginBottom: 10, display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 12, color: '#475569' }}>
+            <span style={{ fontSize: 14, color: '#111827' }}>
               <TeamOutlined /> {visibleRows.length} staff &nbsp;·&nbsp;
               Total hours this week: <strong style={{ color: '#1e40af' }}>{totalHoursAll}h</strong>
             </span>
-            {LIVE && <span style={{ fontSize: 12, color: '#475569' }}>Saved to the database · staff come from User Management</span>}
+            {LIVE && <span style={{ fontSize: 14, color: '#111827' }}>Saved to the database · staff come from User Management</span>}
           </div>
           <Table
             columns={adminColumns}
@@ -771,7 +771,7 @@ export default function TimesheetPage() {
             <FileExcelOutlined style={{ color: '#1e40af', marginRight: 8 }} />
             Time Sheet
           </div>
-          <div style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
+          <div style={{ fontSize: 14, color: '#111827', marginTop: 2 }}>
             {isAdmin ? <>Weekly attendance &amp; hours tracker</> : 'Your attendance and hours for this week'}
           </div>
         </div>
@@ -779,7 +779,7 @@ export default function TimesheetPage() {
         {isAdmin && tab === 'all' && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Button size="small" icon={<span>‹</span>} onClick={() => setWeekStart(w => w.subtract(1, 'week'))} />
-            <span style={{ fontSize: 13, fontWeight: 600, color: isCurrentWeek ? '#1e40af' : '#555' }}>
+            <span style={{ fontSize: 15, fontWeight: 600, color: isCurrentWeek ? '#1e40af' : '#555' }}>
               <CalendarOutlined style={{ marginRight: 4 }} />{weekLabel}
             </span>
             <Button size="small" icon={<span>›</span>} onClick={() => setWeekStart(w => w.add(1, 'week'))} disabled={isCurrentWeek} />

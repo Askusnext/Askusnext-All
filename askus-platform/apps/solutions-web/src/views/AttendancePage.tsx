@@ -200,12 +200,12 @@ function LeavePanel() {
               value={b.isPaid ? b.remaining ?? 0 : b.used}
               suffix={b.isPaid ? (b.accruesMonthly ? 'available now' : `/ ${b.totalAllotted}`) : 'taken'}
             />
-            <Text type="secondary" style={{ fontSize: 12 }}>
+            <Text type="secondary" style={{ fontSize: 14 }}>
               {b.isPaid ? `${b.used} used${b.pending ? `, ${b.pending} awaiting approval` : ''}` : 'Without salary · no yearly limit'}
             </Text>
             {b.accruesMonthly && (
               <div>
-                <Text type="secondary" style={{ fontSize: 12 }}>
+                <Text type="secondary" style={{ fontSize: 14 }}>
                   With salary: {(b.totalAllotted ?? 0) > 0 ? `earned ${b.earned} of ${b.totalAllotted} days in ${b.year}, 1.5 a month` : `nothing to earn in ${b.year}`}
                 </Text>
               </div>
@@ -405,9 +405,9 @@ function RegisterPanel() {
   const columns: ColumnsType<RegisterRow> = useMemo(() => {
     if (!reg) return [];
     return [
-      { title: 'Employee', dataIndex: 'employeeName', fixed: 'left', width: 170, render: (n: string, r) => <div><div>{n}</div><Text type="secondary" style={{ fontSize: 11 }}>{r.role}</Text></div> },
+      { title: 'Employee', dataIndex: 'employeeName', fixed: 'left', width: 170, render: (n: string, r) => <div><div>{n}</div><Text type="secondary" style={{ fontSize: 13 }}>{r.role}</Text></div> },
       ...reg.days.map((d, i) => ({
-        title: <div style={{ textAlign: 'center', lineHeight: 1.1 }}><div>{Number(d.slice(8))}</div><div style={{ fontSize: 10, color: '#475569' }}>{WEEKDAYS[dayjs(d).day()][0]}</div></div>,
+        title: <div style={{ textAlign: 'center', lineHeight: 1.1 }}><div>{Number(d.slice(8))}</div><div style={{ fontSize: 12, color: '#111827' }}>{WEEKDAYS[dayjs(d).day()][0]}</div></div>,
         key: d, width: 38, align: 'center' as const,
         render: (_: unknown, row: RegisterRow) => {
           const c = row.cells[i];
@@ -418,7 +418,7 @@ function RegisterPanel() {
             <Tooltip title={tip}>
               <span
                 onClick={() => editable && setTarget({ userId: row.userId, name: row.employeeName, date: d, status: c.s ?? undefined })}
-                style={{ display: 'inline-block', minWidth: 28, padding: '1px 0', borderRadius: 4, fontSize: 11, fontWeight: 600, background: style.bg, color: style.fg, cursor: editable ? 'pointer' : 'default' }}
+                style={{ display: 'inline-block', minWidth: 28, padding: '1px 0', borderRadius: 4, fontSize: 13, fontWeight: 600, background: style.bg, color: style.fg, cursor: editable ? 'pointer' : 'default' }}
               >
                 {c.s ? STATUS_LABEL[c.s].code : '·'}{c.late > 0 ? '*' : ''}{c.miss ? '!' : ''}
               </span>
@@ -449,9 +449,9 @@ function RegisterPanel() {
       >
         <Space size={[12, 4]} wrap style={{ marginBottom: 12 }}>
           {(Object.keys(STATUS_LABEL) as AttendanceStatus[]).map((s) => (
-            <span key={s} style={{ fontSize: 12 }}><span style={{ display: 'inline-block', padding: '0 6px', borderRadius: 4, fontWeight: 600, background: CELL_STYLE[s].bg, color: CELL_STYLE[s].fg }}>{STATUS_LABEL[s].code}</span> {STATUS_LABEL[s].label}</span>
+            <span key={s} style={{ fontSize: 14 }}><span style={{ display: 'inline-block', padding: '0 6px', borderRadius: 4, fontWeight: 600, background: CELL_STYLE[s].bg, color: CELL_STYLE[s].fg }}>{STATUS_LABEL[s].code}</span> {STATUS_LABEL[s].label}</span>
           ))}
-          <span style={{ fontSize: 12 }}>* late · ! missed check-out · click a day to correct it</span>
+          <span style={{ fontSize: 14 }}>* late · ! missed check-out · click a day to correct it</span>
         </Space>
         <Table rowKey="userId" size="small" loading={loading} columns={columns} dataSource={reg?.rows ?? []} pagination={false} scroll={{ x: 170 + (reg?.days.length ?? 30) * 38 + 220 }} bordered />
       </Card>

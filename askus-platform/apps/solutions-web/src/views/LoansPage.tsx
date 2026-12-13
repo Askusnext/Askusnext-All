@@ -147,7 +147,7 @@ export default function LoansPage() {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12, marginBottom: 16 }}>
         {stats.map((s) => (
           <Card key={s.label} size="small">
-            <Text type="secondary" style={{ fontSize: 12 }}>{s.label}</Text>
+            <Text type="secondary" style={{ fontSize: 14 }}>{s.label}</Text>
             <div style={{ fontSize: 26, fontWeight: 700 }}>{s.value}</div>
           </Card>
         ))}
@@ -300,7 +300,7 @@ function JourneyDrawer({ journey, onClose, onChanged }: { journey: LoanJourney |
         size="small" pagination={false} rowKey="slot" dataSource={docs}
         locale={{ emptyText: 'No documents uploaded' }}
         columns={[
-          { title: 'Document', render: (_, d) => (<div><div>{d.label}</div><Text type="secondary" style={{ fontSize: 12 }}>{d.fileName}</Text></div>) },
+          { title: 'Document', render: (_, d) => (<div><div>{d.label}</div><Text type="secondary" style={{ fontSize: 14 }}>{d.fileName}</Text></div>) },
           {
             title: 'Review',
             render: (_, d) => d.reviewStatus === 'verified' ? <Tag color="green">Verified</Tag>
@@ -329,8 +329,8 @@ function JourneyDrawer({ journey, onClose, onChanged }: { journey: LoanJourney |
         />
       )}
 
-      <Title level={5} style={{ marginTop: 16 }}>Internal notes <Text type="secondary" style={{ fontSize: 12 }}>(customer never sees these)</Text></Title>
-      {notes.map((n) => (<Paragraph key={n.id} style={{ marginBottom: 6 }}>{n.text} <Text type="secondary" style={{ fontSize: 12 }}>— {n.byEmail || 'staff'}, {when(n.at)}</Text></Paragraph>))}
+      <Title level={5} style={{ marginTop: 16 }}>Internal notes <Text type="secondary" style={{ fontSize: 14 }}>(customer never sees these)</Text></Title>
+      {notes.map((n) => (<Paragraph key={n.id} style={{ marginBottom: 6 }}>{n.text} <Text type="secondary" style={{ fontSize: 14 }}>— {n.byEmail || 'staff'}, {when(n.at)}</Text></Paragraph>))}
       <Space.Compact style={{ width: '100%' }}>
         <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add a note for the team" onPressEnter={() => note.trim() && void run(async () => { await loansAdminApi.addJourneyNote(journey, note.trim()); setNote(''); }, 'Note added')} />
         <Button disabled={!note.trim() || busy} onClick={() => void run(async () => { await loansAdminApi.addJourneyNote(journey, note.trim()); setNote(''); }, 'Note added')}>Add</Button>
@@ -409,7 +409,7 @@ function FormDrawer({ form, onClose, onChanged }: { form: LoanForm | null; onClo
       <Table<LoanForm['documents'][number]>
         size="small" pagination={false} rowKey="id" dataSource={form.documents}
         columns={[
-          { title: 'Document', render: (_, d) => (<div><div>{d.title}{d.required && <Tag style={{ marginLeft: 6 }}>Required</Tag>}</div><Text type="secondary" style={{ fontSize: 12 }}>{d.fileName ?? 'Not uploaded'}</Text></div>) },
+          { title: 'Document', render: (_, d) => (<div><div>{d.title}{d.required && <Tag style={{ marginLeft: 6 }}>Required</Tag>}</div><Text type="secondary" style={{ fontSize: 14 }}>{d.fileName ?? 'Not uploaded'}</Text></div>) },
           { title: 'Status', render: (_, d) => <Tag color={d.status === 'verified' ? 'green' : d.status === 'pending' ? 'default' : 'red'}>{pretty(d.status)}</Tag> },
           {
             title: '', align: 'right',

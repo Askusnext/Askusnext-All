@@ -7,8 +7,8 @@ import DocumentsUpload from './DocumentsUpload';
 import FileField from './FileField';
 
 const labelStyle: React.CSSProperties = {
-  fontSize: 11,
-  color: '#666',
+  fontSize: 13,
+  color: '#111827',
   marginBottom: 4,
   marginTop: 2,
   display: 'block',
@@ -19,7 +19,7 @@ const inputStyle: React.CSSProperties = {
   borderRadius: 7,
   border: '1px solid #e0e0e0',
   background: '#fff',
-  fontSize: 12,
+  fontSize: 14,
   color: '#111',
   width: '100%',
   boxSizing: 'border-box',
@@ -369,7 +369,7 @@ function CreditCardFields({ isSwipe, isEdit }: { isSwipe: boolean; isEdit: boole
             <FileField name="docAadhaar" label="Aadhaar (front and back)" min={1} max={2} style={{ marginBottom: 11 }} />
             <FileField name="docCardImage" label="Credit card photo (front and back)" min={1} max={2} photos style={{ marginBottom: 11 }} />
           </div>
-          <div style={{ fontSize: 11, color: '#64748b' }}>Take the photos with your phone camera or pick them from the gallery. Do not photograph the CVV.</div>
+          <div style={{ fontSize: 13, color: '#111827' }}>Take the photos with your phone camera or pick them from the gallery. Do not photograph the CVV.</div>
         </div>
       )}
     </div>

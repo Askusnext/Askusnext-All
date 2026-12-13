@@ -80,7 +80,7 @@ function NewLeadModal({ open, verticals, onClose, onCreated }: { open: boolean; 
                 <Form.Item name="insurer" label="Insurer" rules={[{ required: true }]}><Select style={{ width: 200 }} options={insurerOptions('Other')} /></Form.Item>
                 <Form.Item name="policyType" label="Policy type" rules={[{ required: true }]}><Select style={{ width: 170 }} options={['Comprehensive', 'Third-party', 'Renewal'].map((v) => ({ value: v, label: v }))} /></Form.Item>
               </Space>
-              <Typography.Text type="secondary" style={{ fontSize: 12 }}>A "Renewal" lead is treated as urgent and gets a much shorter deadline.</Typography.Text>
+              <Typography.Text type="secondary" style={{ fontSize: 14 }}>A "Renewal" lead is treated as urgent and gets a much shorter deadline.</Typography.Text>
             </>
           ) : (
             <>
@@ -228,11 +228,11 @@ function LeadDrawer({ id, onClose, onChanged }: { id: string | null; onClose: ()
                 { title: '', render: (_, d) => <Button size="small" icon={<DownloadOutlined />} onClick={() => open(d.id)}>Open</Button> },
               ]} />
             )}
-            <Typography.Text type="secondary" style={{ fontSize: 11 }}>Stored encrypted. Every time someone opens a document it is recorded.</Typography.Text>
+            <Typography.Text type="secondary" style={{ fontSize: 13 }}>Stored encrypted. Every time someone opens a document it is recorded.</Typography.Text>
           </Card>
           <Tabs size="small" items={[
             { key: 'trail', label: 'Audit trail', children: (
-              <Timeline items={lead.events.map((e) => ({ children: <><strong>{e.userName}</strong> {e.action.replace(/_/g, ' ')}{e.toStatus ? ` → ${STAGE_LABEL[e.toStatus as LeadStatus] ?? e.toStatus}` : ''}{e.note ? ` — ${e.note}` : ''}<div style={{ fontSize: 11, color: '#475569' }}>{when(e.createdAt)}</div></> }))} />
+              <Timeline items={lead.events.map((e) => ({ children: <><strong>{e.userName}</strong> {e.action.replace(/_/g, ' ')}{e.toStatus ? ` → ${STAGE_LABEL[e.toStatus as LeadStatus] ?? e.toStatus}` : ''}{e.note ? ` — ${e.note}` : ''}<div style={{ fontSize: 13, color: '#111827' }}>{when(e.createdAt)}</div></> }))} />
             ) },
             { key: 'notif', label: `Notifications (${lead.notifications.length})`, children: (
               <Table size="small" pagination={{ pageSize: 8, hideOnSinglePage: true }} rowKey="id" dataSource={lead.notifications} columns={[
@@ -270,7 +270,7 @@ function LeadList({ scope, pollMs, canClaim, onOpen, refreshKey, onChanged }: { 
   const columns: ColumnsType<Lead> = [
     { title: 'Ticket', dataIndex: 'ticketNumber', render: (n: string, l) => <a onClick={() => onOpen(l.id)}>{n}</a> },
     { title: 'Type', dataIndex: 'vertical', render: VERTICAL_TAG },
-    { title: 'Customer', render: (_, l) => <div>{l.customerName}<div style={{ fontSize: 11, color: '#475569' }}>{l.customerPhone}</div></div> },
+    { title: 'Customer', render: (_, l) => <div>{l.customerName}<div style={{ fontSize: 13, color: '#111827' }}>{l.customerPhone}</div></div> },
     { title: 'Details', render: (_, l) => (l.vertical === 'insurance' ? `${l.vehicleRegNo} · ${l.insurer} · ${l.policyType}` : `${l.loanType} · ${inr(l.loanAmount)} · ${l.lender}`) },
     { title: 'Status', dataIndex: 'status', render: (s: LeadStatus) => <Tag color={STATUS_COLOR[s]}>{STAGE_LABEL[s]}</Tag> },
     { title: 'Deadline', render: (_, l) => <SlaTag l={l} /> },
@@ -283,7 +283,7 @@ function LeadList({ scope, pollMs, canClaim, onOpen, refreshKey, onChanged }: { 
         <Input.Search allowClear placeholder="Search name, phone, ticket, reg. no." style={{ width: 280 }} onSearch={(v) => { setSearch(v); setPage(1); }} />
         <Select allowClear placeholder="All types" style={{ width: 140 }} value={vertical} onChange={(v) => { setVertical(v); setPage(1); }} options={[{ value: 'insurance', label: 'Insurance' }, { value: 'loan', label: 'Loan' }]} />
         <Button icon={<ReloadOutlined />} onClick={() => void load()} />
-        {pollMs ? <Typography.Text type="secondary" style={{ fontSize: 12 }}>updates automatically</Typography.Text> : null}
+        {pollMs ? <Typography.Text type="secondary" style={{ fontSize: 14 }}>updates automatically</Typography.Text> : null}
       </Space>
       <Table<Lead> rowKey="id" size="small" loading={loading} columns={columns} dataSource={rows} scroll={{ x: 'max-content' }} pagination={{ current: page, pageSize: 20, total, onChange: setPage, hideOnSinglePage: true }} />
     </Space>
@@ -324,7 +324,7 @@ function Reports({ isSuper }: { isSuper: boolean }) {
             <Card size="small"><Typography.Text type="secondary">Collected</Typography.Text><div style={{ fontSize: 22, fontWeight: 600, color: '#389e0d' }}>{money(data.rev.totals.collected)}</div></Card>
             <Card size="small"><Typography.Text type="secondary">Pending collection</Typography.Text><div style={{ fontSize: 22, fontWeight: 600, color: '#d46b08' }}>{money(data.rev.totals.pending)}</div></Card>
             <Card size="small"><Typography.Text type="secondary">Avg. time to resolve</Typography.Text><div style={{ fontSize: 22, fontWeight: 600 }}>{data.sla.avgHoursToResolve} h</div></Card>
-            <Card size="small"><Typography.Text type="secondary">SLA breaches</Typography.Text><div style={{ fontSize: 22, fontWeight: 600, color: data.sla.breached ? '#cf1322' : undefined }}>{data.sla.breached}<span style={{ fontSize: 12, color: '#475569' }}> of {data.sla.total} · {data.sla.overdueNow} overdue now · {data.sla.urgentBreached} urgent</span></div></Card>
+            <Card size="small"><Typography.Text type="secondary">SLA breaches</Typography.Text><div style={{ fontSize: 22, fontWeight: 600, color: data.sla.breached ? '#cf1322' : undefined }}>{data.sla.breached}<span style={{ fontSize: 14, color: '#111827' }}> of {data.sla.total} · {data.sla.overdueNow} overdue now · {data.sla.urgentBreached} urgent</span></div></Card>
           </Space>
           <Card size="small" title="Conversion by marketing person">
             <Table size="small" pagination={false} rowKey="userId" dataSource={data.conv} columns={[
@@ -345,7 +345,7 @@ function Reports({ isSuper }: { isSuper: boolean }) {
               { title: 'Person', dataIndex: 'name' }, { title: 'Type', dataIndex: 'vertical', render: (v: LeadVertical) => VERTICAL_TAG(v) }, { title: 'Leads closed', dataIndex: 'leadsClosed', align: 'right' },
               { title: 'Business', dataIndex: 'business', align: 'right', render: money }, { title: 'Commission', dataIndex: 'commission', align: 'right', render: money }]} />
           </Card>
-          <Card size="small" title="Commission rules" extra={<Typography.Text type="secondary" style={{ fontSize: 12 }}>"*" is the default for a type. {isSuper ? '' : 'Only the Super Admin can change these.'}</Typography.Text>}>
+          <Card size="small" title="Commission rules" extra={<Typography.Text type="secondary" style={{ fontSize: 14 }}>"*" is the default for a type. {isSuper ? '' : 'Only the Super Admin can change these.'}</Typography.Text>}>
             <Table size="small" pagination={false} rowKey="id" dataSource={rules} columns={[
               { title: 'Type', dataIndex: 'vertical', render: (v: LeadVertical) => VERTICAL_TAG(v) }, { title: 'Insurer / lender', dataIndex: 'partner' },
               { title: 'Rate', render: (_, r) => (r.kind === 'percent' ? `${r.value}%` : `${inr(r.value)} flat`) },

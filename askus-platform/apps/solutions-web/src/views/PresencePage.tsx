@@ -112,7 +112,7 @@ export default function PresencePage() {
       render: (_: unknown, r: PresenceRow) => (
         <div style={stale ? { opacity: 0.55 } : undefined}>
           <Tag color={STATE_COLOR[r.state]} style={{ marginRight: 0 }}>{STATE_LABEL[r.state]}</Tag>
-          <div style={{ fontSize: 12, color: '#8c8c8c' }}>{stateDetail(r)}</div>
+          <div style={{ fontSize: 14, color: '#111827' }}>{stateDetail(r)}</div>
         </div>
       ),
     },
@@ -148,7 +148,7 @@ export default function PresencePage() {
 
       <Space wrap style={{ marginBottom: 12 }} data-testid="presence-summary">
         {(['active', 'background', 'away', 'offline', 'not_enabled'] as PresenceState[]).map((s) => (
-          <Tag key={s} color={STATE_COLOR[s]} style={{ fontSize: 13, padding: '2px 10px' }}>{STATE_LABEL[s]}: {visible.filter((r) => r.state === s).length}</Tag>
+          <Tag key={s} color={STATE_COLOR[s]} style={{ fontSize: 15, padding: '2px 10px' }}>{STATE_LABEL[s]}: {visible.filter((r) => r.state === s).length}</Tag>
         ))}
       </Space>
 

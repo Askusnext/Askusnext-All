@@ -551,22 +551,22 @@ export default function TicketFormPage() {
     <div style={cardTitle}><span className="workspace-module-icon">{icon}</span>{children}</div>
   );
 
-  const lbl: React.CSSProperties = { fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 6, marginTop: 2, display: 'block' };
+  const lbl: React.CSSProperties = { fontSize: 14, fontWeight: 600, color: '#111827', marginBottom: 6, marginTop: 2, display: 'block' };
   const inp: React.CSSProperties = {
     padding: '10px 14px', borderRadius: 12, border: '1px solid #dfe5ee',
     background: '#fbfcfe', fontSize: 14, color: '#0f172a', width: '100%',
     boxSizing: 'border-box', outline: 'none',
   };
   const fw = { width: '100%' };
-  const fl: React.CSSProperties = { fontSize: 11, color: '#666' };
+  const fl: React.CSSProperties = { fontSize: 13, color: '#111827' };
 
   const primaryBtn: React.CSSProperties = {
     padding: '9px 28px',
-    borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer',
+    borderRadius: 8, fontSize: 15, fontWeight: 600, cursor: 'pointer',
   };
   const ghostBtn: React.CSSProperties = {
     padding: '8px 20px',
-    borderRadius: 8, fontSize: 13, fontWeight: 500, cursor: 'pointer',
+    borderRadius: 8, fontSize: 15, fontWeight: 500, cursor: 'pointer',
   };
 
   return (
@@ -594,7 +594,7 @@ export default function TicketFormPage() {
             <div style={{ fontSize: 22, fontWeight: 800, letterSpacing: '-0.02em', color: '#0f172a', margin: 0 }}>
               {isDraftTicket ? `Resume ${typeLabel(ticketType)} Draft` : isEdit ? `Edit ${typeLabel(ticketType)} Work Item` : `${typeLabel(ticketType)} Work Item`}
             </div>
-            <div style={{ fontSize: 13, color: '#64748b', margin: 0 }}>
+            <div style={{ fontSize: 15, color: '#111827', margin: 0 }}>
               {isDraftTicket ? 'Finish the details, or save your progress again' : isEdit ? 'Update the details' : `Fill in the ${typeLabel(ticketType).toLowerCase()} details`}
             </div>
           </div>
@@ -772,7 +772,7 @@ export default function TicketFormPage() {
               <Form.Item name="notes" noStyle>
                 <Input.TextArea rows={4} placeholder="Notes for the team…"
                   style={{ resize: 'none', width: '100%', borderRadius: 7,
-                    border: '1px solid #e0e0e0', fontSize: 12, padding: '8px 12px' }} />
+                    border: '1px solid #e0e0e0', fontSize: 14, padding: '8px 12px' }} />
               </Form.Item>
             </div>
 
@@ -795,12 +795,12 @@ export default function TicketFormPage() {
             <div style={{
               background: '#eff6ff',
               borderRadius: 12, padding: '14px 16px',
-              fontSize: 11, color: '#555', lineHeight: 1.8,
+              fontSize: 13, color: '#111827', lineHeight: 1.8,
               border: '1px solid #d0e2ff',
             }}>
               <div style={{ fontWeight: 700, color: '#1e40af', marginBottom: 4 }}>Required fields</div>
               Fields marked with * are required.
-              <div style={{ marginTop: 8, color: '#475569' }}>
+              <div style={{ marginTop: 8, color: '#111827' }}>
                 {isEdit ? 'Documents can be added or removed from its Documents tab.' : 'Any documents above upload once the work item is saved.'}
               </div>
             </div>

@@ -47,7 +47,7 @@ function CellBlocks({ cell, compact }: { cell: DayCell | undefined; compact?: bo
     <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
       {cell.leave && (
         <div style={{
-          fontSize: 11, padding: '1px 6px', borderRadius: 4,
+          fontSize: 13, padding: '1px 6px', borderRadius: 4,
           background: cell.leave.state === 'approved' ? '#1677ff' : '#e6f4ff', color: cell.leave.state === 'approved' ? '#fff' : '#1e40af',
           border: cell.leave.state === 'approved' ? '1px solid #1677ff' : '1px dashed #1677ff',
         }}>
@@ -55,17 +55,17 @@ function CellBlocks({ cell, compact }: { cell: DayCell | undefined; compact?: bo
         </div>
       )}
       {cell.status && !cell.leave && STATUS_CODE[cell.status.status] && (
-        <Tag color={STATUS_CODE[cell.status.status].color} style={{ margin: 0, width: 'fit-content', fontSize: 11 }}>
+        <Tag color={STATUS_CODE[cell.status.status].color} style={{ margin: 0, width: 'fit-content', fontSize: 13 }}>
           {STATUS_CODE[cell.status.status].code}
         </Tag>
       )}
       {meetings.slice(0, compact ? 1 : 3).map((m) => (
-        <div key={m.id} style={{ fontSize: 11, padding: '1px 6px', borderRadius: 4, background: m.private ? '#f0f0f0' : '#f0f5ff', borderLeft: `3px solid ${m.source === 'synced' ? '#2f54eb' : '#13c2c2'}`, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        <div key={m.id} style={{ fontSize: 13, padding: '1px 6px', borderRadius: 4, background: m.private ? '#f0f0f0' : '#f0f5ff', borderLeft: `3px solid ${m.source === 'synced' ? '#2f54eb' : '#13c2c2'}`, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {m.meetingLink && <VideoCameraOutlined style={{ marginRight: 4 }} />}
           {compact ? `${meetings.length} mtg` : `${timeOf(m.start)} ${m.title}`}
         </div>
       ))}
-      {!compact && meetings.length > 3 && <Typography.Text type="secondary" style={{ fontSize: 11 }}>+{meetings.length - 3} more</Typography.Text>}
+      {!compact && meetings.length > 3 && <Typography.Text type="secondary" style={{ fontSize: 13 }}>+{meetings.length - 3} more</Typography.Text>}
     </div>
   );
 }
@@ -108,7 +108,7 @@ function ConnectCard({ data, reload }: { data: MyEvents; reload: () => void }) {
               <Tag color={c.status === 'active' ? 'green' : c.status === 'revoked' ? 'red' : 'orange'}>{c.status}</Tag>
               <strong style={{ textTransform: 'capitalize' }}>{c.provider}</strong> {c.accountEmail && <Typography.Text type="secondary">· {c.accountEmail}</Typography.Text>}
               <br />
-              <Typography.Text type="secondary" style={{ fontSize: 12 }}>{c.status === 'active' ? (c.lastSyncAt ? `Last synced ${new Date(c.lastSyncAt).toLocaleString('en-IN', { timeZone: IST })}` : 'Waiting for the first sync') : c.lastError}</Typography.Text>
+              <Typography.Text type="secondary" style={{ fontSize: 14 }}>{c.status === 'active' ? (c.lastSyncAt ? `Last synced ${new Date(c.lastSyncAt).toLocaleString('en-IN', { timeZone: IST })}` : 'Waiting for the first sync') : c.lastError}</Typography.Text>
             </span>
             <Space>
               {c.status !== 'active' && <Button size="small" type="primary" onClick={() => connect(c.provider)}>Reconnect</Button>}
@@ -257,14 +257,14 @@ function AddMeetingModal({ open, date, staff, ownerId, onClose, onSaved }: {
           </Form.Item>
         )}
         {repeat === 'monthly' && (
-          <Typography.Paragraph type="secondary" style={{ fontSize: 12 }}>
+          <Typography.Paragraph type="secondary" style={{ fontSize: 14 }}>
             Repeats on day {start.slice(8, 10)} of the month (the last day of a shorter month).
           </Typography.Paragraph>
         )}
         <Form.Item style={{ marginBottom: 8 }}>
           <Checkbox checked={priv} onChange={(e) => setPriv(e.target.checked)}>Private — others see only "Busy"</Checkbox>
         </Form.Item>
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>Times are India time (IST). A meeting can be at most 60 minutes long. A repeat creates one meeting per occurrence (up to 180).</Typography.Text>
+        <Typography.Text type="secondary" style={{ fontSize: 14 }}>Times are India time (IST). A meeting can be at most 60 minutes long. A repeat creates one meeting per occurrence (up to 180).</Typography.Text>
       </Form>
     </Modal>
   );
@@ -413,7 +413,7 @@ function MyCalendar({ staff }: { staff: { userId: string; name: string }[] | nul
           <div style={{ overflowX: 'auto' }}>
             <div style={{ minWidth: 700 }}>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4, marginBottom: 4 }}>
-                {WEEKDAYS.map((w) => <Typography.Text key={w} type="secondary" style={{ textAlign: 'center', fontSize: 12 }}>{w}</Typography.Text>)}
+                {WEEKDAYS.map((w) => <Typography.Text key={w} type="secondary" style={{ textAlign: 'center', fontSize: 14 }}>{w}</Typography.Text>)}
               </div>
               {weeks.map((wk) => (
                 <div key={wk[0]} style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4, marginBottom: 4 }}>
@@ -422,7 +422,7 @@ function MyCalendar({ staff }: { staff: { userId: string; name: string }[] | nul
                     return (
                       <div key={d} onClick={() => setDetail({ person: myName, ownerId: me?.id ?? '', date: d, cell: data?.cells[d] })}
                         style={{ minHeight: mode === 'Week' ? 150 : 92, padding: 6, border: d === today ? '2px solid #1677ff' : '1px solid #f0f0f0', borderRadius: 6, cursor: 'pointer', opacity: faded ? 0.45 : 1 }}>
-                        <Typography.Text strong={d === today} style={{ fontSize: 12 }}>{+d.slice(8)}</Typography.Text>
+                        <Typography.Text strong={d === today} style={{ fontSize: 14 }}>{+d.slice(8)}</Typography.Text>
                         <CellBlocks cell={data?.cells[d]} />
                       </div>
                     );
@@ -432,7 +432,7 @@ function MyCalendar({ staff }: { staff: { userId: string; name: string }[] | nul
             </div>
           </div>
         </Spin>
-        <Space size="large" style={{ marginTop: 8, fontSize: 12 }} wrap>
+        <Space size="large" style={{ marginTop: 8, fontSize: 14 }} wrap>
           <span><Badge color="#2f54eb" /> synced meeting</span>
           <span><Badge color="#13c2c2" /> manual meeting</span>
           <span><Badge color="#1677ff" /> approved leave</span>
@@ -479,7 +479,7 @@ function GridView({ kind, staff }: { kind: 'team' | 'org'; staff: { userId: stri
       render: (_: unknown, r: GridRow) => (
         <div>
           <strong>{r.employeeName}</strong>
-          <div style={{ fontSize: 11 }}><Typography.Text type="secondary">{roleLabel(r.role)}{r.teams.length ? ` · ${r.teams.map(teamLabel).join(', ')}` : ''}</Typography.Text></div>
+          <div style={{ fontSize: 13 }}><Typography.Text type="secondary">{roleLabel(r.role)}{r.teams.length ? ` · ${r.teams.map(teamLabel).join(', ')}` : ''}</Typography.Text></div>
         </div>
       ),
     },

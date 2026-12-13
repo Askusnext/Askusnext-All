@@ -35,7 +35,7 @@ function MapFrame({ lat, lng }: { lat: number; lng: number }) {
   return (
     <div>
       <iframe title="Last known location" src={src} style={{ width: '100%', height: 260, border: '1px solid #e8e8e8', borderRadius: 8 }} loading="lazy" />
-      <a href={mapLink(lat, lng)} target="_blank" rel="noreferrer" style={{ fontSize: 12 }}>Open larger map</a>
+      <a href={mapLink(lat, lng)} target="_blank" rel="noreferrer" style={{ fontSize: 14 }}>Open larger map</a>
     </div>
   );
 }
@@ -78,17 +78,17 @@ export default function LiveTrackingPanel() {
     { label: 'Idle', value: count('idle'), color: '#9a3412' },
     { label: 'Signal lost', value: count('signal_lost'), color: '#b91c1c' },
     { label: 'Finished', value: count('ended'), color: '#1e40af' },
-    { label: 'Not started', value: count('not_started'), color: '#475569' },
+    { label: 'Not started', value: count('not_started'), color: '#111827' },
   ], [rows]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const columns: ColumnsType<LiveRow> = [
     {
       title: 'Staff',
-      render: (_, r) => (<div><div style={{ fontWeight: 600 }}>{r.employeeName}</div><Text type="secondary" style={{ fontSize: 12 }}>{r.employeeId} · {roleLabel(r.role)}</Text></div>),
+      render: (_, r) => (<div><div style={{ fontWeight: 600 }}>{r.employeeName}</div><Text type="secondary" style={{ fontSize: 14 }}>{r.employeeId} · {roleLabel(r.role)}</Text></div>),
     },
     {
       title: 'Status',
-      render: (_, r) => (<Space direction="vertical" size={0}><Tag color={STATUS[r.status].color} style={{ marginRight: 0 }}>{STATUS[r.status].label}</Tag>{!r.consented && <Text type="secondary" style={{ fontSize: 11 }}>Notice not accepted</Text>}</Space>),
+      render: (_, r) => (<Space direction="vertical" size={0}><Tag color={STATUS[r.status].color} style={{ marginRight: 0 }}>{STATUS[r.status].label}</Tag>{!r.consented && <Text type="secondary" style={{ fontSize: 13 }}>Notice not accepted</Text>}</Space>),
     },
     { title: 'First start', dataIndex: 'firstStartedAt', render: clock },
     { title: 'Hours', dataIndex: 'minutes', render: (m: number) => (m ? minutesLabel(m) : '—') },
@@ -109,14 +109,14 @@ export default function LiveTrackingPanel() {
         <DatePicker value={day} onChange={(d) => d && setDay(d)} allowClear={false} disabledDate={(d) => d.isAfter(dayjs(istToday()), 'day')} />
         {!isToday && <Button size="small" onClick={() => setDay(dayjs(istToday()))}>Today</Button>}
         <Button icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>Refresh</Button>
-        <Text type="secondary" style={{ fontSize: 12 }}>{isToday ? 'Updates every 30 seconds. ' : ''}Location is checked every 30 seconds, only while someone is checked in.</Text>
+        <Text type="secondary" style={{ fontSize: 14 }}>{isToday ? 'Updates every 30 seconds. ' : ''}Location is checked every 30 seconds, only while someone is checked in.</Text>
       </div>
       {error && <Alert type="error" showIcon style={{ marginBottom: 12 }} message="Could not load tracking" description={error} />}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 10, marginBottom: 14 }}>
         {stats.map((s) => (
           <Card key={s.label} size="small" styles={{ body: { padding: '8px 12px' } }}>
-            <Text type="secondary" style={{ fontSize: 11 }}>{s.label}</Text>
+            <Text type="secondary" style={{ fontSize: 13 }}>{s.label}</Text>
             <div style={{ fontSize: 22, fontWeight: 700, color: s.color }}>{s.value}</div>
           </Card>
         ))}
@@ -159,13 +159,13 @@ export default function LiveTrackingPanel() {
               </div>
             )}
 
-            <Title level={5}>Location trail <Text type="secondary" style={{ fontSize: 12 }}>({trailWithGps.length} samples)</Text></Title>
+            <Title level={5}>Location trail <Text type="secondary" style={{ fontSize: 14 }}>({trailWithGps.length} samples)</Text></Title>
             {trailWithGps.length === 0 ? <Text type="secondary">No location samples.</Text> : (
               <Timeline
                 items={trailWithGps.slice(-60).map((p) => ({
                   color: p.state === 'idle' ? 'orange' : 'green',
                   children: (
-                    <span style={{ fontSize: 12 }}>
+                    <span style={{ fontSize: 14 }}>
                       <b>{clock(p.at)}</b> · {p.state === 'idle' ? 'idle' : 'active'} ·{' '}
                       <a href={mapLink(p.lat as number, p.lng as number)} target="_blank" rel="noreferrer">{(p.lat as number).toFixed(5)}, {(p.lng as number).toFixed(5)}</a>
                       {p.accuracy != null && <Text type="secondary"> (±{Math.round(p.accuracy)} m)</Text>}
@@ -174,7 +174,7 @@ export default function LiveTrackingPanel() {
                 }))}
               />
             )}
-            {trailWithGps.length > 60 && <Text type="secondary" style={{ fontSize: 12 }}>Showing the latest 60 of {trailWithGps.length} samples.</Text>}
+            {trailWithGps.length > 60 && <Text type="secondary" style={{ fontSize: 14 }}>Showing the latest 60 of {trailWithGps.length} samples.</Text>}
           </>
         )}
       </Drawer>

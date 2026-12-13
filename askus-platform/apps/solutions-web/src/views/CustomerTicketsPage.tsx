@@ -36,7 +36,7 @@ export default function CustomerTicketsPage() {
 			) : tickets.length === 0 ? (
 				<div style={styles.empty}>
 					<div style={{ fontSize: 15, fontWeight: 700, color: '#172b4d' }}>No tickets yet</div>
-					<div style={{ marginTop: 6, color: '#334155', fontSize: 13 }}>Raise a ticket if you need help with 02 Taxi, Askus Insurance, or Askus Financial Services.</div>
+					<div style={{ marginTop: 6, color: '#111827', fontSize: 15 }}>Raise a ticket if you need help with 02 Taxi, Askus Insurance, or Askus Financial Services.</div>
 				</div>
 			) : (
 				<div style={styles.list}>
@@ -109,7 +109,7 @@ const styles: Record<string, React.CSSProperties> = {
 	rowMeta: {
 		marginTop: 4,
 		fontSize: '.8rem',
-		color: '#334155',
+		color: '#111827',
 	},
 	badge: {
 		fontWeight: 700,

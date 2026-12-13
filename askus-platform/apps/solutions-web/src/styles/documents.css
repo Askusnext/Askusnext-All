@@ -9,7 +9,7 @@
 .docs-name strong { color: #0f172a; }
 .docs-name:hover strong { color: #0052cc; text-decoration: underline; }
 .docs-name > span { min-width: 200px; }
-.docs-sub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; }
+.docs-sub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 14px; }
 .docs-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
 @media (max-width: 1000px) { .docs-layout { grid-template-columns: 1fr; } }
 .docs-view { position: relative; }

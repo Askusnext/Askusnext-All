@@ -37,7 +37,7 @@ export default function AssignBox({
 
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '8px 12px', background: '#fafafa', border: '1px solid #f0f0f0', borderRadius: 8, marginBottom: 14 }}>
-      <Text type="secondary" style={{ fontSize: 12 }}>WORKING ON IT</Text>
+      <Text type="secondary" style={{ fontSize: 14 }}>WORKING ON IT</Text>
       {assignedToName
         ? <Tag icon={<UserOutlined />} color={mine ? 'blue' : 'default'} style={{ marginRight: 0 }}>{assignedToName}{mine ? ' (you)' : ''}</Tag>
         : <Tag color="warning" style={{ marginRight: 0 }}>Nobody yet</Tag>}

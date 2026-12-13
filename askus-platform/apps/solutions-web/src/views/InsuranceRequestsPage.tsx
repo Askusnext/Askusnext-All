@@ -110,9 +110,9 @@ export default function InsuranceRequestsPage() {
   };
 
   const columns: ColumnsType<InsuranceRequestRow> = [
-    { title: 'Customer', render: (_, r) => (<div><div style={{ fontWeight: 600 }}>{who(r).name}</div><Text type="secondary" style={{ fontSize: 12 }}>{who(r).mobile}</Text></div>) },
+    { title: 'Customer', render: (_, r) => (<div><div style={{ fontWeight: 600 }}>{who(r).name}</div><Text type="secondary" style={{ fontSize: 14 }}>{who(r).mobile}</Text></div>) },
     kind === 'offline'
-      ? { title: 'Vehicle', render: (_, r) => (<div><div>{(r.vehicle?.makeModel as string) || '—'}</div><Text type="secondary" style={{ fontSize: 12 }}>{(r.vehicle?.regNumber as string) || 'New vehicle'} · {r.vehicleType}</Text></div>) }
+      ? { title: 'Vehicle', render: (_, r) => (<div><div>{(r.vehicle?.makeModel as string) || '—'}</div><Text type="secondary" style={{ fontSize: 14 }}>{(r.vehicle?.regNumber as string) || 'New vehicle'} · {r.vehicleType}</Text></div>) }
       : { title: 'Document type', render: (_, r) => r.type ?? '—' },
     { title: 'Files', render: (_, r) => r.documents.length },
     { title: 'Working on it', render: (_, r) => (r.assignedToName ? <Tag color={r.assignedToId === meId ? 'blue' : 'default'}>{r.assignedToName}</Tag> : <Text type="secondary">Nobody</Text>) },
@@ -143,7 +143,7 @@ export default function InsuranceRequestsPage() {
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12, marginBottom: 16 }}>
         {stats.map((s) => (
-          <Card key={s.label} size="small"><Text type="secondary" style={{ fontSize: 12 }}>{s.label}</Text><div style={{ fontSize: 26, fontWeight: 700 }}>{s.value}</div></Card>
+          <Card key={s.label} size="small"><Text type="secondary" style={{ fontSize: 14 }}>{s.label}</Text><div style={{ fontSize: 26, fontWeight: 700 }}>{s.value}</div></Card>
         ))}
       </div>
 
@@ -189,14 +189,14 @@ export default function InsuranceRequestsPage() {
               <Select value={status} onChange={setStatus} style={{ width: 200 }} options={REQUEST_STATUSES.map((s) => ({ value: s, label: STATUS[s].label }))} />
               <Input.TextArea rows={2} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note for your team (the customer can see this too)" />
               <Button type="primary" loading={saving} disabled={status === open.status && note.trim() === (open.adminNote ?? '')} onClick={() => void save()}>Save</Button>
-              {open.updatedBy && <Text type="secondary" style={{ fontSize: 12 }}>Last updated by {open.updatedBy}, {when(open.updatedAt)}</Text>}
+              {open.updatedBy && <Text type="secondary" style={{ fontSize: 14 }}>Last updated by {open.updatedBy}, {when(open.updatedAt)}</Text>}
             </Space>
 
             <Title level={5} style={{ marginTop: 16 }}>Documents</Title>
             {open.documents.length === 0 ? <Text type="secondary">No files attached.</Text> : (
               <Table size="small" pagination={false} rowKey="key" dataSource={open.documents}
                 columns={[
-                  { title: 'File', render: (_, d) => (<div>{d.name}<br /><Text type="secondary" style={{ fontSize: 12 }}>{d.kind === 'rc' ? 'RC · ' : d.kind === 'policy' ? 'Previous policy · ' : ''}{kb(d.size)}</Text></div>) },
+                  { title: 'File', render: (_, d) => (<div>{d.name}<br /><Text type="secondary" style={{ fontSize: 14 }}>{d.kind === 'rc' ? 'RC · ' : d.kind === 'policy' ? 'Previous policy · ' : ''}{kb(d.size)}</Text></div>) },
                   { title: '', align: 'right', render: (_, d) => (<Button size="small" icon={<FileTextOutlined />} onClick={() => void insuranceAdminApi.openDocument(d.key).catch((e) => message.error(errText(e)))}>View</Button>) },
                 ]}
               />
@@ -211,7 +211,7 @@ export default function InsuranceRequestsPage() {
               </>
             )}
             <ItemTrail entityId={open.id} refreshKey={`${open.updatedAt}${open.assignedToId ?? ''}${open.status}`} />
-            <Paragraph type="secondary" style={{ fontSize: 12, marginTop: 14 }}>Request ID {open.id}</Paragraph>
+            <Paragraph type="secondary" style={{ fontSize: 14, marginTop: 14 }}>Request ID {open.id}</Paragraph>
           </>
         )}
       </Drawer>

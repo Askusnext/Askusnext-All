@@ -87,13 +87,13 @@ export default function ActivityPage() {
   };
 
   const teamColumns: ColumnsType<(typeof team)[number]> = [
-    { title: 'Person', render: (_, r) => (<div><div style={{ fontWeight: 600 }}>{r.name}{r.id === me?.id && <Tag color="blue" style={{ marginLeft: 6 }}>You</Tag>}</div><Text type="secondary" style={{ fontSize: 12 }}>{r.role}</Text></div>) },
+    { title: 'Person', render: (_, r) => (<div><div style={{ fontWeight: 600 }}>{r.name}{r.id === me?.id && <Tag color="blue" style={{ marginLeft: 6 }}>You</Tag>}</div><Text type="secondary" style={{ fontSize: 14 }}>{r.role}</Text></div>) },
     { title: 'Actions', align: 'right', sorter: (a, b) => (a.s?.total ?? 0) - (b.s?.total ?? 0), render: (_, r) => <b>{r.s?.total ?? 0}</b> },
     { title: 'Loans', align: 'right', render: (_, r) => r.s?.byModule.loans ?? 0 },
     { title: 'Insurance', align: 'right', render: (_, r) => r.s?.byModule.insurance ?? 0 },
     { title: 'Work Items', align: 'right', render: (_, r) => r.s?.byModule.tickets ?? 0 },
     { title: 'Opened records', align: 'right', render: (_, r) => r.s?.views ?? 0 },
-    { title: 'First / last activity', render: (_, r) => (r.s ? <span>{timeOnly(r.s.first)} – {timeOnly(r.s.last)}<br /><Text type="secondary" style={{ fontSize: 12 }}>last {ago(r.s.last)}</Text></span> : <Text type="secondary">No activity</Text>) },
+    { title: 'First / last activity', render: (_, r) => (r.s ? <span>{timeOnly(r.s.first)} – {timeOnly(r.s.last)}<br /><Text type="secondary" style={{ fontSize: 14 }}>last {ago(r.s.last)}</Text></span> : <Text type="secondary">No activity</Text>) },
     {
       title: 'Open work now', align: 'right',
       render: (_, r) => (r.w ? (
@@ -103,11 +103,11 @@ export default function ActivityPage() {
   ];
 
   const feedColumns: ColumnsType<ActivityItem> = [
-    { title: 'When', width: 150, render: (_, i) => (<Tooltip title={whenFull(i.at)}><span>{timeOnly(i.at)}<br /><Text type="secondary" style={{ fontSize: 11 }}>{new Date(i.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} · {ago(i.at)}</Text></span></Tooltip>) },
-    { title: 'Who', width: 170, render: (_, i) => (<div><div style={{ fontWeight: 600 }}>{i.actorName}</div><Text type="secondary" style={{ fontSize: 12 }}>{i.actorRole}</Text></div>) },
+    { title: 'When', width: 150, render: (_, i) => (<Tooltip title={whenFull(i.at)}><span>{timeOnly(i.at)}<br /><Text type="secondary" style={{ fontSize: 13 }}>{new Date(i.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} · {ago(i.at)}</Text></span></Tooltip>) },
+    { title: 'Who', width: 170, render: (_, i) => (<div><div style={{ fontWeight: 600 }}>{i.actorName}</div><Text type="secondary" style={{ fontSize: 14 }}>{i.actorRole}</Text></div>) },
     { title: 'Area', width: 110, render: (_, i) => <AreaTag area={i.module} /> },
     { title: 'What happened', dataIndex: 'summary' },
-    { title: 'Item', width: 190, render: (_, i) => (i.entityLabel ? <Text code style={{ fontSize: 11 }}>{i.entityLabel}</Text> : '—') },
+    { title: 'Item', width: 190, render: (_, i) => (i.entityLabel ? <Text code style={{ fontSize: 13 }}>{i.entityLabel}</Text> : '—') },
   ];
 
   if (!ACTIVITY_LIVE) {
@@ -153,7 +153,7 @@ export default function ActivityPage() {
                   onRow={(r) => ({ onClick: () => { setPerson(r.id); setTab('feed'); }, style: { cursor: 'pointer' } })}
                   locale={{ emptyText: <Empty description="No staff yet" /> }} scroll={{ x: 900 }}
                 />
-                <Text type="secondary" style={{ fontSize: 12 }}>Click a person to see everything they did in this period.</Text>
+                <Text type="secondary" style={{ fontSize: 14 }}>Click a person to see everything they did in this period.</Text>
               </>
             ),
           },
@@ -176,7 +176,7 @@ export default function ActivityPage() {
                   locale={{ emptyText: <Empty description="No activity in this period" /> }} scroll={{ x: 800 }}
                 />
                 {next && <div style={{ textAlign: 'center', marginTop: 12 }}><Button loading={feedLoading} onClick={() => void loadFeed(true)}>Load more</Button></div>}
-                {items.length > 0 && <Text type="secondary" style={{ fontSize: 12 }}>{items.length} shown{next ? ', more available' : ''}.</Text>}
+                {items.length > 0 && <Text type="secondary" style={{ fontSize: 14 }}>{items.length} shown{next ? ', more available' : ''}.</Text>}
               </>
             ),
           },

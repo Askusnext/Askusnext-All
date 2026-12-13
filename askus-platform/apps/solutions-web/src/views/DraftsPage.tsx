@@ -43,7 +43,7 @@ export default function DraftsPage() {
       <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
         <div>
           <h2 style={{ margin: 0 }}>Drafts</h2>
-          <p style={{ margin: 0, color: '#475569', fontSize: 13 }}>
+          <p style={{ margin: 0, color: '#111827', fontSize: 15 }}>
             {data?.total ?? 0} saved draft{data?.total === 1 ? '' : 's'} — each is removed automatically 48 hours after it was first saved.
           </p>
         </div>
@@ -57,20 +57,20 @@ export default function DraftsPage() {
               <thead>
                 <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
                   {['Draft', 'Type', 'Details', 'Expires', 'Actions'].map((h) => (
-                    <th key={h} style={{ padding: '10px 14px', textAlign: 'left', fontSize: 11, fontWeight: 800, color: '#1e293b', textTransform: 'uppercase', letterSpacing: '.04em' }}>{h}</th>
+                    <th key={h} style={{ padding: '10px 14px', textAlign: 'left', fontSize: 13, fontWeight: 800, color: '#1e293b', textTransform: 'uppercase', letterSpacing: '.04em' }}>{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {(data?.data ?? []).length === 0 && (
-                  <tr><td colSpan={5} style={{ padding: '32px 14px', textAlign: 'center', color: '#94a3b8', fontSize: 13 }}>No drafts saved right now.</td></tr>
+                  <tr><td colSpan={5} style={{ padding: '32px 14px', textAlign: 'center', color: '#475569', fontSize: 15 }}>No drafts saved right now.</td></tr>
                 )}
                 {(data?.data ?? []).map((t) => (
                   <tr key={t.id} style={{ borderBottom: '1px solid #f0f0f0', cursor: 'pointer' }}
                     onClick={() => navigate(`/tickets/${t.id}/edit`)}>
-                    <td style={{ padding: '10px 14px' }}><span style={{ color: '#1d4ed8', fontWeight: 800, fontSize: 12 }}>{t.ticketNumber}</span></td>
-                    <td style={{ padding: '10px 14px', fontWeight: 600, fontSize: 12, color: '#1e293b' }}>{typeLabel(t.ticketType)}</td>
-                    <td style={{ padding: '10px 14px', fontSize: 12.5, color: '#334155' }}>{draftSummary(t)}</td>
+                    <td style={{ padding: '10px 14px' }}><span style={{ color: '#1d4ed8', fontWeight: 800, fontSize: 14 }}>{t.ticketNumber}</span></td>
+                    <td style={{ padding: '10px 14px', fontWeight: 600, fontSize: 14, color: '#1e293b' }}>{typeLabel(t.ticketType)}</td>
+                    <td style={{ padding: '10px 14px', fontSize: 14, color: '#111827' }}>{draftSummary(t)}</td>
                     <td style={{ padding: '10px 14px' }}><Tag color={new Date(t.draftExpiresAt ?? 0).getTime() - Date.now() < 6 * 3_600_000 ? 'orange' : 'default'}>{timeLeft(t.draftExpiresAt)}</Tag></td>
                     <td style={{ padding: '10px 14px' }} onClick={(e) => e.stopPropagation()}>
                       <div style={{ display: 'flex', gap: 5 }}>

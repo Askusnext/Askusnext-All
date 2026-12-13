@@ -19,7 +19,7 @@ const list = (v: string[]) => v.map((x) => ({ value: x, label: x }));
 const named = (v: Record<string, string>) => Object.entries(v).map(([value, label]) => ({ value, label }));
 
 const card: CSSProperties = { background: '#fff', borderRadius: 14, boxShadow: '0 2px 16px rgba(21,101,192,0.08)', padding: '20px 24px 8px', marginBottom: 16 };
-const title: CSSProperties = { fontSize: 13, fontWeight: 700, color: '#1565C0', marginBottom: 16, paddingBottom: 10, borderBottom: '1px solid #e8f0fe' };
+const title: CSSProperties = { fontSize: 15, fontWeight: 700, color: '#1565C0', marginBottom: 16, paddingBottom: 10, borderBottom: '1px solid #e8f0fe' };
 const grid: CSSProperties = { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 16px' };
 const item: CSSProperties = { marginBottom: 14 };
 const wide: CSSProperties = { marginBottom: 14, gridColumn: '1 / -1' };

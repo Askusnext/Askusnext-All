@@ -45,11 +45,11 @@ export default function SendToCustomer({ ticket, docId, label = 'Send to custome
       <Modal open={!!link} onCancel={() => setLink(null)} footer={null} title={`${label}: ${ticket.customerName || ticket.customerMobile}`} width={640}>
         {link && (
           <>
-            <div style={{ fontSize: 12, color: '#475569', marginBottom: 8 }}>
+            <div style={{ fontSize: 14, color: '#111827', marginBottom: 8 }}>
               {ticket.customerMobile ? `Mobile ${ticket.customerMobile}. ` : 'No mobile number on this work item. '}
               {linkNote} and works until {validTill}. Pick how to send it; the message opens ready, press send in that app.
             </div>
-            <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12, background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: 10, maxHeight: 220, overflow: 'auto' }}>
+            <pre style={{ whiteSpace: 'pre-wrap', fontSize: 14, background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: 10, maxHeight: 220, overflow: 'auto' }}>
               {text(link.url, validTill)}
             </pre>
             <ShareLink url={link.url} subject={subject} mobile={ticket.customerMobile} text={text(link.url, validTill)} />

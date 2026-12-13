@@ -6,8 +6,8 @@
   --teal: #1f6f78;
   --orange: #ff8a00;
   --gold: #ffb703;
-  --ink: #1c2340;
-  --muted: #5b647e;
+  --ink: #0b0f19;
+  --muted: #111827;
   --line: #d7deee;
   --panel: #f3f6fb;
   --panel-strong: #e8edf8;
@@ -19,7 +19,7 @@
   overflow: hidden;
   box-shadow: 0 18px 40px rgba(26, 43, 99, 0.14);
   border: 1px solid var(--line);
-  font-family: 'Plus Jakarta Sans', 'Poppins', system-ui, sans-serif;
+  font-family: var(--app-font);
   color: var(--ink);
 }
 
@@ -37,7 +37,7 @@
 .pi-plate .pi-reg { font-family: 'Poppins', monospace; font-weight: 800; font-size: 26px; letter-spacing: 3px; color: var(--ink); }
 
 .pi-banner-pill { display: flex; justify-content: center; margin: 0 0 20px; }
-.pi-banner-pill span { background: linear-gradient(90deg, var(--navy), var(--navy-deep)); color: #fff; font-family: 'Poppins', sans-serif; font-weight: 700; font-size: 13px; letter-spacing: 0.5px; padding: 10px 24px; border-radius: 999px; box-shadow: 0 6px 16px rgba(26, 43, 99, 0.25); }
+.pi-banner-pill span { background: linear-gradient(90deg, var(--navy), var(--navy-deep)); color: #fff; font-family: var(--app-font); font-weight: 700; font-size: 13px; letter-spacing: 0.5px; padding: 10px 24px; border-radius: 999px; box-shadow: 0 6px 16px rgba(26, 43, 99, 0.25); }
 
 .pi-facts { width: 100%; border-collapse: collapse; border: 1px solid var(--line); margin-bottom: 16px; }
 .pi-facts td { border: 1px solid var(--line); padding: 10px 14px; font-size: 13px; vertical-align: middle; }
@@ -48,13 +48,13 @@
 
 .pi-tables { display: flex; gap: 16px; margin-bottom: 18px; }
 .pi-tbl { flex: 1; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; min-width: 0; }
-.pi-tbl .pi-head { background: var(--teal); color: #fff; font-family: 'Poppins', sans-serif; font-weight: 700; text-align: center; padding: 9px 0; font-size: 13px; letter-spacing: 0.3px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.pi-tbl .pi-head { background: var(--teal); color: #fff; font-family: var(--app-font); font-weight: 700; text-align: center; padding: 9px 0; font-size: 13px; letter-spacing: 0.3px; display: flex; align-items: center; justify-content: center; gap: 8px; }
 .pi-tbl .pi-add { cursor: pointer; background: rgba(255, 255, 255, 0.22); border: none; color: #fff; width: 18px; height: 18px; border-radius: 50%; font-size: 13px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
 .pi-tbl .pi-add:hover { background: rgba(255, 255, 255, 0.36); }
 .pi-tbl table { width: 100%; border-collapse: collapse; }
 .pi-tbl td { padding: 8px 10px; font-size: 12.5px; border-top: 1px solid var(--line); }
 .pi-tbl td.pi-r { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.pi-tbl tr.pi-total td { background: var(--panel-strong); font-family: 'Poppins', sans-serif; font-weight: 700; color: var(--navy); border-top: 2px solid var(--teal); }
+.pi-tbl tr.pi-total td { background: var(--panel-strong); font-family: var(--app-font); font-weight: 700; color: var(--navy); border-top: 2px solid var(--teal); }
 .pi-tbl tr.pi-total td.pi-r { color: var(--navy); font-size: 14px; }
 .pi-neg { color: #b42318; }
 .pi-row-input { width: 100%; border: 1px solid transparent; border-radius: 6px; padding: 3px 6px; font: inherit; background: transparent; }
@@ -63,14 +63,14 @@
 .pi-row-remove { cursor: pointer; background: none; border: none; color: #b42318; font-size: 15px; line-height: 1; padding: 0 2px; opacity: 0.6; }
 .pi-row-remove:hover { opacity: 1; }
 
-.pi-net-row { display: flex; align-items: center; justify-content: space-between; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 13px 22px; margin-bottom: 16px; font-family: 'Poppins', sans-serif; font-weight: 700; color: var(--ink); font-size: 13.5px; gap: 16px; flex-wrap: wrap; }
+.pi-net-row { display: flex; align-items: center; justify-content: space-between; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 13px 22px; margin-bottom: 16px; font-family: var(--app-font); font-weight: 700; color: var(--ink); font-size: 13.5px; gap: 16px; flex-wrap: wrap; }
 .pi-net-row .pi-divider { width: 1px; align-self: stretch; background: var(--line); }
 .pi-net-row b { font-variant-numeric: tabular-nums; }
 .pi-gst-input { width: 46px; border: 1px solid var(--line); border-radius: 6px; padding: 2px 4px; font: inherit; font-weight: 700; text-align: center; }
 
 .pi-payable { display: flex; align-items: center; justify-content: space-between; background: linear-gradient(90deg, var(--navy), var(--navy-deep)); border-radius: 14px; padding: 16px 22px; margin-bottom: 14px; flex-wrap: wrap; gap: 14px; }
-.pi-payable .pi-lbl { color: #fff; font-family: 'Poppins', sans-serif; font-weight: 700; font-size: 15px; }
-.pi-payable .pi-amt { background: linear-gradient(90deg, var(--gold), var(--orange)); color: #3a2400; font-family: 'Poppins', sans-serif; font-weight: 800; font-size: 20px; padding: 9px 20px; border-radius: 10px; font-variant-numeric: tabular-nums; }
+.pi-payable .pi-lbl { color: #fff; font-family: var(--app-font); font-weight: 700; font-size: 15px; }
+.pi-payable .pi-amt { background: linear-gradient(90deg, var(--gold), var(--orange)); color: #3a2400; font-family: var(--app-font); font-weight: 800; font-size: 20px; padding: 9px 20px; border-radius: 10px; font-variant-numeric: tabular-nums; }
 
 .pi-disclaimer { text-align: center; font-size: 10.5px; color: var(--muted); padding: 2px 30px 18px; line-height: 1.5; }
 

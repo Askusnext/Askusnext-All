@@ -175,7 +175,7 @@ export function SetupHome() {
         { title: 'Repair Types', description: 'Things that need servicing – AC, generator, internet.', to: '/setup/facility-titles', icon: <ToolOutlined />, tone: 'teal', cta: 'Edit facility types' },
         { title: 'Cleaning Jobs', description: 'Daily and weekly cleaning jobs for the office.', to: '/setup/cleaning-tasks', icon: <HomeOutlined />, tone: 'slate', cta: 'Edit cleaning tasks' },
       ])}
-      <p className="erp-muted" style={{ fontSize: 13 }}><ContactsOutlined /> Staff, customers and enquiries are added in their own apps.</p>
+      <p className="erp-muted" style={{ fontSize: 15 }}><ContactsOutlined /> Staff, customers and enquiries are added in their own apps.</p>
     </div>
   );
 }

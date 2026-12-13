@@ -43,7 +43,7 @@ export default function TicketsPage() {
       <div style={{ display:'flex', justifyContent:'space-between', flexWrap:'wrap', gap:12, marginBottom:16 }}>
         <div>
           <h2 style={{ margin:0 }}>Work Items</h2>
-          <p style={{ margin:0, color:'#475569', fontSize:13 }}>{data?.total ?? 0} work items</p>
+          <p style={{ margin:0, color:'#111827', fontSize:15 }}>{data?.total ?? 0} work items</p>
         </div>
         <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
           <Button onClick={() => navigate('/tickets/drafts')}>Drafts</Button>
@@ -111,7 +111,7 @@ export default function TicketsPage() {
             <thead>
               <tr style={{ background:'#f8fafc', borderBottom:'1px solid #e2e8f0' }}>
                 {['Work Item','Type','Details','Created by','Insurer','Expiry','Status','Priority','Actions'].map(h => (
-                  <th key={h} style={{ padding:'10px 14px', textAlign:'left', fontSize:11, fontWeight:800, color:'#1e293b', textTransform:'uppercase', letterSpacing:'.04em' }}>{h}</th>
+                  <th key={h} style={{ padding:'10px 8px', textAlign:'left', fontSize:13, fontWeight:800, color:'#1e293b', textTransform:'uppercase', letterSpacing:0 }}>{h}</th>
                 ))}
               </tr>
             </thead>
@@ -124,22 +124,22 @@ export default function TicketsPage() {
                   onMouseEnter={e => (e.currentTarget as HTMLTableRowElement).style.background=`${tone}26`}
                   onMouseLeave={e => (e.currentTarget as HTMLTableRowElement).style.background=tint}
                   onClick={() => navigate(`/tickets/${t.id}`)}>
-                  <td className="wi-number" style={{ padding:'10px 14px' }}>
-                    <span style={{ color:'#1d4ed8', fontWeight:800, fontSize:12 }}>{t.ticketNumber}</span>
+                  <td className="wi-number" style={{ padding:'10px 8px' }}>
+                    <span style={{ color:'#1d4ed8', fontWeight:800, fontSize:14 }}>{t.ticketNumber}</span>
                   </td>
-                  <td className="wi-type" style={{ padding:'10px 14px', fontWeight:600, fontSize:12, color:'#1e293b' }}>
-                    {typeLabel(t.ticketType)}{t.vehicleType ? <div style={{ fontSize:11, fontWeight:600, color:'#475569' }}>{t.vehicleType}</div> : null}
+                  <td className="wi-type" style={{ padding:'10px 8px', fontWeight:600, fontSize:14, color:'#1e293b' }}>
+                    {typeLabel(t.ticketType)}{t.vehicleType ? <div style={{ fontSize:13, fontWeight:600, color:'#111827' }}>{t.vehicleType}</div> : null}
                   </td>
-                  <td className="wi-details" style={{ padding:'10px 14px' }}>
-                    <div style={{ fontWeight:700, fontSize:12.5, color:'#0f172a' }}>{t.vehicleRegNo ? `${t.vehicleRegNo} · ${t.vehicleName}` : t.title}</div>
-                    <div style={{ fontSize:11, color:'#64748b', fontWeight:500 }}>{t.customerName}</div>
+                  <td className="wi-details" style={{ padding:'10px 8px' }}>
+                    <div style={{ fontWeight:700, fontSize:14, color:'#0f172a' }}>{t.vehicleRegNo ? `${t.vehicleRegNo} · ${t.vehicleName}` : t.title}</div>
+                    <div style={{ fontSize:13, color:'#111827', fontWeight:500 }}>{t.customerName}</div>
                   </td>
-                  <td className={`wi-by${t.createdByName ? '' : ' wi-empty'}`} data-label="By" style={{ padding:'10px 14px', fontSize:12, fontWeight:600, color:'#334155' }}>{t.createdByName || '—'}</td>
-                  <td className={`wi-insurer${t.policy?.insurer ? '' : ' wi-empty'}`} data-label="Insurer" style={{ padding:'10px 14px', fontSize:12, fontWeight:600, color:'#334155' }}>{t.policy?.insurer || '—'}</td>
-                  <td className={`wi-expiry${t.policy?.expiryDate ? '' : ' wi-empty'}`} style={{ padding:'10px 14px' }}>{t.policy?.expiryDate ? <ExpiryTag date={t.policy.expiryDate} /> : '—'}</td>
-                  <td className="wi-status" style={{ padding:'10px 14px' }}><StatusBadge status={t.status as TicketStatus} /></td>
-                  <td className="wi-priority" style={{ padding:'10px 14px' }}><PriorityTag priority={t.priority as Priority} /></td>
-                  <td className="wi-actions" style={{ padding:'10px 14px' }} onClick={e => e.stopPropagation()}>
+                  <td className={`wi-by${t.createdByName ? '' : ' wi-empty'}`} data-label="By" style={{ padding:'10px 8px', fontSize:14, fontWeight:600, color:'#111827' }}>{t.createdByName || '—'}</td>
+                  <td className={`wi-insurer${t.policy?.insurer ? '' : ' wi-empty'}`} data-label="Insurer" style={{ padding:'10px 8px', fontSize:14, fontWeight:600, color:'#111827' }}>{t.policy?.insurer || '—'}</td>
+                  <td className={`wi-expiry${t.policy?.expiryDate ? '' : ' wi-empty'}`} style={{ padding:'10px 8px' }}>{t.policy?.expiryDate ? <ExpiryTag date={t.policy.expiryDate} /> : '—'}</td>
+                  <td className="wi-status" style={{ padding:'10px 8px' }}><StatusBadge status={t.status as TicketStatus} /></td>
+                  <td className="wi-priority" style={{ padding:'10px 8px' }}><PriorityTag priority={t.priority as Priority} /></td>
+                  <td className="wi-actions" style={{ padding:'10px 8px' }} onClick={e => e.stopPropagation()}>
                     <div style={{ display:'flex', gap:5 }}>
                       <Button className="wi-view" size="small" onClick={() => navigate(`/tickets/${t.id}`)}>View</Button>
                       <Button size="small" type="primary"
@@ -155,7 +155,7 @@ export default function TicketsPage() {
           </div>
         )}
         <div style={{ padding:'12px 16px', display:'flex', justifyContent:'space-between', alignItems:'center', flexWrap:'wrap', gap:8, borderTop:'1px solid #f0f0f0' }}>
-          <span style={{ fontSize:12, color:'#475569' }}>Showing {data?.data.length ?? 0} of {data?.total ?? 0}</span>
+          <span style={{ fontSize:14, color:'#111827' }}>Showing {data?.data.length ?? 0} of {data?.total ?? 0}</span>
           <div style={{ display:'flex', gap:6, flexWrap:'wrap' }}>
             <Button size="small" disabled={filters.page <= 1} onClick={() => setFilters(f => ({ ...f, page:f.page-1 }))}>← Prev</Button>
             <Button size="small" disabled={(filters.page * filters.pageSize) >= (data?.total ?? 0)}

@@ -16,7 +16,7 @@ export default function QuoteAddons({ row, onChange }: { row: QuoteRow; onChange
       <Button size="small" onClick={() => setOpen(true)}>{list.length ? `${list.length} add-on${list.length > 1 ? 's' : ''}` : 'Add'}</Button>
       <Modal open={open} title={`Add-ons: ${row.insurer || 'this company'}`} onCancel={() => setOpen(false)} width={560}
         footer={<Button type="primary" onClick={() => setOpen(false)}>Done</Button>}>
-        <p style={{ fontSize: 12, color: '#64748b' }}>
+        <p style={{ fontSize: 14, color: '#111827' }}>
           Enter the amounts before GST. They are already inside the OD / TP premium you typed, so the total does not change.
         </p>
         {list.map((a, i) => (

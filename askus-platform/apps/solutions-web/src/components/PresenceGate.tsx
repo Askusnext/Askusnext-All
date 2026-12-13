@@ -135,7 +135,7 @@ export default function PresenceGate({ role, dark = true }: { role?: string; dar
           type="button"
           data-testid="presence-indicator"
           aria-label={`Browser presence: ${label}`}
-          style={{ cursor: 'pointer', display: 'flex', flexWrap: 'wrap', alignItems: 'center', padding: '6px 8px', gap: 8, fontSize: 12, color: dark ? '#fff' : undefined, marginBottom: 10 }}
+          style={{ cursor: 'pointer', display: 'flex', flexWrap: 'wrap', alignItems: 'center', padding: '6px 8px', gap: 8, fontSize: 14, color: dark ? '#fff' : undefined, marginBottom: 10 }}
         >
           <Tag color={STATE_COLOR[shownState]} style={{ margin: 0 }}>{label}</Tag>
           <span style={{ textDecoration: 'underline' }}>Presence</span>

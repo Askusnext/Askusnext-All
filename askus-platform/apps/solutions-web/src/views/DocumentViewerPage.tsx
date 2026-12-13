@@ -197,7 +197,7 @@ export default function DocumentViewerPage() {
               {item.fileName && <Descriptions.Item label="File">{item.fileName}</Descriptions.Item>}
               {item.sizeBytes ? <Descriptions.Item label="Size">{formatSize(item.sizeBytes)}</Descriptions.Item> : null}
             </Descriptions>
-            {!item.canCopy && <Text type="secondary" style={{ fontSize: 12 }}>You can read this here. Downloading and copying are for Admins.</Text>}
+            {!item.canCopy && <Text type="secondary" style={{ fontSize: 14 }}>You can read this here. Downloading and copying are for Admins.</Text>}
           </Card>
           <Card size="small" title="History" style={{ marginTop: 12 }}>
             <Timeline items={item.history.map((h) => ({
@@ -205,9 +205,9 @@ export default function DocumentViewerPage() {
               children: (
                 <div>
                   <strong>Version {h.version}</strong> · {h.editedByName}
-                  <div><Text type="secondary" style={{ fontSize: 12 }}>{when(h.createdAt)}</Text></div>
+                  <div><Text type="secondary" style={{ fontSize: 14 }}>{when(h.createdAt)}</Text></div>
                   {h.changeNote && <div>{h.changeNote}</div>}
-                  {h.fileName && <Text type="secondary" style={{ fontSize: 12 }}>{h.fileName}{h.sizeBytes ? ` · ${formatSize(h.sizeBytes)}` : ''}</Text>}
+                  {h.fileName && <Text type="secondary" style={{ fontSize: 14 }}>{h.fileName}{h.sizeBytes ? ` · ${formatSize(h.sizeBytes)}` : ''}</Text>}
                   {h.downloadable && h.version !== item.version && (
                     <div><a onClick={() => download(h.id, h.fileName)}><DownloadOutlined /> Download this version</a></div>
                   )}

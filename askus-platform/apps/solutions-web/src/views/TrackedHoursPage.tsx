@@ -70,7 +70,7 @@ function Report() {
         }}
       />
       {report && (
-        <Text type="secondary" style={{ fontSize: 12 }}>
+        <Text type="secondary" style={{ fontSize: 14 }}>
           A full day is {minutesLabel(report.requiredMinutes)} of work. Work hours are the tracked time less lunch and break (45 minutes, taken off after the first 5 hours).
           Time when the app was closed or the signal was lost is not counted.
         </Text>

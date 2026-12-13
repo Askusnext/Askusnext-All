@@ -26,7 +26,7 @@ import { HeaderSlotsContext } from '../components/AppLayout';
 import type { Ticket } from '../types';
 
 const INK = '#1f1f1d';
-const FAINT = '#8a8984';
+const FAINT = '#111827';
 const CARD = { borderRadius: 12 };
 const BAR_COLORS = ['linear-gradient(180deg, #fb923c, #f97316)', 'linear-gradient(180deg, #818cf8, #6366f1)', 'linear-gradient(180deg, #34d399, #059669)', 'linear-gradient(180deg, #f472b6, #db2777)', 'linear-gradient(180deg, #fbbf24, #d97706)'];
 
@@ -94,8 +94,8 @@ export default function DashboardPage() {
       dataIndex: 'vehicleRegNo',
       render: (v: string) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <CarOutlined style={{ color: '#1e40af', fontSize: 13 }} />
-          <strong style={{ fontSize: 12 }}>{v}</strong>
+          <CarOutlined style={{ color: '#1e40af', fontSize: 15 }} />
+          <strong style={{ fontSize: 14 }}>{v}</strong>
         </div>
       ),
     },
@@ -104,8 +104,8 @@ export default function DashboardPage() {
       dataIndex: 'vehicleName',
       render: (v: string, r: Ticket) => (
         <div>
-          <div style={{ fontSize: 12, fontWeight: 500 }}>{v}</div>
-          <div style={{ fontSize: 11, color: '#475569' }}>{(r as any).vehicleType ?? '—'}</div>
+          <div style={{ fontSize: 14, fontWeight: 500 }}>{v}</div>
+          <div style={{ fontSize: 13, color: '#111827' }}>{(r as any).vehicleType ?? '—'}</div>
         </div>
       ),
     },
@@ -115,12 +115,12 @@ export default function DashboardPage() {
       render: (v: string, r: Ticket) => (
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-            <UserOutlined style={{ fontSize: 11, color: '#475569' }} />
-            <span style={{ fontSize: 12, fontWeight: 500 }}>{v}</span>
+            <UserOutlined style={{ fontSize: 13, color: '#111827' }} />
+            <span style={{ fontSize: 14, fontWeight: 500 }}>{v}</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
-            <PhoneOutlined style={{ fontSize: 11, color: '#475569' }} />
-            <span style={{ fontSize: 11, color: '#666' }}>{r.customerMobile || '—'}</span>
+            <PhoneOutlined style={{ fontSize: 13, color: '#111827' }} />
+            <span style={{ fontSize: 13, color: '#111827' }}>{r.customerMobile || '—'}</span>
           </div>
         </div>
       ),
@@ -130,8 +130,8 @@ export default function DashboardPage() {
       dataIndex: ['policy', 'insurer'],
       render: (v: string) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-          <SafetyOutlined style={{ fontSize: 11, color: '#1e40af' }} />
-          <span style={{ fontSize: 12 }}>{v}</span>
+          <SafetyOutlined style={{ fontSize: 13, color: '#1e40af' }} />
+          <span style={{ fontSize: 14 }}>{v}</span>
         </div>
       ),
     },
@@ -140,7 +140,7 @@ export default function DashboardPage() {
       dataIndex: ['policy', 'expiryDate'],
       render: (d: string) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-          <CalendarOutlined style={{ fontSize: 11, color: '#d46b08' }} />
+          <CalendarOutlined style={{ fontSize: 13, color: '#d46b08' }} />
           <ExpiryTag date={d} />
         </div>
       ),
@@ -155,7 +155,7 @@ export default function DashboardPage() {
       key: 'action',
       render: (_: unknown, r: Ticket) => (
         <Button size="small" type="primary"
-          style={{ fontSize: 11 }}
+          style={{ fontSize: 13 }}
           onClick={() => navigate(`/tickets/${r.id}`)}>
           View
         </Button>
@@ -197,34 +197,34 @@ export default function DashboardPage() {
                 <CarOutlined style={{ color: '#1e40af', fontSize: 16 }} />
               </div>
               <div>
-                <div style={{ fontSize: 13, fontWeight: 700, color: '#111' }}>{r.vehicleRegNo}</div>
-                <div style={{ fontSize: 11, color: '#475569' }}>{r.vehicleType ?? 'Vehicle'}</div>
+                <div style={{ fontSize: 15, fontWeight: 700, color: '#111' }}>{r.vehicleRegNo}</div>
+                <div style={{ fontSize: 13, color: '#111827' }}>{r.vehicleType ?? 'Vehicle'}</div>
               </div>
             </div>
             <StatusBadge status={r.status} />
           </div>
 
           {/* Vehicle name */}
-          <div style={{ fontSize: 13, fontWeight: 600, color: '#222', marginBottom: 10 }}>
+          <div style={{ fontSize: 15, fontWeight: 600, color: '#222', marginBottom: 10 }}>
             {r.vehicleName}
           </div>
 
           {/* Details grid */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <UserOutlined style={{ fontSize: 12, color: '#475569', width: 14 }} />
-              <span style={{ fontSize: 12, color: '#444' }}>{r.customerName}</span>
+              <UserOutlined style={{ fontSize: 14, color: '#111827', width: 14 }} />
+              <span style={{ fontSize: 14, color: '#444' }}>{r.customerName}</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <PhoneOutlined style={{ fontSize: 12, color: '#475569', width: 14 }} />
-              <span style={{ fontSize: 12, color: '#444' }}>{r.customerMobile || '—'}</span>
+              <PhoneOutlined style={{ fontSize: 14, color: '#111827', width: 14 }} />
+              <span style={{ fontSize: 14, color: '#444' }}>{r.customerMobile || '—'}</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <SafetyOutlined style={{ fontSize: 12, color: '#1e40af', width: 14 }} />
-              <span style={{ fontSize: 12, color: '#444' }}>{r.policy?.insurer ?? '—'}</span>
+              <SafetyOutlined style={{ fontSize: 14, color: '#1e40af', width: 14 }} />
+              <span style={{ fontSize: 14, color: '#444' }}>{r.policy?.insurer ?? '—'}</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <CalendarOutlined style={{ fontSize: 12, color: '#d46b08', width: 14 }} />
+              <CalendarOutlined style={{ fontSize: 14, color: '#d46b08', width: 14 }} />
               <ExpiryTag date={r.policy?.expiryDate} />
             </div>
           </div>
@@ -237,7 +237,7 @@ export default function DashboardPage() {
           }}>
             <PriorityTag priority={r.priority} />
             <Button size="small" type="primary"
-              style={{ fontSize: 11 }}
+              style={{ fontSize: 13 }}
               onClick={e => { e.stopPropagation(); navigate(`/tickets/${r.id}`); }}>
               View →
             </Button>
@@ -282,14 +282,14 @@ export default function DashboardPage() {
               <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10, height: 110, paddingTop: 8 }}>
                 {monthly.map((m, i) => (
                   <div key={m.month} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-                    <div style={{ fontSize: 11, color: FAINT, fontWeight: 500 }}>{m.tickets}</div>
+                    <div style={{ fontSize: 13, color: FAINT, fontWeight: 500 }}>{m.tickets}</div>
                     <div style={{
                       width: '100%', borderRadius: '4px 4px 0 0',
                       background: i === monthly.length - 1 ? 'linear-gradient(180deg, #60a5fa, #2563eb)' : BAR_COLORS[i % BAR_COLORS.length],
                       height: `${Math.round((m.tickets / maxTickets) * 80)}px`,
                       minHeight: m.tickets ? 8 : 2, transition: 'height .4s',
                     }} />
-                    <div style={{ fontSize: 11, color: i === monthly.length - 1 ? INK : FAINT, fontWeight: i === monthly.length - 1 ? 600 : 400 }}>
+                    <div style={{ fontSize: 13, color: i === monthly.length - 1 ? INK : FAINT, fontWeight: i === monthly.length - 1 ? 600 : 400 }}>
                       {m.month}
                     </div>
                   </div>
@@ -310,7 +310,7 @@ export default function DashboardPage() {
                   <div style={{ background: '#d1fae5', borderRadius: 4, height: 6, marginTop: 10, overflow: 'hidden' }}>
                     <div style={{ width: `${collectedShare}%`, height: '100%', background: 'linear-gradient(90deg, #34d399, #059669)', borderRadius: 4 }} />
                   </div>
-                  <div style={{ fontSize: 11, color: '#059669', marginTop: 5 }}>{billed ? `${collectedShare}% of ${rupees(billed)}` : 'No insurance payments yet'}</div>
+                  <div style={{ fontSize: 13, color: '#059669', marginTop: 5 }}>{billed ? `${collectedShare}% of ${rupees(billed)}` : 'No insurance payments yet'}</div>
                 </div>
               </Col>
               <Col xs={24} sm={12}>
@@ -319,7 +319,7 @@ export default function DashboardPage() {
                   <div style={{ fontSize: 24, fontWeight: 600, color: '#e11d48' }}>
                     {rupees(kpis?.pendingPayments)}
                   </div>
-                  <Button size="small" style={{ marginTop: 12, fontSize: 11 }} onClick={(e) => { e.stopPropagation(); navigate('/renewals'); }}>
+                  <Button size="small" style={{ marginTop: 12, fontSize: 13 }} onClick={(e) => { e.stopPropagation(); navigate('/renewals'); }}>
                     View pending →
                   </Button>
                 </div>

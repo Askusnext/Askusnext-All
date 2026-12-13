@@ -28,8 +28,8 @@ const STATUS_OPTS = STATUS_OPTIONS;
 function VRow({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div style={{ display:'flex', padding:'7px 0', borderBottom:'1px solid #f0f0f0', gap:8 }}>
-      <span style={{ fontSize:12, color:'#475569', minWidth:140, flexShrink:0 }}>{label}</span>
-      <span style={{ fontSize:12, fontWeight:500, color:'#222', flex:1 }}>{value ?? '—'}</span>
+      <span style={{ fontSize:14, color:'#111827', minWidth:140, flexShrink:0 }}>{label}</span>
+      <span style={{ fontSize:15, fontWeight:700, color:'#000', flex:1 }}>{value ?? '—'}</span>
     </div>
   );
 }
@@ -37,7 +37,7 @@ function VRow({ label, value }: { label: string; value: React.ReactNode }) {
 /* ── section header used in edit mode ───────────────────────────────── */
 function SectionTitle({ children }: { children: React.ReactNode }) {
   return (
-    <div style={{ fontSize:12, fontWeight:700, color:'#1565C0', letterSpacing:0.3,
+    <div style={{ fontSize:14, fontWeight:700, color:'#1565C0', letterSpacing:0.3,
       borderBottom:'1px solid #e8f0fe', paddingBottom:8, marginBottom:14, marginTop:4 }}>
       {children}
     </div>
@@ -60,7 +60,7 @@ export default function TicketDetailPage() {
 
   /* ── guards ─────────────────────────────────────────────────────── */
   if (loading) return <Spin size="large" style={{ display:'block', margin:'80px auto' }} />;
-  if (!ticket) return <div style={{ padding:40, color:'#475569' }}>Work item not found</div>;
+  if (!ticket) return <div style={{ padding:40, color:'#111827' }}>Work item not found</div>;
 
   const expiryDays = Math.ceil((new Date(ticket.policy.expiryDate).getTime() - Date.now()) / 86400000);
   const isInsurance = ticket.ticketType === 'Insurance';
@@ -142,7 +142,7 @@ export default function TicketDetailPage() {
 
   /* ── shared form field style ────────────────────────────────────── */
   const fw = { width: '100%' };
-  const fl: React.CSSProperties = { fontSize: 11, color: '#666' };
+  const fl: React.CSSProperties = { fontSize: 13, color: '#111827' };
   const grid2: React.CSSProperties = { display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(240px, 1fr))', gap:'0 16px' };
 
   /* ── VIEW-mode tab content ──────────────────────────────────────── */
@@ -217,16 +217,16 @@ export default function TicketDetailPage() {
 
           {ticket.payment.paymentStatus === 'Pending' && (
             <div style={{ marginTop:16, background:'#fafafa', border:'1px solid #f0f0f0', borderRadius:8, padding:14 }}>
-              <div style={{ fontWeight:500, fontSize:13, marginBottom:12 }}>Record payment</div>
+              <div style={{ fontWeight:500, fontSize:15, marginBottom:12 }}>Record payment</div>
               <div style={{ ...grid2, marginBottom:10 }}>
                 <div>
-                  <div style={{ fontSize:12, color:'#475569', marginBottom:4 }}>Payment mode</div>
+                  <div style={{ fontSize:14, color:'#111827', marginBottom:4 }}>Payment mode</div>
                   <Select style={fw} defaultValue="UPI">
                     {['UPI','NEFT','Cash','Cheque','Card'].map(m => <Select.Option key={m} value={m}>{m}</Select.Option>)}
                   </Select>
                 </div>
                 <div>
-                  <div style={{ fontSize:12, color:'#475569', marginBottom:4 }}>Transaction ID</div>
+                  <div style={{ fontSize:14, color:'#111827', marginBottom:4 }}>Transaction ID</div>
                   <Input placeholder="UTR / ref number" />
                 </div>
               </div>
@@ -249,20 +249,20 @@ export default function TicketDetailPage() {
         <div>
           <SectionTitle>📎 Documents</SectionTitle>
           {ticket.documents.length === 0 && (
-            <div style={{ background:'#fff7e6', border:'1px solid #ffd591', borderRadius:8, padding:'10px 14px', fontSize:12, color:'#92400e', marginBottom:14 }}>
+            <div style={{ background:'#fff7e6', border:'1px solid #ffd591', borderRadius:8, padding:'10px 14px', fontSize:14, color:'#92400e', marginBottom:14 }}>
               No documents attached yet.
             </div>
           )}
           {policyExpired && (
-            <div style={{ fontSize:12, fontWeight:600, marginBottom:12, color: photoCount >= MIN_EXPIRED_PHOTOS ? '#166534' : '#b91c1c' }}>
+            <div style={{ fontSize:14, fontWeight:600, marginBottom:12, color: photoCount >= MIN_EXPIRED_PHOTOS ? '#166534' : '#b91c1c' }}>
               Insurance expired: {photoCount} of at least {MIN_EXPIRED_PHOTOS} vehicle photos
             </div>
           )}
           {ticket.documents.map(doc => (
             <div key={doc.id} style={{ display:'flex', alignItems:'center', gap:10, padding:'8px 12px', background:'#f8f8f8', borderRadius:8, marginBottom:8 }}>
               <Tag color="blue">{FILE_KIND_LABEL[doc.type] ?? doc.type}</Tag>
-              <span style={{ flex:1, fontSize:12 }}>{doc.fileName}</span>
-              <span style={{ fontSize:11, color:'#475569' }}>{(doc.fileSizeBytes/1024/1024).toFixed(1)} MB</span>
+              <span style={{ flex:1, fontSize:14 }}>{doc.fileName}</span>
+              <span style={{ fontSize:13, color:'#111827' }}>{(doc.fileSizeBytes/1024/1024).toFixed(1)} MB</span>
               <Button size="small" onClick={() => viewDocument(doc)}>View</Button>
               <Button size="small" danger icon={<DeleteOutlined />}
                 onClick={async () => { await api.deleteDocument(ticket.id, doc.id); refetch(); }} />
@@ -274,8 +274,8 @@ export default function TicketDetailPage() {
                 showUploadList={false} accept={type === 'VehiclePhoto' || type === 'CardImage' ? '.jpg,.jpeg,.png,.webp' : '.pdf,.jpg,.jpeg,.png,.doc,.docx'}>
                 <div style={{ border:'1.5px dashed #c5d8f5', borderRadius:10, padding:'18px 16px', textAlign:'center', cursor:'pointer', background:'#f4f8ff' }}>
                   <UploadOutlined style={{ fontSize:20, color:'#1565C0', marginBottom:6 }} />
-                  <div style={{ fontSize:12, color:'#1565C0' }}>Upload {FILE_KIND_LABEL[type]}</div>
-                  <div style={{ fontSize:11, color:'#475569' }}>{type === 'VehiclePhoto' || type === 'CardImage' ? 'JPG · PNG · WEBP' : 'PDF · JPG · PNG · DOC · DOCX'} · max 10 MB</div>
+                  <div style={{ fontSize:14, color:'#1565C0' }}>Upload {FILE_KIND_LABEL[type]}</div>
+                  <div style={{ fontSize:13, color:'#111827' }}>{type === 'VehiclePhoto' || type === 'CardImage' ? 'JPG · PNG · WEBP' : 'PDF · JPG · PNG · DOC · DOCX'} · max 10 MB</div>
                 </div>
               </Upload>
             ))}
@@ -291,9 +291,9 @@ export default function TicketDetailPage() {
             <div key={log.id} style={{ display:'flex', gap:10, paddingBottom:12, borderBottom:'1px solid #f5f5f5', marginBottom:12 }}>
               <AvatarInitials name={log.performedByName} size={28} />
               <div>
-                <div style={{ fontSize:12 }}><strong>{log.performedByName}</strong> {log.action}</div>
-                {log.note && <div style={{ fontSize:12, color:'#666', background:'#f8f8f8', padding:'6px 10px', borderRadius:6, marginTop:4 }}>{log.note}</div>}
-                <div style={{ fontSize:11, color:'#475569', marginTop:3 }}>{new Date(log.createdAt).toLocaleString('en-IN')}</div>
+                <div style={{ fontSize:14 }}><strong>{log.performedByName}</strong> {log.action}</div>
+                {log.note && <div style={{ fontSize:14, color:'#111827', background:'#f8f8f8', padding:'6px 10px', borderRadius:6, marginTop:4 }}>{log.note}</div>}
+                <div style={{ fontSize:13, color:'#111827', marginTop:3 }}>{new Date(log.createdAt).toLocaleString('en-IN')}</div>
               </div>
             </div>
           ))}
@@ -324,7 +324,7 @@ export default function TicketDetailPage() {
     children: (
       <div>
         <SectionTitle>🆕 New Cover Required</SectionTitle>
-        {!details && <div style={{ fontSize:13, color:'#475569', marginBottom:12 }}>Not filled in yet. Use Edit to add them.</div>}
+        {!details && <div style={{ fontSize:15, color:'#111827', marginBottom:12 }}>Not filled in yet. Use Edit to add them.</div>}
         <VRow label="Cover Type" value={details?.newCoverType} />
         <VRow label="New IDV" value={details?.newIdv ? `₹${details.newIdv.toLocaleString('en-IN')}` : undefined} />
         <VRow label="Net Premium" value={`₹${ticket.policy.netPremium.toLocaleString('en-IN')}`} />
@@ -397,7 +397,7 @@ export default function TicketDetailPage() {
           <Button onClick={() => navigate('/tickets')}>← Back</Button>
           <div>
             <h2 style={{ margin:0, fontSize:18 }}>{ticket.ticketNumber} · {ticket.title}</h2>
-            <p style={{ margin:0, color:'#475569', fontSize:12 }}>
+            <p style={{ margin:0, color:'#111827', fontSize:14 }}>
               Created {new Date(ticket.createdAt).toLocaleDateString('en-IN')}
             </p>
           </div>
@@ -443,8 +443,8 @@ export default function TicketDetailPage() {
               ['Due date',    ticket.dueDate ? new Date(ticket.dueDate).toLocaleDateString('en-IN') : '—'],
               ['Updated',     new Date(ticket.updatedAt).toLocaleDateString('en-IN')],
             ].map(([k, v]) => (
-              <div key={k as string} style={{ display:'flex', justifyContent:'space-between', alignItems:'center', padding:'5px 0', borderBottom:'1px solid #f5f5f5', fontSize:12 }}>
-                <span style={{ color:'#475569' }}>{k}</span><span>{v}</span>
+              <div key={k as string} style={{ display:'flex', justifyContent:'space-between', alignItems:'center', padding:'5px 0', borderBottom:'1px solid #f5f5f5', fontSize:14 }}>
+                <span style={{ color:'#111827' }}>{k}</span><span>{v}</span>
               </div>
             ))}
           </Card>
@@ -455,19 +455,19 @@ export default function TicketDetailPage() {
           </Card>
 
           <Card size="small" title="Current insurance status" style={{ borderRadius:10 }}>
-            <div style={{ fontSize:12 }}>
+            <div style={{ fontSize:14 }}>
               <div style={{ display:'flex', justifyContent:'space-between', padding:'5px 0', borderBottom:'1px solid #f5f5f5' }}>
-                <span style={{ color:'#475569' }}>Status</span>
+                <span style={{ color:'#111827' }}>Status</span>
                 <InsuranceStatusTag status={ticket.policy.insuranceStatus} />
               </div>
               <div style={{ display:'flex', justifyContent:'space-between', padding:'5px 0', borderBottom:'1px solid #f5f5f5' }}>
-                <span style={{ color:'#475569' }}>Expiry</span>
+                <span style={{ color:'#111827' }}>Expiry</span>
                 <span style={{ color: expiryDays <= 0 ? '#cf1322' : expiryDays <= 30 ? '#d46b08' : undefined, fontWeight:600 }}>
                   {new Date(ticket.policy.expiryDate).toLocaleDateString('en-IN')}
                 </span>
               </div>
               <div style={{ display:'flex', justifyContent:'space-between', padding:'5px 0' }}>
-                <span style={{ color:'#475569' }}>Current amount</span>
+                <span style={{ color:'#111827' }}>Current amount</span>
                 <span style={{ fontWeight:600 }}>{ticket.policy.lastInsuranceAmount ? `₹${ticket.policy.lastInsuranceAmount.toLocaleString('en-IN')}` : '—'}</span>
               </div>
             </div>

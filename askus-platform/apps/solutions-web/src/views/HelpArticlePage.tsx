@@ -56,7 +56,7 @@ const styles: Record<string, React.CSSProperties> = {
 	backLink: {
 		display: 'inline-block',
 		marginBottom: 24,
-		color: '#334155',
+		color: '#111827',
 		fontWeight: 600,
 		fontSize: '.88rem',
 		textDecoration: 'none',
@@ -82,7 +82,7 @@ const styles: Record<string, React.CSSProperties> = {
 	},
 	body: {
 		marginTop: 20,
-		color: '#334155',
+		color: '#111827',
 		fontSize: '1rem',
 		lineHeight: 1.7,
 		whiteSpace: 'pre-wrap',
@@ -92,7 +92,7 @@ const styles: Record<string, React.CSSProperties> = {
 		borderRadius: 14,
 		padding: '40px 24px',
 		textAlign: 'center',
-		color: '#334155',
+		color: '#111827',
 		border: '1px solid #dbe5f4',
 	},
 };

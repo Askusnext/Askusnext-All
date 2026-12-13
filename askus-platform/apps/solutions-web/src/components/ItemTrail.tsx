@@ -23,10 +23,10 @@ export default function ItemTrail({ entityId, refreshKey }: { entityId: string; 
             items={items.map((i) => ({
               color: i.actorRole === 'Customer' ? 'green' : 'blue',
               children: (
-                <div style={{ fontSize: 13 }}>
-                  <b>{i.actorName}</b> <Text type="secondary" style={{ fontSize: 11 }}>({i.actorRole} · {AREA_LABEL[i.module]?.label ?? i.module})</Text>
+                <div style={{ fontSize: 15 }}>
+                  <b>{i.actorName}</b> <Text type="secondary" style={{ fontSize: 13 }}>({i.actorRole} · {AREA_LABEL[i.module]?.label ?? i.module})</Text>
                   <div>{i.summary}</div>
-                  <Text type="secondary" style={{ fontSize: 11 }}>{whenFull(i.at)}</Text>
+                  <Text type="secondary" style={{ fontSize: 13 }}>{whenFull(i.at)}</Text>
                 </div>
               ),
             }))}

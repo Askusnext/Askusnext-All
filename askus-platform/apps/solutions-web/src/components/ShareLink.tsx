@@ -60,7 +60,7 @@ export default function ShareLink(props: Props) {
       <Button icon={<SendOutlined />} onClick={() => open(links.telegram)}>Telegram</Button>
       <Button icon={<CopyOutlined />} onClick={() => copy(props.url, 'Link')}>Copy link</Button>
       <Button icon={<CopyOutlined />} onClick={() => copy(props.text, 'Message')}>Copy message</Button>
-      <Popover trigger="click" content={<div style={{ textAlign: 'center' }}><QRCode value={props.url} size={200} bordered={false} /><div style={{ fontSize: 12 }}>Customer scans to open the link</div></div>}>
+      <Popover trigger="click" content={<div style={{ textAlign: 'center' }}><QRCode value={props.url} size={200} bordered={false} /><div style={{ fontSize: 14 }}>Customer scans to open the link</div></div>}>
         <Button icon={<QrcodeOutlined />}>QR code</Button>
       </Popover>
       {canNativeShare && (

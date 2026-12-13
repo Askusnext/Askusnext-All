@@ -77,7 +77,7 @@ function MyHours() {
           <div style={{ minWidth: 240 }}>
             <Text type="secondary">This week (average over the week, not a daily cut-off)</Text>
             <Progress percent={pct} status={week?.metTarget ? 'success' : 'active'} />
-            <Text type="secondary" style={{ fontSize: 12 }}>
+            <Text type="secondary" style={{ fontSize: 14 }}>
               {week ? `${hoursLabel(week.activeMinutes)} of ${hoursLabel(week.targetToDateMinutes)} expected so far (${hoursLabel(week.targetMinutes)} for the week)` : ''}
             </Text>
           </div>
@@ -141,7 +141,7 @@ function LiveStatus() {
 
   const count = (s: LiveState) => rows.filter((r) => r.status === s).length;
   const columns: ColumnsType<LiveRow> = [
-    { title: 'Employee', dataIndex: 'employeeName', render: (n: string, r) => <div><div>{n}</div><Text type="secondary" style={{ fontSize: 11 }}>{roleLabel(r.role)}</Text></div> },
+    { title: 'Employee', dataIndex: 'employeeName', render: (n: string, r) => <div><div>{n}</div><Text type="secondary" style={{ fontSize: 13 }}>{roleLabel(r.role)}</Text></div> },
     { title: 'Status', dataIndex: 'status', render: (s: LiveState) => <Tag color={STATE[s].color}>{STATE[s].label}</Tag>, filters: (Object.keys(STATE) as LiveState[]).map((s) => ({ text: STATE[s].label, value: s })), onFilter: (v, r) => r.status === v },
     { title: 'Tracked by', dataIndex: 'method', render: (m: TrackingMethod, r) => <span>{METHOD_LABEL[m]}{m === 'agent' && r.devices === 0 ? <Tag style={{ marginLeft: 6 }}>no PC paired</Tag> : null}</span> },
     { title: 'App in use', dataIndex: 'activeApp', render: (a: string | null) => a ?? '-' },
@@ -149,7 +149,7 @@ function LiveStatus() {
     {
       title: 'Active today', dataIndex: 'todayActiveMinutes',
       sorter: (a, b) => a.todayActiveMinutes - b.todayActiveMinutes,
-      render: (m: number, r) => <span>{hoursLabel(m)} <Text type="secondary" style={{ fontSize: 11 }}>of {hoursLabel(r.targetMinutesPerDay)}</Text></span>,
+      render: (m: number, r) => <span>{hoursLabel(m)} <Text type="secondary" style={{ fontSize: 13 }}>of {hoursLabel(r.targetMinutesPerDay)}</Text></span>,
     },
     { title: 'Notice accepted', dataIndex: 'consented', render: (c: boolean) => (c ? <Tag color="green">Yes</Tag> : <Tag>No</Tag>) },
   ];
@@ -202,7 +202,7 @@ function DailyTotals({ isAdmin }: { isAdmin: boolean }) {
           {r.weeks.map((w) => {
             const base = w.targetToDateMinutes || w.targetMinutes;
             return (
-              <div key={w.weekStart} style={{ fontSize: 12 }}>
+              <div key={w.weekStart} style={{ fontSize: 14 }}>
                 <Text type="secondary">Week of {dayjs(w.weekStart).format('DD MMM')}</Text>
                 <Progress size="small" percent={base ? Math.min(100, Math.round((w.activeMinutes / base) * 100)) : 0} status={w.metTarget ? 'success' : 'normal'} format={() => `${hoursLabel(w.activeMinutes)} / ${hoursLabel(w.targetMinutes)}`} />
               </div>

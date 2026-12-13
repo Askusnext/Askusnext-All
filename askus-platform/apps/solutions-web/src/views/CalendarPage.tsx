@@ -50,7 +50,7 @@ function MiniCalendar({
       {/* Mini header */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
         <Button type="text" size="small" icon={<LeftOutlined />} onClick={onPrev} />
-        <span style={{ fontWeight: 600, fontSize: 13, color: '#262626' }}>
+        <span style={{ fontWeight: 600, fontSize: 15, color: '#262626' }}>
           {MONTHS_SHORT[month]} {year}
         </span>
         <Button type="text" size="small" icon={<RightOutlined />} onClick={onNext} />
@@ -60,7 +60,7 @@ function MiniCalendar({
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', marginBottom: 4 }}>
         {DAYS_MINI.map((d, i) => (
           <div key={i} style={{
-            textAlign: 'center', fontSize: 10, fontWeight: 600,
+            textAlign: 'center', fontSize: 12, fontWeight: 600,
             color: i === 0 || i === 6 ? '#1e40af' : '#475569',
             padding: '2px 0',
           }}>{d}</div>
@@ -84,7 +84,7 @@ function MiniCalendar({
               onClick={() => onSelect(key)}
               style={{
                 width: 26, height: 26, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                margin: '0 auto', borderRadius: '50%', fontSize: 11, cursor: 'pointer',
+                margin: '0 auto', borderRadius: '50%', fontSize: 13, cursor: 'pointer',
                 fontWeight: isToday ? 700 : 400,
                 background: isSelected ? '#dbeafe' : isToday ? '#eff6ff' : 'transparent',
                 color: isSelected || isToday ? '#1e40af' : '#262626',
@@ -124,14 +124,14 @@ function EventTag({ ticket, daysLeft, onClick }: { ticket: any; daysLeft: number
         display: 'flex', alignItems: 'center', gap: 4,
         background: u.bg, borderLeft: `3px solid ${u.color}`,
         borderRadius: '0 4px 4px 0', padding: '2px 6px',
-        fontSize: 11, color: '#262626', cursor: 'pointer',
+        fontSize: 13, color: '#262626', cursor: 'pointer',
         whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
         marginBottom: 2, transition: 'opacity 0.15s',
       }}
       onMouseEnter={e => (e.currentTarget as HTMLElement).style.opacity = '0.75'}
       onMouseLeave={e => (e.currentTarget as HTMLElement).style.opacity = '1'}
     >
-      <span style={{ color: u.color, fontWeight: 700, fontSize: 10, flexShrink: 0 }}>{u.tag}</span>
+      <span style={{ color: u.color, fontWeight: 700, fontSize: 12, flexShrink: 0 }}>{u.tag}</span>
       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
         {ticket.vehicleRegNo} · {ticket.customerName}
       </span>
@@ -159,13 +159,13 @@ function DayEventList({
         display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start',
       }}>
         <div>
-          <div style={{ fontSize: 11, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 4 }}>
+          <div style={{ fontSize: 13, color: '#111827', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 4 }}>
             {DAYS_FULL[date.getDay()]}
           </div>
           <div style={{ fontSize: 30, fontWeight: 700, color: '#1e40af', lineHeight: 1 }}>
             {date.getDate()}
           </div>
-          <div style={{ fontSize: 12, color: '#334155', marginTop: 4 }}>
+          <div style={{ fontSize: 14, color: '#111827', marginTop: 4 }}>
             {MONTHS[date.getMonth()]} {date.getFullYear()}
           </div>
         </div>
@@ -185,7 +185,7 @@ function DayEventList({
         padding: '8px 14px', background: u.bg, borderBottom: `1px solid ${u.border}`,
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
       }}>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, color: u.color }}>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 600, color: u.color }}>
           {u.icon}
           {entry.daysLeft < 0
             ? `Expired ${Math.abs(entry.daysLeft)} days ago`
@@ -209,14 +209,14 @@ function DayEventList({
             onMouseLeave={e => (e.currentTarget as HTMLElement).style.background = '#fff'}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 3 }}>
-              <span style={{ fontWeight: 700, fontSize: 13, color: '#1f1f1f' }}>{t.vehicleRegNo}</span>
+              <span style={{ fontWeight: 700, fontSize: 15, color: '#1f1f1f' }}>{t.vehicleRegNo}</span>
               <span style={{
-                fontSize: 10, fontWeight: 600, padding: '1px 8px', borderRadius: 20,
+                fontSize: 12, fontWeight: 600, padding: '1px 8px', borderRadius: 20,
                 background: u.bg, color: u.color, border: `1px solid ${u.border}`,
               }}>{t.policy?.insurer ?? '—'}</span>
             </div>
-            <div style={{ fontSize: 12, color: '#434343', marginBottom: 2 }}>{t.vehicleName}</div>
-            <div style={{ fontSize: 11, color: '#475569' }}>👤 {t.customerName}</div>
+            <div style={{ fontSize: 14, color: '#434343', marginBottom: 2 }}>{t.vehicleName}</div>
+            <div style={{ fontSize: 13, color: '#111827' }}>👤 {t.customerName}</div>
           </div>
         ))}
       </div>
@@ -236,9 +236,9 @@ function UpcomingList({
 
   if (sorted.length === 0) {
     return (
-      <div style={{ textAlign: 'center', padding: '32px 0', color: '#475569' }}>
+      <div style={{ textAlign: 'center', padding: '32px 0', color: '#111827' }}>
         <CheckCircleOutlined style={{ fontSize: 32, marginBottom: 8, display: 'block' }} />
-        <div style={{ fontSize: 13 }}>No upcoming expirations</div>
+        <div style={{ fontSize: 15 }}>No upcoming expirations</div>
       </div>
     );
   }
@@ -271,8 +271,8 @@ function UpcomingList({
               <span style={{ fontSize: 16, fontWeight: 800, color: u.color, lineHeight: 1.1 }}>{d.getDate()}</span>
             </div>
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 12, fontWeight: 600, color: '#262626', marginBottom: 2 }}>{u.tag}</div>
-              <div style={{ fontSize: 11, color: '#475569', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <div style={{ fontSize: 14, fontWeight: 600, color: '#262626', marginBottom: 2 }}>{u.tag}</div>
+              <div style={{ fontSize: 13, color: '#111827', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {entry.tickets.length} policy{entry.tickets.length > 1 ? 's' : ''} expiring
               </div>
             </div>
@@ -365,7 +365,7 @@ export default function CalendarPage() {
         {/* Brand */}
         <div style={{ padding: '18px 16px 12px', borderBottom: '1px solid #f0f0f0' }}>
           <div style={{ fontSize: 15, fontWeight: 700, color: '#1e40af' }}>TMS Calendar</div>
-          <div style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>Policy Expiry Tracker</div>
+          <div style={{ fontSize: 13, color: '#111827', marginTop: 2 }}>Policy Expiry Tracker</div>
         </div>
 
         {/* Mini calendar */}
@@ -385,7 +385,7 @@ export default function CalendarPage() {
 
         {/* Legend */}
         <div style={{ padding: '14px 16px', borderBottom: '1px solid #f0f0f0' }}>
-          <div style={{ fontSize: 10, fontWeight: 700, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 10 }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: '#111827', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 10 }}>
             Legend
           </div>
           {[
@@ -397,14 +397,14 @@ export default function CalendarPage() {
           ].map(l => (
             <div key={l.label} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 7 }}>
               <span style={{ width: 8, height: 8, borderRadius: '50%', background: l.color, display: 'inline-block', flexShrink: 0 }} />
-              <span style={{ fontSize: 12, color: '#434343' }}>{l.label}</span>
+              <span style={{ fontSize: 14, color: '#434343' }}>{l.label}</span>
             </div>
           ))}
         </div>
 
         {/* Monthly summary */}
         <div style={{ padding: '14px 16px' }}>
-          <div style={{ fontSize: 10, fontWeight: 700, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 10 }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: '#111827', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 10 }}>
             {MONTHS_SHORT[month]} {year} · Summary
           </div>
           {[
@@ -418,8 +418,8 @@ export default function CalendarPage() {
               display: 'flex', justifyContent: 'space-between', alignItems: 'center',
               marginBottom: 5, padding: '5px 10px', borderRadius: 6, background: s.bg,
             }}>
-              <span style={{ fontSize: 12, color: '#434343' }}>{s.label}</span>
-              <span style={{ fontSize: 13, fontWeight: 700, color: s.color }}>{s.count}</span>
+              <span style={{ fontSize: 14, color: '#434343' }}>{s.label}</span>
+              <span style={{ fontSize: 15, fontWeight: 700, color: s.color }}>{s.count}</span>
             </div>
           ))}
         </div>
@@ -443,7 +443,7 @@ export default function CalendarPage() {
             <Button size="small" onClick={goToday}>Today</Button>
             <span style={{ fontSize: 17, fontWeight: 700, color: '#1f1f1f', letterSpacing: '-0.01em' }}>
               {MONTHS[month]}{' '}
-              <span style={{ color: '#475569', fontWeight: 400 }}>{year}</span>
+              <span style={{ color: '#111827', fontWeight: 400 }}>{year}</span>
             </span>
           </div>
 
@@ -460,7 +460,7 @@ export default function CalendarPage() {
                 onClick={() => setView(v)}
                 style={{
                   padding: '4px 14px', borderRadius: 6, border: 'none', cursor: 'pointer',
-                  fontSize: 12, fontWeight: 500, transition: 'all 0.15s',
+                  fontSize: 14, fontWeight: 500, transition: 'all 0.15s',
                 }}
               >{v}</button>
             ))}
@@ -481,7 +481,7 @@ export default function CalendarPage() {
               {DAYS_HEADER.map((d, i) => (
                 <div key={d} style={{
                   textAlign: 'center', padding: '7px 0',
-                  fontSize: 11, fontWeight: 700, letterSpacing: '0.05em',
+                  fontSize: 13, fontWeight: 700, letterSpacing: '0.05em',
                   color: i === 0 || i === 6 ? '#b91c1c' : '#475569',
                 }}>
                   {d}
@@ -551,7 +551,7 @@ export default function CalendarPage() {
                         <span style={{
                           width: 24, height: 24, borderRadius: '50%',
                           display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                          fontSize: 12,
+                          fontSize: 14,
                           fontWeight: isToday ? 800 : isCurrentMonth ? 400 : 300,
                           background: isToday ? '#dbeafe' : 'transparent',
                           color: isToday ? '#1e40af'
@@ -575,7 +575,7 @@ export default function CalendarPage() {
                           />
                         ))}
                         {entry.tickets.length > 2 && (
-                          <div style={{ fontSize: 10, color: '#475569', padding: '1px 5px' }}>
+                          <div style={{ fontSize: 12, color: '#111827', padding: '1px 5px' }}>
                             +{entry.tickets.length - 2} more…
                           </div>
                         )}
@@ -613,9 +613,9 @@ export default function CalendarPage() {
                 />
               </div>
             ) : selected && !selectedEntry ? (
-              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 24, color: '#475569' }}>
+              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 24, color: '#111827' }}>
                 <div style={{ fontSize: 36, marginBottom: 10 }}>📅</div>
-                <div style={{ fontSize: 13, color: '#475569', textAlign: 'center', fontWeight: 500 }}>
+                <div style={{ fontSize: 15, color: '#111827', textAlign: 'center', fontWeight: 500 }}>
                   No policies expiring<br />on this date
                 </div>
                 <Button type="link" size="small" style={{ marginTop: 8 }} onClick={() => setSelected(null)}>
@@ -625,7 +625,7 @@ export default function CalendarPage() {
             ) : (
               <>
                 <div style={{ padding: '14px 14px 8px', borderBottom: '1px solid #f0f0f0' }}>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                  <div style={{ fontSize: 14, fontWeight: 700, color: '#111827', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
                     Upcoming Expirations
                   </div>
                 </div>

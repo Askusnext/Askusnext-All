@@ -92,7 +92,7 @@ const styles: Record<string, React.CSSProperties> = {
 	backLink: {
 		display: 'inline-block',
 		marginBottom: 20,
-		color: '#334155',
+		color: '#111827',
 		fontWeight: 600,
 		fontSize: '.88rem',
 		textDecoration: 'none',
@@ -106,7 +106,7 @@ const styles: Record<string, React.CSSProperties> = {
 	ticketNumber: {
 		fontSize: '.8rem',
 		fontWeight: 700,
-		color: '#334155',
+		color: '#111827',
 		letterSpacing: 0.4,
 	},
 	title: {
@@ -130,7 +130,7 @@ const styles: Record<string, React.CSSProperties> = {
 	},
 	badgeMuted: {
 		background: '#ffffff',
-		color: '#334155',
+		color: '#111827',
 		fontSize: '.78rem',
 		fontWeight: 600,
 		padding: '4px 10px',
@@ -138,7 +138,7 @@ const styles: Record<string, React.CSSProperties> = {
 	},
 	description: {
 		marginTop: 16,
-		color: '#334155',
+		color: '#111827',
 		fontSize: '.92rem',
 		lineHeight: 1.6,
 	},
@@ -162,16 +162,16 @@ const styles: Record<string, React.CSSProperties> = {
 		fontSize: '.88rem',
 	},
 	timelineHeader: {
-		color: '#334155',
+		color: '#111827',
 	},
 	timelineDate: {
 		float: 'right',
-		color: '#475569',
+		color: '#111827',
 		fontSize: '.78rem',
 	},
 	timelineNote: {
 		marginTop: 6,
-		color: '#334155',
+		color: '#111827',
 	},
 	replyBox: {
 		marginTop: 24,

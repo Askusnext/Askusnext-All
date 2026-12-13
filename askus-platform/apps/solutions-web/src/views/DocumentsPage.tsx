@@ -306,7 +306,7 @@ export default function DocumentsPage() {
               }
             },
           }}>
-            <Button type="text" aria-label={`Actions for ${r.type === 'folder' ? r.folder.name : r.item.title}`} icon={<MoreOutlined />} style={{ color: '#414141', background: 'transparent', borderColor: 'transparent' }} />
+            <Button type="text" aria-label={`Actions for ${r.type === 'folder' ? r.folder.name : r.item.title}`} icon={<MoreOutlined />} style={{ color: '#111827', background: 'transparent', borderColor: 'transparent' }} />
           </Dropdown>
         );
       },

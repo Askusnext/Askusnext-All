@@ -158,7 +158,7 @@ export default function PolicyAmountChecker({
                   <h2 style={{ fontSize: 28, fontWeight: 800, color: '#1f1f1f', margin: 0, lineHeight: 1.2, marginBottom: 8 }}>
                     Compare & <span style={{ color: '#2e7d32', fontWeight: 800 }}>save upto 91%*</span>
                   </h2>
-                  <p style={{ fontSize: 18, color: '#666', margin: 0, marginBottom: 16 }}>
+                  <p style={{ fontSize: 18, color: '#111827', margin: 0, marginBottom: 16 }}>
                     on Car insurance
                   </p>
                   <div
@@ -170,7 +170,7 @@ export default function PolicyAmountChecker({
                       color: '#2e7d32',
                       padding: '6px 14px',
                       borderRadius: 20,
-                      fontSize: 13,
+                      fontSize: 15,
                       fontWeight: 600,
                       marginBottom: 24,
                     }}
@@ -219,7 +219,7 @@ export default function PolicyAmountChecker({
                   </Button>
                 </Form>
 
-                <div style={{ textAlign: 'center', color: '#666', fontSize: 13 }}>
+                <div style={{ textAlign: 'center', color: '#111827', fontSize: 15 }}>
                   Brand new car?{' '}
                   <a
                     href="#"
@@ -253,7 +253,7 @@ export default function PolicyAmountChecker({
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}>
                   <div>
-                    <div style={{ fontSize: 13, color: '#666', marginBottom: 4 }}>Registration</div>
+                    <div style={{ fontSize: 15, color: '#111827', marginBottom: 4 }}>Registration</div>
                     <div
                       style={{
                         fontSize: 18,
@@ -269,7 +269,7 @@ export default function PolicyAmountChecker({
                     </div>
                   </div>
                   <div style={{ textAlign: 'right' }}>
-                    <div style={{ fontSize: 13, color: '#666', marginBottom: 4 }}>Premium</div>
+                    <div style={{ fontSize: 15, color: '#111827', marginBottom: 4 }}>Premium</div>
                     <div style={{ fontSize: 24, fontWeight: 800, color: '#1e40af' }}>
                       ₹{policyDetails?.totalPremium.toLocaleString()}
                     </div>
@@ -288,25 +288,25 @@ export default function PolicyAmountChecker({
               >
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
                   <div>
-                    <div style={{ fontSize: 12, color: '#475569', marginBottom: 6 }}>Policy No.</div>
+                    <div style={{ fontSize: 14, color: '#111827', marginBottom: 6 }}>Policy No.</div>
                     <div style={{ fontSize: 14, fontWeight: 600, color: '#1f1f1f' }}>
                       {policyDetails?.policyNumber}
                     </div>
                   </div>
                   <div>
-                    <div style={{ fontSize: 12, color: '#475569', marginBottom: 6 }}>Insurer</div>
+                    <div style={{ fontSize: 14, color: '#111827', marginBottom: 6 }}>Insurer</div>
                     <div style={{ fontSize: 14, fontWeight: 600, color: '#1f1f1f' }}>
                       {policyDetails?.insurer}
                     </div>
                   </div>
                   <div>
-                    <div style={{ fontSize: 12, color: '#475569', marginBottom: 6 }}>Policy Type</div>
+                    <div style={{ fontSize: 14, color: '#111827', marginBottom: 6 }}>Policy Type</div>
                     <div style={{ fontSize: 14, fontWeight: 600, color: '#1f1f1f' }}>
                       {policyDetails?.policyType}
                     </div>
                   </div>
                   <div>
-                    <div style={{ fontSize: 12, color: '#475569', marginBottom: 6 }}>Expiry Date</div>
+                    <div style={{ fontSize: 14, color: '#111827', marginBottom: 6 }}>Expiry Date</div>
                     <div style={{ fontSize: 14, fontWeight: 600, color: '#1f1f1f' }}>
                       {policyDetails?.expiryDate}
                     </div>
@@ -317,11 +317,11 @@ export default function PolicyAmountChecker({
               {/* Premium Breakdown */}
               <div style={{ marginBottom: 24 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12, paddingBottom: 12, borderBottom: '1px solid #e0e0e0' }}>
-                  <span style={{ color: '#666' }}>Net Premium</span>
+                  <span style={{ color: '#111827' }}>Net Premium</span>
                   <span style={{ fontWeight: 600 }}>₹{policyDetails?.netPremium.toLocaleString()}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: 12, borderBottom: '1px solid #e0e0e0' }}>
-                  <span style={{ color: '#666' }}>GST (18%)</span>
+                  <span style={{ color: '#111827' }}>GST (18%)</span>
                   <span style={{ fontWeight: 600 }}>₹{policyDetails?.gst.toLocaleString()}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: 12, fontSize: 16, fontWeight: 700, color: '#1e40af' }}>

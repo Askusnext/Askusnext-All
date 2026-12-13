@@ -101,17 +101,17 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
   };
 
   const cell = { padding: 4, borderBottom: '1px solid #e5e7eb', verticalAlign: 'top' as const };
-  const head = { ...cell, padding: '8px 6px', background: '#0f766e', color: '#fff', fontSize: 12, fontWeight: 600, textAlign: 'left' as const, whiteSpace: 'nowrap' as const };
+  const head = { ...cell, padding: '8px 6px', background: '#0f766e', color: '#fff', fontSize: 14, fontWeight: 600, textAlign: 'left' as const, whiteSpace: 'nowrap' as const };
 
   return (
     <div>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-        <span style={{ fontSize: 12, fontWeight: 600, color: companies >= 1 && !duplicate ? '#166534' : '#b91c1c' }}>
+        <span style={{ fontSize: 14, fontWeight: 600, color: companies >= 1 && !duplicate ? '#166534' : '#b91c1c' }}>
           {duplicate ? 'The same insurance company is entered twice' : `${companies} insurance compan${companies === 1 ? 'y' : 'ies'}`}
         </span>
         <div style={{ flex: 1 }} />
-        <label style={{ fontSize: 12 }}>Date <Input size="small" style={{ width: 110 }} value={data.quoteDate} onChange={(e) => setData({ ...data, quoteDate: e.target.value })} /></label>
-        <label style={{ fontSize: 12 }}>SC/CC/GVW <Input size="small" style={{ width: 100 }} value={data.ccGvw} onChange={(e) => setData({ ...data, ccGvw: e.target.value })} /></label>
+        <label style={{ fontSize: 14 }}>Date <Input size="small" style={{ width: 110 }} value={data.quoteDate} onChange={(e) => setData({ ...data, quoteDate: e.target.value })} /></label>
+        <label style={{ fontSize: 14 }}>SC/CC/GVW <Input size="small" style={{ width: 100 }} value={data.ccGvw} onChange={(e) => setData({ ...data, ccGvw: e.target.value })} /></label>
         {savedDocId && (
           <Button icon={<FilePdfOutlined />} onClick={() => openWorkItemFile(ticket.id, savedDocId)}>View PDF</Button>
         )}
@@ -131,11 +131,11 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
           <tbody>
             {data.rows.map((r, i) => { const calc = calcQuote(r); const badMargin = !!r.insurer.trim() && !!marginProblem(r); return (
               <tr key={i} style={{ background: i % 2 ? '#f8fafc' : '#fff' }}>
-                <td style={{ ...cell, padding: '9px 6px', fontSize: 12, color: '#64748b' }}>{i + 1}</td>
+                <td style={{ ...cell, padding: '9px 6px', fontSize: 14, color: '#111827' }}>{i + 1}</td>
                 {COLUMNS.map((c) => (
                   <td key={c.key} style={{ ...cell, background: c.auto ? '#f1f5f9' : undefined }}>
                     {c.auto ? (
-                      <div style={{ padding: '3px 6px', fontSize: 13, fontWeight: 600, color: c.key === 'payable' ? '#166534' : undefined }}>
+                      <div style={{ padding: '3px 6px', fontSize: 15, fontWeight: 600, color: c.key === 'payable' ? '#166534' : undefined }}>
                         {inr(calc[c.key as NumKey])}
                       </div>
                     ) : c.key === 'policyType' ? (
