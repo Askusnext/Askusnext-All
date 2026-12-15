@@ -105,23 +105,20 @@ export function tdsPercent(r: Pick<QuoteRow, 'insurer' | 'partner'>): number {
 }
 
 /**
- * Our margin out of the total commission (after TDS), worked out by one formula, never below 50 and never above 2,000:
- *   - the first 2,000 of commission is shared equally: 50% to us, 50% to the customer
- *   - from 2,000 to 6,000 the customer gets more: we keep 25% of each extra rupee
- *   - that share is then held between the minimum 50 and the maximum 2,000 (so up to 100 of commission we keep 50,
- *     and from 6,000 on we keep 2,000, the rest is the customer's)
- *   - under 50 of commission there is nothing to share: all of it is ours and there is no offer
- * Examples: 70 -> 50 / 20, 200 -> 100 / 100, 500 -> 250 / 250, 3,000 -> 1,250 / 1,750, 9,000 -> 2,000 / 7,000.
+ * Our margin out of the total commission (after TDS):
+ *   - under 50 there is nothing to share: all of it is ours and there is no offer
+ *   - the first 50 is ours; above that we keep 30% of every rupee (3 of each 10) and the customer gets 70%
+ *   - our margin stops at 2,000 (reached at a commission of 6,550); everything above is the customer's
+ * Examples: 100 -> 65 / 35, 500 -> 185 / 315, 1,958 -> 622 / 1,336, 5,000 -> 1,535 / 3,465, 9,000 -> 2,000 / 7,000.
  */
-export const MARGIN_MIN = 50;
+export const MARGIN_BASE = 50;
+export const MARGIN_SHARE = 0.3;
 export const MARGIN_MAX = 2000;
 
 export function ourMargin(commission: number): number {
   if (commission <= 0) return 0;
-  if (commission < MARGIN_MIN) return commission;
-  const equal = Math.min(commission, 2000) * 0.5;
-  const taper = Math.max(0, commission - 2000) * 0.25;
-  return Math.round(Math.min(MARGIN_MAX, Math.max(MARGIN_MIN, equal + taper)));
+  if (commission < MARGIN_BASE) return commission;
+  return Math.round(Math.min(MARGIN_MAX, MARGIN_BASE + MARGIN_SHARE * (commission - MARGIN_BASE)));
 }
 
 /**
@@ -130,7 +127,7 @@ export function ourMargin(commission: number): number {
  * - Total premium = OD + TP + GST, in whole rupees
  * - Commission before TDS = OD premium × OD commission % + TP premium × TP commission % (on premium before GST)
  * - Total commission = that less TDS (see tdsPercent)
- * - Our margin = taken from the commission slabs (see ourMargin)
+ * - Our margin = 50 plus 30% of the commission above 50, at most 2,000 (see ourMargin)
  * - Customer discount = total commission − our margin (never below 0)
  * - Customer pays = total premium − customer discount (the total premium when there is no commission)
  * Each is worked out afresh, so a figure whose inputs were cleared is cleared too. Older quotes, typed by hand,
