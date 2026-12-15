@@ -35,6 +35,19 @@ export const onePassengerCover = (next: string[] = [], previous: string[] = []) 
   return added ? next.filter((c) => c === added || !PASSENGER_COVERS.includes(c)) : next;
 };
 
+const COMMERCIAL_COVERS = ['Comprehensive', 'Zero Depreciation', 'Third Party', 'Standalone OD'];
+const COMMERCIAL_ADDONS = ['Zero Depreciation', '24x7 Roadside Assistance', 'Engine Protection Cover', 'Consumables', 'Legal Liability to Paid Driver', 'Legal Liability to Employees', 'Personal Accident Cover', 'Geographical Area Extension'];
+
+/** Cover types on offer: a commercial vehicle has no bundled own-damage + long-term third-party plan. */
+export const coversFor = (vehicleType?: string) => (vehicleType === 'Commercial' ? COVERS.filter((c) => COMMERCIAL_COVERS.includes(c.value)) : COVERS);
+
+/** How the vehicle is used: commercial vehicles carry goods or passengers. */
+export const usagesFor = (vehicleType?: string) => (vehicleType === 'Commercial'
+  ? [{ value: 'Goods Carrying', label: 'Goods Carrying' }, { value: 'Passenger Carrying', label: 'Passenger Carrying' }, { value: 'Taxi', label: 'Taxi / Rental' }, { value: 'Miscellaneous', label: 'Miscellaneous (JCB, tractor, etc.)' }]
+  : [{ value: 'Private', label: 'Private Vehicle' }, { value: 'Taxi', label: 'Taxi' }]);
+
+export const fuelsFor = (vehicleType?: string) => (vehicleType === 'Commercial' ? ['Diesel', 'Petrol', 'CNG', 'LPG', 'Electric'] : ['Petrol', 'Diesel', 'Electric', 'CNG', 'Hybrid']);
+
 export const VEHICLE_TYPES = [
   { value: 'Car', label: 'Car' }, { value: 'Bike', label: 'Bike' }, { value: 'Auto', label: 'Auto' }, { value: 'Commercial', label: 'Commercial vehicle' },
 ];
@@ -42,7 +55,8 @@ export const VEHICLE_TYPES = [
 /** The add-ons on offer. Third Party cover has no own-damage add-ons; for a bike, accident covers are their own list. */
 const addOnsFor = (vehicleType?: string, cover?: string) => {
   const list = hasTickLists(vehicleType) ? (cover === 'Third Party' ? [] : vehicleType === 'Bike' ? BIKE_ADDONS : CAR_ADDONS)
-    : cover === 'Third Party' ? ['Personal Accident Cover'] : ADDONS;
+    : cover === 'Third Party' ? ['Personal Accident Cover', ...(vehicleType === 'Commercial' ? ['Legal Liability to Paid Driver'] : [])]
+      : vehicleType === 'Commercial' ? COMMERCIAL_ADDONS : ADDONS;
   // The Zero Depreciation cover already includes the add-on of the same name.
   return cover === 'Zero Depreciation' ? list.filter((a) => a !== 'Zero Depreciation') : list;
 };
@@ -100,7 +114,7 @@ export default function InsuranceCoverFields({ isEdit, mandatory }: { isEdit: bo
   return (
     <>
       <Card heading="🆕 New Cover Required" tone="teal">
-        <Form.Item name="newCoverType" label="Cover Type" rules={rules} style={item}><Select options={COVERS} placeholder="Select cover" /></Form.Item>
+        <Form.Item name="newCoverType" label="Cover Type" rules={rules} style={item}><Select options={coversFor(vehicleType)} placeholder="Select cover" /></Form.Item>
         {cover !== 'Third Party' && (
           <Form.Item name="newIdv" label="New IDV (INR)" rules={[...rules, { type: 'number', min: 10000, message: 'IDV must be at least 10,000' }]} style={item}><InputNumber style={full} placeholder="500000" /></Form.Item>
         )}

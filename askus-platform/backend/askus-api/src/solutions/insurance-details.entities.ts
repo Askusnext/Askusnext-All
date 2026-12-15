@@ -6,7 +6,7 @@ const SCHEMA = 'solutions';
 export const VEHICLE_TYPES = ['Car', 'Bike', 'Auto', 'Commercial'] as const;
 export const FUEL_TYPES = ['Petrol', 'Diesel', 'Electric', 'CNG', 'Hybrid', 'LPG'] as const;
 export const COVER_TYPES = ['Comprehensive', 'Zero Depreciation', 'Bundled', 'Third Party', 'Standalone OD'] as const;
-export const VEHICLE_USAGES = ['Private', 'Taxi'] as const;
+export const VEHICLE_USAGES = ['Private', 'Taxi', 'Goods Carrying', 'Passenger Carrying', 'Miscellaneous'] as const;
 export const OWNER_TYPES = ['Individual', 'Corporate'] as const;
 export const NOMINEE_RELATIONSHIPS = ['Spouse', 'Son', 'Daughter', 'Father', 'Mother', 'Brother', 'Sister', 'Other'] as const;
 const list = (values: readonly string[]) => values.map((v) => `'${v}'`).join(', ');
@@ -27,7 +27,7 @@ const money = { to: (v?: number | null) => v, from: (v: string | null) => (v ===
 @Check('CHK_insurance_details_cover_v3', `"new_cover_type" IN (${list(COVER_TYPES)})`)
 @Check('CHK_insurance_details_idv', `"new_idv" >= 10000`)
 @Check('CHK_insurance_details_idv_required', `"new_cover_type" = 'Third Party' OR "new_idv" IS NOT NULL`)
-@Check('CHK_insurance_details_usage', `"vehicle_usage" IN (${list(VEHICLE_USAGES)})`)
+@Check('CHK_insurance_details_usage_v2', `"vehicle_usage" IN (${list(VEHICLE_USAGES)})`)
 @Check('CHK_insurance_details_owner_type', `"owner_type" IN (${list(OWNER_TYPES)})`)
 @Check('CHK_insurance_details_manufacture', `"manufacture_month" ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`)
 export class InsuranceDetails {
@@ -87,7 +87,7 @@ export class InsuranceDetails {
   @Column({ type: 'text', array: true, default: () => `'{}'` })
   accessoryCovers: string[];
 
-  @Column({ type: 'varchar', length: 10, nullable: true })
+  @Column({ type: 'varchar', length: 20, nullable: true })
   vehicleUsage: string | null;
 
   @Column({ type: 'varchar', length: 80, nullable: true })

@@ -7,7 +7,7 @@ import { api } from '../api/mockApi';
 import { useMutation } from '../hooks';
 import { collectsDocumentsInline, renderTicketTypeFields } from '../components/TicketTypeForm';
 import { WORK_ITEM_TYPES, typeLabel } from '../components/workItemTypes';
-import InsuranceCoverFields, { VEHICLE_TYPES, fromInsuranceDetails, toInsuranceDetails } from '../components/InsuranceCoverFields';
+import InsuranceCoverFields, { VEHICLE_TYPES, coversFor, fuelsFor, usagesFor, fromInsuranceDetails, toInsuranceDetails } from '../components/InsuranceCoverFields';
 import { uploadWorkItemFile, type WorkItemFileKind } from '../api/workItemFiles';
 import LoanDetailsFields, { fromLoan, toLoanDetails } from '../components/LoanDetailsFields';
 import AssigneeSelect from '../components/AssigneeSelect';
@@ -53,6 +53,7 @@ function deserializeDraftValues(data: Record<string, unknown>): Record<string, u
 
 export default function TicketFormPage() {
   const [form] = Form.useForm();
+  const vehicleType = Form.useWatch('vehicleType', form) as string | undefined;
   const navigate = useNavigate();
   const { id } = useParams<{ id?: string }>();
   const isEdit = Boolean(id);
@@ -645,10 +646,17 @@ export default function TicketFormPage() {
               <SectionTitle icon="🚗">Current Insured Vehicle</SectionTitle>
               <div className="tf-fields">
                 <Form.Item name="vehicleType" label="Vehicle Type" rules={newRequired} style={{ marginBottom: 11, gridColumn: '1 / -1' }}>
-                  <Select style={fw} placeholder="Car, Bike, Auto or Commercial vehicle" options={VEHICLE_TYPES} />
+                  <Select style={fw} placeholder="Car, Bike, Auto or Commercial vehicle" options={VEHICLE_TYPES}
+                    onChange={(vt: string) => {
+                      // The usage, fuel and cover lists differ by vehicle type: drop a choice the new list does not have.
+                      const stale = (name: string, ok: string[]) => { const cur = form.getFieldValue(name); if (cur && !ok.includes(cur)) form.setFieldValue(name, undefined); };
+                      stale('vehicleUsage', usagesFor(vt).map((u) => u.value));
+                      stale('fuelType', fuelsFor(vt));
+                      stale('newCoverType', coversFor(vt).map((c) => c.value));
+                    }} />
                 </Form.Item>
                 <Form.Item name="vehicleUsage" label="Usage" rules={newRequired} style={{ marginBottom: 11 }}>
-                  <Select allowClear style={fw} placeholder="Private or Taxi" options={[{ value: 'Private', label: 'Private Vehicle' }, { value: 'Taxi', label: 'Taxi' }]} />
+                  <Select allowClear style={fw} placeholder="Select usage" options={usagesFor(vehicleType)} />
                 </Form.Item>
                 <Form.Item name="registrationDate" label="Registration Date" rules={newRequired} style={{ marginBottom: 11 }}>
                   <DatePicker style={fw} format="DD/MM/YYYY" />
@@ -668,7 +676,7 @@ export default function TicketFormPage() {
                 </Form.Item>
                 <Form.Item name="fuelType" label="Fuel Type" rules={newRequired} style={{ marginBottom: 11 }}>
                   <Select placeholder="Select…" style={fw}>
-                    {['Petrol','Diesel','Electric','CNG','Hybrid'].map(f =>
+                    {fuelsFor(vehicleType).map(f =>
                       <Select.Option key={f} value={f}>{f}</Select.Option>)}
                   </Select>
                 </Form.Item>
