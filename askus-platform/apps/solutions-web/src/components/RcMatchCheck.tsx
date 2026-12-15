@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Form } from 'antd';
+import { Alert, Checkbox, Form } from 'antd';
 import type { UploadFile } from 'antd/es/upload/interface';
 import { RC_FIELDS, notOnRc } from '../lib/rcMatch';
 import { readRcText } from '../lib/rcText';
@@ -17,18 +17,21 @@ function Status() {
   const regNo = Form.useWatch('vehicleRegNo', form);
   const engineNo = Form.useWatch('engineNo', form);
   const chassisNo = Form.useWatch('chassisNo', form);
+  const manual = Form.useWatch('rcManual', form) as boolean | undefined;
   const key = (list ?? []).map((f) => f.uid).join();
   const [read, setRead] = useState<{ key: string; texts: string[] | null }>();
 
   useEffect(() => {
     const files = filesOf(list);
-    if (!files.length) return;
+    if (!files.length || manual) return;
     let current = true;
     readAll(files).then((texts) => current && setRead({ key, texts }), () => current && setRead({ key, texts: null }));
     return () => { current = false; };
-  }, [key]);
+  }, [key, manual]);
 
   if (!key) return null;
+  // The numbers are typed in by hand and the RC photo is only attached: nothing is read or compared.
+  if (manual) return <Alert type="info" showIcon message="Entered manually: the RC photo is attached, but its numbers are not checked." />;
   if (read?.key !== key) return <Alert type="info" showIcon message="Reading the RC…" />;
   if (!read.texts) return <Alert type="error" showIcon message={UNREADABLE} />;
   const values = { vehicleRegNo: regNo, engineNo, chassisNo };
@@ -44,11 +47,18 @@ function Status() {
 export default function RcMatchCheck() {
   const form = Form.useFormInstance();
   return (
+    <>
+    <Form.Item name="rcManual" valuePropName="checked" style={{ marginBottom: 8, gridColumn: '1 / -1' }}>
+      <Checkbox onChange={() => form.validateFields(['rcCheck']).catch(() => undefined)}>
+        RC not readable? Enter the registration, engine and chassis numbers manually and upload only the RC photo
+      </Checkbox>
+    </Form.Item>
     <Form.Item
       name="rcCheck"
       style={{ marginBottom: 14, gridColumn: '1 / -1' }}
       rules={[{
         validator: async () => {
+          if (form.getFieldValue('rcManual')) return; // typed in by hand: not compared with the photo
           const files = filesOf(form.getFieldValue('docRC'));
           if (!files.length) return; // the RC field itself asks for the file
           const texts = await readAll(files).catch(() => { throw new Error(UNREADABLE); });
@@ -59,5 +69,6 @@ export default function RcMatchCheck() {
     >
       <Status />
     </Form.Item>
+    </>
   );
 }

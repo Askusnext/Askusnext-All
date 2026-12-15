@@ -103,7 +103,8 @@ export default function InsuranceCoverFields({ isEdit, mandatory }: { isEdit: bo
   const accidentChoices = accidentCoversFor(vehicleType);
   const accessoryChoices = accessoryCoversFor(vehicleType, cover);
   const isCompany = Form.useWatch('ownerType', form) === 'Corporate';
-  const expired = isPolicyExpired(Form.useWatch('expiryDate', form) as Dayjs | undefined);
+  const hasPolicy = Form.useWatch('hasCurrentInsurance', form) !== 'No';
+  const expired = hasPolicy && isPolicyExpired(Form.useWatch('expiryDate', form) as Dayjs | undefined);
   const ownershipChanged = Form.useWatch('ownershipTransfer', form) === 'Yes';
   // Older items have no cover yet: editing them does not force this until one is started. Nominee details are optional.
   const needed = mandatory || !!cover;
@@ -170,7 +171,7 @@ export default function InsuranceCoverFields({ isEdit, mandatory }: { isEdit: bo
       {!isEdit && (
         <>
           <Card heading="📎 Documents" tone="red">
-            <FileField name="docInsurance" label="Current Insurance Copy" style={item} />
+            {hasPolicy && <FileField name="docInsurance" label="Current Insurance Copy" style={item} />}
             <FileField name="docRC" label="RC" min={1} max={2} style={item} />
             <FileField name="docAadhaar" label="Aadhaar" max={2} style={item} />
             <FileField name="docPAN" label="PAN" style={item} />
