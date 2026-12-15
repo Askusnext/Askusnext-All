@@ -297,10 +297,16 @@ export interface QuoteRow {
   tpCommissionPct?: number;
   /** Free-text commission note from older quotes; replaced by the two percentages above. */
   percentage?: string;
+  /** TDS cut from the commission: its percent and amount (worked out). */
+  tdsPct?: number;
+  tds?: number;
+  /** Commission after TDS. */
   commission?: number;
   margin?: number;
   offer?: number;
   payable?: number;
+  /** Own Damage premium before the discount; when given, the OD premium is worked out from it and the discount. */
+  basicOd?: number;
   /** OD discount, in percent. */
   odDiscount?: number;
   gridPoints?: string;

@@ -137,8 +137,11 @@ class QuoteRowDto {
   @IsOptional() @IsString() @MaxLength(40) percentage?: string;
   @IsOptional() @IsNumber() @Min(0) @Max(10_000_000) commission?: number;
   @IsOptional() @IsNumber() @Min(0) @Max(10_000_000) margin?: number;
+  @IsOptional() @IsNumber() @Min(0) @Max(100) tdsPct?: number;
+  @IsOptional() @IsNumber() @Min(0) @Max(10_000_000) tds?: number;
   @IsOptional() @IsNumber() @Min(0) @Max(10_000_000) offer?: number;
   @IsOptional() @IsNumber() @Min(0) @Max(10_000_000) payable?: number;
+  @IsOptional() @IsNumber() @Min(0) @Max(10_000_000) basicOd?: number;
   @IsOptional() @IsNumber() @Min(0) @Max(100) odDiscount?: number;
   @IsOptional() @IsString() @MaxLength(40) gridPoints?: string;
 }

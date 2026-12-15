@@ -5,6 +5,7 @@ import dayjs from 'dayjs';
 import { api } from '../api/mockApi';
 import { openWorkItemFile } from '../api/workItemFiles';
 import { COVERS } from './InsuranceCoverFields';
+import { insurerOptions } from '../lib/insurers';
 import { addonProblem, BOOKED_VIA_OPTIONS, calcQuote, isAutoQuote, isPaymentLink, marginProblem } from '../lib/quotes';
 import QuoteAddons from './QuoteAddons';
 import type { QuoteRow, QuotationComparisonData, Ticket } from '../types';
@@ -15,24 +16,26 @@ const MAX_QUOTES = 15;
 
 const companyKey = (r: QuoteRow) => r.insurer.trim().toLowerCase();
 
-type NumKey = 'idv' | 'odPremium' | 'odDiscount' | 'tpPremium' | 'policyAmount' | 'odCommissionPct' | 'tpCommissionPct' | 'commission' | 'margin' | 'offer' | 'payable';
+type NumKey = 'idv' | 'basicOd' | 'odPremium' | 'odDiscount' | 'tpPremium' | 'policyAmount' | 'odCommissionPct' | 'tpCommissionPct' | 'tds' | 'commission' | 'margin' | 'offer' | 'payable';
 type TextKey = 'insurer' | 'gridPoints' | 'partner' | 'policyType';
 
 /** `auto` columns are worked out from the others (see calcQuote) and are not typed in. */
 const COLUMNS: { title: string; key: NumKey | TextKey; num?: boolean; pct?: boolean; auto?: boolean; width: number; placeholder?: string }[] = [
-  { title: 'Insurer', key: 'insurer', width: 150, placeholder: 'e.g. ICICI Lombard' },
+  { title: 'Insurer', key: 'insurer', width: 170, placeholder: 'Select insurer' },
   { title: 'Grid Points', key: 'gridPoints', width: 100 },
   { title: 'Booked Via', key: 'partner', width: 130 },
   { title: 'Cover Type', key: 'policyType', width: 130, placeholder: 'Comprehensive' },
   { title: 'IDV (₹)', key: 'idv', num: true, width: 110 },
-  { title: 'OD Premium (₹)', key: 'odPremium', num: true, width: 110 },
+  { title: 'Basic OD (₹)', key: 'basicOd', num: true, width: 110 },
   { title: 'OD Discount (%)', key: 'odDiscount', num: true, pct: true, width: 100 },
+  { title: 'OD Premium (₹)', key: 'odPremium', num: true, width: 110 },
   { title: 'TP Premium (₹)', key: 'tpPremium', num: true, width: 110 },
   { title: 'Total Premium (₹)', key: 'policyAmount', num: true, auto: true, width: 120 },
   { title: 'OD Comm. (%)', key: 'odCommissionPct', num: true, pct: true, width: 95 },
   { title: 'TP Comm. (%)', key: 'tpCommissionPct', num: true, pct: true, width: 95 },
-  { title: 'Total Commission (₹)', key: 'commission', num: true, auto: true, width: 130 },
-  { title: 'Our Margin (₹)', key: 'margin', num: true, width: 110 },
+  { title: 'TDS (₹)', key: 'tds', num: true, auto: true, width: 90 },
+  { title: 'Total Commission (₹) after TDS', key: 'commission', num: true, auto: true, width: 130 },
+  { title: 'Our Margin (₹)', key: 'margin', num: true, auto: true, width: 110 },
   { title: 'Customer Discount (₹)', key: 'offer', num: true, auto: true, width: 135 },
   { title: 'Customer Pays (₹)', key: 'payable', num: true, auto: true, width: 125 },
 ];
@@ -69,7 +72,7 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
       if (ri !== i) return r;
       const next = { ...r, ...patch };
       return isAutoQuote(r) && !isAutoQuote(next)
-        ? { ...next, policyAmount: undefined, commission: undefined, offer: undefined, payable: undefined }
+        ? { ...next, policyAmount: undefined, tdsPct: undefined, tds: undefined, commission: undefined, offer: undefined, payable: undefined }
         : next;
     }) }));
   const addRow = () => setData((d) => ({ ...d, rows: [...d.rows, emptyRow()] }));
@@ -136,8 +139,8 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
               <tr key={i} style={{ background: i % 2 ? '#f8fafc' : '#fff' }}>
                 <td style={{ ...cell, padding: '9px 6px', fontSize: 14, color: '#111827' }}>{i + 1}</td>
                 {COLUMNS.map((c) => (
-                  <td key={c.key} style={{ ...cell, background: c.auto ? '#f1f5f9' : undefined }}>
-                    {c.auto ? (
+                  <td key={c.key} style={{ ...cell, background: c.auto || (c.key === 'odPremium' && r.basicOd != null) ? '#f1f5f9' : undefined }}>
+                    {c.auto || (c.key === 'odPremium' && r.basicOd != null) ? (
                       <div style={{ padding: '3px 6px', fontSize: 15, fontWeight: 600, color: c.key === 'payable' ? '#166534' : undefined }}>
                         {inr(calc[c.key as NumKey])}
                       </div>
@@ -147,6 +150,11 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
                         options={COVERS}
                         optionLabelProp="value"
                         onChange={(v) => setRow(i, { policyType: v ?? undefined })} />
+                    ) : c.key === 'insurer' ? (
+                      // The same insurer list the rest of the app uses; an older saved name outside it still shows as it is.
+                      <Select size="small" showSearch allowClear style={{ width: '100%' }} placeholder={c.placeholder} popupMatchSelectWidth={false}
+                        value={r.insurer || undefined} options={insurerOptions()}
+                        onChange={(v) => setRow(i, { insurer: v ?? '' })} />
                     ) : c.key === 'partner' ? (
                       <AutoComplete size="small" style={{ width: '100%' }} options={BOOKED_VIA_OPTIONS.map((value) => ({ value }))}
                         value={r.partner ?? ''} placeholder="Own Portal"
@@ -158,7 +166,7 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
                         value={r[c.key as NumKey] ?? null}
                         onChange={(v) => setRow(i, { [c.key]: v ?? undefined } as Partial<QuoteRow>)} />
                     ) : (
-                      <Input size="small" maxLength={c.key === 'insurer' ? 60 : 40} placeholder={c.placeholder}
+                      <Input size="small" maxLength={40} placeholder={c.placeholder}
                         value={(r[c.key as TextKey] as string | undefined) ?? ''}
                         onChange={(e) => setRow(i, { [c.key]: e.target.value } as Partial<QuoteRow>)} />
                     )}
