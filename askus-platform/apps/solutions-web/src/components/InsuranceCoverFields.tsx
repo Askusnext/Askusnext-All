@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { Checkbox, Form, Input, InputNumber, Radio, Select } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import FileField from './FileField';
-import RcMatchCheck from './RcMatchCheck';
+import RcMatchCheck, { RcManualToggle } from './RcMatchCheck';
 import { MIN_EXPIRED_PHOTOS } from '../api/workItemFiles';
 import type { InsuranceDetails } from '../types';
 import { insurerOptions } from '../lib/insurers';
@@ -104,7 +104,8 @@ export default function InsuranceCoverFields({ isEdit, mandatory }: { isEdit: bo
   const accessoryChoices = accessoryCoversFor(vehicleType, cover);
   const isCompany = Form.useWatch('ownerType', form) === 'Corporate';
   const hasPolicy = Form.useWatch('hasCurrentInsurance', form) !== 'No';
-  const expired = hasPolicy && isPolicyExpired(Form.useWatch('expiryDate', form) as Dayjs | undefined);
+  const expiryDate = Form.useWatch('expiryDate', form) as Dayjs | undefined; // always called: a hook cannot sit behind a condition
+  const expired = hasPolicy && isPolicyExpired(expiryDate);
   const ownershipChanged = Form.useWatch('ownershipTransfer', form) === 'Yes';
   // Older items have no cover yet: editing them does not force this until one is started. Nominee details are optional.
   const needed = mandatory || !!cover;
@@ -172,7 +173,10 @@ export default function InsuranceCoverFields({ isEdit, mandatory }: { isEdit: bo
         <>
           <Card heading="📎 Documents" tone="red">
             {hasPolicy && <FileField name="docInsurance" label="Current Insurance Copy" style={item} />}
-            <FileField name="docRC" label="RC" min={1} max={2} style={item} />
+            <div style={item}>
+              <FileField name="docRC" label="RC" min={1} max={2} style={{ marginBottom: 6 }} />
+              <RcManualToggle />
+            </div>
             <FileField name="docAadhaar" label="Aadhaar" max={2} style={item} />
             <FileField name="docPAN" label="PAN" style={item} />
             <RcMatchCheck />

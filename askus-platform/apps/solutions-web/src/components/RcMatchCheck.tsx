@@ -43,16 +43,24 @@ function Status() {
     : <Alert type="info" showIcon message="Enter the registration, engine and chassis numbers to check them against the RC" />;
 }
 
+/** Sits under the RC upload: for an RC that cannot be read, the numbers are typed in and only the photo is attached. */
+export function RcManualToggle() {
+  const form = Form.useFormInstance();
+  return (
+    <Form.Item name="rcManual" valuePropName="checked" style={{ marginBottom: 0 }}>
+      <Checkbox onChange={() => form.validateFields(['rcCheck']).catch(() => undefined)}>
+        RC not readable? Enter the numbers manually (upload only the RC photo)
+      </Checkbox>
+    </Form.Item>
+  );
+}
+
+
 /** Stops the work item being created unless the three numbers are found on the uploaded RC. */
 export default function RcMatchCheck() {
   const form = Form.useFormInstance();
   return (
     <>
-    <Form.Item name="rcManual" valuePropName="checked" style={{ marginBottom: 8, gridColumn: '1 / -1' }}>
-      <Checkbox onChange={() => form.validateFields(['rcCheck']).catch(() => undefined)}>
-        RC not readable? Enter the registration, engine and chassis numbers manually and upload only the RC photo
-      </Checkbox>
-    </Form.Item>
     <Form.Item
       name="rcCheck"
       style={{ marginBottom: 14, gridColumn: '1 / -1' }}

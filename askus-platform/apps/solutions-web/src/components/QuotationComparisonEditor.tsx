@@ -21,23 +21,23 @@ type TextKey = 'insurer' | 'gridPoints' | 'partner' | 'policyType';
 
 /** `auto` columns are worked out from the others (see calcQuote) and are not typed in. */
 const COLUMNS: { title: string; key: NumKey | TextKey; num?: boolean; pct?: boolean; auto?: boolean; width: number; placeholder?: string }[] = [
-  { title: 'Insurer', key: 'insurer', width: 170, placeholder: 'Select insurer' },
-  { title: 'Grid Points', key: 'gridPoints', width: 100 },
-  { title: 'Booked Via', key: 'partner', width: 130 },
-  { title: 'Cover Type', key: 'policyType', width: 130, placeholder: 'Comprehensive' },
-  { title: 'IDV (₹)', key: 'idv', num: true, width: 110 },
-  { title: 'Basic OD (₹)', key: 'basicOd', num: true, width: 110 },
-  { title: 'OD Discount (%)', key: 'odDiscount', num: true, pct: true, width: 100 },
-  { title: 'OD Premium (₹)', key: 'odPremium', num: true, width: 110 },
-  { title: 'TP Premium (₹)', key: 'tpPremium', num: true, width: 110 },
-  { title: 'Total Premium (₹)', key: 'policyAmount', num: true, auto: true, width: 120 },
-  { title: 'OD Comm. (%)', key: 'odCommissionPct', num: true, pct: true, width: 95 },
-  { title: 'TP Comm. (%)', key: 'tpCommissionPct', num: true, pct: true, width: 95 },
-  { title: 'TDS (₹)', key: 'tds', num: true, auto: true, width: 90 },
-  { title: 'Total Commission (₹) after TDS', key: 'commission', num: true, auto: true, width: 130 },
-  { title: 'Our Margin (₹)', key: 'margin', num: true, auto: true, width: 110 },
-  { title: 'Customer Discount (₹)', key: 'offer', num: true, auto: true, width: 135 },
-  { title: 'Customer Pays (₹)', key: 'payable', num: true, auto: true, width: 125 },
+  { title: 'Insurer', key: 'insurer', width: 230, placeholder: 'Select insurer' },
+  { title: 'Grid Points', key: 'gridPoints', width: 90 },
+  { title: 'Booked Via', key: 'partner', width: 120 },
+  { title: 'Cover Type', key: 'policyType', width: 140, placeholder: 'Comprehensive' },
+  { title: 'IDV (₹)', key: 'idv', num: true, width: 130 },
+  { title: 'Basic OD (₹)', key: 'basicOd', num: true, width: 105 },
+  { title: 'OD Discount (%)', key: 'odDiscount', num: true, pct: true, width: 80 },
+  { title: 'OD Premium (₹)', key: 'odPremium', num: true, width: 100 },
+  { title: 'TP Premium (₹)', key: 'tpPremium', num: true, width: 100 },
+  { title: 'Total Premium (₹)', key: 'policyAmount', num: true, auto: true, width: 115 },
+  { title: 'OD Comm. (%)', key: 'odCommissionPct', num: true, pct: true, width: 80 },
+  { title: 'TP Comm. (%)', key: 'tpCommissionPct', num: true, pct: true, width: 80 },
+  { title: 'TDS (₹)', key: 'tds', num: true, auto: true, width: 80 },
+  { title: 'Total Commission (₹) after TDS', key: 'commission', num: true, auto: true, width: 120 },
+  { title: 'Our Margin (₹)', key: 'margin', num: true, auto: true, width: 100 },
+  { title: 'Customer Discount (₹)', key: 'offer', num: true, auto: true, width: 120 },
+  { title: 'Customer Pays (₹)', key: 'payable', num: true, auto: true, width: 115 },
 ];
 const inr = (n?: number) => (n == null ? '—' : `₹${Math.round(n).toLocaleString('en-IN')}`);
 
@@ -106,7 +106,7 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
   };
 
   const cell = { padding: 4, borderBottom: '1px solid #e5e7eb', verticalAlign: 'top' as const };
-  const head = { ...cell, padding: '8px 6px', background: '#0f766e', color: '#fff', fontSize: 14, fontWeight: 600, textAlign: 'left' as const, whiteSpace: 'nowrap' as const };
+  const head = { ...cell, padding: '8px 6px', background: '#0f766e', color: '#fff', fontSize: 13, fontWeight: 600, textAlign: 'left' as const, lineHeight: 1.25, verticalAlign: 'middle' as const };
 
   return (
     <div>
@@ -124,7 +124,7 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
       </div>
 
       <div style={{ overflowX: 'auto', border: '1px solid #e5e7eb', borderRadius: 8 }}>
-        <table style={{ borderCollapse: 'collapse', width: '100%', minWidth: COLUMNS.reduce((s, c) => s + c.width, 350) }}>
+        <table style={{ borderCollapse: 'collapse', tableLayout: 'fixed', width: '100%', minWidth: COLUMNS.reduce((s, c) => s + c.width, 374) }}>
           <thead>
             <tr>
               <th style={{ ...head, width: 28 }}>#</th>
