@@ -205,7 +205,6 @@ export default function TicketDetailPage() {
           <VRow label="Address" value={details?.ownerAddress ?? undefined} />
           <VRow label="City" value={details?.ownerCity ?? undefined} />
           <VRow label="Pincode" value={details?.ownerPincode ?? undefined} />
-          <VRow label="KYC Status" value={details?.kycStatus ?? undefined} />
         </div>
       ),
     },
@@ -230,7 +229,7 @@ export default function TicketDetailPage() {
           <VRow label="TP Expiry Date" value={details?.tpExpiryDate ? dayjs(details.tpExpiryDate).format('DD/MM/YYYY') : undefined} />
           <VRow label="Claim Made" value={details?.claimMade == null ? undefined : details.claimMade ? 'Yes' : 'No'} />
           <VRow label="Ownership Transfer" value={details?.ownershipTransfer == null ? undefined : details.ownershipTransfer ? 'Yes' : 'No'} />
-          <VRow label="Renewal Date" value={ticket.policy.renewalDate ? new Date(ticket.policy.renewalDate).toLocaleDateString('en-IN') : undefined} />
+          <VRow label="Renewal Date" value={ticket.policy.expiryDate ? new Date(ticket.policy.expiryDate).toLocaleDateString('en-IN') : undefined} />
           <VRow label="Insurance Status" value={<InsuranceStatusTag status={ticket.policy.insuranceStatus} />} />
         </div>
       ),
