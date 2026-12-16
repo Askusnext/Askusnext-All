@@ -85,10 +85,11 @@ export function calcQuote(input: QuoteRow): QuoteRow {
  * whenever there is a commission (0 passes all of it on) and cannot be more than the commission.
  */
 export function marginProblem(r: QuoteRow): string | null {
-  const c = calcQuote(r).commission;
+  // Judged on the worked-out row: the margin is calculated, so a newly typed row does not carry one yet.
+  const { commission: c, margin } = calcQuote(r);
   if (c == null) return null;
-  if (r.margin == null) return 'enter Our Margin (0 to pass the whole commission on)';
-  if (r.margin > c) return 'our margin is more than the total commission';
+  if (margin == null) return 'enter Our Margin (0 to pass the whole commission on)';
+  if (margin > c) return 'our margin is more than the total commission';
   return null;
 }
 
