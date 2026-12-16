@@ -46,7 +46,7 @@ export const usagesFor = (vehicleType?: string) => (vehicleType === 'Commercial'
   ? [{ value: 'Goods Carrying', label: 'Goods Carrying' }, { value: 'Passenger Carrying', label: 'Passenger Carrying' }, { value: 'Taxi', label: 'Taxi / Rental' }, { value: 'Miscellaneous', label: 'Miscellaneous (JCB, tractor, etc.)' }]
   : [{ value: 'Private', label: 'Private Vehicle' }, { value: 'Taxi', label: 'Taxi' }]);
 
-export const fuelsFor = (vehicleType?: string) => (vehicleType === 'Commercial' ? ['Diesel', 'Petrol', 'CNG', 'LPG', 'Electric'] : ['Petrol', 'Diesel', 'Electric', 'CNG', 'Hybrid']);
+export const fuelsFor = (vehicleType?: string) => (vehicleType === 'Commercial' ? ['Diesel', 'Petrol', 'CNG', 'CNG + Petrol', 'LPG', 'Electric'] : ['Petrol', 'Diesel', 'Electric', 'CNG', 'CNG + Petrol', 'Hybrid']);
 
 export const VEHICLE_TYPES = [
   { value: 'Car', label: 'Car' }, { value: 'Bike', label: 'Bike' }, { value: 'Auto', label: 'Auto' }, { value: 'Commercial', label: 'Commercial vehicle' },

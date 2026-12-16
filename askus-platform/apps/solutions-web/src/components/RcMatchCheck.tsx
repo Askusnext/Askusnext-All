@@ -49,7 +49,7 @@ export function RcManualToggle() {
   return (
     <Form.Item name="rcManual" valuePropName="checked" style={{ marginBottom: 0 }}>
       <Checkbox onChange={() => form.validateFields(['rcCheck']).catch(() => undefined)}>
-        RC not readable? Enter the numbers manually (upload only the RC photo)
+        RC not readable?, upload only the RC photo
       </Checkbox>
     </Form.Item>
   );

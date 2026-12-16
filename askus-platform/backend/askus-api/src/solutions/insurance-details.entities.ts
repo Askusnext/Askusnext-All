@@ -4,7 +4,7 @@ import { Ticket } from './solutions.entities';
 const SCHEMA = 'solutions';
 
 export const VEHICLE_TYPES = ['Car', 'Bike', 'Auto', 'Commercial'] as const;
-export const FUEL_TYPES = ['Petrol', 'Diesel', 'Electric', 'CNG', 'Hybrid', 'LPG'] as const;
+export const FUEL_TYPES = ['Petrol', 'Diesel', 'Electric', 'CNG', 'CNG + Petrol', 'Hybrid', 'LPG'] as const;
 export const COVER_TYPES = ['Comprehensive', 'Zero Depreciation', 'Bundled', 'Third Party', 'Standalone OD'] as const;
 export const VEHICLE_USAGES = ['Private', 'Taxi', 'Goods Carrying', 'Passenger Carrying', 'Miscellaneous'] as const;
 export const OWNER_TYPES = ['Individual', 'Corporate'] as const;
@@ -23,7 +23,7 @@ const money = { to: (v?: number | null) => v, from: (v: string | null) => (v ===
 @Check('CHK_insurance_details_vehicle_type', `"vehicle_type" IN (${list(VEHICLE_TYPES)})`)
 @Check('CHK_insurance_details_duration', `"plan_duration_years" BETWEEN 1 AND 3`)
 @Check('CHK_insurance_details_year', `"vehicle_year" BETWEEN 1950 AND 2100`)
-@Check('CHK_insurance_details_fuel', `"fuel_type" IN (${list(FUEL_TYPES)})`)
+@Check('CHK_insurance_details_fuel_v2', `"fuel_type" IN (${list(FUEL_TYPES)})`)
 @Check('CHK_insurance_details_cover_v3', `"new_cover_type" IN (${list(COVER_TYPES)})`)
 @Check('CHK_insurance_details_idv', `"new_idv" >= 10000`)
 @Check('CHK_insurance_details_idv_required', `"new_cover_type" = 'Third Party' OR "new_idv" IS NOT NULL`)
@@ -44,7 +44,7 @@ export class InsuranceDetails {
   @Column({ type: 'smallint', nullable: true })
   vehicleYear: number | null;
 
-  @Column({ type: 'varchar', length: 10, nullable: true })
+  @Column({ type: 'varchar', length: 20, nullable: true })
   fuelType: string | null;
 
   @Column({ type: 'varchar', length: 30, nullable: true })
