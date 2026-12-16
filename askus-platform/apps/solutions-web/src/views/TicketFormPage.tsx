@@ -134,7 +134,6 @@ export default function TicketFormPage() {
         };
 
         const insuranceValues = {
-          hasCurrentInsurance: t.policy.insurer || t.policy.policyNumber ? 'Yes' : 'No',
           insurer: t.policy.insurer,
           policyType: t.policy.policyType,
           policyNumber: t.policy.policyNumber,
@@ -264,11 +263,6 @@ export default function TicketFormPage() {
 
     // The net premium typed in already includes 18% GST: it is what the customer pays. GST is only the part inside it.
     const netPremium = (vals.netPremium as number) ?? 0;
-    // No current insurance: the hidden policy fields may still hold earlier entries, so none of them is sent.
-    if (selectedType === 'Insurance' && vals.hasCurrentInsurance === 'No') {
-      for (const k of ['insurer', 'policyType', 'policyNumber', 'idv', 'startDate', 'expiryDate', 'tpExpiryDate', 'claimMade', 'lastInsuranceAmount']) vals[k] = undefined;
-      vals.ncb = 0;
-    }
     const basePayload: Partial<Ticket> = {
       title: `${vals.vehicleRegNo ?? 'New'} — ${selectedType}`,
       priority: vals.priority as Ticket['priority'],

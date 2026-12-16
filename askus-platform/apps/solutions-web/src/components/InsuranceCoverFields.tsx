@@ -103,9 +103,8 @@ export default function InsuranceCoverFields({ isEdit, mandatory }: { isEdit: bo
   const accidentChoices = accidentCoversFor(vehicleType);
   const accessoryChoices = accessoryCoversFor(vehicleType, cover);
   const isCompany = Form.useWatch('ownerType', form) === 'Corporate';
-  const hasPolicy = Form.useWatch('hasCurrentInsurance', form) !== 'No';
   const expiryDate = Form.useWatch('expiryDate', form) as Dayjs | undefined; // always called: a hook cannot sit behind a condition
-  const expired = hasPolicy && isPolicyExpired(expiryDate);
+  const expired = isPolicyExpired(expiryDate);
   const ownershipChanged = Form.useWatch('ownershipTransfer', form) === 'Yes';
   // Older items have no cover yet: editing them does not force this until one is started. Nominee details are optional.
   const needed = mandatory || !!cover;
@@ -172,7 +171,7 @@ export default function InsuranceCoverFields({ isEdit, mandatory }: { isEdit: bo
       {!isEdit && (
         <>
           <Card heading="📎 Documents" tone="red">
-            {hasPolicy && <FileField name="docInsurance" label="Current Insurance Copy" style={item} />}
+            <FileField name="docInsurance" label="Current Insurance Copy" style={item} />
             <div style={item}>
               <FileField name="docRC" label="RC" min={1} max={2} style={{ marginBottom: 6 }} />
               <RcManualToggle />

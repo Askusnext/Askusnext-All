@@ -1,5 +1,5 @@
 import React from 'react';
-import { DatePicker, Form, Input, InputNumber, Radio, Select } from 'antd';
+import { DatePicker, Form, Input, InputNumber, Select } from 'antd';
 import dayjs from 'dayjs';
 import type { TicketType } from '../types';
 import { insurerOptions } from '../lib/insurers';
@@ -57,19 +57,11 @@ const grid2: React.CSSProperties = {
 const fullWidth = { width: '100%' };
 
 // Insurance work items take Net Premium in the New Cover section, as it is the new quote amount.
-function InsuranceFields({ withPremium = false, askIfAny = false }: { withPremium?: boolean; askIfAny?: boolean }) {
-  const form = Form.useFormInstance();
-  // "No" (a new vehicle, or one with no policy yet): the details are hidden, so none of them is checked.
-  const has = Form.useWatch('hasCurrentInsurance', form) !== 'No';
+function InsuranceFields({ withPremium = false }: { withPremium?: boolean }) {
   return (
     <div className="tf-card tone-purple" style={card}>
       <div style={cardTitle}><span className="workspace-module-icon">🛡️</span>Current Insurance Details</div>
-      {askIfAny && (
-        <Form.Item name="hasCurrentInsurance" label="Does the vehicle have a current insurance?" initialValue="Yes" style={{ marginBottom: 11 }}>
-          <Radio.Group optionType="button" buttonStyle="solid" options={[{ value: 'Yes', label: 'Yes' }, { value: 'No', label: 'No' }]} />
-        </Form.Item>
-      )}
-      {has && <div style={grid2}>
+      <div style={grid2}>
         <Form.Item name="insurer" label="Insurer" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 11 }}>
           <Select showSearch placeholder="Select insurer" style={fullWidth} options={insurerOptions('Other')} />
         </Form.Item>
@@ -135,7 +127,7 @@ function InsuranceFields({ withPremium = false, askIfAny = false }: { withPremiu
         <Form.Item name="lastInsuranceAmount" label="Current Insurance Amount (INR)" style={{ marginBottom: 11 }}>
           <InputNumber style={fullWidth} min={0} placeholder="Optional" />
         </Form.Item>
-      </div>}
+      </div>
     </div>
   );
 }
@@ -387,7 +379,7 @@ function CreditCardFields({ isSwipe, isEdit }: { isSwipe: boolean; isEdit: boole
 export function renderTicketTypeFields(ticketType: TicketType, isEdit = false) {
   switch (ticketType) {
     case 'Insurance':
-      return <InsuranceFields askIfAny />;
+      return <InsuranceFields />;
     case 'O2Taxi':
       return <O2TaxiFields />;
     // The loan application is a page of its own (LoanDetailsFields).
