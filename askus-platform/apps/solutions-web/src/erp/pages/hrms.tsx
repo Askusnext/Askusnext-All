@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { askComment } from '../../components/askComment';
 import { Link } from 'react-router-dom';
 import { Button, DatePicker, Descriptions, Form, Input, InputNumber, Modal, Select, Space, Table, Tag, message } from 'antd';
 import {
@@ -409,7 +410,13 @@ export function Payroll() {
     preview.forEach(({ id: _id, ...r }) => add({ ...r, status: 'Processed', processedOn: todayISO() }));
     message.success(`Salaries for ${month.format('MMMM YYYY')} calculated for ${preview.length} people`);
   };
-  const markPaid = () => { saved.forEach((r) => update(r.id, { status: 'Paid', paidOn: todayISO() })); message.success('Marked as paid'); };
+  const markPaid = async () => {
+    // One comment covers the whole month's run.
+    const note = await askComment('Mark all salaries as paid', 2000);
+    if (!note) return;
+    saved.forEach((r) => void update(r.id, { status: 'Paid', paidOn: todayISO() }, note));
+    message.success('Marked as paid');
+  };
   const total = (f: string) => list.reduce((s, r) => s + (Number(r[f]) || 0), 0);
 
   return (

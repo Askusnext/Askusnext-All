@@ -18,6 +18,7 @@ import { stopPresenceForLogout } from '../presence/session';
 import ChatProvider, { useChat } from '../chat/ChatProvider';
 import CallOverlay from '../chat/CallOverlay';
 import NotificationButton from '../chat/NotificationButton';
+import RenewalReminder from './RenewalReminder';
 import '../styles/erp.css';
 import '../styles/chat.css';
 
@@ -222,6 +223,7 @@ export default function AppLayout() {
 					</span>
 				</div>
 				{canTrack && <LocationTracker />}
+				{user?.id && <RenewalReminder userId={user.id} />}
 				<div className="workspace-content">
 					<HeaderSlotsContext.Provider value={{ left: headerLeft, right: headerRight }}>
 						<Outlet />

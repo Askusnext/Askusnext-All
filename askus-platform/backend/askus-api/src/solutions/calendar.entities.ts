@@ -96,6 +96,10 @@ export class Meeting {
   @Column({ type: 'uuid', nullable: true })
   recurrenceId: string | null;
 
+  /** For a renewal entry: which reminder was last sent. */
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  lastReminder: string | null;
+
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;
 }

@@ -4,7 +4,7 @@ import { AccessGuard, AuthUser, CurrentUser, JwtAuthGuard } from '../common/acce
 import { BusinessService } from './business.service';
 import { RESOURCES, SETTINGS } from './registry';
 
-const actor = (u: AuthUser) => ({ id: u.id, roles: u.roles as string[], permissions: u.permissions });
+const actor = (u: AuthUser) => ({ id: u.id, name: u.name, roles: u.roles as string[], permissions: u.permissions });
 
 /**
  * One REST surface for every Business Suite list:
@@ -32,6 +32,11 @@ export class BusinessController {
   @Get(':list')
   list(@Param('list') list: string, @CurrentUser() user: AuthUser) {
     return this.svc.list(list, actor(user));
+  }
+
+  @Get(':list/:id/comments')
+  comments(@Param('list') list: string, @Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.svc.comments(list, id, actor(user));
   }
 
   @Post(':list')

@@ -1,4 +1,5 @@
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
+import type { Cashback } from './cashback';
 
 const SCHEMA = 'solutions';
 
@@ -80,6 +81,8 @@ export class Lead {
 
   // quote, payment, issuance
   @Column({ type: 'numeric', nullable: true, transformer: num }) quoteAmount: number | null;
+  /** Stated when the lead is closed. */
+  @Column({ type: 'jsonb', nullable: true }) cashback: Cashback | null;
   @Column({ type: 'varchar', nullable: true }) paymentLinkUrl: string | null;
   @Column({ type: 'varchar', default: 'pending' }) paymentStatus: 'pending' | 'collected';
   @Column({ type: 'numeric', nullable: true, transformer: num }) paidAmount: number | null;

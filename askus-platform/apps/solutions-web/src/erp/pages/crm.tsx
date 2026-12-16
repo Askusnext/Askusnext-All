@@ -61,7 +61,7 @@ export const AllLeads = page({ ...leadBase, title: 'Enquiries', crumbs: 'CRM ›
 export const PreSales = page({
   ...leadBase, title: 'Checking', crumbs: 'CRM › Enquiries', subtitle: 'New enquiries still being checked – is the customer genuine and ready? Move them to the sales team when they are.',
   rowFilter: (r) => r.stage === 'Pre Sales',
-  rowActions: (r, api) => <Button size="small" onClick={() => { api.update(r.id, { stage: 'Sales' }); message.success('Sent to the sales team'); }}>Ready for sales</Button>,
+  rowActions: (r, api) => <Button size="small" onClick={async () => { if (await api.update(r.id, { stage: 'Sales' })) message.success('Sent to the sales team'); }}>Ready for sales</Button>,
 });
 export const DuplicateLeads = page({
   ...leadBase, title: 'Duplicates', crumbs: 'CRM › Enquiries', canAdd: false, stats: undefined,

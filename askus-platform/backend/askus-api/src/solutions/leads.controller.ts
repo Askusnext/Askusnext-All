@@ -3,13 +3,14 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Type } from 'class-transformer';
-import { IsIn, IsInt, IsNumber, IsOptional, IsString, IsUrl, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { IsIn, IsInt, IsNumber, IsOptional, IsString, IsUrl, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 import type { Response } from 'express';
 import { memoryStorage } from 'multer';
 import { AccessGuard, AuthUser, CurrentUser, JwtAuthGuard, Roles } from '../common/access';
 import { Role } from '../common/roles';
 import { LEAD_STATUSES, LeadStatus, LeadVertical } from './leads.entities';
 import { LeadsService } from './leads.service';
+import { CashbackDto } from './cashback';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -42,7 +43,9 @@ class StatusDto {
   @IsOptional() @IsString() @MaxLength(80) policyNumber?: string;
   @IsOptional() @Matches(DAY) policyExpiryDate?: string;
   @IsOptional() @IsString() @MaxLength(500) rejectedReason?: string;
+  @IsOptional() @ValidateNested() @Type(() => CashbackDto) cashback?: CashbackDto;
 }
+class MoveDto { @IsString() @MinLength(1) @MaxLength(1000) note: string }
 class LinkDto { @IsUrl({ protocols: ['https'], require_protocol: true }) @MaxLength(500) url: string }
 class ReportQuery {
   @IsOptional() @Matches(DAY) from?: string;
@@ -102,10 +105,10 @@ export class LeadsController {
   }
 
   @Roles(Role.Admin) @Post(':id/claim') @HttpCode(200)
-  claim(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) { return this.leads.claim(user, id); }
+  claim(@Param('id', ParseUUIDPipe) id: string, @Body() dto: MoveDto, @CurrentUser() user: AuthUser) { return this.leads.claim(user, id, dto.note); }
 
   @Roles(Role.Admin) @Post(':id/release') @HttpCode(200)
-  release(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) { return this.leads.release(user, id); }
+  release(@Param('id', ParseUUIDPipe) id: string, @Body() dto: MoveDto, @CurrentUser() user: AuthUser) { return this.leads.release(user, id, dto.note); }
 
   @Roles(Role.Admin) @Put(':id/status')
   status(@Param('id', ParseUUIDPipe) id: string, @Body() dto: StatusDto, @CurrentUser() user: AuthUser) { return this.leads.setStatus(user, id, dto); }

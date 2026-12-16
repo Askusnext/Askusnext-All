@@ -12,7 +12,9 @@ import {
   DOC_LABEL, LENDERS, LOAN_TYPES, STAGES, STAGE_LABEL, leadsApi,
   type DocKind, type Lead, type LeadDetail, type LeadStatus, type LeadVertical, type NewLead, type Rule,
 } from '../api/leads';
+import { askComment } from '../components/askComment';
 import { insurerOptions } from '../lib/insurers';
+import { askClose, cashbackText } from '../components/askClose';
 
 const asNum = (v: string | number | null) => (v === null || v === '' ? null : Number(v));
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong');
@@ -108,7 +110,6 @@ function LeadDrawer({ id, onClose, onChanged }: { id: string | null; onClose: ()
   const [issued, setIssued] = useState<number | null>(null);
   const [policyNo, setPolicyNo] = useState('');
   const [expiry, setExpiry] = useState('');
-  const [reason, setReason] = useState('');
 
   const load = useCallback(async () => { if (id) { try { setLead(await leadsApi.get(id)); } catch (e) { message.error(errText(e)); } } }, [id]);
   useEffect(() => { setLead(null); void load(); }, [load]);
@@ -131,22 +132,32 @@ function LeadDrawer({ id, onClose, onChanged }: { id: string | null; onClose: ()
 
   const actions = () => {
     if (!lead) return null;
-    const move = (to: LeadStatus, extra: Partial<{ quoteAmount: number; issuedAmount: number; policyNumber: string; policyExpiryDate: string }> = {}) => run(() => leadsApi.setStatus(lead.id, { status: to, ...extra }), `Moved to ${STAGE_LABEL[to]}`);
+    const move = async (to: LeadStatus, extra: Partial<{ quoteAmount: number; issuedAmount: number; policyNumber: string; policyExpiryDate: string }> = {}) => {
+      const note = await askComment(`Move to ${STAGE_LABEL[to]}`, 1000);
+      if (note) await run(() => leadsApi.setStatus(lead.id, { status: to, note, ...extra }), `Moved to ${STAGE_LABEL[to]}`);
+    };
     if (lead.status === 'New') return <Alert type="info" showIcon message="This lead is in the pool. Claim it from the Pool tab to start working on it." />;
     if (!lead.canWork) return <Alert type="warning" showIcon message={lead.claimedByName ? `Being worked by ${lead.claimedByName}` : 'Read-only'} description="Only the person who claimed a lead can update it." />;
-    const reject = (
-      <Popconfirm title="Reject this lead?" description={<Input.TextArea rows={2} placeholder="Reason (required)" value={reason} onChange={(e) => setReason(e.target.value)} />}
-        onConfirm={() => run(() => leadsApi.setStatus(lead.id, { status: 'Rejected', rejectedReason: reason }), 'Lead rejected')} okText="Reject" okButtonProps={{ danger: true }}>
-        <Button danger disabled={busy}>Reject</Button>
-      </Popconfirm>
-    );
+    const closeLead = async () => {
+      const closed = await askClose(`Close ${lead.ticketNumber}`);
+      if (closed) await run(() => leadsApi.setStatus(lead.id, { status: 'Closed', ...closed }), 'Ticket closed');
+    };
+    const release = async () => {
+      const note = await askComment('Release to pool', 1000);
+      if (note) await run(() => leadsApi.release(lead.id, note), 'Returned to the pool');
+    };
+    const rejectLead = async () => {
+      const note = await askComment('Reject this lead? Give the reason');
+      if (note) await run(() => leadsApi.setStatus(lead.id, { status: 'Rejected', rejectedReason: note }), 'Lead rejected');
+    };
+    const reject = <Button danger disabled={busy} onClick={() => void rejectLead()}>Reject</Button>;
     switch (lead.status) {
       case 'Assigned':
         return (
           <Space direction="vertical" style={{ width: '100%' }}>
             {lead.lockExpiresAt && <Alert type="warning" showIcon message={`You hold this lead. It returns to the pool at ${when(lead.lockExpiresAt)} unless you update it.`} />}
             <Space wrap><InputNumber addonBefore="Quote ₹" min={1} value={quote} onChange={(v) => setQuote(asNum(v))} /><Button type="primary" loading={busy} onClick={() => move('QuoteShared', { quoteAmount: quote ?? undefined })}>Quote shared</Button>
-              <Button onClick={() => run(() => leadsApi.release(lead.id), 'Returned to the pool')}>Release to pool</Button>{reject}</Space>
+              <Button onClick={() => void release()}>Release to pool</Button>{reject}</Space>
           </Space>
         );
       case 'QuoteShared':
@@ -179,7 +190,14 @@ function LeadDrawer({ id, onClose, onChanged }: { id: string | null; onClose: ()
           </Space>
         );
       case 'Issued':
-        return <Button type="primary" loading={busy} onClick={() => move('Closed')}>Close ticket</Button>;
+        return (
+          <Space direction="vertical" style={{ width: '100%' }}>
+            {lead.paymentStatus !== 'collected' && (
+              <Space wrap><InputNumber addonBefore="Paid ₹" min={1} value={paid} placeholder={String(lead.quoteAmount ?? '')} onChange={(v) => setPaid(asNum(v))} />{uploadBtn('payment_copy', 'Upload payment copy', paid)}<Typography.Text type="secondary">Needed before closing</Typography.Text></Space>
+            )}
+            <Button type="primary" loading={busy} disabled={lead.paymentStatus !== 'collected'} onClick={() => void closeLead()}>Close ticket</Button>
+          </Space>
+        );
       default:
         return null;
     }
@@ -214,6 +232,7 @@ function LeadDrawer({ id, onClose, onChanged }: { id: string | null; onClose: ()
                 <ShareLink url={lead.paymentLinkUrl} subject={`Payment link for ${lead.ticketNumber}`} mobile={lead.customerPhone} email={lead.customerEmail}
                   text={lead.quoteAmount ? paymentMessage(lead.customerName, lead.quoteAmount, lead.paymentLinkUrl, lead.ticketNumber) : `Hello ${lead.customerName}, please complete your payment using this link: ${lead.paymentLinkUrl} (ref ${lead.ticketNumber}). — AskUs`} />
               </div></Descriptions.Item>}
+            {lead.cashback && <Descriptions.Item label="Cashback" span={2}>{cashbackText(lead.cashback)}</Descriptions.Item>}
             {lead.policyExpiryDate && <Descriptions.Item label="Policy expires">{lead.policyExpiryDate}</Descriptions.Item>}
             {lead.commissionAmount !== null && <Descriptions.Item label="Commission" span={2}>{inr(lead.commissionAmount)} <Typography.Text type="secondary">({lead.commissionBasis})</Typography.Text></Descriptions.Item>}
           </Descriptions>
@@ -265,7 +284,9 @@ function LeadList({ scope, pollMs, canClaim, onOpen, refreshKey, onChanged }: { 
   useEffect(() => { if (!pollMs) return; const t = setInterval(() => void load(), pollMs); return () => clearInterval(t); }, [load, pollMs]);
 
   const claim = async (l: Lead) => {
-    try { await leadsApi.claim(l.id); message.success(`You claimed ${l.ticketNumber}`); onChanged(); onOpen(l.id); } catch (e) { message.error(errText(e)); onChanged(); }
+    const note = await askComment(`Claim ${l.ticketNumber}`, 1000);
+    if (!note) return;
+    try { await leadsApi.claim(l.id, note); message.success(`You claimed ${l.ticketNumber}`); onChanged(); onOpen(l.id); } catch (e) { message.error(errText(e)); onChanged(); }
   };
   const columns: ColumnsType<Lead> = [
     { title: 'Ticket', dataIndex: 'ticketNumber', render: (n: string, l) => <a onClick={() => onOpen(l.id)}>{n}</a> },

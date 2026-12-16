@@ -66,6 +66,9 @@ export default function TicketFormPage() {
   // (full validation, documents card shown), not like editing an existing work item.
   const isDraftTicket = isEdit && Boolean(saved?.isDraft);
   const formIsEdit = isEdit && !isDraftTicket;
+  const watchedStatus = Form.useWatch('status', form) as string | undefined;
+  // Changing the status of a saved work item needs a comment.
+  const statusMoved = formIsEdit && Boolean(saved && watchedStatus && watchedStatus !== saved.status);
   // The global menu's "Credit Card" entry opens straight into the form, letting the Bill Payment / Swipe
   // choice happen there instead of as two separate menu entries.
   const rawType = params.get('type');
@@ -418,6 +421,7 @@ export default function TicketFormPage() {
       } else delete basePayload.payment;
     }
     if (isDraftTicket) basePayload.isDraft = false;
+    if (statusMoved) (basePayload as { note?: string }).note = (vals.statusNote as string).trim();
 
     if (isEdit && id) {
       const t = await update(id, basePayload);
@@ -770,6 +774,12 @@ export default function TicketFormPage() {
                     <Select.Option key={s} value={s}>{s === 'InProgress' ? 'In Progress' : s}</Select.Option>)}
                 </Select>
               </Form.Item>
+              {statusMoved && (
+              <Form.Item name="statusNote" label="Status change comment" style={{ marginBottom: 11 }}
+                rules={[{ required: true, whitespace: true, message: 'Add a comment for the status change.' }]}>
+                <Input.TextArea rows={2} maxLength={2000} />
+              </Form.Item>
+              )}
               {!isEdit && isCreditCard(ticketType) && (
               <Form.Item name="ccPaymentStatus" label="Charge Payment Status" initialValue="Pending" style={{ marginBottom: 11 }}>
                 <Select style={fw} options={['Pending', 'Partial', 'Paid'].map((v) => ({ value: v, label: v }))} />

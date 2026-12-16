@@ -88,6 +88,7 @@ const call = <T,>(path: string, method = 'GET', body?: unknown) => authFetch<T>(
 const range = (from: string, to: string, team?: string) => `from=${from}&to=${to}${team ? `&team=${encodeURIComponent(team)}` : ''}`;
 
 export const calendarApi = {
+  renewalReminders: () => call<{ id: string; title: string; date: string }[]>('/calendar/renewal-reminders'),
   myEvents: (from: string, to: string) => call<MyEvents>(`/calendar/my-events?${range(from, to)}`),
   teamView: (from: string, to: string, team?: string) => call<Grid>(`/calendar/team-view?${range(from, to, team)}`),
   orgView: (from: string, to: string, team?: string) => call<Grid>(`/calendar/org-view?${range(from, to, team)}`),

@@ -2,6 +2,7 @@ import { useCallback, useSyncExternalStore } from 'react';
 import { message } from 'antd';
 import { STAFF_KEYS, authFetch } from '../api/session';
 import { SEEDS } from './seed';
+import { askComment } from '../components/askComment';
 
 /**
  * Data layer for the Business Suite apps (Sales, Customers, Policies, Staff, Money, Settings).
@@ -15,6 +16,7 @@ import { SEEDS } from './seed';
  * Pages only use `useCollection`, `collectionApi` and `getCollection`, so they work the same in both modes.
  */
 export type Row = { id: string; [field: string]: any };
+export interface StageComment { id: string; from: string; to: string; comment: string; byName: string | null; createdAt: string }
 
 export const LIVE = Boolean(process.env.NEXT_PUBLIC_API_BASE_URL);
 const PREFIX = 'askus_erp_v2:';
@@ -101,6 +103,12 @@ function settle(key: string, tempId: string, saved: Row) {
   set(key, rows.some((r) => r.id === tempId) ? rows.map((r) => (r.id === tempId ? saved : r)) : [saved, ...rows]);
 }
 
+/** Whether this patch moves a saved row to another status or stage (attendance marking is not a move). */
+export const isStageMove = (key: string, id: string, patch: Partial<Row>) => {
+  const row = read(key).find((r) => r.id === id);
+  return key !== 'hr_attendance' && Boolean(row) && ['status', 'stage'].some((f) => f in patch && String(patch[f] ?? '') !== String(row![f] ?? ''));
+};
+
 export const collectionApi = (key: string) => ({
   add: (row: Omit<Row, 'id'> & { id?: string }) => {
     const created = { ...row, id: row.id ?? newId(), createdAt: row.createdAt ?? new Date().toISOString() } as Row;
@@ -115,18 +123,26 @@ export const collectionApi = (key: string) => ({
     }
     return created;
   },
-  update: (id: string, patch: Partial<Row>) => {
+  /** A stage move first asks for its comment; resolves false, changing nothing, if the person cancels. */
+  update: async (id: string, patch: Partial<Row>, comment?: string): Promise<boolean> => {
+    let stageComment = comment;
+    if (!stageComment && isStageMove(key, id, patch)) {
+      stageComment = (await askComment('Move to another stage', 2000)) ?? undefined;
+      if (!stageComment) return false;
+    }
     const before = read(key);
     set(key, before.map((r) => (r.id === id ? { ...r, ...patch } : r)));
     if (LIVE) {
-      authFetch<Row>(STAFF_KEYS, `/business/${key}/${id}`, { method: 'PATCH', body: patch })
+      authFetch<Row>(STAFF_KEYS, `/business/${key}/${id}`, { method: 'PATCH', body: { ...patch, stageComment } })
         .then((saved) => settle(key, id, saved))
         .catch((e) => {
           set(key, before);
           message.error(`Not saved: ${errorText(e)}`);
         });
     }
+    return true;
   },
+  comments: (id: string) => (LIVE ? authFetch<StageComment[]>(STAFF_KEYS, `/business/${key}/${id}/comments`) : Promise.resolve([] as StageComment[])),
   remove: (id: string) => {
     const before = read(key);
     set(key, before.filter((r) => r.id !== id));

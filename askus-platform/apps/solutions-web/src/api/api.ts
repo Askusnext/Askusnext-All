@@ -7,6 +7,7 @@ import type {
 } from '../types';
 import { BASE, STAFF_KEYS, authFetch, requestOtp, signInWithOtp, type OtherContact } from './session';
 import type { Me } from './session';
+import type { Cashback } from '../components/askClose';
 
 // The code was valid but the person has no staff role yet. Carries the short-lived token (in memory
 // only, never stored) so they can submit an access request for an Admin to review.
@@ -131,8 +132,8 @@ export const apiClient = {
   updateTicket: (id: string, data: Partial<Ticket>) =>
     put<Ticket>(`/tickets/${id}`, data),
 
-  updateTicketStatus: (id: string, status: string, note?: string) =>
-    put<void>(`/tickets/${id}/status`, { status, note }),
+  updateTicketStatus: (id: string, status: string, note?: string, cashback?: Cashback, renewalDate?: string) =>
+    put<void>(`/tickets/${id}/status`, { status, note, cashback, renewalDate }),
 
   updatePayment: (id: string, paymentData: Partial<Ticket['payment']>) =>
     put<void>(`/tickets/${id}/payment`, paymentData),

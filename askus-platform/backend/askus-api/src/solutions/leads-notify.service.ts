@@ -37,6 +37,19 @@ export class LeadsNotifyService {
     return rows;
   }
 
+  /** An email, SMS and WhatsApp message to a staff member, not tied to a lead. True when at least one was accepted. */
+  async tellStaff(to: Contact, subject: string, text: string): Promise<boolean> {
+    let delivered = false;
+    const attempt = async (channel: string, run: () => Promise<void>) => {
+      try { await run(); delivered = true; }
+      catch (e) { this.logger.warn(`${channel} to staff failed: ${(e as Error).message}`); }
+    };
+    if (to.email && env('RESEND_API_KEY')) await attempt('email', () => this.email(to.email as string, subject, text));
+    if (to.phone && env('MSG91_AUTH_KEY') && env('MSG91_FLOW_ID')) await attempt('sms', () => this.sms(to.phone as string, text));
+    if (to.phone && env('WHATSAPP_TOKEN') && env('WHATSAPP_PHONE_ID') && env('WHATSAPP_TEMPLATE')) await attempt('whatsapp', () => this.whatsapp(to.phone as string, text));
+    return delivered;
+  }
+
   /** Whether a notification of this kind and audience was already recorded (renewal reminders must go out once). */
   already(leadId: string, kind: string, audience: LeadNotification['audience']) {
     return this.log.exists({ where: { leadId, kind, audience } });

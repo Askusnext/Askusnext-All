@@ -19,6 +19,7 @@ import { LeadsController, LeadsPublicController } from './leads.controller';
 import { PublicEnquiryController } from './public-enquiry.controller';
 import { PublicEnquiryService } from './public-enquiry.service';
 import { CommissionRule, Lead, LeadDocument, LeadEvent, LeadNotification } from './leads.entities';
+import { RenewalReminderService } from './renewal-reminder.service';
 import { LeadsNotifyService } from './leads-notify.service';
 import { LeadsService } from './leads.service';
 import { LeaveController } from './leave.controller';
@@ -98,6 +99,7 @@ import { UsersService } from './users.service';
     TicketReportsService,
     LeadsService,
     LeadsNotifyService,
+    RenewalReminderService,
     PublicEnquiryService,
     CustomerTicketsService,
     DashboardService,

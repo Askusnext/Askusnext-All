@@ -406,6 +406,7 @@ export class LoansFlowService {
       }
       const message = (input.message ?? '').trim().slice(0, 500);
       if ((input.to === 'rejected' || input.to === 'documents_required') && !message) throw new BadRequestException('Write a message for the customer.');
+      if (!input.internalNote?.trim()) throw new BadRequestException('Add a comment before moving to another stage.');
       app.status = input.to;
       app.reviewMessage = message; // always written so an old message never lingers
       app.reviewedBy = admin.id;
@@ -509,6 +510,7 @@ export class LoansFlowService {
       const f = await em.findOne(FormApplication, { where: { id }, lock: { mode: 'pessimistic_write' } });
       if (!f) throw new NotFoundException('Application not found.');
       assertWorkable(f, admin);
+      if (status !== f.status && !note?.trim()) throw new BadRequestException('Add a comment before changing the status.');
       f.status = status;
       f.statusHistory = [...f.statusHistory, { status, timestamp: new Date().toISOString(), note: note || `Status updated to ${status}`, updatedBy: admin.id }];
       f.adminNotes = note || f.adminNotes;

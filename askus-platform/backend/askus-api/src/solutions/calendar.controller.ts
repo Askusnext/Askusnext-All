@@ -7,6 +7,8 @@ import { AccessGuard, AuthUser, CurrentUser, JwtAuthGuard, Roles } from '../comm
 import { Role } from '../common/roles';
 import { CalendarService, type RepeatKind } from './calendar.service';
 import { CalendarProvider, MeetingScope, TEAMS, Team } from './calendar.entities';
+import { renewalsDue } from './renewal-calendar';
+import { DataSource } from 'typeorm';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -53,7 +55,16 @@ class MemberDto {
 @UseGuards(JwtAuthGuard, AccessGuard)
 @Roles(Role.Employee, Role.Agent)
 export class CalendarController {
-  constructor(private readonly calendar: CalendarService) {}
+  constructor(
+    private readonly calendar: CalendarService,
+    private readonly db: DataSource,
+  ) {}
+
+  /** The caller's renewals due within the next month, for the reminder shown in the app. */
+  @Get('renewal-reminders')
+  renewalReminders(@CurrentUser() user: AuthUser) {
+    return renewalsDue(this.db.manager, user.id);
+  }
 
   @Get('connections')
   connections(@CurrentUser() user: AuthUser) {

@@ -1,4 +1,5 @@
 import { STAFF_KEYS, authFetch, authFileUrl } from './session';
+import type { Cashback } from '../components/askClose';
 
 /** Insurance and loan leads: the unassigned pool, claim lock, stages, documents, payment, commission and reports. */
 
@@ -31,6 +32,7 @@ export interface Lead {
   claimedById: string | null; claimedByName: string | null; claimedAt: string | null; lockExpiresAt: string | null;
   quoteAmount: number | null; paymentLinkUrl: string | null; paymentStatus: 'pending' | 'collected'; paidAmount: number | null;
   issuedAmount: number | null; policyNumber: string | null; policyExpiryDate: string | null;
+  cashback: Cashback | null;
   rejectedReason: string | null; urgent: boolean; slaDueAt: string; slaBreachedAt: string | null; slaOverdue: boolean;
   commissionAmount: number | null; commissionBasis: string | null;
   createdAt: string;
@@ -50,7 +52,7 @@ export interface NewLead {
 }
 
 export interface StatusChange {
-  status: LeadStatus; note?: string; quoteAmount?: number; issuedAmount?: number; policyNumber?: string; policyExpiryDate?: string; rejectedReason?: string;
+  status: LeadStatus; note?: string; quoteAmount?: number; issuedAmount?: number; policyNumber?: string; policyExpiryDate?: string; rejectedReason?: string; cashback?: Cashback;
 }
 
 export interface Rule { id: string; vertical: LeadVertical; partner: string; kind: 'percent' | 'flat'; value: number }
@@ -65,8 +67,8 @@ export const leadsApi = {
   list: (q: { scope: string; vertical?: string; status?: string; search?: string; page?: number }) => call<{ data: Lead[]; total: number; page: number; pageSize: number }>(`/leads?${qs(q)}`),
   get: (id: string) => call<LeadDetail>(`/leads/${id}`),
   create: (d: NewLead) => call<Lead>('/leads', 'POST', d),
-  claim: (id: string) => call<LeadDetail>(`/leads/${id}/claim`, 'POST'),
-  release: (id: string) => call<LeadDetail>(`/leads/${id}/release`, 'POST'),
+  claim: (id: string, note: string) => call<LeadDetail>(`/leads/${id}/claim`, 'POST', { note }),
+  release: (id: string, note: string) => call<LeadDetail>(`/leads/${id}/release`, 'POST', { note }),
   setStatus: (id: string, d: StatusChange) => call<LeadDetail>(`/leads/${id}/status`, 'PUT', d),
   generateLink: (id: string) => call<LeadDetail>(`/leads/${id}/payment-link/generate`, 'POST'),
   setLink: (id: string, url: string) => call<LeadDetail>(`/leads/${id}/payment-link`, 'PUT', { url }),

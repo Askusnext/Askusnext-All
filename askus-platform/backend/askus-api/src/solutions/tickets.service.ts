@@ -20,6 +20,8 @@ import { TicketComment, TicketHistory } from './ticketing.entities';
 import { computePremiumIntimationTotals, renderPremiumIntimationPdf, type PremiumIntimationData } from './premium-intimation';
 import { addonProblem, isPaymentLink, renderQuotationComparisonPdf, marginProblem, withQuoteCalculations, type QuotationComparisonData } from './quotation-comparison';
 import { customerQuotation, gatewayConfigured, makeQuoteToken, readQuoteToken, upiPayee, webOrigin } from './quotation-link';
+import { Cashback, CashbackDto, cashbackText, requireCashback } from './cashback';
+import { addRenewalToCalendar, requireRenewalDate } from './renewal-calendar';
 
 // Fields a client may set; id, ticketNumber, documents, history and timestamps are server-owned.
 const WRITABLE_FIELDS = [
@@ -55,6 +57,15 @@ const DRAFT_TTL_MS = 48 * 60 * 60_000;
 /** Set on a draft being finalized, besides the fields a form writes; never worth a line in the history timeline. */
 const SILENT_FIELDS = new Set(['isDraft', 'draftExpiresAt', 'draftFormData', 'customerId', 'vehicleId']);
 
+/** Office work earns nothing, so there is no cashback to state when it is closed. */
+const NO_CASHBACK_TYPES = ['General', 'DailyActivity'];
+/** The first day of a policy term that ends on `expiry`. */
+const startOfTerm = (expiry: string, years: number) => {
+  const d = new Date(`${expiry}T00:00:00Z`);
+  d.setUTCFullYear(d.getUTCFullYear() - years);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+};
 const SELF_ASSIGNED_TYPES = ['DailyActivity', 'General', 'Support'];
 /** For these, whoever creates the work item may choose any staff member to do it. */
 const OPEN_ASSIGN_TYPES = ['General', 'Support'];
@@ -351,6 +362,7 @@ export class TicketsService {
     delete fields.creditCardTicketData;
     if (card) fields.creditCardTicketData = card;
     if (fields.status && !TICKET_STATUSES.includes(fields.status)) throw new BadRequestException('Unknown status');
+    if (fields.status === 'Closed' && !NO_CASHBACK_TYPES.includes(fields.ticketType)) throw new BadRequestException('Create the work item first, then close it with its cashback details.');
     // Only an Admin may hand a ticket to someone else while creating it, except General and Support work.
     if (!isAdminOrSuper(user)) {
       const chosen = OPEN_ASSIGN_TYPES.includes(fields.ticketType) ? fields.assignedToId : undefined;
@@ -425,8 +437,34 @@ export class TicketsService {
       if (changes.assignedToId !== undefined && (changes.assignedToId || null) === (ticket.assignedToId ?? null)) delete changes.assignedToId;
       await this.resolveAssignee(changes, user);
     }
+    // Moving to another status always needs a comment; saving a form that leaves the status alone does not.
+    const comment = typeof note === 'string' ? note.trim() : '';
+    const moved = !finalizingDraft && changes.status !== undefined && changes.status !== ticket.status;
+    if (moved && !comment) throw new BadRequestException('Add a comment before changing the status.');
+    if (changes.status === 'Closed' && ticket.status !== 'Closed' && !NO_CASHBACK_TYPES.includes(changes.ticketType ?? ticket.ticketType)) {
+      // Money that is owed has to be in before the work item is closed.
+      const owes = ticket.ticketType === 'Insurance' || Number(ticket.payment?.amount) > 0;
+      if (owes && ticket.payment?.paymentStatus !== 'Paid') throw new BadRequestException('Record the payment as Paid before closing this work item.');
+      changes.cashback = requireCashback(body.cashback);
+    }
+    // Resolving or closing an insurance item means the new policy is in place: its expiry replaces the old one and the
+    // next renewal goes on the calendar. It can also be corrected later on a resolved or closed item.
+    let renewal: string | null = null;
+    const finishing = moved && (changes.status === 'Resolved' || changes.status === 'Closed');
+    const correcting = !moved && body.renewalDate !== undefined && ['Resolved', 'Closed'].includes(ticket.status);
+    if ((changes.ticketType ?? ticket.ticketType) === 'Insurance' && (finishing || correcting)) {
+      renewal = requireRenewalDate(body.renewalDate);
+      const policy = { ...(ticket.policy ?? EMPTY_POLICY), ...(changes.policy ?? {}) };
+      if (policy.expiryDate !== renewal) changes.policy = { ...policy, startDate: startOfTerm(renewal, (insurance ?? await this.insuranceDetailsOf(ticket.id))?.planDurationYears ?? 1), expiryDate: renewal };
+    }
     return this.tickets.manager.transaction(async (m) => {
       await this.applyChanges(m, ticket, changes, user);
+      if (renewal) {
+        await addRenewalToCalendar(m, {
+          refId: ticket.id, ownerId: ticket.assignedToId, actorId: user.id, date: renewal,
+          title: `Renewal due: ${ticket.vehicleRegNo ?? ticket.ticketNumber} — ${ticket.customerName}`,
+        });
+      }
       if (loan) {
         await this.saveLoanDetails(m, ticket.id, loan);
         await m.getRepository(TicketHistory).save(m.getRepository(TicketHistory).create({
@@ -440,13 +478,13 @@ export class TicketsService {
           ticketId: ticket.id, changedById: user.id, changedByName: user.name, fieldChanged: 'insurance details', oldValue: null, newValue: 'saved',
         }));
       }
-      if (typeof note === 'string' && note.trim() && 'status' in changes) await this.insertComment(m, ticket.id, note.trim(), user);
+      if (moved) await this.insertComment(m, ticket.id, comment, user);
       return this.format(ticket);
     });
   }
 
-  async updateStatus(id: string, status: TicketStatus, note: string | undefined, user: AuthUser) {
-    await this.update(id, { status, note }, user);
+  async updateStatus(id: string, status: TicketStatus, note: string | undefined, user: AuthUser, cashback?: CashbackDto, renewalDate?: string) {
+    await this.update(id, { status, note, cashback, renewalDate }, user);
     return { message: 'Status updated' };
   }
 
@@ -487,6 +525,8 @@ export class TicketsService {
       if (key === 'payment') {
         const p = next as { paymentStatus?: string; amount?: number };
         log('payment', null, `${p?.paymentStatus ?? 'updated'}${p?.amount ? ` — ₹${p.amount}` : ''}`);
+      } else if (key === 'cashback') {
+        log('cashback', null, cashbackText(next as Cashback));
       } else if (!SILENT_FIELDS.has(key)) log(key, prev, next);
     }
     // A reassignment already reads clearly from the name; the raw id row would just be noise.

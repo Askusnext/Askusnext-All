@@ -1,4 +1,5 @@
 import { Column, CreateDateColumn, DeleteDateColumn, Entity, Index, PrimaryColumn, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
+import type { Cashback } from './cashback';
 
 export type PolicyType = 'Comprehensive' | 'ThirdParty' | 'OwnDamage' | 'ZeroDep';
 export type InsuranceStatus = 'Active' | 'ExpiringSoon' | 'Expired' | 'Cancelled' | 'NewPolicy';
@@ -160,6 +161,10 @@ export class Counter {
 
 @Entity({ schema: SCHEMA, name: 'tickets' })
 export class Ticket {
+  /** Stated when the work item is closed. */
+  @Column({ type: 'jsonb', nullable: true })
+  cashback: Cashback | null;
+
   @PrimaryGeneratedColumn('uuid')
   id: string;
 

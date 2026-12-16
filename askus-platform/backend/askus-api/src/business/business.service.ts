@@ -4,7 +4,7 @@ import { Role } from '../common/roles';
 import { Access, Field, RESOURCE_BY_KEY, Resource, SETTINGS } from './registry';
 
 /** The caller as the business API sees it. `id` is null for the seeder. */
-export interface Actor { id: string | null; roles: string[]; permissions: string[] }
+export interface Actor { id: string | null; name?: string; roles: string[]; permissions: string[] }
 
 type Row = Record<string, unknown>;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -246,6 +246,26 @@ export class BusinessService {
     } catch (e) { this.dbError(e); }
   }
 
+  /** The status/stage fields this write would change. Marking a day's attendance is data entry, not a stage move. */
+  private stageMoves(res: Resource, cols: Map<string, unknown>, current: Row): Field[] {
+    if (res.table === 'attendance') return [];
+    return res.fields.filter((f) => (f.api === 'status' || f.api === 'stage') && cols.has(f.col)
+      && String(cols.get(f.col) ?? '') !== String((f.ref ? current[`${f.api}Id`] : current[f.api]) ?? ''));
+  }
+
+  /** The comments given on a record's stage moves, newest first. */
+  async comments(key: string, id: string, actor: Actor): Promise<Row[]> {
+    const res = this.resource(key);
+    if (!allowed(actor, res.read)) throw new ForbiddenException();
+    if (!UUID.test(id)) throw new BadRequestException('Not a valid id');
+    await this.one(res, id, actor);
+    return this.db.query(
+      `SELECT id, from_value AS "from", to_value AS "to", comment, by_name AS "byName", created_at AS "createdAt"
+         FROM business.stage_comments WHERE list = $1 AND record_id = $2 ORDER BY created_at DESC`,
+      [key, id],
+    );
+  }
+
   async update(key: string, id: string, body: Row, actor: Actor): Promise<Row> {
     if (key in SETTINGS) return this.writeSettings(key, body, actor);
     const res = this.resource(key);
@@ -255,6 +275,9 @@ export class BusinessService {
     const cols = await this.toColumns(res, body, false);
     await this.guardApproval(res, cols, actor, current);
     if (!cols.size) return this.one(res, id, actor);
+    const moves = this.stageMoves(res, cols, current);
+    const comment = String(body.stageComment ?? '').trim().slice(0, 2000);
+    if (moves.length && !comment) throw new BadRequestException('Add a comment before moving to another stage.');
     const names = [...cols.keys()];
     const fixed = Object.entries(res.fixed ?? {});
     const params = [...cols.values(), id, ...fixed.map(([, v]) => v)];
@@ -263,7 +286,14 @@ export class BusinessService {
       const rows = await this.db.query(`UPDATE business.${res.table} SET ${names.map((n, i) => `${n} = $${i + 1}`).join(', ')} WHERE ${where.join(' AND ')} RETURNING id`, params);
       if (!rows[0]?.length && !rows.length) throw new NotFoundException('Record not found');
     } catch (e) { if (e instanceof NotFoundException) throw e; this.dbError(e); }
-    return this.one(res, id, actor);
+    const saved = await this.one(res, id, actor);
+    for (const f of moves) {
+      await this.db.query(
+        `INSERT INTO business.stage_comments (list, record_id, field, from_value, to_value, comment, by_id, by_name) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [key, id, f.api, String(current[f.api] ?? ''), String(saved[f.api] ?? ''), comment, actor.id, actor.name ?? null],
+      );
+    }
+    return saved;
   }
 
   async remove(key: string, id: string, actor: Actor): Promise<void> {

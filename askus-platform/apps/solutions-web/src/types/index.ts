@@ -336,6 +336,7 @@ export interface ActivityLog {
 }
 
 export interface Ticket {
+  cashback?: { customerAmount: number; partnerAmount: number; partnerName?: string | null } | null;
   id: string;
   ticketNumber: string;
   title: string;

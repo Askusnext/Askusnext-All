@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button, DatePicker, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Table, Tag, message } from 'antd';
-import { CheckOutlined, CloseOutlined, DeleteOutlined, DownloadOutlined, EditOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
+import { CheckOutlined, CloseOutlined, DeleteOutlined, DownloadOutlined, EditOutlined, MessageOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs, { type Dayjs } from 'dayjs';
 import { useSearchParams } from 'react-router-dom';
@@ -157,7 +157,7 @@ export default function RecordPage(cfg: RecordPageConfig) {
     const problem = cfg.validate?.(clean, rows, editing);
     if (problem) { message.error(problem); return; }
     if (editing) {
-      api.update(editing.id, clean);
+      if (!(await api.update(editing.id, clean))) return;
       cfg.onSaved?.({ ...editing, ...clean }, false);
       message.success('Saved');
     } else {
@@ -171,13 +171,25 @@ export default function RecordPage(cfg: RecordPageConfig) {
     setOpen(false);
   };
 
-  const decide = (row: Row, decision: 'approved' | 'rejected') => {
+  const decide = async (row: Row, decision: 'approved' | 'rejected') => {
     const a = cfg.approval!;
     const field = a.field ?? 'status';
     const patch = decision === 'approved' ? (a.onApprove?.(row) ?? { [field]: a.approved }) : { [field]: a.rejected };
-    api.update(row.id, { ...patch, decidedOn: new Date().toISOString() });
+    if (!(await api.update(row.id, { ...patch, decidedOn: new Date().toISOString() }))) return;
     a.after?.({ ...row, ...patch }, decision);
     message.success(decision === 'approved' ? 'Approved' : 'Rejected');
+  };
+
+  const showComments = async (row: Row) => {
+    try {
+      const list = await api.comments(row.id);
+      Modal.info({
+        title: 'Stage comments',
+        content: list.length
+          ? list.map((c) => <p key={c.id}><strong>{c.from || '—'} → {c.to || '—'}</strong><br />{c.comment}<br /><small className="erp-muted">{c.byName ?? '—'} · {new Date(c.createdAt).toLocaleString('en-IN')}</small></p>)
+          : 'No comments yet.',
+      });
+    } catch (e) { message.error(e instanceof Error ? e.message : 'Could not load comments'); }
   };
 
   const columns: ColumnsType<Row> = cfg.fields.filter((f) => !f.hideInTable).map((f) => ({
@@ -208,6 +220,9 @@ export default function RecordPage(cfg: RecordPageConfig) {
               </Button>
               <Button size="small" danger icon={<CloseOutlined />} onClick={() => decide(r, 'rejected')}>Reject</Button>
             </>
+          )}
+          {statusField && (statusField === 'status' || statusField === 'stage') && (
+            <Button size="small" icon={<MessageOutlined />} aria-label="Stage comments" onClick={() => void showComments(r)} />
           )}
           {cfg.canEdit !== false && <Button size="small" icon={<EditOutlined />} aria-label={`Edit ${r[cfg.fields[0].name] ?? 'record'}`} onClick={() => openForm(r)} />}
           {cfg.canDelete !== false && (

@@ -559,11 +559,12 @@ const mockImpl = {
     if (idx !== -1) tickets.splice(idx, 1);
   },
 
-  updateTicketStatus: async (id: string, status: string, note?: string): Promise<void> => {
+  updateTicketStatus: async (id: string, status: string, note?: string, cashback?: NonNullable<Ticket['cashback']>, _renewalDate?: string): Promise<void> => {
     await delay(400);
     const t = tickets.find(t => t.id === id);
     if (t) {
       t.status = status as Ticket['status']; t.updatedAt = new Date().toISOString();
+      if (cashback) t.cashback = cashback;
       t.activityLog.push({ id: 'log-' + Date.now(), action: `changed status to ${status}`, note, performedByName: 'You', createdAt: new Date().toISOString() });
     }
   },
@@ -690,7 +691,7 @@ export const api: typeof mockImpl & {
       createTicket:        (data) => apiClient.createTicket(data),
       updateTicket:        (id, data) => apiClient.updateTicket(id, data),
       discardDraft:        (id) => apiClient.discardDraft(id),
-      updateTicketStatus:  (id, status, note) => apiClient.updateTicketStatus(id, status, note),
+      updateTicketStatus:  (id, status, note, cashback, renewalDate) => apiClient.updateTicketStatus(id, status, note, cashback, renewalDate),
       updatePayment:       (id, data) => apiClient.updatePayment(id, data),
       addComment:          (id, note) => apiClient.addComment(id, note),
       uploadDocument:      (id, file, type) => apiClient.uploadDocument(id, file, type),

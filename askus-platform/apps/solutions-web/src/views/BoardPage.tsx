@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { askComment } from '../components/askComment';
 import { Button, Select, Spin, message } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import { useTickets } from '../hooks';
@@ -8,6 +9,7 @@ import NewWorkItemButton from '../components/NewWorkItemButton';
 import { isAdminRole } from '../access';
 import { useAppSelector } from '../store';
 import type { TicketStatus, TicketType } from '../types';
+import { askClose, askExpiry, suggestExpiry } from '../components/askClose';
 
 const COLS: { key: TicketStatus; label: string; dot: string }[] = [
   { key: 'Open',             label: 'Open',              dot: '#2563eb' }, // blue
@@ -66,9 +68,16 @@ export default function BoardPage() {
     const t = tickets.find(x => x.id === id);
     if (!id || !t || t.status === status) return;
     if (status === 'Closed' && !isAdmin) { message.error('Only an Admin or Super Admin can close a work item.'); return; }
+    const closing = status === 'Closed' && !['General', 'DailyActivity'].includes(t.ticketType);
+    if (closing && (t.ticketType === 'Insurance' || Number(t.payment?.amount) > 0) && t.payment?.paymentStatus !== 'Paid') { message.error('Record the payment as Paid before closing this work item.'); return; }
+    const closed = closing ? await askClose(`Close ${t.ticketNumber}`, t.ticketType === 'Insurance' ? t.policy?.expiryDate ?? '' : undefined) : null;
+    const resolving = status === 'Resolved' && t.ticketType === 'Insurance';
+    const resolved = resolving ? await askExpiry(`Resolve ${t.ticketNumber}`, suggestExpiry(t.policy?.expiryDate ?? '')) : null;
+    const note = closing ? closed?.note : resolving ? resolved?.note : await askComment(`Move ${t.ticketNumber} to ${COLS.find(c => c.key === status)?.label}`, 2000);
+    if (!note) return;
     setMoved(m => ({ ...m, [id]: status }));
     try {
-      await api.updateTicketStatus(id, status);
+      await api.updateTicketStatus(id, status, note, closed?.cashback, closed?.renewalDate ?? resolved?.renewalDate);
       message.success(`${t.ticketNumber} moved to ${COLS.find(c => c.key === status)?.label}`);
     } catch (e) {
       message.error(e instanceof Error ? e.message : 'Could not move the work item');

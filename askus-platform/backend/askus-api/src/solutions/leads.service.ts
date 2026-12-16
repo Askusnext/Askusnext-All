@@ -17,6 +17,8 @@ import { LeadsNotifyService } from './leads-notify.service';
 import {
   CommissionRule, Lead, LeadDocKind, LeadDocument, LeadEvent, LeadNotification, LeadStatus, LeadVertical, LEAD_DOC_KINDS, LEAD_VERTICALS,
 } from './leads.entities';
+import { cashbackText, requireCashback } from './cashback';
+import { addRenewalToCalendar } from './renewal-calendar';
 
 const SECURE_DIR = join(__dirname, '..', '..', 'secure-uploads');
 if (!existsSync(SECURE_DIR)) mkdirSync(SECURE_DIR, { recursive: true });
@@ -69,6 +71,14 @@ export interface StatusInput {
   policyNumber?: string;
   policyExpiryDate?: string;
   rejectedReason?: string;
+  cashback?: { customerAmount: number; partnerAmount: number; partnerName?: string | null };
+}
+
+/** A lead never changes stage without a comment saying why. */
+function requireComment(note: string | undefined): string {
+  const comment = note?.trim();
+  if (!comment) throw new BadRequestException('Add a comment before moving to another stage.');
+  return comment;
 }
 
 @Injectable()
@@ -219,7 +229,8 @@ export class LeadsService implements OnModuleInit {
   // ───────────────────────── claim lock ─────────────────────────
 
   /** One atomic UPDATE decides the winner: it only succeeds while the lead is still unclaimed, so two admins cannot both get it. */
-  async claim(user: AuthUser, id: string) {
+  async claim(user: AuthUser, id: string, note: string) {
+    const comment = requireComment(note);
     const verticals = await this.verticalsFor(user);
     if (!verticals.length) throw new ForbiddenException('Only Admin/Ops users of the Insurance or Loans team can claim leads.');
     const res = await this.leads.createQueryBuilder().update(Lead)
@@ -230,19 +241,20 @@ export class LeadsService implements OnModuleInit {
       if (!lead || !verticals.includes(lead.vertical)) throw new NotFoundException('Lead not found');
       throw new ConflictException(lead.claimedByName ? `Already claimed by ${lead.claimedByName}.` : 'This lead is no longer in the pool.');
     }
-    await this.event(id, user, 'claimed', { from: 'New', to: 'Assigned' });
+    await this.event(id, user, 'claimed', { from: 'New', to: 'Assigned', note: comment });
     await this.logActivity(user, lead!, 'lead.claimed', `Claimed ${lead!.ticketNumber}`);
     await this.tellMarketing(lead!, 'claimed', `Lead ${lead!.ticketNumber} (${lead!.customerName}) was claimed by ${user.name} and is now being worked.`);
     return this.detail(user, id);
   }
 
   /** Hands a lead back to the pool. The holder can do it while nothing has been shared yet; the Super Admin at any open stage. */
-  async release(user: AuthUser, id: string) {
+  async release(user: AuthUser, id: string, note: string) {
+    const comment = requireComment(note);
     const { lead } = await this.load(id, user);
     this.mustHold(lead, user);
     if (!(lead.status === 'Assigned' || (isSuper(user) && !['New', 'Closed', 'Rejected', 'Issued'].includes(lead.status)))) throw new ConflictException('Only a lead that has not moved past "Assigned" can be released.');
     await this.leads.update({ id }, { status: 'New', claimedById: null, claimedByName: null, claimedAt: null, lastActivityAt: null });
-    await this.event(id, user, 'released', { from: lead.status, to: 'New' });
+    await this.event(id, user, 'released', { from: lead.status, to: 'New', note: comment });
     await this.logActivity(user, lead, 'lead.released', `Released ${lead.ticketNumber} to the pool`);
     return this.detail(user, id);
   }
@@ -270,6 +282,8 @@ export class LeadsService implements OnModuleInit {
     this.mustHold(lead, user);
     const to = dto.status;
     if (!FLOW[lead.status]?.includes(to)) throw new BadRequestException(`A lead at "${STAGE_LABEL[lead.status]}" cannot move to "${STAGE_LABEL[to] ?? to}".`);
+    // The reason for a rejection is its comment; every other move needs one of its own.
+    const comment = requireComment(dto.note?.trim() || (to === 'Rejected' ? dto.rejectedReason : undefined));
     const patch: Partial<Lead> = { status: to, lastActivityAt: new Date() };
 
     if (to === 'QuoteShared') {
@@ -303,10 +317,20 @@ export class LeadsService implements OnModuleInit {
       patch.resolvedAt = new Date();
       if (lead.slaDueAt.getTime() < patch.resolvedAt.getTime() && !lead.slaBreachedAt) patch.slaBreachedAt = patch.resolvedAt;
     }
-    if (to === 'Closed') patch.closedAt = new Date();
+    if (to === 'Closed') {
+      if (lead.paymentStatus !== 'collected') throw new BadRequestException('Record the payment (upload the payment copy) before closing this lead.');
+      patch.closedAt = new Date();
+      patch.cashback = requireCashback(dto.cashback);
+    }
 
     await this.leads.update({ id }, patch);
-    await this.event(id, user, 'status_changed', { from: lead.status, to, note: dto.note?.trim() || (to === 'Rejected' ? dto.rejectedReason : undefined) });
+    if (to === 'Closed' && lead.vertical === 'insurance' && lead.policyExpiryDate) {
+      await addRenewalToCalendar(this.db.manager, {
+        refId: id, ownerId: lead.claimedById, actorId: user.id, date: lead.policyExpiryDate,
+        title: `Renewal due: ${lead.vehicleRegNo ?? lead.ticketNumber} — ${lead.customerName}`,
+      });
+    }
+    await this.event(id, user, 'status_changed', { from: lead.status, to, note: patch.cashback ? `${comment} · Cashback: ${cashbackText(patch.cashback)}` : comment });
     await this.logActivity(user, lead, 'lead.status', `${lead.ticketNumber}: ${STAGE_LABEL[lead.status]} → ${STAGE_LABEL[to]}`);
     const fresh = (await this.leads.findOne({ where: { id } }))!;
     await this.tellMarketing(fresh, `status_${to}`, `Lead ${fresh.ticketNumber} (${fresh.customerName}) is now: ${STAGE_LABEL[to]}.${to === 'Rejected' ? ` Reason: ${fresh.rejectedReason}` : ''}`);
@@ -362,7 +386,9 @@ export class LeadsService implements OnModuleInit {
     const intake: LeadDocKind[] = ['previous_policy', 'kyc', 'income_proof', 'other'];
     if (!holder && !(mine && intake.includes(k))) throw new ForbiddenException(holder === false && lead.claimedById ? `This lead is being worked by ${lead.claimedByName}.` : 'You cannot upload this kind of document.');
     if (TERMINAL.includes(lead.status)) throw new ConflictException('This lead is finished; documents can no longer be added.');
-    if (k === 'payment_copy' && !['QuoteShared', 'PaymentPending', 'PaymentUploaded'].includes(lead.status)) throw new ConflictException('A payment copy can be added once the quote has been shared.');
+    // An issued lead still waiting for its money can have it recorded, so that it can be closed.
+    const unpaidIssued = lead.status === 'Issued' && lead.paymentStatus !== 'collected';
+    if (k === 'payment_copy' && !unpaidIssued && !['QuoteShared', 'PaymentPending', 'PaymentUploaded'].includes(lead.status)) throw new ConflictException('A payment copy can be added once the quote has been shared.');
     if (k === 'issued_copy' && !['PaymentUploaded', 'Issued'].includes(lead.status)) throw new ConflictException('Upload the issued copy once the payment is recorded.');
 
     const type = sniffType(file.buffer);

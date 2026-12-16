@@ -1,0 +1,76 @@
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Between, IsNull, Like, Not, Repository } from 'typeorm';
+import { User } from '../identity/identity.entities';
+import { Meeting } from './calendar.entities';
+import { LeadsNotifyService } from './leads-notify.service';
+import { RENEWAL_NOTICE_DAYS, RENEWAL_PREFIX } from './renewal-calendar';
+
+const DAY_MS = 86_400_000;
+const IST_MS = 5.5 * 3_600_000;
+const istDay = (d: Date) => new Date(d.getTime() + IST_MS).toISOString().slice(0, 10);
+
+/** Messages only go out between these hours (India time). */
+const MORNING = 10;
+const AFTERNOON = 16;
+const NIGHT = 20;
+
+/**
+ * Which reminder is due at this moment, `left` days before a renewal; null when none is.
+ * 30 and 15 days: once each. From 7 days: daily. The last 3 days (and the day itself): morning and afternoon.
+ */
+export function reminderDue(left: number, now: Date): string | null {
+  const hour = new Date(now.getTime() + IST_MS).getUTCHours();
+  if (left < 0 || left > RENEWAL_NOTICE_DAYS || hour < MORNING || hour >= NIGHT) return null;
+  if (left > 15) return '30';
+  if (left > 7) return '15';
+  const slot = left <= 3 && hour >= AFTERNOON ? 2 : 1;
+  return `${istDay(now)}#${slot}`;
+}
+
+/** Tells the owner of each renewal on the calendar by email, SMS and WhatsApp, on the schedule in reminderDue. */
+@Injectable()
+export class RenewalReminderService implements OnModuleInit {
+  private readonly logger = new Logger('RenewalReminders');
+
+  constructor(
+    @InjectRepository(Meeting) private readonly meetings: Repository<Meeting>,
+    @InjectRepository(User) private readonly users: Repository<User>,
+    private readonly notify: LeadsNotifyService,
+  ) {}
+
+  onModuleInit() {
+    const run = () => this.sendDue().catch((e) => this.logger.warn(`Reminder pass failed: ${(e as Error).message}`));
+    setTimeout(run, 180_000).unref();
+    setInterval(run, 30 * 60_000).unref();
+  }
+
+  async sendDue(now = new Date()): Promise<number> {
+    const today = istDay(now);
+    const from = new Date(`${today}T00:00:00+05:30`);
+    const to = new Date(from.getTime() + (RENEWAL_NOTICE_DAYS + 1) * DAY_MS - 1);
+    const due = await this.meetings.find({ where: { externalId: Like(`${RENEWAL_PREFIX}%`), startTime: Between(from, to) } });
+    let sent = 0;
+    for (const m of due) {
+      const date = istDay(m.startTime);
+      const left = Math.round((Date.parse(date) - Date.parse(today)) / DAY_MS);
+      const key = reminderDue(left, now);
+      if (!key || m.lastReminder === key) continue;
+      const owner = await this.users.findOneBy({ id: m.userId });
+      if (!owner) continue;
+      // Marked before sending, in one conditional update, so two servers never both send it.
+      const claimed = await this.meetings.update(
+        [{ id: m.id, lastReminder: IsNull() }, { id: m.id, lastReminder: Not(key) }] as never,
+        { lastReminder: key },
+      );
+      if (!claimed.affected) continue;
+      const when = left === 0 ? 'today' : `in ${left} day${left > 1 ? 's' : ''}`;
+      const text = `${m.title} on ${date.split('-').reverse().join('/')} (${when}). Please follow up with the customer. — AskUs`;
+      const delivered = await this.notify.tellStaff({ email: owner.email, phone: owner.mobile }, `Renewal due ${when}`, text);
+      // Nothing went out (no channel set up, or all failed): leave it to be tried again.
+      if (delivered) sent += 1;
+      else await this.meetings.update({ id: m.id }, { lastReminder: m.lastReminder });
+    }
+    return sent;
+  }
+}

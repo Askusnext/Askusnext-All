@@ -455,10 +455,27 @@ const INDEXES: [string, string][] = [
 
 export const TABLE_NAMES = TABLES.map((sql) => /business\.(\w+)/.exec(sql)![1]);
 
+/** The comment given each time a record moves to another stage or status. Append-only, so no updated_at trigger. */
+export const STAGE_COMMENTS_SQL = [
+  `CREATE TABLE IF NOT EXISTS business.stage_comments (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  list text NOT NULL,
+  record_id uuid NOT NULL,
+  field text NOT NULL,
+  from_value text,
+  to_value text,
+  comment text NOT NULL,
+  by_id uuid,
+  by_name text,
+  created_at timestamptz NOT NULL DEFAULT now())`,
+  'CREATE INDEX IF NOT EXISTS idx_stage_comments_record ON business.stage_comments (list, record_id)',
+];
+
 export const SCHEMA_SQL: string[] = [
   'CREATE EXTENSION IF NOT EXISTS pgcrypto',
   'CREATE SCHEMA IF NOT EXISTS business',
   ...TABLES,
+  ...STAGE_COMMENTS_SQL,
   ...LATE_FKS.flatMap(([table, col, ref, name]) => [
     `ALTER TABLE business.${table} ADD COLUMN IF NOT EXISTS ${col} uuid`,
     `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = '${name}') THEN

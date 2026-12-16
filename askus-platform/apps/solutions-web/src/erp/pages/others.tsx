@@ -83,8 +83,8 @@ export const CstRenewals = page({
     { label: 'Premium renewed', value: inr(rows.filter((r) => r.status === 'Renewed').reduce((s, r) => s + Number(r.premium || 0), 0)), tone: 'green' },
   ],
   rowActions: (r, api) => (['Renewed', 'Lost'].includes(r.status) ? null : (
-    <Button size="small" type="primary" icon={<CheckCircleOutlined />} onClick={() => {
-      api.update(r.id, { status: 'Renewed', lastContact: todayISO() });
+    <Button size="small" type="primary" icon={<CheckCircleOutlined />} onClick={async () => {
+      if (!(await api.update(r.id, { status: 'Renewed', lastContact: todayISO() }))) return;
       collectionApi('acc_receipts').add({ receiptNo: `RC-${Date.now().toString().slice(-5)}`, date: todayISO(), customer: r.customer, against: `${r.product} renewal ${r.policyNo}`, amount: Number(r.premium) || 0, mode: 'UPI', reference: '', collectedBy: r.owner, branch: '' });
     }}>Renewed</Button>
   )),
@@ -289,8 +289,8 @@ const invoiceDue = (r: Row) => Number(r.amount || 0) + Number(r.gst || 0) - Numb
 const invoiceConfig: RecordPageConfig = {
   collection: 'acc_invoices', title: 'Bills', crumbs: 'Accounts › Bills', addLabel: 'Raise an Invoice', statusField: 'status', statusTabs: ['Unpaid', 'Partially Paid', 'Overdue', 'Paid'], dateField: 'date',
   subtitle: 'Bills for your service fees. Premiums themselves are paid straight to the insurer.',
-  rowActions: (r, api) => (r.status !== 'Paid' ? <Button size="small" onClick={() => {
-    api.update(r.id, { status: 'Paid', paid: Number(r.amount) + Number(r.gst) });
+  rowActions: (r, api) => (r.status !== 'Paid' ? <Button size="small" onClick={async () => {
+    if (!(await api.update(r.id, { status: 'Paid', paid: Number(r.amount) + Number(r.gst) }))) return;
     collectionApi('acc_receipts').add({ receiptNo: `RC-${Date.now().toString().slice(-5)}`, date: todayISO(), customer: r.customer, against: r.invoiceNo, amount: invoiceDue(r), mode: 'Bank Transfer', reference: '', collectedBy: '', branch: '' });
   }}>Mark paid</Button> : null),
   fields: [
@@ -314,8 +314,8 @@ export const Outstanding = page({
 export const Commissions = page({
   collection: 'acc_commissions', title: 'Commission', crumbs: 'Accounts › Commission', addLabel: 'Add Commission', statusField: 'status', statusTabs: ['Receivable', 'Received'], dateField: 'dueDate',
   subtitle: 'Commission you earned on policies sold, and whether the insurer has paid it yet.',
-  rowActions: (r, api) => (r.status === 'Receivable' ? <Button size="small" onClick={() => {
-    api.update(r.id, { status: 'Received' });
+  rowActions: (r, api) => (r.status === 'Receivable' ? <Button size="small" onClick={async () => {
+    if (!(await api.update(r.id, { status: 'Received' }))) return;
     collectionApi('acc_receipts').add({ receiptNo: `RC-${Date.now().toString().slice(-5)}`, date: todayISO(), customer: r.insurer, against: `Commission ${r.policyNo}`, amount: Number(r.amount) || 0, mode: 'Bank Transfer', reference: '', collectedBy: '', branch: '' });
   }}>Mark received</Button> : null),
   stats: (rows) => [

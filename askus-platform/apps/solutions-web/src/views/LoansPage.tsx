@@ -245,7 +245,8 @@ function JourneyDrawer({ journey, onClose, onChanged }: { journey: LoanJourney |
   const confirmAction = async () => {
     if (!action) return;
     if (action.messageRequired && !actionMsg.trim()) return message.warning('Write a message for the customer.');
-    await run(() => loansAdminApi.setJourneyStatus(journey, action.to, actionMsg.trim(), actionNote.trim() || undefined), `Moved to ${JOURNEY_STATUS[action.to].label}`);
+    if (!actionNote.trim()) return message.warning('Add a comment before moving to another stage.');
+    await run(() => loansAdminApi.setJourneyStatus(journey, action.to, actionMsg.trim(), actionNote.trim()), `Moved to ${JOURNEY_STATUS[action.to].label}`);
     setAction(null);
   };
 
@@ -341,7 +342,7 @@ function JourneyDrawer({ journey, onClose, onChanged }: { journey: LoanJourney |
       <Modal open={Boolean(action)} title={action?.label} okText="Confirm" confirmLoading={busy} onOk={() => void confirmAction()} onCancel={() => setAction(null)}>
         <Text>Message to the customer{action?.messageRequired ? ' (required)' : ''}</Text>
         <Input.TextArea rows={3} value={actionMsg} maxLength={500} onChange={(e) => setActionMsg(e.target.value)} style={{ margin: '6px 0 12px' }} />
-        <Text>Internal note (optional)</Text>
+        <Text>Comment for the team (required)</Text>
         <Input.TextArea rows={2} value={actionNote} maxLength={1000} onChange={(e) => setActionNote(e.target.value)} style={{ marginTop: 6 }} />
       </Modal>
 
@@ -401,8 +402,8 @@ function FormDrawer({ form, onClose, onChanged }: { form: LoanForm | null; onClo
       <Title level={5}>Update status</Title>
       <Space.Compact style={{ width: '100%', marginBottom: 16 }}>
         <Select value={status} onChange={setStatus} style={{ width: 220 }} options={FORM_STATUSES.map((s) => ({ value: s, label: JOURNEY_STATUS[s as JourneyStatus]?.label ?? pretty(s) }))} />
-        <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional)" maxLength={500} />
-        <Button type="primary" disabled={busy || status === form.status} onClick={() => void run(() => loansAdminApi.setFormStatus(form.id, status, note.trim() || undefined), 'Status updated')}>Save</Button>
+        <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Comment (required)" maxLength={500} />
+        <Button type="primary" disabled={busy || status === form.status || !note.trim()} onClick={() => void run(() => loansAdminApi.setFormStatus(form.id, status, note.trim()), 'Status updated')}>Save</Button>
       </Space.Compact>
 
       <Title level={5}>Documents</Title>

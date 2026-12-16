@@ -18,6 +18,7 @@ import { AccessGuard, AuthUser, CurrentUser, JwtAuthGuard, Permissions, Roles } 
 import { Role } from '../common/roles';
 import { TICKET_STATUSES, TicketStatus } from './solutions.entities';
 import { TicketsService } from './tickets.service';
+import { CashbackDto } from './cashback';
 
 const UPLOADS_DIR = join(__dirname, '..', '..', 'uploads');
 if (!existsSync(UPLOADS_DIR)) mkdirSync(UPLOADS_DIR, { recursive: true });
@@ -32,6 +33,16 @@ class StatusDto {
   @IsString()
   @MaxLength(2000)
   note?: string;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => CashbackDto)
+  cashback?: CashbackDto;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(10)
+  renewalDate?: string;
 }
 
 const FILE_KINDS = ['Insurance', 'RC', 'Aadhaar', 'PAN', 'VehiclePhoto', 'SalarySlip', 'BankStatement', 'ITR', 'IncomeProof', 'CardImage', 'Other'] as const;
@@ -220,7 +231,7 @@ export class TicketsController {
   @Roles(Role.Employee)
   @Put(':id/status')
   async updateStatus(@Param('id', ParseUUIDPipe) id: string, @Body() dto: StatusDto, @CurrentUser() user: AuthUser) {
-    const r = await this.tickets.updateStatus(id, dto.status, dto.note, user);
+    const r = await this.tickets.updateStatus(id, dto.status, dto.note, user, dto.cashback, dto.renewalDate);
     await this.track(user, id, 'ticket.status_changed', (l) => `Ticket ${l}: status changed to ${dto.status}`, { status: dto.status, note: dto.note });
     return r;
   }

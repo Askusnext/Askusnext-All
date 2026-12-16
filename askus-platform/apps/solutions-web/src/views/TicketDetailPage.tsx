@@ -10,6 +10,7 @@ import { useTicket, useMutation } from '../hooks';
 import { api } from '../api/mockApi';
 import { STATUS_OPTIONS, WorkflowSteps, StatusBadge, PriorityTag, InsuranceStatusTag, PaymentStatusTag, DocStatus, AvatarInitials } from '../components/shared';
 import type { Ticket, TicketStatus } from '../types';
+import { askComment } from '../components/askComment';
 import { typeLabel } from '../components/workItemTypes';
 import { FILE_KIND_LABEL, MIN_EXPIRED_PHOTOS, openWorkItemFile, uploadWorkItemFile, type WorkItemFileKind } from '../api/workItemFiles';
 import DeleteWorkItemButton from '../components/DeleteWorkItemButton';
@@ -21,6 +22,7 @@ import { isPolicyExpired } from '../components/InsuranceCoverFields';
 import { isAdminRole } from '../access';
 import { useAppSelector } from '../store';
 import type { Dayjs } from 'dayjs';
+import { askClose, askExpiry, cashbackText, suggestExpiry } from '../components/askClose';
 
 const STATUS_OPTS = STATUS_OPTIONS;
 
@@ -52,7 +54,10 @@ export default function TicketDetailPage() {
 
   /* status-only quick update */
   const [newStatus, setNewStatus] = useState('');
-  const { mutate: updateStatus, loading: statusSaving } = useMutation(api.updateTicketStatus);
+
+  /* record payment */
+  const [payMode, setPayMode] = useState<NonNullable<Ticket['payment']['paymentMode']>>('UPI');
+  const [payRef, setPayRef] = useState('');
 
   /* comment */
   const [comment, setComment] = useState('');
@@ -78,9 +83,33 @@ export default function TicketDetailPage() {
   const details = ticket.insuranceDetails;
 
   const handleStatusSave = async () => {
-    await updateStatus(ticket.id, newStatus || ticket.status);
-    message.success('Status updated');
+    if (!newStatus || newStatus === ticket.status) return;
+    const closing = newStatus === 'Closed' && !['General', 'DailyActivity'].includes(ticket.ticketType);
+    if (closing && (ticket.ticketType === 'Insurance' || Number(ticket.payment?.amount) > 0) && ticket.payment?.paymentStatus !== 'Paid') { message.error('Record the payment as Paid before closing this work item.'); return; }
+    const closed = closing ? await askClose(`Close ${ticket.ticketNumber}`, ticket.ticketType === 'Insurance' ? ticket.policy?.expiryDate ?? '' : undefined) : null;
+    const resolving = newStatus === 'Resolved' && ticket.ticketType === 'Insurance';
+    const resolved = resolving ? await askExpiry(`Resolve ${ticket.ticketNumber}`, suggestExpiry(ticket.policy?.expiryDate ?? '', ticket.insuranceDetails?.planDurationYears ?? 1)) : null;
+    const note = closing ? closed?.note : resolving ? resolved?.note : await askComment('Change status', 2000);
+    if (!note) return;
+    try {
+      await api.updateTicketStatus(ticket.id, newStatus, note, closed?.cashback, closed?.renewalDate ?? resolved?.renewalDate);
+      message.success('Status updated');
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : 'Could not change the status');
+    }
     refetch();
+  };
+
+  const handleExpiry = async () => {
+    const entered = await askExpiry('Update policy expiry', suggestExpiry(ticket.policy.expiryDate, ticket.insuranceDetails?.planDurationYears ?? 1), false);
+    if (!entered) return;
+    try {
+      await api.updateTicketStatus(ticket.id, ticket.status, undefined, undefined, entered.renewalDate);
+      message.success('Policy expiry updated');
+      refetch();
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : 'Could not update the expiry date');
+    }
   };
 
   const handleComment = async () => {
@@ -108,9 +137,13 @@ export default function TicketDetailPage() {
   };
 
   const handleMarkPaid = async () => {
-    await api.updatePayment(ticket.id, { paymentStatus: 'Paid', paymentMode: 'UPI' });
-    message.success('Payment marked as paid');
-    refetch();
+    try {
+      await api.updatePayment(ticket.id, { paymentStatus: 'Paid', paymentMode: payMode, transactionId: payRef.trim() || ticket.payment.transactionId });
+      message.success('Payment marked as paid');
+      refetch();
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : 'Could not record the payment');
+    }
   };
 
   const handlePayOnline = async () => {
@@ -215,19 +248,19 @@ export default function TicketDetailPage() {
 
           {ticket.payment.paymentStatus !== 'Paid' && <PaymentLinkPanel ticket={ticket} onSaved={refetch} />}
 
-          {ticket.payment.paymentStatus === 'Pending' && (
+          {ticket.payment.paymentStatus !== 'Paid' && (
             <div style={{ marginTop:16, background:'#fafafa', border:'1px solid #f0f0f0', borderRadius:8, padding:14 }}>
               <div style={{ fontWeight:500, fontSize:15, marginBottom:12 }}>Record payment</div>
               <div style={{ ...grid2, marginBottom:10 }}>
                 <div>
                   <div style={{ fontSize:14, color:'#111827', marginBottom:4 }}>Payment mode</div>
-                  <Select style={fw} defaultValue="UPI">
+                  <Select style={fw} value={payMode} onChange={setPayMode}>
                     {['UPI','NEFT','Cash','Cheque','Card'].map(m => <Select.Option key={m} value={m}>{m}</Select.Option>)}
                   </Select>
                 </div>
                 <div>
                   <div style={{ fontSize:14, color:'#111827', marginBottom:4 }}>Transaction ID</div>
-                  <Input placeholder="UTR / ref number" />
+                  <Input placeholder="UTR / ref number" value={payRef} onChange={e => setPayRef(e.target.value)} />
                 </div>
               </div>
               <Button type="primary" size="small" onClick={handleMarkPaid}>
@@ -324,6 +357,9 @@ export default function TicketDetailPage() {
     children: (
       <div>
         <SectionTitle>🆕 New Cover Required</SectionTitle>
+        {isInsurance && ['Resolved', 'Closed'].includes(ticket.status) && (
+          <Button size="small" style={{ marginBottom: 12 }} onClick={() => void handleExpiry()}>Update policy expiry</Button>
+        )}
         {!details && <div style={{ fontSize:15, color:'#111827', marginBottom:12 }}>Not filled in yet. Use Edit to add them.</div>}
         <VRow label="Cover Type" value={details?.newCoverType} />
         <VRow label="New IDV" value={details?.newIdv ? `₹${details.newIdv.toLocaleString('en-IN')}` : undefined} />
@@ -414,7 +450,7 @@ export default function TicketDetailPage() {
               <Select defaultValue={ticket.status} style={{ width:140 }} onChange={v => setNewStatus(v)}>
                 {STATUS_OPTS.filter(o => o.value !== 'Closed' || canAssign || ticket.status === 'Closed').map(o => <Select.Option key={o.value} value={o.value}>{o.label}</Select.Option>)}
               </Select>
-              <Button type="primary" loading={statusSaving} onClick={handleStatusSave}>Save status</Button>
+              <Button type="primary" onClick={handleStatusSave}>Save status</Button>
               <DeleteWorkItemButton id={ticket.id} number={ticket.ticketNumber} onDeleted={() => navigate('/tickets')}>Delete</DeleteWorkItemButton>
           </>
         </div>
@@ -438,6 +474,7 @@ export default function TicketDetailPage() {
           <Card size="small" title="Work item info" style={{ borderRadius:10 }}>
             {[
               ['Status',      <StatusBadge status={ticket.status as TicketStatus} />],
+              ...(ticket.cashback ? [['Cashback', cashbackText(ticket.cashback)] as [string, string]] : []),
               ['Priority',    <PriorityTag priority={ticket.priority} />],
               ['Assigned to', ticket.assignedToName ?? '—'],
               ['Due date',    ticket.dueDate ? new Date(ticket.dueDate).toLocaleDateString('en-IN') : '—'],
