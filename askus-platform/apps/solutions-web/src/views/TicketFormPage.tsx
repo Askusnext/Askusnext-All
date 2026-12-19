@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Form, Input, Select, InputNumber, DatePicker, message, Spin, Upload } from 'antd';
+import { Checkbox, Form, Input, Select, InputNumber, DatePicker, message, Spin, Upload } from 'antd';
 import { WhatsAppOutlined, UploadOutlined } from '@ant-design/icons';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import dayjs from 'dayjs';
@@ -10,6 +10,7 @@ import { WORK_ITEM_TYPES, typeLabel } from '../components/workItemTypes';
 import InsuranceCoverFields, { VEHICLE_TYPES, coversFor, fuelsFor, usagesFor, fromInsuranceDetails, toInsuranceDetails } from '../components/InsuranceCoverFields';
 import { uploadWorkItemFile, type WorkItemFileKind } from '../api/workItemFiles';
 import LoanDetailsFields, { fromLoan, toLoanDetails } from '../components/LoanDetailsFields';
+import PartnerSelect from '../components/PartnerSelect';
 import AssigneeSelect from '../components/AssigneeSelect';
 import { isAdminRole } from '../access';
 import { useAppSelector } from '../store';
@@ -60,6 +61,9 @@ export default function TicketFormPage() {
   const [params] = useSearchParams();
   // Only an Admin or Super Admin can assign work (the API enforces the same rule).
   const canAssign = isAdminRole(useAppSelector((s) => s.auth.user?.role));
+  // A partner raising a work item is the referrer, so only staff are asked who referred it.
+  const isReferral = Form.useWatch('isReferral', form) as boolean | undefined;
+  const isPartnerUser = useAppSelector((s) => s.auth.user?.role) === 'Agent';
   // The saved record while editing, so values this form does not show are not lost.
   const [saved, setSaved] = useState<Ticket | null>(null);
   // A draft was never really created: resuming one to finish it should behave like a fresh create
@@ -81,6 +85,8 @@ export default function TicketFormPage() {
   // Loans ask for the customer inside their own application page.
   // Only new work items (or a draft being finished): older real records may lack these details and must stay editable.
   const newRequired = formIsEdit ? [] : [{ required: true, message: 'Required' }];
+  // Insurance work items must carry their settings and an internal note from the start.
+  const insuranceRequired = isInsurance ? newRequired : [];
   const hasCustomer = isInsurance || isCreditCard(ticketType);
 
   // Choosing another kind from the menu while already on this page starts a fresh form.
@@ -130,6 +136,8 @@ export default function TicketFormPage() {
           priority:        t.priority,
           status:          t.status,
           assignedToId:    t.assignedToId ?? undefined,
+          isReferral:      !!t.referredById,
+          referredById:    t.referredById ?? undefined,
           dueDate:         t.dueDate ? dayjs(t.dueDate) : undefined,
           notes:           t.internalNotes,
         };
@@ -400,6 +408,8 @@ export default function TicketFormPage() {
       const assignee = (vals.assignedToId as string | undefined) ?? null;
       if (formIsEdit || assignee) basePayload.assignedToId = assignee as string;
     }
+
+    if (!isPartnerUser) basePayload.referredById = vals.isReferral ? ((vals.referredById as string | undefined) ?? null) : null;
 
     if (selectedType === 'Insurance') {
       const details = toInsuranceDetails(vals as Record<string, any>);
@@ -755,19 +765,31 @@ export default function TicketFormPage() {
             {/* Ticket settings */}
             <div className="tf-card tone-purple" style={card}>
               <SectionTitle icon="⚙️">Work Item Settings</SectionTitle>
-              <Form.Item name="priority" label="Priority" style={{ marginBottom: 11 }}>
+              <Form.Item name="priority" label="Priority" rules={insuranceRequired} style={{ marginBottom: 11 }}>
                 <Select style={fw}>
                   {['Critical','High','Medium','Low'].map(p =>
                     <Select.Option key={p} value={p}>{p}</Select.Option>)}
                 </Select>
               </Form.Item>
               {showAssign && (
-              <Form.Item name="assignedToId" label="Assign To" style={{ marginBottom: 11 }}
+              <Form.Item name="assignedToId" label="Assign To" rules={canAssign ? insuranceRequired : []} style={{ marginBottom: 11 }}
                 extra={canAssign ? undefined : 'Leave empty to keep it yourself.'}>
                 <AssigneeSelect style={fw} />
               </Form.Item>
               )}
-              <Form.Item name="status" label="Initial Status" style={{ marginBottom: 11 }}>
+              {!isPartnerUser && (<>
+              <Form.Item name="isReferral" valuePropName="checked" style={{ marginBottom: 8 }}>
+                <Checkbox>Referral (came through an Askus Partner)</Checkbox>
+              </Form.Item>
+              {isReferral && (
+              <Form.Item name="referredById" label="Askus Partner" style={{ marginBottom: 11 }}
+                rules={[{ required: true, message: 'Select the partner who referred this customer.' }]}
+                extra="Only partners already registered in the portal are listed.">
+                <PartnerSelect style={fw} />
+              </Form.Item>
+              )}
+              </>)}
+              <Form.Item name="status" label="Initial Status" rules={insuranceRequired} style={{ marginBottom: 11 }}>
                 <Select style={fw}>
                   {['Open','InProgress'].map(s =>
                     <Select.Option key={s} value={s}>{s === 'InProgress' ? 'In Progress' : s}</Select.Option>)}
@@ -784,7 +806,7 @@ export default function TicketFormPage() {
                 <Select style={fw} options={['Pending', 'Partial', 'Paid'].map((v) => ({ value: v, label: v }))} />
               </Form.Item>
               )}
-              <Form.Item name="dueDate" label="Due Date" style={{ marginBottom: 8 }}>
+              <Form.Item name="dueDate" label="Due Date" rules={insuranceRequired} style={{ marginBottom: 8 }}>
                 <DatePicker style={fw} format="DD/MM/YYYY" />
               </Form.Item>
             </div>
@@ -792,7 +814,8 @@ export default function TicketFormPage() {
             {/* Internal notes */}
             <div className="tf-card tone-teal" style={card}>
               <SectionTitle icon="📝">Internal Notes</SectionTitle>
-              <Form.Item name="notes" noStyle>
+              <Form.Item name="notes" style={{ marginBottom: 0 }}
+                rules={isInsurance && !formIsEdit ? [{ required: true, whitespace: true, message: 'Add an internal note.' }] : []}>
                 <Input.TextArea rows={4} placeholder="Notes for the team…"
                   style={{ resize: 'none', width: '100%', borderRadius: 7,
                     border: '1px solid #e0e0e0', fontSize: 14, padding: '8px 12px' }} />

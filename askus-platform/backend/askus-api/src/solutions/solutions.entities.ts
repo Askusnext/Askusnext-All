@@ -13,6 +13,8 @@ export type KBCategory = 'O2Taxi' | 'AlphaaInsurance' | 'AlphaaLoans' | 'General
 export type AttendanceStatus = 'Present' | 'Absent' | 'Half Day' | 'Holiday' | 'Leave';
 export type FuelType = 'Petrol' | 'Diesel' | 'Electric' | 'CNG' | 'Hybrid';
 
+import type { NewPolicy } from './new-policy';
+
 export interface IInsurancePolicy {
   insurer: string;
   policyNumber?: string;
@@ -194,6 +196,13 @@ export class Ticket {
   @Column({ type: 'varchar', nullable: true })
   assignedToName: string | null;
 
+  /** The Askus Partner who referred this customer (a registered partner account), and their name as it was when chosen. */
+  @Column({ type: 'uuid', nullable: true })
+  referredById: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  referredByName: string | null;
+
   @Column({ type: 'timestamptz', nullable: true })
   dueDate: Date | null;
 
@@ -222,6 +231,10 @@ export class Ticket {
 
   @Column({ type: 'jsonb', nullable: true })
   policy: IInsurancePolicy | null;
+
+  /** The policy the insurer issued (insurance items): all of it must be filled in before the item can be closed. */
+  @Column({ type: 'jsonb', nullable: true })
+  newPolicy: NewPolicy | null;
 
   @Column({ type: 'jsonb', default: () => `'{"amount": 0, "paymentStatus": "Pending"}'` })
   payment: ITicketPayment;

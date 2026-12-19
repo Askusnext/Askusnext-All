@@ -22,6 +22,8 @@ import { isPolicyExpired } from '../components/InsuranceCoverFields';
 import { isAdminRole } from '../access';
 import { useAppSelector } from '../store';
 import type { Dayjs } from 'dayjs';
+import NewPolicyDetails from '../components/NewPolicyDetails';
+import { missingNewPolicy } from '../lib/newPolicy';
 import { askClose, askExpiry, cashbackText, suggestExpiry } from '../components/askClose';
 
 const STATUS_OPTS = STATUS_OPTIONS;
@@ -86,7 +88,11 @@ export default function TicketDetailPage() {
     if (!newStatus || newStatus === ticket.status) return;
     const closing = newStatus === 'Closed' && !['General', 'DailyActivity'].includes(ticket.ticketType);
     if (closing && (ticket.ticketType === 'Insurance' || Number(ticket.payment?.amount) > 0) && ticket.payment?.paymentStatus !== 'Paid') { message.error('Record the payment as Paid before closing this work item.'); return; }
-    const closed = closing ? await askClose(`Close ${ticket.ticketNumber}`, ticket.ticketType === 'Insurance' ? ticket.policy?.expiryDate ?? '' : undefined) : null;
+    if (closing && ticket.ticketType === 'Insurance') {
+      const missing = missingNewPolicy(ticket.newPolicy);
+      if (missing.length) { message.error(`Fill in the New Policy Details before closing: ${missing.join(', ')}.`); return; }
+    }
+    const closed = closing ? await askClose(`Close ${ticket.ticketNumber}`, ticket.ticketType === 'Insurance' ? ticket.newPolicy?.expiryDate ?? ticket.policy?.expiryDate ?? '' : undefined, ticket.referredByName) : null;
     const resolving = newStatus === 'Resolved' && ticket.ticketType === 'Insurance';
     const resolved = resolving ? await askExpiry(`Resolve ${ticket.ticketNumber}`, suggestExpiry(ticket.policy?.expiryDate ?? '', ticket.insuranceDetails?.planDurationYears ?? 1)) : null;
     const note = closing ? closed?.note : resolving ? resolved?.note : await askComment('Change status', 2000);
@@ -382,6 +388,10 @@ export default function TicketDetailPage() {
       </div>
     ),
   };
+  const newPolicyTab = {
+    key: 'new-policy', label: 'New Policy Details',
+    children: <NewPolicyDetails ticket={ticket} onSaved={refetch} />,
+  };
   const premiumIntimationTab = {
     // Askus's own side-by-side of the insurers' quotes (commission, margin, offer): staff only.
     key: 'premium-intimation', label: 'Internal Quotes',
@@ -426,7 +436,7 @@ export default function TicketDetailPage() {
 
   // General and Daily Activity work is never paid for, so there is nothing for a Payment tab to track.
   const noPayment = ticket.ticketType === 'General' || ticket.ticketType === 'DailyActivity';
-  const tabs = loanTabs ? [...loanTabs, ...viewTabs.filter((t) => t.key !== 'vehicle' && t.key !== 'insurance')] : isInsurance ? [...viewTabs.slice(0, 2), coverTab, premiumIntimationTab, premiumIntimationCustomerTab, ...viewTabs.slice(2)] : [detailsTab, ...viewTabs.filter((t) => t.key !== 'vehicle' && t.key !== 'insurance' && !(noPayment && t.key === 'payment'))];
+  const tabs = loanTabs ? [...loanTabs, ...viewTabs.filter((t) => t.key !== 'vehicle' && t.key !== 'insurance')] : isInsurance ? [viewTabs[0], { ...viewTabs[1], children: (<div>{viewTabs[1].children}<div style={{ marginTop: 24 }}><SectionTitle>📝 Customer Requested Details</SectionTitle>{coverTab.children}</div></div>) }, premiumIntimationTab, premiumIntimationCustomerTab, ...viewTabs.slice(2, -1), newPolicyTab, ...viewTabs.slice(-1)] : [detailsTab, ...viewTabs.filter((t) => t.key !== 'vehicle' && t.key !== 'insurance' && !(noPayment && t.key === 'payment'))];
 
   /* ═══════════════════════════════════════════════════════════════════ */
   return (
@@ -481,6 +491,7 @@ export default function TicketDetailPage() {
               ...(ticket.cashback ? [['Cashback', cashbackText(ticket.cashback)] as [string, string]] : []),
               ['Priority',    <PriorityTag priority={ticket.priority} />],
               ['Assigned to', ticket.assignedToName ?? '—'],
+              ...(ticket.ticketType === 'Insurance' ? [['Referred by', ticket.referredByName ?? 'Direct customer']] : []),
               ['Due date',    ticket.dueDate ? new Date(ticket.dueDate).toLocaleDateString('en-IN') : '—'],
               ['Updated',     new Date(ticket.updatedAt).toLocaleDateString('en-IN')],
             ].map(([k, v]) => (

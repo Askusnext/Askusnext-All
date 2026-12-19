@@ -45,6 +45,8 @@ export interface User {
   lastName?: string | null;
   age?: number | null;
   mobile: string;
+  /** Staff or partner code such as AP000001. */
+  userCode?: string | null;
   email?: string;
   role: UserRole;
   permissions?: string[];
@@ -342,6 +344,8 @@ export interface ActivityLog {
 }
 
 export interface Ticket {
+  /** The policy the insurer issued (insurance items). */
+  newPolicy?: import('../lib/newPolicy').NewPolicy | null;
   cashback?: { customerAmount: number; partnerAmount: number; partnerName?: string | null } | null;
   id: string;
   ticketNumber: string;
@@ -351,6 +355,9 @@ export interface Ticket {
   ticketType: TicketType;
   assignedToId?: string;
   assignedToName?: string;
+  /** The Askus Partner who referred the customer. */
+  referredById?: string | null;
+  referredByName?: string | null;
   createdById?: string | null;
   /** Who created it; null for customer-raised and pre-existing tickets. */
   createdByName?: string | null;

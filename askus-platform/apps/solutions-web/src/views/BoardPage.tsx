@@ -70,7 +70,7 @@ export default function BoardPage() {
     if (status === 'Closed' && !isAdmin) { message.error('Only an Admin or Super Admin can close a work item.'); return; }
     const closing = status === 'Closed' && !['General', 'DailyActivity'].includes(t.ticketType);
     if (closing && (t.ticketType === 'Insurance' || Number(t.payment?.amount) > 0) && t.payment?.paymentStatus !== 'Paid') { message.error('Record the payment as Paid before closing this work item.'); return; }
-    const closed = closing ? await askClose(`Close ${t.ticketNumber}`, t.ticketType === 'Insurance' ? t.policy?.expiryDate ?? '' : undefined) : null;
+    const closed = closing ? await askClose(`Close ${t.ticketNumber}`, t.ticketType === 'Insurance' ? t.newPolicy?.expiryDate ?? t.policy?.expiryDate ?? '' : undefined, t.referredByName) : null;
     const resolving = status === 'Resolved' && t.ticketType === 'Insurance';
     const resolved = resolving ? await askExpiry(`Resolve ${t.ticketNumber}`, suggestExpiry(t.policy?.expiryDate ?? '')) : null;
     const note = closing ? closed?.note : resolving ? resolved?.note : await askComment(`Move ${t.ticketNumber} to ${COLS.find(c => c.key === status)?.label}`, 2000);

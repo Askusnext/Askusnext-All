@@ -22,11 +22,13 @@ import { addonProblem, isPaymentLink, renderQuotationComparisonPdf, marginProble
 import { customerQuotation, gatewayConfigured, makeQuoteToken, readQuoteToken, upiPayee, webOrigin } from './quotation-link';
 import { Cashback, CashbackDto, cashbackText, requireCashback } from './cashback';
 import { addRenewalToCalendar, requireRenewalDate } from './renewal-calendar';
+import { missingNewPolicy, parseNewPolicy } from './new-policy';
+import { Role } from '../common/roles';
 
 // Fields a client may set; id, ticketNumber, documents, history and timestamps are server-owned.
 const WRITABLE_FIELDS = [
-  'title', 'status', 'priority', 'ticketType', 'assignedToId', 'assignedToName', 'dueDate', 'internalNotes',
-  'customerName', 'customerMobile', 'vehicleRegNo', 'vehicleName', 'policy', 'payment',
+  'title', 'status', 'priority', 'ticketType', 'assignedToId', 'assignedToName', 'referredById', 'dueDate', 'internalNotes',
+  'customerName', 'customerMobile', 'vehicleRegNo', 'vehicleName', 'policy', 'newPolicy', 'payment',
   'paymentTicketData', 'officeTicketData', 'otherTicketData', 'o2TaxiTicketData',
   'dailyActivityTicketData', 'supportTicketData', 'generalTicketData', 'loanTicketData', 'newInsuranceTicketData',
   'creditCardTicketData',
@@ -119,12 +121,32 @@ export class TicketsService {
   }
 
   /** The assignee must be an active staff account; their name always comes from that account, never from the client. */
+  /** Work items are handed to an Employee or an Admin: never to an Askus Partner or the Super Admin. */
+  private async assertWorkAssignee(id?: string | null) {
+    if (!id) return;
+    const u = await this.users.findOneBy({ id });
+    const ok = !!u && !u.roles.includes(Role.SuperAdmin) && (u.roles.includes(Role.Admin) || u.roles.includes(Role.Employee));
+    if (!ok) throw new BadRequestException('Work can be assigned to an Employee or an Admin only.');
+  }
+
   private async resolveAssignee(fields: Record<string, any>, user: AuthUser) {
     delete fields.assignedToName;
     if (fields.assignedToId === undefined) return;
     const who = await this.activity.assignee(user, fields.assignedToId || null, null);
+    await this.assertWorkAssignee(who?.id);
     fields.assignedToId = who?.id ?? null;
     fields.assignedToName = who?.name ?? null;
+  }
+
+  /** The referral must be a registered, active Askus Partner (Agent) account; the name comes from that account. */
+  private async resolveReferral(fields: Record<string, any>) {
+    delete fields.referredByName;
+    if (fields.referredById === undefined) return;
+    if (!fields.referredById) { fields.referredById = null; fields.referredByName = null; return; }
+    const u = await this.users.findOneBy({ id: String(fields.referredById) });
+    if (!u?.isActive || !u.roles.includes(Role.Agent)) throw new BadRequestException('Choose a registered Askus Partner for the referral.');
+    fields.referredById = u.id;
+    fields.referredByName = u.fullName ?? u.email ?? u.mobile ?? u.id;
   }
 
   format(t: Ticket) {
@@ -371,6 +393,7 @@ export class TicketsService {
       if (chosen && chosen !== user.id) {
         // The name comes from the staff account, never from the request.
         const who = await this.activity.staffMember(String(chosen));
+        await this.assertWorkAssignee(who.id);
         fields.assignedToId = who.id; fields.assignedToName = who.name;
       } else if (SELF_ASSIGNED_TYPES.includes(fields.ticketType)) {
         // Their own everyday work is recorded in their name, taken from the sign-in and never from the request.
@@ -378,6 +401,9 @@ export class TicketsService {
       }
     }
     else await this.resolveAssignee(fields, user);
+    // A partner raising the work item is the one who referred it.
+    if (fields.referredById === undefined && user.roles.includes(Role.Agent) && !isAdminOrSuper(user)) fields.referredById = user.id;
+    await this.resolveReferral(fields);
 
     return this.tickets.manager.transaction(async (m) => {
       const saved = await m.getRepository(Ticket).save(
@@ -421,6 +447,11 @@ export class TicketsService {
         ticket.id,
       );
     }
+    await this.resolveReferral(changes);
+    if (changes.newPolicy !== undefined) {
+      if ((changes.ticketType ?? ticket.ticketType) === 'Insurance') changes.newPolicy = parseNewPolicy(changes.newPolicy);
+      else delete changes.newPolicy;
+    }
     if (changes.creditCardTicketData !== undefined) {
       if (CREDIT_CARD_TYPES.includes(changes.ticketType ?? ticket.ticketType)) changes.creditCardTicketData = parseCreditCardDetails(changes.creditCardTicketData);
       else delete changes.creditCardTicketData;
@@ -446,6 +477,10 @@ export class TicketsService {
       // Money that is owed has to be in before the work item is closed.
       const owes = ticket.ticketType === 'Insurance' || Number(ticket.payment?.amount) > 0;
       if (owes && ticket.payment?.paymentStatus !== 'Paid') throw new BadRequestException('Record the payment as Paid before closing this work item.');
+      if ((changes.ticketType ?? ticket.ticketType) === 'Insurance') {
+        const missing = missingNewPolicy(changes.newPolicy ?? ticket.newPolicy);
+        if (missing.length) throw new BadRequestException(`Fill in the New Policy Details before closing: ${missing.join(', ')}.`);
+      }
       changes.cashback = requireCashback(body.cashback);
     }
     // Resolving or closing an insurance item means the new policy is in place: its expiry replaces the old one and the
@@ -454,7 +489,7 @@ export class TicketsService {
     const finishing = moved && (changes.status === 'Resolved' || changes.status === 'Closed');
     const correcting = !moved && body.renewalDate !== undefined && ['Resolved', 'Closed'].includes(ticket.status);
     if ((changes.ticketType ?? ticket.ticketType) === 'Insurance' && (finishing || correcting)) {
-      renewal = requireRenewalDate(body.renewalDate);
+      renewal = requireRenewalDate(body.renewalDate ?? (changes.newPolicy ?? ticket.newPolicy)?.expiryDate);
       const policy = { ...(ticket.policy ?? EMPTY_POLICY), ...(changes.policy ?? {}) };
       if (policy.expiryDate !== renewal) changes.policy = { ...policy, startDate: startOfTerm(renewal, (insurance ?? await this.insuranceDetailsOf(ticket.id))?.planDurationYears ?? 1), expiryDate: renewal };
     }
@@ -526,6 +561,8 @@ export class TicketsService {
       if (key === 'payment') {
         const p = next as { paymentStatus?: string; amount?: number };
         log('payment', null, `${p?.paymentStatus ?? 'updated'}${p?.amount ? ` — ₹${p.amount}` : ''}`);
+      } else if (key === 'newPolicy') {
+        log('new policy details', null, 'saved');
       } else if (key === 'cashback') {
         log('cashback', null, cashbackText(next as Cashback));
       } else if (!SILENT_FIELDS.has(key)) log(key, prev, next);

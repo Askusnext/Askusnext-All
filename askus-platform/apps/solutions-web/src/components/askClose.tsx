@@ -70,14 +70,14 @@ function PaymentFields({ name, who }: { name: 'customerPayment' | 'partnerPaymen
   );
 }
 
-function CloseForm({ renewal, onForm }: { renewal?: string; onForm: (form: ReturnType<typeof Form.useForm<Values>>[0]) => void }) {
+function CloseForm({ renewal, referral, onForm }: { renewal?: string; referral?: string | null; onForm: (form: ReturnType<typeof Form.useForm<Values>>[0]) => void }) {
   const [form] = Form.useForm<Values>();
   const customerAmount = Form.useWatch('customerAmount', form);
   const partnerAmount = Form.useWatch('partnerAmount', form);
   onForm(form);
   return (
     <Form form={form} layout="vertical" style={{ maxHeight: '60vh', overflowY: 'auto' }}
-      initialValues={{ renewalDate: renewal === undefined ? undefined : suggestExpiry(renewal) }}>
+      initialValues={{ renewalDate: renewal === undefined ? undefined : suggestExpiry(renewal), partnerName: referral ?? undefined }}>
       {renewal !== undefined && (
         <Form.Item name="renewalDate" label="New policy expiry (next renewal date)" extra="Check it against the policy copy. Reminders start one month before."
           rules={[{ required: true, message: 'Enter the next renewal date.' }]}>
@@ -88,13 +88,14 @@ function CloseForm({ renewal, onForm }: { renewal?: string; onForm: (form: Retur
         <InputNumber min={0} max={10000000} style={{ width: '100%' }} />
       </Form.Item>
       {Number(customerAmount) > 0 && <PaymentFields name="customerPayment" who="Customer" />}
-      <Form.Item name="partnerAmount" label="Cashback to business partner (₹)" extra="Enter 0 if none." rules={[{ required: true, message: 'Enter the amount, or 0.' }]}>
+      <Form.Item name="partnerAmount" label="Cashback to business partner (₹)"
+        extra={referral ? `Referred by ${referral}: enter the commission shared with them (0 if none).` : 'Enter 0 if none.'} rules={[{ required: true, message: 'Enter the amount, or 0.' }]}>
         <InputNumber min={0} max={10000000} style={{ width: '100%' }} />
       </Form.Item>
       {Number(partnerAmount) > 0 && (
         <>
           <Form.Item name="partnerName" label="Business partner name" rules={[{ required: true, whitespace: true, message: 'Enter the partner’s name.' }]}>
-            <Input maxLength={120} />
+            <Input maxLength={120} readOnly={!!referral} />
           </Form.Item>
           <PaymentFields name="partnerPayment" who="Partner" />
         </>
@@ -110,14 +111,14 @@ function CloseForm({ renewal, onForm }: { renewal?: string; onForm: (form: Retur
  * Closing needs the cashback details and a comment; a policy also needs its next renewal date (pass its current expiry,
  * or '' if unknown, as `renewal`). Resolves with what was entered, or null if the person cancels.
  */
-export function askClose(title: string, renewal?: string): Promise<{ note: string; cashback: Cashback; renewalDate?: string } | null> {
+export function askClose(title: string, renewal?: string, referral?: string | null): Promise<{ note: string; cashback: Cashback; renewalDate?: string } | null> {
   return new Promise((resolve) => {
     let form: ReturnType<typeof Form.useForm<Values>>[0] | undefined;
     Modal.confirm({
       title,
       okText: 'Close ticket',
       width: 480,
-      content: <CloseForm renewal={renewal} onForm={(f) => { form = f; }} />,
+      content: <CloseForm renewal={renewal} referral={referral} onForm={(f) => { form = f; }} />,
       // A rejected promise keeps the dialog open with the field errors showing.
       onOk: async () => {
         const { note, renewalDate, ...cashback } = await form!.validateFields();

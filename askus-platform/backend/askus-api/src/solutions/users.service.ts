@@ -37,6 +37,7 @@ export const toTmsUser = (u: User) => ({
   age: u.age,
   email: u.email,
   mobile: u.mobile,
+  userCode: u.userCode,
   role: toTmsRole(u.roles),
   permissions: u.permissions ?? [],
   hasAadhaar: !!u.aadhaarKey && !!u.aadhaarBackKey,
@@ -196,12 +197,25 @@ export class UsersService {
     return toTmsUser(user);
   }
 
+  /** The next free code for the person's role: AP000001 for a partner, EM… employee, AD… admin, SA… super admin. */
+  private async nextUserCode(roles: Role[]): Promise<string | null> {
+    const prefix = roles.includes(Role.SuperAdmin) ? 'SA' : roles.includes(Role.Admin) ? 'AD' : roles.includes(Role.Employee) ? 'EM' : roles.includes(Role.Agent) ? 'AP' : null;
+    if (!prefix) return null;
+    const [row] = await this.users.query(`select nextval('identity.user_code_${prefix.toLowerCase()}_seq') as n`);
+    return `${prefix}${String(row.n).padStart(6, '0')}`;
+  }
+
+  /** Staff who became staff later (an approved request) get their code then; an existing code is never changed. */
+  private async ensureUserCode(user: User) {
+    if (!user.userCode) user.userCode = await this.nextUserCode(user.roles);
+  }
+
   async create(
     actor: AuthUser,
     body: {
       name: string;
       email: string;
-      mobile?: string;
+      mobile: string;
       role: StaffRole;
       aadhaarKey: string;
       aadhaarBackKey: string;
@@ -221,15 +235,17 @@ export class UsersService {
     const isSuper = actor.roles.includes(Role.SuperAdmin);
     const permissions = this.cleanPermissions(body.role, body.permissions);
     const email = normalizeIdentifier(body.email);
-    const mobile = body.mobile ? normalizeIdentifier(body.mobile) : null;
-    const clash = await this.users.findOne({ where: [{ email }, ...(mobile ? [{ mobile }] : [])] });
-    if (clash) throw new ConflictException('A user with this email or mobile already exists');
+    if (!body.mobile?.trim()) throw new BadRequestException('A mobile number is required');
+    const mobile = normalizeIdentifier(body.mobile);
+    if (await this.users.findOne({ where: { mobile } })) throw new ConflictException('This mobile number is already registered to another user');
+    if (await this.users.findOne({ where: { email } })) throw new ConflictException('This email is already registered to another user');
 
     const user = await this.users.save(
       this.users.create({
         fullName: body.name,
         email,
         mobile,
+        userCode: await this.nextUserCode([FROM_TMS[body.role]]),
         // The person proves both contacts with an OTP on each at their first sign-in.
         emailVerifiedAt: null,
         mobileVerifiedAt: null,
@@ -286,6 +302,7 @@ export class UsersService {
       user.isActive = approve;
     }
     user.approvalStatus = approve ? 'APPROVED' : 'REJECTED';
+    if (approve) await this.ensureUserCode(user);
     await this.users.save(user);
     await this.audit.log({
       actorId: actor.id,
@@ -397,6 +414,7 @@ export class UsersService {
       user.roles = [FROM_TMS[body.role]];
       if (body.role === 'Admin') user.permissions = [];
     }
+    await this.ensureUserCode(user);
     const saved = await this.users.save(user);
     await Promise.all(replaced.map((key) => this.storage.delete(key)));
     await this.audit.log({ actorId: actor.id, action: 'staff.update', resource: `user:${id}`, metadata: { fields: Object.keys(body).filter((k) => body[k as keyof typeof body] !== undefined) } });

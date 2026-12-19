@@ -10,6 +10,11 @@ export class User {
   @Column({ type: 'varchar', nullable: true })
   mobile: string | null;
 
+  /** Staff and partner code, e.g. AP000001 (partner), EM000001 (employee). Given once, never reused. */
+  @Index({ unique: true })
+  @Column({ type: 'varchar', name: 'user_code', length: 8, nullable: true })
+  userCode: string | null;
+
   @Index({ unique: true })
   @Column({ type: 'varchar', nullable: true })
   email: string | null;

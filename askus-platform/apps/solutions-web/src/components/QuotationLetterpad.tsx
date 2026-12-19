@@ -25,10 +25,15 @@ export interface LetterpadData {
   paid?: boolean;
 }
 
+/** What tapping Pay does: open a link, or start the online payment. */
+interface PayActionShape { href?: string; newTab?: boolean; onClick?: () => void; busy?: boolean; upi?: boolean; amount: number }
+
 /** One insurer's OD and TP with their add-ons, then the totals. */
-function Breakdown({ r }: { r: QuoteRow }) {
+function Breakdown({ r, pay, label, paying }: { r: QuoteRow; pay?: PayActionShape | null; label?: (a: PayActionShape) => string; paying?: boolean }) {
   const p = quotePremium(r);
   if (!p) return <div className="ql-note">OD and TP are not entered for this quote yet.</div>;
+  // A Third Party policy has no own-damage cover, so that table is left out.
+  const thirdPartyOnly = /third\s*party/i.test(r.policyType ?? '');
   const odGst = Math.round(((r.odPremium ?? 0) * QUOTE_GST_PERCENT) / 100);
   const gst = { OD: odGst, TP: p.gst - odGst }; // the two sides add up to exactly the GST on the whole premium
   const side = (title: string, key: 'OD' | 'TP') => {
@@ -52,8 +57,8 @@ function Breakdown({ r }: { r: QuoteRow }) {
   };
   return (
     <>
-      <div className="pi-tables">
-        {side('OWN DAMAGE (OD)', 'OD')}
+      <div className={`pi-tables${thirdPartyOnly ? ' pi-one' : ''}`}>
+        {!thirdPartyOnly && side('OWN DAMAGE (OD)', 'OD')}
         {side('THIRD PARTY (TP)', 'TP')}
       </div>
       <div className="ql-totals">
@@ -61,6 +66,14 @@ function Breakdown({ r }: { r: QuoteRow }) {
         {!!r.offer && <div><span>Discount</span><b className="pi-neg">– {inr(r.offer)}</b></div>}
         <div className="ql-pay"><span>You pay</span><b>{inr(r.payable ?? r.policyAmount ?? p.total)}</b></div>
       </div>
+      {pay && label && (
+        <>
+          {pay.href
+            ? <a className="ql-paybtn ql-paybig" href={pay.href} target={pay.newTab ? '_blank' : undefined} rel="noopener noreferrer">{label(pay)}</a>
+            : <button type="button" className="ql-paybtn ql-paybig" disabled={paying} onClick={pay.onClick}>{label(pay)}</button>}
+          <div className="ql-payhint">Tap the green button to go to the secure payment page and pay for this policy.</div>
+        </>
+      )}
     </>
   );
 }
@@ -93,6 +106,28 @@ export default function QuotationLetterpad({ data, initialOpen, onPay }: { data:
     ['Previous Expiry', day(data.expiryDate)],
     ['Quote Date', data.quoteDate || '—'],
   ];
+
+  // How this company can be paid, if at all: its own link first, then the gateway, then the company's UPI address.
+  type PayAction = { href?: string; newTab?: boolean; onClick?: () => void; busy?: boolean; upi?: boolean; amount: number };
+  const payAction = (r: QuoteRow, i: number): PayAction | null => {
+    if (data.paid) return null;
+    const amount = r.payable ?? r.policyAmount ?? 0;
+    const own = r.paymentLink && isPaymentLink(r.paymentLink) ? r.paymentLink : null;
+    if (!own && data.gateway && onPay && amount > 0) {
+      return { amount, busy: paying === i, onClick: () => { if (paying !== null) return; setPaying(i); onPay(i).catch(() => setPaying(null)); } };
+    }
+    const href = own ?? (data.upi && amount > 0 ? upiLink(data.upi, amount, `${data.reference ?? data.vehicleRegNo} ${r.insurer}`) : null);
+    return href ? { href, newTab: !!own?.startsWith('https:'), upi: !own, amount } : null;
+  };
+  const payLabel = (a: PayAction) => (a.busy ? 'Opening payment…' : `🔒 ${a.amount > 0 ? `Pay ${inr(a.amount)} now` : 'Pay now'}${a.upi ? ' by UPI' : ''} →`);
+  /** The button shown under a closed company's line. */
+  const payButton = (r: QuoteRow, i: number) => {
+    const a = payAction(r, i);
+    if (!a) return null;
+    return a.href
+      ? <a className="ql-paybtn" href={a.href} target={a.newTab ? '_blank' : undefined} rel="noopener noreferrer">{payLabel(a)}</a>
+      : <button type="button" className="ql-paybtn" disabled={paying !== null} onClick={a.onClick}>{payLabel(a)}</button>;
+  };
 
   return (
     <div className="pi-card">
@@ -136,26 +171,8 @@ export default function QuotationLetterpad({ data, initialOpen, onPay }: { data:
                   <span className="ql-price"><small>You pay</small>{inr(r.payable ?? r.policyAmount)}</span>
                 </span>
               </button>
-              {!data.paid && (() => {
-                // The link entered for this insurer comes first; otherwise the company's UPI address, if set up.
-                const amount = r.payable ?? r.policyAmount ?? 0;
-                const own = r.paymentLink && isPaymentLink(r.paymentLink) ? r.paymentLink : null;
-                if (!own && data.gateway && onPay && amount > 0) {
-                  return (
-                    <button type="button" className="ql-paybtn" disabled={paying !== null}
-                      onClick={() => { setPaying(i); onPay(i).catch(() => setPaying(null)); }}>
-                      {paying === i ? 'Opening payment…' : `Pay ${inr(amount)}`}
-                    </button>
-                  );
-                }
-                const href = own ?? (data.upi && amount > 0 ? upiLink(data.upi, amount, `${data.reference ?? data.vehicleRegNo} ${r.insurer}`) : null);
-                return href && (
-                  <a className="ql-paybtn" href={href} target={own?.startsWith('https:') ? '_blank' : undefined} rel="noopener noreferrer">
-                    {amount > 0 ? `Pay ${inr(amount)}` : 'Pay now'}{own ? '' : ' by UPI'}
-                  </a>
-                );
-              })()}
-              {shown && <div className="ql-body"><Breakdown r={r} /></div>}
+              {!shown && payButton(r, i)}
+              {shown && <div className="ql-body"><Breakdown r={r} pay={payAction(r, i)} label={payLabel} paying={paying !== null} /></div>}
             </section>
           );
         })}

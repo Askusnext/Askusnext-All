@@ -19,9 +19,8 @@ class CreateStaffDto {
   @IsEmail()
   email: string;
 
-  @IsOptional()
-  @Matches(MOBILE, { message: 'mobile must be 10-15 digits' })
-  mobile?: string;
+  @Matches(MOBILE, { message: 'A mobile number of 10-15 digits is required' })
+  mobile: string;
 
   @IsIn(STAFF_ROLES)
   role: (typeof STAFF_ROLES)[number];
