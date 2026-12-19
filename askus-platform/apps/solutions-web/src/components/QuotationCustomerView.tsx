@@ -69,10 +69,14 @@ export default function QuotationCustomerView({ ticket }: { ticket: Ticket }) {
           subject={`Motor insurance quotations for ${ticket.vehicleRegNo || ticket.ticketNumber}`}
           text={(url, till) => quotationMessage(ticket, rows, url, till)} />
       </div>
-      <Modal open={!!image} onCancel={closeImage} width={880} title="Customer quotation image"
+      <Modal open={!!image} onCancel={closeImage} width={700} title="Customer quotation image" style={{ top: 24 }}
         footer={<Button type="primary" icon={<DownloadOutlined />} href={image ?? undefined} download={`Quotation_${ticket.vehicleRegNo || ticket.ticketNumber}.png`}>Download image</Button>}>
-        {image && <img src={image} alt="Customer quotation" style={{ width: '100%', border: '1px solid #e2e8f0', borderRadius: 8 }} />}
-        <div style={{ marginTop: 8, fontSize: 13, color: '#475569' }}>This is the picture WhatsApp shows when the quotation link is sent.</div>
+        {image && (
+          <div style={{ maxHeight: '68vh', overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: 8 }}>
+            <img src={image} alt="Customer quotation" style={{ width: '100%', display: 'block' }} />
+          </div>
+        )}
+        <div style={{ marginTop: 8, fontSize: 13, color: '#475569' }}>The same sheet as the PDF and the web page. Download it to attach in WhatsApp.</div>
       </Modal>
       <QuotationLetterpad data={{
         customerName: ticket.customerName,

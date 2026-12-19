@@ -23,7 +23,7 @@ import { customerQuotation, gatewayConfigured, makeQuoteToken, readQuoteToken, u
 import { Cashback, CashbackDto, cashbackText, requireCashback } from './cashback';
 import { addRenewalStartToCalendar, addRenewalToCalendar, requireRenewalDate, todayIst } from './renewal-calendar';
 import { missingNewPolicy, parseNewPolicy } from './new-policy';
-import { renderQuotationPreview } from './quotation-preview-image';
+import { renderQuotationSheet } from './quotation-sheet-image';
 import { Role } from '../common/roles';
 
 // Fields a client may set; id, ticketNumber, documents, history and timestamps are server-owned.
@@ -780,14 +780,16 @@ export class TicketsService {
     return { token: makeQuoteToken(this.linkSecret, id, expiresAt), expiresAt: new Date(expiresAt).toISOString() };
   }
 
-  /** The quotation picture for staff to view or attach: the same card a customer sees when the link is shared. */
+  /** The quotation picture for staff to view or attach: the same A4 sheet as the customer's PDF and web page. */
   async quotationPreviewPng(id: string, user: AuthUser) {
     const { ticket } = await this.load(id, user);
     const data = ticket.quotationComparison as unknown as QuotationComparisonData | null | undefined;
     if (!data?.rows?.length) throw new BadRequestException('Save the quotations on the Internal Quotes tab first.');
-    return renderQuotationPreview({
-      customerName: ticket.customerName, vehicleRegNo: ticket.vehicleRegNo ?? '', makeModel: ticket.vehicleName ?? '', quoteDate: data.quoteDate ?? null,
-      rows: data.rows.map((r) => ({ insurer: r.insurer, policyType: r.policyType, policyAmount: r.policyAmount, offer: r.offer, payable: r.payable })),
+    const details = await this.insuranceDetailsOf(ticket.id);
+    return renderQuotationSheet({
+      customerName: ticket.customerName, vehicleRegNo: ticket.vehicleRegNo ?? '', makeModel: ticket.vehicleName ?? '',
+      fuelType: details?.fuelType ?? null, expiryDate: ticket.policy?.expiryDate || null, quoteDate: data.quoteDate ?? null, ccGvw: data.ccGvw ?? null,
+      rows: data.rows.map((r) => ({ insurer: r.insurer, policyType: r.policyType, idv: r.idv, policyAmount: r.policyAmount, offer: r.offer, payable: r.payable })),
     });
   }
 
