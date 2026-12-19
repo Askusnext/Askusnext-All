@@ -285,6 +285,12 @@ export class TicketsController {
     return r;
   }
 
+  @Get(':id/quotation-preview.png')
+  @Header('Cache-Control', 'private, no-store')
+  async quotationPreview(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+    return new StreamableFile(await this.tickets.quotationPreviewPng(id, user), { type: 'image/png', disposition: 'inline; filename="quotation.png"' });
+  }
+
   @Get(':id/files/:docId/customer-file')
   @Header('Cache-Control', 'private, no-store')
   async customerFile(@Param('id', ParseUUIDPipe) id: string, @Param('docId') docId: string, @CurrentUser() user: AuthUser, @Req() req: Request) {

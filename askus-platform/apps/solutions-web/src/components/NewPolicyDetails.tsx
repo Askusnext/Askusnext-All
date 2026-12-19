@@ -7,6 +7,7 @@ import { api } from '../api/mockApi';
 import { GENERAL_INSURERS } from '../lib/insurers';
 import { missingNewPolicy, type NewPolicy } from '../lib/newPolicy';
 import { COVERS } from './InsuranceCoverFields';
+import { QUOTE_GST_PERCENT } from '../lib/quotes';
 
 const full = { width: '100%' };
 const DATE = 'YYYY-MM-DD';
@@ -29,6 +30,7 @@ function initialValues(t: Ticket): FormValues {
     netPremium: pick('netPremium', t.policy?.netPremium || undefined),
     gst: pick('gst', t.policy?.gst || undefined),
     totalPremium: pick('totalPremium', t.policy?.totalPremium || undefined),
+    internalNotes: pick('internalNotes'),
   };
 }
 
@@ -41,10 +43,17 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
   const insurers = [...new Set([ticket.payment?.insurer, ...GENERAL_INSURERS].filter(Boolean) as string[])];
   const missing = missingNewPolicy(ticket.newPolicy);
 
+  // GST is worked out from the net premium (it can still be corrected by hand); the total is always net + GST.
   const total = (changed: Partial<FormValues>) => {
     if (changed.netPremium === undefined && changed.gst === undefined) return;
+    const round2 = (n: number) => Math.round(n * 100) / 100;
+    if (changed.netPremium !== undefined) {
+      const net = changed.netPremium;
+      form.setFieldsValue(net == null ? { gst: undefined, totalPremium: undefined } : { gst: round2((net * QUOTE_GST_PERCENT) / 100), totalPremium: round2(net + round2((net * QUOTE_GST_PERCENT) / 100)) });
+      return;
+    }
     const { netPremium, gst } = form.getFieldsValue();
-    if (netPremium != null && gst != null) form.setFieldValue('totalPremium', Math.round((netPremium + gst) * 100) / 100);
+    if (netPremium != null && gst != null) form.setFieldValue('totalPremium', round2(netPremium + gst));
   };
 
   const save = async () => {
@@ -67,8 +76,10 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
         ? <Alert type="warning" showIcon style={{ marginBottom: 16 }} message="Fill in every field and save to be able to close this work item." description={`Still empty: ${missing.join(', ')}`} />
         : <Alert type="success" showIcon style={{ marginBottom: 16 }} message="All policy details are filled in." />}
       <Alert type={ticket.referredByName ? 'info' : 'success'} showIcon style={{ marginBottom: 16 }}
-        message={ticket.referredByName ? <>Referral partner: <strong>{ticket.referredByName}</strong></> : <>Direct customer: no partner commission to share</>}
-        description={ticket.referredByName ? 'This partner is selected automatically for the commission share when the work item is closed.' : undefined} />
+        message={ticket.referredByName ? <>Referral partner: <strong>{ticket.referredByName}</strong></> : <>Direct customer: no referral partner</>}
+        description={ticket.referredByName
+          ? 'This partner is selected automatically for the commission share when the work item is closed.'
+          : 'Any cashback to the customer is entered when the work item is closed.'} />
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '0 18px' }}>
         <Form.Item name="insurer" label="Insurer" rules={req}><Select showSearch options={insurers.map((i) => ({ value: i, label: i }))} placeholder="Select insurer" /></Form.Item>
         <Form.Item name="policyNumber" label="Policy Number" rules={req}><Input maxLength={80} /></Form.Item>
@@ -78,9 +89,12 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
         {cover !== 'Third Party' && <Form.Item name="idv" label="IDV (INR)" rules={req}><InputNumber style={full} min={0} /></Form.Item>}
         <Form.Item name="ncbPercent" label="NCB %" rules={req}><InputNumber style={full} min={0} max={100} /></Form.Item>
         <Form.Item name="netPremium" label="Net Premium (INR)" rules={req}><InputNumber style={full} min={0} /></Form.Item>
-        <Form.Item name="gst" label="GST (INR)" rules={req}><InputNumber style={full} min={0} /></Form.Item>
+        <Form.Item name="gst" label={`GST ${QUOTE_GST_PERCENT}% (INR)`} rules={req}><InputNumber style={full} min={0} /></Form.Item>
         <Form.Item name="totalPremium" label="Total Premium (INR)" rules={req}><InputNumber style={full} min={0} /></Form.Item>
       </div>
+      <Form.Item name="internalNotes" label="Internal Notes" rules={[{ required: true, whitespace: true, message: 'Required' }]}>
+        <Input.TextArea rows={3} maxLength={1000} showCount placeholder="Notes for the team about this policy (not shown to the customer)" />
+      </Form.Item>
       <Button type="primary" htmlType="submit" icon={<SaveOutlined />}>Save changes</Button>
     </Form>
   );

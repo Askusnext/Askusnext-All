@@ -12,9 +12,11 @@ export interface NewPolicy {
   netPremium?: number;
   gst?: number;
   totalPremium?: number;
+  internalNotes?: string;
 }
 
 const TEXT = { insurer: 'Insurer', policyNumber: 'Policy number', coverType: 'Cover type' } as const;
+const NOTES_MAX = 1000;
 const DATES = { startDate: 'Start date', expiryDate: 'Expiry date' } as const;
 const MONEY = { idv: 'IDV', netPremium: 'Net premium', gst: 'GST', totalPremium: 'Total premium' } as const;
 const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && new Date(v).toISOString().startsWith(v);
@@ -29,6 +31,8 @@ export function parseNewPolicy(input: unknown): NewPolicy | null {
     const v = typeof src[k] === 'string' ? (src[k] as string).trim() : '';
     if (v) out[k] = v.slice(0, 80);
   }
+  const notes = typeof src.internalNotes === 'string' ? src.internalNotes.trim() : '';
+  if (notes) out.internalNotes = notes.slice(0, NOTES_MAX);
   for (const k of Object.keys(DATES) as (keyof typeof DATES)[]) {
     const v = typeof src[k] === 'string' ? (src[k] as string).slice(0, 10) : '';
     if (v) {
@@ -58,5 +62,6 @@ export function missingNewPolicy(p: NewPolicy | null | undefined): string[] {
     if ((v as Record<string, unknown>)[k] == null) miss.push(label);
   }
   if (v.ncbPercent == null) miss.push('NCB %');
+  if (!v.internalNotes?.trim()) miss.push('Internal notes');
   return miss;
 }

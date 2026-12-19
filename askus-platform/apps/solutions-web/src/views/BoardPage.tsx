@@ -123,7 +123,9 @@ export default function BoardPage() {
                   <div className="board-col-body">
                     {list.length === 0 && <div className="board-empty">Drop a work item here</div>}
                     {list.map(t => {
-                      const days = t.policy?.expiryDate ? daysLeft(t.policy.expiryDate) : Infinity;
+                      // The policy expiry entered in New Policy Details; until then, the expiry of the policy it renews.
+                      const expiry = t.newPolicy?.expiryDate || t.policy?.expiryDate || '';
+                      const days = expiry ? daysLeft(expiry) : Infinity;
                       return (
                         <div key={t.id} role="button" tabIndex={0} draggable
                           className={`board-card prio-${String(t.priority).toLowerCase()}${dragging === t.id ? ' is-dragging' : ''}`}
@@ -135,9 +137,11 @@ export default function BoardPage() {
                           <div className="board-card-meta"><span>{t.ticketNumber}</span><span>{t.ticketType}</span></div>
                           <div className="board-card-title">{t.title}</div>
                           <div className="board-card-sub">{[t.vehicleRegNo, t.customerName].filter(Boolean).join(' · ')}</div>
-                          {days <= 30 && (
-                            <div className={`board-card-expiry${days < 0 ? ' is-bad' : ''}`}>
-                              {days < 0 ? `Expired ${Math.abs(days)}d ago` : `Expires in ${days}d`}
+                          {expiry && t.ticketType === 'Insurance' && (
+                            <div className={`board-card-expiry${days < 0 ? ' is-bad' : ''}`}
+                              style={days > 30 ? { background: '#f1f5f9', color: '#334155' } : undefined}>
+                              {days < 0 ? `Expired ${Math.abs(days)}d ago` : `Policy expires in ${days}d`}
+                              <span style={{ marginLeft: 6, fontWeight: 500 }}>({new Date(expiry).toLocaleDateString('en-GB')})</span>
                             </div>
                           )}
                           <div className="board-card-foot">

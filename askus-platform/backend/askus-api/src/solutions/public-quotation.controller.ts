@@ -4,6 +4,7 @@ import { Throttle } from '@nestjs/throttler';
 import { IsInt, Max, Min } from 'class-validator';
 import type { Request, Response } from 'express';
 import { webOrigin } from './quotation-link';
+import { renderQuotationPreview } from './quotation-preview-image';
 import { QuotationPaymentService } from './quotation-payment.service';
 import { TicketsService } from './tickets.service';
 
@@ -28,6 +29,16 @@ export class PublicQuotationController {
   @Get(':token')
   view(@Param('token') token: string) {
     return this.tickets.publicQuotation(token);
+  }
+
+  /** The picture a link preview (WhatsApp, SMS apps) shows: every company's amount, readable without opening the page. */
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @Header('Cache-Control', 'public, max-age=300')
+  @Header('Content-Type', 'image/png')
+  @Get(':token/preview.png')
+  async preview(@Param('token') token: string, @Res() res: Response) {
+    const q = await this.tickets.publicQuotation(token);
+    res.end(renderQuotationPreview({ customerName: q.customerName, vehicleRegNo: q.vehicleRegNo, makeModel: q.makeModel, quoteDate: q.quoteDate, rows: q.rows }));
   }
 
   @Throttle({ default: { limit: 10, ttl: 60_000 } })

@@ -1,0 +1,4 @@
+Noto Sans (NotoSans_600SemiBold.ttf, NotoSans_700Bold.ttf)
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic)
+Licensed under the SIL Open Font License, Version 1.1 (https://openfontlicense.org).
+Used to draw the rupee sign and figures on the quotation preview image.

@@ -10,6 +10,7 @@ export interface NewPolicy {
   netPremium?: number;
   gst?: number;
   totalPremium?: number;
+  internalNotes?: string;
 }
 
 /** What is still empty (Third Party has no IDV). Same rule as the server. */
@@ -24,5 +25,6 @@ export function missingNewPolicy(p?: NewPolicy | null): string[] {
     if (k === 'idv' && v.coverType === 'Third Party') continue;
     if (v[k] == null || v[k] === '') miss.push(label);
   }
+  if (!v.internalNotes?.trim()) miss.push('Internal notes');
   return miss;
 }

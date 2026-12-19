@@ -1,9 +1,10 @@
-import { Alert, Button } from 'antd';
-import { FilePdfOutlined } from '@ant-design/icons';
+import { useState } from 'react';
+import { Alert, Button, Modal, message } from 'antd';
+import { DownloadOutlined, FilePdfOutlined, PictureOutlined } from '@ant-design/icons';
 import { openWorkItemFile } from '../api/workItemFiles';
 import SendToCustomer from './SendToCustomer';
 import QuotationLetterpad from './QuotationLetterpad';
-import { quotationWebLink } from '../api/quotationLink';
+import { quotationImageUrl, quotationWebLink } from '../api/quotationLink';
 import { quotePremium } from '../lib/quotes';
 import type { QuoteRow, Ticket } from '../types';
 
@@ -36,6 +37,15 @@ function quotationMessage(ticket: Ticket, rows: QuoteRow[], url: string, validTi
 export default function QuotationCustomerView({ ticket }: { ticket: Ticket }) {
   const rows = ticket.quotationComparison?.rows ?? [];
   const doc = ticket.documents.find((d) => d.type === 'QuotationCustomer');
+  const [image, setImage] = useState<string | null>(null);
+  const [loadingImage, setLoadingImage] = useState(false);
+  const showImage = async () => {
+    setLoadingImage(true);
+    try { setImage(await quotationImageUrl(ticket.id)); }
+    catch (e) { message.error(e instanceof Error ? e.message : 'Could not make the quotation image'); }
+    finally { setLoadingImage(false); }
+  };
+  const closeImage = () => { if (image) URL.revokeObjectURL(image); setImage(null); };
 
   if (!rows.length) {
     return (
@@ -53,11 +63,17 @@ export default function QuotationCustomerView({ ticket }: { ticket: Ticket }) {
           onClick={() => doc && openWorkItemFile(ticket.id, doc.id)}>
           View customer quotation PDF
         </Button>
+        <Button icon={<PictureOutlined />} loading={loadingImage} onClick={() => void showImage()}>View customer quotation image</Button>
         <SendToCustomer ticket={ticket} docId={doc?.id} label="Send quotations" fileName={`Insurance_Quotation_${ticket.vehicleRegNo || ticket.ticketNumber}.pdf`} makeLink={() => quotationWebLink(ticket.id)}
           linkNote="The link opens a web page where the customer can open each company"
           subject={`Motor insurance quotations for ${ticket.vehicleRegNo || ticket.ticketNumber}`}
           text={(url, till) => quotationMessage(ticket, rows, url, till)} />
       </div>
+      <Modal open={!!image} onCancel={closeImage} width={880} title="Customer quotation image"
+        footer={<Button type="primary" icon={<DownloadOutlined />} href={image ?? undefined} download={`Quotation_${ticket.vehicleRegNo || ticket.ticketNumber}.png`}>Download image</Button>}>
+        {image && <img src={image} alt="Customer quotation" style={{ width: '100%', border: '1px solid #e2e8f0', borderRadius: 8 }} />}
+        <div style={{ marginTop: 8, fontSize: 13, color: '#475569' }}>This is the picture WhatsApp shows when the quotation link is sent.</div>
+      </Modal>
       <QuotationLetterpad data={{
         customerName: ticket.customerName,
         vehicleRegNo: ticket.vehicleRegNo,

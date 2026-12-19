@@ -1,4 +1,4 @@
-import { STAFF_KEYS, authFetch } from './session';
+import { STAFF_KEYS, authFetch, authFileUrl } from './session';
 import type { LetterpadData } from '../components/QuotationLetterpad';
 
 /** Staff: makes the customer's 7-day web link. */
@@ -48,3 +48,6 @@ export function goToPayment(start: PaymentStart) {
 
 export const paymentStatus = (token: string, linkId: string) =>
   publicJson<{ paid: boolean; amount?: number; insurer?: string }>(`${encodeURIComponent(token)}/payment/${encodeURIComponent(linkId)}`);
+
+/** Staff: the quotation picture (the card shown when the link is shared), as an address the browser can show. */
+export const quotationImageUrl = (ticketId: string) => authFileUrl(STAFF_KEYS, `/tickets/${ticketId}/quotation-preview.png`);

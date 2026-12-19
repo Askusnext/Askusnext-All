@@ -3,7 +3,7 @@ import { missingNewPolicy, parseNewPolicy } from '../src/solutions/new-policy';
 
 const full = {
   insurer: 'IFFCO Tokio', policyNumber: 'P1', coverType: 'Comprehensive', startDate: '2026-12-20', expiryDate: '2027-12-19',
-  idv: 500000, ncbPercent: 20, netPremium: 10000, gst: 1800, totalPremium: 11800,
+  idv: 500000, ncbPercent: 20, netPremium: 10000, gst: 1800, totalPremium: 11800, internalNotes: 'Policy copy checked',
 };
 
 describe('new policy details', () => {
@@ -13,6 +13,9 @@ describe('new policy details', () => {
   it('lists what is still empty, so closing can be refused', () => {
     expect(missingNewPolicy(null)).toContain('Policy number');
     expect(missingNewPolicy(parseNewPolicy({ ...full, policyNumber: '  ', gst: '' }))).toEqual(['Policy number', 'GST']);
+  });
+  it('needs internal notes, and ignores blank ones', () => {
+    expect(missingNewPolicy(parseNewPolicy({ ...full, internalNotes: '   ' }))).toEqual(['Internal notes']);
   });
   it('does not ask for an IDV on Third Party', () => {
     expect(missingNewPolicy(parseNewPolicy({ ...full, coverType: 'Third Party', idv: undefined }))).toEqual([]);

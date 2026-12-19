@@ -21,8 +21,9 @@ import { computePremiumIntimationTotals, renderPremiumIntimationPdf, type Premiu
 import { addonProblem, isPaymentLink, renderQuotationComparisonPdf, marginProblem, withQuoteCalculations, type QuotationComparisonData } from './quotation-comparison';
 import { customerQuotation, gatewayConfigured, makeQuoteToken, readQuoteToken, upiPayee, webOrigin } from './quotation-link';
 import { Cashback, CashbackDto, cashbackText, requireCashback } from './cashback';
-import { addRenewalToCalendar, requireRenewalDate } from './renewal-calendar';
+import { addRenewalStartToCalendar, addRenewalToCalendar, requireRenewalDate, todayIst } from './renewal-calendar';
 import { missingNewPolicy, parseNewPolicy } from './new-policy';
+import { renderQuotationPreview } from './quotation-preview-image';
 import { Role } from '../common/roles';
 
 // Fields a client may set; id, ticketNumber, documents, history and timestamps are server-owned.
@@ -495,7 +496,17 @@ export class TicketsService {
     }
     return this.tickets.manager.transaction(async (m) => {
       await this.applyChanges(m, ticket, changes, user);
+      // Saving the new policy puts its renewal on the calendar: on the expiry date, and again one month before it.
+      const issued = changes.newPolicy as { expiryDate?: string } | null | undefined;
+      if (issued?.expiryDate && issued.expiryDate > todayIst() && !renewal && ticket.ticketType === 'Insurance') {
+        const who = { refId: ticket.id, ownerId: ticket.assignedToId, actorId: user.id };
+        const what = `${ticket.vehicleRegNo ?? ticket.ticketNumber} — ${ticket.customerName}`;
+        await addRenewalToCalendar(m, { ...who, date: issued.expiryDate, title: `Renewal due: ${what}` });
+        await addRenewalStartToCalendar(m, { ...who, expiry: issued.expiryDate, title: `Start renewal (policy expires ${issued.expiryDate.split('-').reverse().join('/')}): ${what}` });
+      }
       if (renewal) {
+        await addRenewalStartToCalendar(m, { refId: ticket.id, ownerId: ticket.assignedToId, actorId: user.id, expiry: renewal,
+          title: `Start renewal (policy expires ${renewal.split('-').reverse().join('/')}): ${ticket.vehicleRegNo ?? ticket.ticketNumber} — ${ticket.customerName}` });
         await addRenewalToCalendar(m, {
           refId: ticket.id, ownerId: ticket.assignedToId, actorId: user.id, date: renewal,
           title: `Renewal due: ${ticket.vehicleRegNo ?? ticket.ticketNumber} — ${ticket.customerName}`,
@@ -767,6 +778,17 @@ export class TicketsService {
       summary: `${ticket.ticketNumber}: made a customer web link for the quotations`,
     });
     return { token: makeQuoteToken(this.linkSecret, id, expiresAt), expiresAt: new Date(expiresAt).toISOString() };
+  }
+
+  /** The quotation picture for staff to view or attach: the same card a customer sees when the link is shared. */
+  async quotationPreviewPng(id: string, user: AuthUser) {
+    const { ticket } = await this.load(id, user);
+    const data = ticket.quotationComparison as unknown as QuotationComparisonData | null | undefined;
+    if (!data?.rows?.length) throw new BadRequestException('Save the quotations on the Internal Quotes tab first.');
+    return renderQuotationPreview({
+      customerName: ticket.customerName, vehicleRegNo: ticket.vehicleRegNo ?? '', makeModel: ticket.vehicleName ?? '', quoteDate: data.quoteDate ?? null,
+      rows: data.rows.map((r) => ({ insurer: r.insurer, policyType: r.policyType, policyAmount: r.policyAmount, offer: r.offer, payable: r.payable })),
+    });
   }
 
   /** The page behind that link. It shows the quotations as saved now, so a correction reaches the customer. */
