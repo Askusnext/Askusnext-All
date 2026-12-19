@@ -26,6 +26,7 @@ export interface ChatContextValue {
   hangup: () => void;
   toggleMic: () => void;
   toggleCamera: () => void;
+  toggleScreen: () => void;
   clearCallMessages: () => void;
   /** The conversation open on screen: new messages in it are read straight away. */
   setActiveConversation: (id: string | null) => void;
@@ -38,12 +39,12 @@ export interface ChatContextValue {
 
 const IDLE_CALL: CallState = {
   phase: 'idle', callId: null, conversationId: null, mode: 'video', title: null, isGroup: false, from: null, participants: [], localStream: null,
-  micOn: true, cameraOn: true, startedAt: null, error: null, notice: null,
+  micOn: true, cameraOn: true, sharing: false, screenStream: null, startedAt: null, error: null, notice: null,
 };
 const noop = () => undefined;
 const Inert: ChatContextValue = {
   enabled: false, meId: null, status: 'closed', conversations: [], loaded: true, unreadTotal: 0, online: new Set(), typing: {}, socket: null, call: IDLE_CALL,
-  startCall: noop, acceptCall: noop, declineCall: noop, invite: noop, hangup: noop, toggleMic: noop, toggleCamera: noop, clearCallMessages: noop,
+  startCall: noop, acceptCall: noop, declineCall: noop, invite: noop, hangup: noop, toggleMic: noop, toggleCamera: noop, toggleScreen: noop, clearCallMessages: noop,
   setActiveConversation: noop, refresh: async () => undefined, markRead: noop, upsertConversation: noop, nameOf: () => 'Someone', sendTyping: noop,
 };
 
@@ -208,6 +209,7 @@ export default function ChatProvider({ enabled, children }: { enabled: boolean; 
       hangup: () => engine?.hangup(),
       toggleMic: () => engine?.toggleMic(),
       toggleCamera: () => engine?.toggleCamera(),
+      toggleScreen: () => void engine?.toggleScreen(),
       clearCallMessages: () => engine?.clearMessages(),
       setActiveConversation: (id) => { activeRef.current = id; },
       refresh, markRead, upsertConversation, nameOf,

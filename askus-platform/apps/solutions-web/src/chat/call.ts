@@ -15,6 +15,8 @@ export interface Participant {
   stream: MediaStream | null;
   audio: boolean;
   video: boolean;
+  /** The picture is a shared screen, not a camera. */
+  screen: boolean;
   link: 'connecting' | 'connected' | 'failed';
 }
 
@@ -31,6 +33,10 @@ export interface CallState {
   localStream: MediaStream | null;
   micOn: boolean;
   cameraOn: boolean;
+  /** Our screen is being shared, and the picture we send is the screen. */
+  sharing: boolean;
+  /** What we are sharing, for our own preview. */
+  screenStream: MediaStream | null;
   /** When the call was answered (ms epoch); the screen shows the time since. */
   startedAt: number | null;
   /** A problem to show (denied microphone, call full...). Cleared by the next action. */
@@ -52,6 +58,7 @@ export interface CallDeps {
   getIceServers: () => Promise<IceServer[]>;
   createPeer?: (config: RTCConfiguration) => RTCPeerConnection;
   getUserMedia?: (c: MediaStreamConstraints) => Promise<MediaStream>;
+  getDisplayMedia?: () => Promise<MediaStream>;
 }
 
 export const CALL_ERRORS: Record<string, string> = {
@@ -78,10 +85,10 @@ export function mediaProblem(e: unknown, wantsVideo: boolean): { text: string; n
 
 const idleState = (): CallState => ({
   phase: 'idle', callId: null, conversationId: null, mode: 'video', title: null, isGroup: false, from: null, participants: [],
-  localStream: null, micOn: true, cameraOn: true, startedAt: null, error: null, notice: null,
+  localStream: null, micOn: true, cameraOn: true, sharing: false, screenStream: null, startedAt: null, error: null, notice: null,
 });
 
-interface Peer { pc: RTCPeerConnection; pendingIce: RTCIceCandidateInit[]; remoteSet: boolean }
+interface Peer { pc: RTCPeerConnection; pendingIce: RTCIceCandidateInit[]; remoteSet: boolean; remote: MediaStream | null }
 
 export class CallEngine {
   private state: CallState = idleState();
@@ -135,7 +142,7 @@ export class CallEngine {
     this.set({
       participants: has
         ? this.state.participants.map((p) => (p.userId === userId ? { ...p, ...patch } : p))
-        : [...this.state.participants, { userId, name: this.d.nameOf(userId), stream: null, audio: true, video: this.state.mode === 'video', link: 'connecting', ...patch }],
+        : [...this.state.participants, { userId, name: this.d.nameOf(userId), stream: null, audio: true, video: this.state.mode === 'video', screen: false, link: 'connecting', ...patch }],
     });
   }
 
@@ -202,9 +209,54 @@ export class CallEngine {
     const on = !tracks[0].enabled;
     tracks.forEach((t) => { t.enabled = on; });
     this.set(kind === 'audio' ? { micOn: on } : { cameraOn: on });
-    this.d.socket.send({ type: 'call:media', callId: this.state.callId, audio: this.state.micOn, video: this.state.cameraOn && this.hasVideo() });
+    this.sendMedia();
   }
   private hasVideo() { return (this.state.localStream?.getVideoTracks().length ?? 0) > 0; }
+  private sendMedia() {
+    const s = this.state;
+    this.d.socket.send({ type: 'call:media', callId: s.callId, audio: s.micOn, video: s.sharing || (s.cameraOn && this.hasVideo()), ...(s.sharing ? { screen: true } : {}) });
+  }
+
+  /** The sender that carries our picture (camera or screen) to one person. */
+  private videoSender(pc: RTCPeerConnection): RTCRtpSender | undefined {
+    return pc.getTransceivers?.().find((t) => t.receiver.track?.kind === 'video')?.sender;
+  }
+
+  /** Start or stop sharing the screen. Swaps the picture we already send, so nobody has to reconnect. */
+  async toggleScreen() {
+    const s = this.state;
+    if (s.phase !== 'in-call' && s.phase !== 'calling') return;
+    if (s.sharing) { await this.stopScreen(); return; }
+    const gdm = this.d.getDisplayMedia ?? (() => navigator.mediaDevices.getDisplayMedia({ video: true, audio: false }));
+    const seq = this.seq;
+    let stream: MediaStream;
+    try { stream = await gdm(); } catch (e) {
+      const name = (e as { name?: string })?.name;
+      // Closing the picker is not an error.
+      if (name !== 'NotAllowedError' && name !== 'AbortError') this.set({ notice: 'Screen sharing is not available in this browser.' });
+      return;
+    }
+    if (seq !== this.seq) { stream.getTracks().forEach((t) => t.stop()); return; }
+    const track = stream.getVideoTracks()[0];
+    if (!track) return;
+    track.onended = () => { void this.stopScreen(); }; // the browser's own "Stop sharing" button
+    this.set({ sharing: true, screenStream: stream });
+    await this.sendPicture(track);
+    this.sendMedia();
+  }
+
+  private async stopScreen() {
+    const s = this.state;
+    if (!s.sharing) return;
+    s.screenStream?.getTracks().forEach((t) => { t.onended = null; t.stop(); });
+    this.set({ sharing: false, screenStream: null });
+    await this.sendPicture(this.state.localStream?.getVideoTracks()[0] ?? null);
+    this.sendMedia();
+  }
+
+  private async sendPicture(track: MediaStreamTrack | null) {
+    await Promise.all([...this.peers.values()].map((p) => this.videoSender(p.pc)?.replaceTrack(track).catch(() => undefined)));
+  }
 
   clearMessages() { if (this.state.error || this.state.notice) this.set({ error: null, notice: null }); }
 
@@ -343,7 +395,7 @@ export class CallEngine {
 
   private onMedia(m: ServerEvent) {
     if (this.state.callId !== m.callId) return;
-    this.setParticipant(m.userId, { audio: m.audio !== false, video: m.video === true });
+    this.setParticipant(m.userId, { audio: m.audio !== false, video: m.video === true, screen: m.screen === true });
   }
 
   private onError(m: ServerEvent) {
@@ -359,16 +411,22 @@ export class CallEngine {
     if (seq !== this.seq) return null;
     const make = this.d.createPeer ?? ((c: RTCConfiguration) => new RTCPeerConnection(c));
     const pc = make({ iceServers: servers as RTCIceServer[] });
-    const peer: Peer = { pc, pendingIce: [], remoteSet: false };
+    const peer: Peer = { pc, pendingIce: [], remoteSet: false, remote: null };
     this.peers.set(userId, peer);
     const local = this.state.localStream;
     local?.getTracks().forEach((t) => pc.addTrack(t, local));
+    // A call without a camera still gets a (silent) picture line, so a screen can be shared later without reconnecting.
+    if (!local || local.getVideoTracks().length === 0) pc.addTransceiver?.('video', { direction: 'sendrecv' });
+    const sharing = this.state.screenStream?.getVideoTracks()[0];
+    if (sharing) void this.videoSender(pc)?.replaceTrack(sharing).catch(() => undefined);
     pc.onicecandidate = (e) => {
       if (e.candidate) this.d.socket.send({ type: 'call:signal', callId: this.state.callId, to: userId, data: { candidate: e.candidate.toJSON ? e.candidate.toJSON() : e.candidate } });
     };
     pc.ontrack = (e) => {
-      const stream = e.streams?.[0] ?? (typeof MediaStream !== 'undefined' ? new MediaStream([e.track]) : null);
-      this.setParticipant(userId, { stream });
+      // One stream per person holds their sound and picture, however the tracks arrived.
+      if (!peer.remote) peer.remote = e.streams?.[0] ?? (typeof MediaStream !== 'undefined' ? new MediaStream() : null);
+      if (peer.remote && !peer.remote.getTracks().includes(e.track)) peer.remote.addTrack(e.track);
+      this.setParticipant(userId, { stream: peer.remote });
     };
     pc.onconnectionstatechange = () => {
       const st = pc.connectionState;
@@ -410,6 +468,7 @@ export class CallEngine {
     this.signals.clear();
     for (const id of [...this.peers.keys()]) this.closePeer(id);
     this.state.localStream?.getTracks().forEach((t) => t.stop());
+    this.state.screenStream?.getTracks().forEach((t) => { t.onended = null; t.stop(); });
     this.set(idleState());
   }
 }

@@ -207,12 +207,12 @@ export class CallRegistry {
   }
 
   /** Tells the others the mic or camera was switched off or on. */
-  media(a: { connId: string; callId: string; audio: boolean; video: boolean }): CallResult {
+  media(a: { connId: string; callId: string; audio: boolean; video: boolean; screen?: boolean }): CallResult {
     const call = this.calls.get(a.callId);
     if (!call || this.byConn.get(a.connId) !== call.id) return { ok: false, error: 'not-in-call' };
     const from = [...call.joined.entries()].find(([, c]) => c === a.connId)?.[0];
     if (!from) return { ok: false, error: 'not-in-call' };
-    return { ok: true, effects: [...call.joined.values()].filter((c) => c !== a.connId).map((conn): Effect => ({ to: { conn }, msg: { type: 'call:media', callId: call.id, userId: from, audio: a.audio, video: a.video } })) };
+    return { ok: true, effects: [...call.joined.values()].filter((c) => c !== a.connId).map((conn): Effect => ({ to: { conn }, msg: { type: 'call:media', callId: call.id, userId: from, audio: a.audio, video: a.video, ...(a.screen ? { screen: true } : {}) } })) };
   }
 
   private end(call: Call, status: EndStatus, before: Effect[]): CallResult {

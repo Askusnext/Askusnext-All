@@ -143,6 +143,8 @@
 .call-btn.is-accept { background: #16a34a; } .call-btn.is-audio { background: #2563eb; }
 .call-btn.is-decline { background: #dc2626; } .call-btn.is-decline .anticon { transform: rotate(135deg); }
 .call-btn.is-off { background: #fff; color: #0f172a; }
+.call-btn.is-on { background: #2563eb; }
+.call-tile.is-screen video { object-fit: contain; background: #000; }
 
 .call-screen { position: fixed; inset: 0; z-index: 1900; display: flex; flex-direction: column; background: #0b1220; color: #fff; }
 .call-head { display: flex; flex-direction: column; align-items: center; padding: 14px; }

@@ -256,7 +256,7 @@ export class ChatHub implements OnApplicationBootstrap, OnModuleDestroy {
         return this.apply(this.calls.signal({ connId: c.id, callId: String(msg.callId ?? ''), to: String(msg.to ?? ''), data: msg.data }), c);
       }
       case 'call:media':
-        return this.apply(this.calls.media({ connId: c.id, callId: String(msg.callId ?? ''), audio: msg.audio !== false, video: msg.video === true }), c);
+        return this.apply(this.calls.media({ connId: c.id, callId: String(msg.callId ?? ''), audio: msg.audio !== false, video: msg.video === true, screen: msg.screen === true }), c);
       default:
         return this.close(c, 4400, 'bad message');
     }

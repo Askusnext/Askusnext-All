@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { message } from 'antd';
-import { AudioMutedOutlined, AudioOutlined, PhoneFilled, UserAddOutlined, VideoCameraAddOutlined, VideoCameraOutlined } from '@ant-design/icons';
+import { AudioMutedOutlined, AudioOutlined, PhoneFilled, DesktopOutlined, UserAddOutlined, VideoCameraAddOutlined, VideoCameraOutlined } from '@ant-design/icons';
 import AddToCall from './AddToCall';
 import { useChat } from './ChatProvider';
 import { formatDuration, initials } from './utils';
 
-function Tile({ name, stream, muted, mirror, audioOn, videoOn, link }: {
-  name: string; stream: MediaStream | null; muted?: boolean; mirror?: boolean; audioOn: boolean; videoOn: boolean; link?: 'connecting' | 'connected' | 'failed';
+function Tile({ name, stream, muted, mirror, audioOn, videoOn, link, screen }: {
+  name: string; stream: MediaStream | null; muted?: boolean; mirror?: boolean; audioOn: boolean; videoOn: boolean; screen?: boolean; link?: 'connecting' | 'connected' | 'failed';
 }) {
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
@@ -15,13 +15,13 @@ function Tile({ name, stream, muted, mirror, audioOn, videoOn, link }: {
   }, [stream]);
   const showVideo = Boolean(stream && videoOn && stream.getVideoTracks().length > 0);
   return (
-    <div className={`call-tile${showVideo ? '' : ' no-video'}`}>
+    <div className={`call-tile${showVideo ? '' : ' no-video'}${screen ? ' is-screen' : ''}`}>
       {/* Always rendered, so the sound of an audio-only person still plays. */}
       <video ref={ref} autoPlay playsInline muted={muted} className={mirror ? 'is-mirror' : undefined} />
       {!showVideo && <span className="call-avatar" aria-hidden>{initials(name)}</span>}
       <div className="call-tile-name">
         {!audioOn && <AudioMutedOutlined aria-label="Muted" />}
-        <span>{name}</span>
+        <span>{name}{screen ? ' (screen)' : ''}</span>
         {link === 'connecting' && <em>connecting…</em>}
         {link === 'failed' && <em className="is-bad">connection failed</em>}
       </div>
@@ -37,7 +37,7 @@ function Elapsed({ since }: { since: number | null }) {
 
 /** The incoming-call popup and the call screen. Rendered once, from the app layout, so a call rings on every page. */
 export default function CallOverlay() {
-  const { enabled, call, acceptCall, declineCall, hangup, toggleMic, toggleCamera, clearCallMessages, nameOf } = useChat();
+  const { enabled, call, acceptCall, declineCall, hangup, toggleMic, toggleCamera, toggleScreen, clearCallMessages, nameOf } = useChat();
 
   const [adding, setAdding] = useState(false);
   useEffect(() => { if (call.phase === 'idle') setAdding(false); }, [call.phase]);
@@ -73,6 +73,8 @@ export default function CallOverlay() {
   const tiles = call.participants;
   const count = tiles.length + 1;
   const cols = count <= 1 ? 1 : count <= 4 ? 2 : 3;
+  // Phones' browsers cannot share a screen.
+  const canShare = typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getDisplayMedia === 'function';
   const hasCamera = (call.localStream?.getVideoTracks().length ?? 0) > 0;
   return (
     <div className="call-screen" role="dialog" aria-label="Call">
@@ -81,8 +83,8 @@ export default function CallOverlay() {
         <span>{call.mode === 'audio' ? 'Voice call' : 'Video call'} · <Elapsed since={call.startedAt} /></span>
       </header>
       <div className="call-grid" style={{ ['--cols' as string]: cols }}>
-        {tiles.map((p) => <Tile key={p.userId} name={p.name || nameOf(p.userId)} stream={p.stream} audioOn={p.audio} videoOn={p.video} link={p.link} />)}
-        <Tile name="You" stream={call.localStream} muted mirror audioOn={call.micOn} videoOn={call.cameraOn} />
+        {tiles.map((p) => <Tile key={p.userId} name={p.name || nameOf(p.userId)} stream={p.stream} audioOn={p.audio} videoOn={p.video} screen={p.screen} link={p.link} />)}
+        <Tile name="You" stream={call.screenStream ?? call.localStream} muted mirror={!call.sharing} screen={call.sharing} audioOn={call.micOn} videoOn={call.sharing || call.cameraOn} />
         {call.phase === 'calling' && tiles.length === 0 && <div className="call-waiting">Calling… waiting for someone to join</div>}
       </div>
       <footer className="call-controls">
@@ -92,6 +94,11 @@ export default function CallOverlay() {
         {hasCamera && (
           <button type="button" className={`call-btn${call.cameraOn ? '' : ' is-off'}`} onClick={toggleCamera} aria-pressed={!call.cameraOn} aria-label={call.cameraOn ? 'Turn camera off' : 'Turn camera on'}>
             {call.cameraOn ? <VideoCameraOutlined /> : <VideoCameraAddOutlined />}
+          </button>
+        )}
+        {canShare && (
+          <button type="button" className={`call-btn${call.sharing ? ' is-on' : ''}`} onClick={toggleScreen} aria-pressed={call.sharing} aria-label={call.sharing ? 'Stop sharing screen' : 'Share screen'} title={call.sharing ? 'Stop sharing screen' : 'Share screen'}>
+            <DesktopOutlined />
           </button>
         )}
         {call.callId && tiles.length < 5 && (
