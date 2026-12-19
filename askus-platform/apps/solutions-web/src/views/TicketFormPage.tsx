@@ -650,8 +650,8 @@ export default function TicketFormPage() {
             {isInsurance && (
             <div className="tf-card tone-blue" style={card}>
               <SectionTitle icon="🚗">Previous Insurance Details</SectionTitle>
-              <div className="tf-fields">
-                <Form.Item name="vehicleType" label="Vehicle Type" rules={newRequired} style={{ marginBottom: 11, gridColumn: '1 / -1' }}>
+              <div className="tf-fields tf-fields-3">
+                <Form.Item name="vehicleType" label="Vehicle Type" rules={newRequired} style={{ marginBottom: 11 }}>
                   <Select style={fw} placeholder="Car, Bike, Auto or Commercial vehicle" options={VEHICLE_TYPES}
                     onChange={(vt: string) => {
                       // The usage, fuel and cover lists differ by vehicle type: drop a choice the new list does not have.
@@ -706,26 +706,26 @@ export default function TicketFormPage() {
             {hasCustomer && (
             <div className="tf-card tone-green" style={card}>
               <SectionTitle icon="👤">Customer Details</SectionTitle>
-              <div className="tf-fields">
-                <Form.Item name="ownerName" label={isInsurance ? 'Owner Name' : 'Customer Name'} rules={[{ required:true, message:'Required' }]} style={{ marginBottom: 11 }}>
+              <div className={isInsurance ? 'tf-fields tf-fields-6' : 'tf-fields'}>
+                <Form.Item name="ownerName" label={isInsurance ? 'Owner Name' : 'Customer Name'} rules={[{ required:true, message:'Required' }]} style={{ marginBottom: 11, gridColumn: isInsurance ? 'span 3' : undefined }}>
                   <Input placeholder="Full name" style={inp} />
                 </Form.Item>
-                <Form.Item name="mobile" label="Mobile" rules={[{ required:true, message:'Required' }]} style={{ marginBottom: 11 }}>
+                <Form.Item name="mobile" label="Mobile" rules={[{ required:true, message:'Required' }]} style={{ marginBottom: 11, gridColumn: isInsurance ? 'span 3' : undefined }}>
                   <Input placeholder="+91 98xxxxxxxx" style={inp} />
                 </Form.Item>
-                {isInsurance && (
-                <Form.Item name="ownerType" label="Owner Type" initialValue="Individual" style={{ marginBottom: 11 }}>
-                  <Select style={fw} options={[{ value: 'Individual', label: 'Individual' }, { value: 'Corporate', label: 'Corporate' }]} />
-                </Form.Item>
-                )}
                 <Form.Item name="address" label="Address" style={{ marginBottom: 11, gridColumn: '1 / -1' }}>
                   <Input placeholder="Street, city, PIN" style={inp} />
                 </Form.Item>
+                {isInsurance && (
+                <Form.Item name="ownerType" label="Owner Type" initialValue="Individual" style={{ marginBottom: 11, gridColumn: 'span 2' }}>
+                  <Select style={fw} options={[{ value: 'Individual', label: 'Individual' }, { value: 'Corporate', label: 'Corporate' }]} />
+                </Form.Item>
+                )}
                 {isInsurance && (<>
-                <Form.Item name="city" label="City" style={{ marginBottom: 11 }}>
+                <Form.Item name="city" label="City" style={{ marginBottom: 11, gridColumn: 'span 2' }}>
                   <Input maxLength={60} placeholder="Coimbatore" style={inp} />
                 </Form.Item>
-                <Form.Item name="pincode" label="Pincode" rules={[{ pattern: /^\d{6}$/, message: 'Enter a 6-digit pincode' }]} style={{ marginBottom: 11 }}>
+                <Form.Item name="pincode" label="Pincode" rules={[{ pattern: /^\d{6}$/, message: 'Enter a 6-digit pincode' }]} style={{ marginBottom: 11, gridColumn: 'span 2' }}>
                   <Input maxLength={6} inputMode="numeric" placeholder="641001" style={inp} />
                 </Form.Item>
                 </>)}

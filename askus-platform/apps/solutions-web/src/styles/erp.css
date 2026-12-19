@@ -489,8 +489,12 @@ body.ws-app .action-button.tf-ghost:hover:not(:disabled) { background: #f8faff; 
 /* Work item form: fields beside a summary column on desktop, a single column on phones. */
 .tf-layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; align-items: start; }
 .tf-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; }
+.tf-fields-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+@media (max-width: 900px) { .tf-fields-6 > * { grid-column: span 3 !important; } .tf-fields-6 > [style*="1 / -1"] { grid-column: 1 / -1 !important; } }
+.tf-fields-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .tf-fields-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 900px) { .tf-layout { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 640px) { .tf-fields { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) { .tf-fields, .tf-fields-6 { grid-template-columns: minmax(0, 1fr); } .tf-fields-6 > * { grid-column: 1 / -1 !important; } }
 @media (max-width: 640px) { .action-button.tf-ghost { white-space: nowrap; } }
 
 /* Each section card picks up a tone-* class, so its top strip, icon badge (.workspace-module-icon,

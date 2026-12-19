@@ -83,12 +83,12 @@ const full = { width: '100%' };
 
 // Each card's heading starts with its emoji, which becomes a tone-coloured icon badge; the surrounding
 // card carries the matching tone-* class, so the badge and the card's top accent strip stay in sync.
-const Card = ({ heading, tone, children }: { heading: string; tone: string; children: ReactNode }) => {
+const Card = ({ heading, tone, children, cols = 2 }: { heading: string; tone: string; children: ReactNode; cols?: number }) => {
   const [icon, ...rest] = heading.split(' ');
   return (
     <div className={`tf-card tone-${tone}`} style={card}>
       <div style={title}><span className="workspace-module-icon">{icon}</span>{rest.join(' ')}</div>
-      <div style={grid}>{children}</div>
+      <div style={cols === 2 ? grid : { ...grid, gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>{children}</div>
     </div>
   );
 };
@@ -119,15 +119,7 @@ export default function InsuranceCoverFields({ isEdit, mandatory }: { isEdit: bo
 
   return (
     <>
-      <Card heading="🆕 New Cover Required" tone="teal">
-        {canOpenGrid && (
-          <div style={{ ...wide, display: 'flex', justifyContent: 'flex-end' }}>
-            <Button disabled={!vehicleType} title={vehicleType ? undefined : 'Choose the vehicle type first'}
-              onClick={() => window.open(`/open-grid?vehicle=${encodeURIComponent(vehicleType ?? '')}`, '_blank')}>
-              Open grid
-            </Button>
-          </div>
-        )}
+      <Card heading="🆕 New Cover Required" tone="teal" cols={3}>
         <Form.Item name="newCoverType" label="Cover Type" rules={rules} style={item}><Select options={coversFor(vehicleType)} placeholder="Select cover" /></Form.Item>
         {cover !== 'Third Party' && (
           <Form.Item name="newIdv" label="New IDV (INR)" rules={[...rules, { type: 'number', min: 10000, message: 'IDV must be at least 10,000' }]} style={item}><InputNumber style={full} placeholder="500000" /></Form.Item>
@@ -141,32 +133,43 @@ export default function InsuranceCoverFields({ isEdit, mandatory }: { isEdit: bo
         <Form.Item name="discountPercent" label="Discount (%)" extra="Flexi discount asked from the insurer" style={item}>
           <InputNumber style={full} min={0} max={100} precision={0} placeholder="0" />
         </Form.Item>
-        <Form.Item name="preferredInsurers" label="Preferred Insurers" style={wide}><Select mode="multiple" options={insurerOptions('Other / not sure')} placeholder="Any insurer" /></Form.Item>
+        <div style={{ ...wide, display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+          <Form.Item name="preferredInsurers" label="Preferred Insurers" style={{ ...item, flex: 1, minWidth: 0 }}><Select mode="multiple" options={insurerOptions('Other / not sure')} placeholder="Any insurer" /></Form.Item>
+          {canOpenGrid && (
+            <Button style={{ marginTop: 31 }} disabled={!vehicleType} title={vehicleType ? undefined : 'Choose the vehicle type first'}
+              onClick={() => window.open(`/open-grid?vehicle=${encodeURIComponent(vehicleType ?? '')}`, '_blank')}>
+              Open grid
+            </Button>
+          )}
+        </div>
         {!hasTickLists(vehicleType) && (
           <Form.Item name="addOns" label="Add-ons" style={wide}>
             <Select mode="multiple" options={opts(addOnChoices)} placeholder="Optional" />
           </Form.Item>
         )}
+        {/* Add-ons, accident covers, accessories and plan duration sit side by side, wrapping on narrow screens. */}
+        <div style={{ ...wide, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '0 18px', alignItems: 'start' }}>
         {hasTickLists(vehicleType) && addOnChoices.length > 0 && (
-          <Form.Item name="addOns" label="Add-ons" style={vehicleType === 'Car' ? wide : item}>
+          <Form.Item name="addOns" label="Add-ons" style={item}>
             <Checkbox.Group options={opts(addOnChoices)} style={{ flexDirection: 'column', gap: 8 }} />
           </Form.Item>
         )}
         {accidentChoices.length > 0 && (
-          <Form.Item name="accidentCovers" label="Accident Covers" normalize={onePassengerCover} extra={vehicleType === 'Car' ? 'Owner-Driver PA is a mandatory cover as per IRDAI guidelines.' : undefined} style={vehicleType === 'Car' ? wide : item}>
+          <Form.Item name="accidentCovers" label="Accident Covers" normalize={onePassengerCover} extra={vehicleType === 'Car' ? 'Owner-Driver PA is a mandatory cover as per IRDAI guidelines.' : undefined} style={item}>
             <Checkbox.Group options={opts(accidentChoices)} style={{ flexDirection: 'column', gap: 8 }} />
           </Form.Item>
         )}
         {accessoryChoices.length > 0 && (
-          <Form.Item name="accessoryCovers" label="Accessories Cover" style={wide}>
+          <Form.Item name="accessoryCovers" label="Accessories Cover" style={item}>
             <Checkbox.Group options={opts(accessoryChoices)} style={{ flexDirection: 'column', gap: 8 }} />
           </Form.Item>
         )}
         {(isBike || vehicleType === 'Car') && (
-          <Form.Item name="planDurationYears" label="Plan Duration" initialValue={1} style={wide}>
-            <Radio.Group options={[1, 2, 3].map((y) => ({ value: y, label: `${y} Year` }))} />
+          <Form.Item name="planDurationYears" label="Plan Duration" initialValue={1} style={item}>
+            <Radio.Group style={{ display: 'flex', flexDirection: 'column', gap: 8 }} options={[1, 2, 3].map((y) => ({ value: y, label: `${y} Year` }))} />
           </Form.Item>
         )}
+        </div>
       </Card>
 
       {!isCompany && (
@@ -193,10 +196,7 @@ export default function InsuranceCoverFields({ isEdit, mandatory }: { isEdit: bo
         <>
           <Card heading="📎 Documents" tone="red">
             <FileField name="docInsurance" label="Previous Insurance Copy" style={item} />
-            <div style={item}>
-              <FileField name="docRC" label="RC" min={1} max={2} style={{ marginBottom: 6 }} />
-              <RcManualToggle />
-            </div>
+            <FileField name="docRC" label="RC" min={1} max={2} style={item} aside={<RcManualToggle />} />
             <FileField name="docAadhaar" label="Aadhaar" max={2} style={item} />
             <FileField name="docPAN" label="PAN" style={item} />
             <RcMatchCheck />

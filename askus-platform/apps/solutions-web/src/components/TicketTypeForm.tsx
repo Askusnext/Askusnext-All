@@ -61,9 +61,13 @@ function InsuranceFields({ withPremium = false }: { withPremium?: boolean }) {
   return (
     <div className="tf-card tone-purple" style={card}>
       <div style={cardTitle}><span className="workspace-module-icon">🛡️</span>Previous Insurance Details</div>
-      <Form.Item name="dummyValues" label="Are these dummy values?" extra="Choose Yes if the details below are placeholders, not the customer's real policy." style={{ marginBottom: 11 }}>
-        <Radio.Group optionType="button" buttonStyle="solid" options={[{ value: 'Yes', label: 'Yes' }, { value: 'No', label: 'No' }]} />
-      </Form.Item>
+      <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px 14px', marginBottom: 14 }}>
+        <span style={{ fontWeight: 600 }}>Are these dummy values?</span>
+        <Form.Item name="dummyValues" noStyle>
+          <Radio.Group optionType="button" buttonStyle="solid" options={[{ value: 'Yes', label: 'Yes' }, { value: 'No', label: 'No' }]} />
+        </Form.Item>
+        <span style={{ color: '#64748b', fontSize: 13 }}>Choose Yes if the details below are placeholders, not the customer's real policy.</span>
+      </div>
       <div style={grid2}>
         <Form.Item name="insurer" label="Insurer" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 11 }}>
           <Select showSearch placeholder="Select insurer" style={fullWidth} options={insurerOptions('Other')} />
