@@ -32,8 +32,8 @@ interface PayActionShape { href?: string; newTab?: boolean; onClick?: () => void
 function Breakdown({ r, pay, label, paying }: { r: QuoteRow; pay?: PayActionShape | null; label?: (a: PayActionShape) => string; paying?: boolean }) {
   const p = quotePremium(r);
   if (!p) return <div className="ql-note">OD and TP are not entered for this quote yet.</div>;
-  // A Third Party policy has no own-damage cover, so that table is left out.
-  const thirdPartyOnly = /third\s*party/i.test(r.policyType ?? '');
+  // A Third Party policy has no own-damage cover, so that table is left out: by the cover chosen, or when no OD amount was entered at all.
+  const thirdPartyOnly = /third\s*party/i.test(r.policyType ?? '') || (!r.odPremium && !splitAddons(r, 'OD').addons.length);
   const odGst = Math.round(((r.odPremium ?? 0) * QUOTE_GST_PERCENT) / 100);
   const gst = { OD: odGst, TP: p.gst - odGst }; // the two sides add up to exactly the GST on the whole premium
   const side = (title: string, key: 'OD' | 'TP') => {

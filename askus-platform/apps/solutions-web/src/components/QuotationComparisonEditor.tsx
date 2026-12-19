@@ -1,9 +1,8 @@
 import { useState } from 'react';
 import { AutoComplete, Button, Input, InputNumber, Select, Tooltip, message } from 'antd';
-import { DeleteOutlined, FilePdfOutlined, PlusOutlined, SaveOutlined } from '@ant-design/icons';
+import { DeleteOutlined, PlusOutlined, SaveOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { api } from '../api/mockApi';
-import { openWorkItemFile } from '../api/workItemFiles';
 import { COVERS } from './InsuranceCoverFields';
 import { insurerOptions } from '../lib/insurers';
 import { addonProblem, BOOKED_VIA_OPTIONS, calcQuote, isAutoQuote, isPaymentLink, marginProblem } from '../lib/quotes';
@@ -62,9 +61,6 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
       rows: rows.length ? rows : Array.from({ length: STARTING_ROWS }, emptyRow),
     };
   });
-  const [savedDocId, setSavedDocId] = useState<string | null>(
-    ticket.documents.find((d) => d.type === 'QuotationComparison')?.id ?? null,
-  );
   const [loading, setLoading] = useState(false);
   const save = async (...args: Parameters<typeof api.saveQuotationComparison>) => {
     setLoading(true);
@@ -88,7 +84,9 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
   const companies = new Set(filled.map(companyKey)).size;
   const duplicate = companies < filled.length;
 
+  const [showMissing, setShowMissing] = useState(false);
   const handleSave = async () => {
+    if (!data.ccGvw?.trim()) { setShowMissing(true); message.error('Enter the SC/CC/GVW.'); return; }
     if (duplicate) { message.error('Each row must be a different insurance company.'); return; }
     if (companies < 1) { message.error('Add at least one insurance company.'); return; }
     if (marginIssue) { message.error(`${marginIssue.r.insurer}: ${marginIssue.problem}.`); return; }
@@ -106,7 +104,6 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
       return;
     }
     message.success(`${filled.length} quotations saved`);
-    setSavedDocId(r.documentId);
     onSaved();
   };
 
@@ -121,10 +118,7 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
         </span>
         <div style={{ flex: 1 }} />
         <label style={{ fontSize: 14 }}>Date <Input size="small" style={{ width: 110 }} value={data.quoteDate} onChange={(e) => setData({ ...data, quoteDate: e.target.value })} /></label>
-        <label style={{ fontSize: 14 }}>SC/CC/GVW <Input size="small" style={{ width: 100 }} value={data.ccGvw} onChange={(e) => setData({ ...data, ccGvw: e.target.value })} /></label>
-        {savedDocId && (
-          <Button icon={<FilePdfOutlined />} onClick={() => openWorkItemFile(ticket.id, savedDocId)}>View PDF</Button>
-        )}
+        <label style={{ fontSize: 14 }}><span style={{ color: '#dc2626' }}>* </span>SC/CC/GVW <Input size="small" style={{ width: 100 }} status={showMissing && !data.ccGvw?.trim() ? 'error' : undefined} value={data.ccGvw} onChange={(e) => setData({ ...data, ccGvw: e.target.value })} /></label>
         <Button type="primary" icon={<SaveOutlined />} loading={loading} onClick={handleSave}>Save quotations</Button>
       </div>
 

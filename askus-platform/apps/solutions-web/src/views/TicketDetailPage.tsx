@@ -364,7 +364,7 @@ export default function TicketDetailPage() {
     key: 'cover', label: 'New Policy Details',
     children: (
       <div>
-        <SectionTitle>🆕 New Cover Required</SectionTitle>
+        <SectionTitle>🆕 New Cover Required (Details collected from customer)</SectionTitle>
         {isInsurance && ['Resolved', 'Closed'].includes(ticket.status) && (
           <Button size="small" style={{ marginBottom: 12 }} onClick={() => void handleExpiry()}>Update policy expiry</Button>
         )}
@@ -436,7 +436,7 @@ export default function TicketDetailPage() {
 
   // General and Daily Activity work is never paid for, so there is nothing for a Payment tab to track.
   const noPayment = ticket.ticketType === 'General' || ticket.ticketType === 'DailyActivity';
-  const tabs = loanTabs ? [...loanTabs, ...viewTabs.filter((t) => t.key !== 'vehicle' && t.key !== 'insurance')] : isInsurance ? [viewTabs[0], { ...viewTabs[1], children: (<div>{viewTabs[1].children}<div style={{ marginTop: 24 }}><SectionTitle>📝 Customer Requested Details</SectionTitle>{coverTab.children}</div></div>) }, premiumIntimationTab, premiumIntimationCustomerTab, ...viewTabs.slice(2, -1), newPolicyTab, ...viewTabs.slice(-1)] : [detailsTab, ...viewTabs.filter((t) => t.key !== 'vehicle' && t.key !== 'insurance' && !(noPayment && t.key === 'payment'))];
+  const tabs = loanTabs ? [...loanTabs, ...viewTabs.filter((t) => t.key !== 'vehicle' && t.key !== 'insurance')] : isInsurance ? [viewTabs[0], { ...viewTabs[1], children: (<div>{viewTabs[1].children}<div style={{ marginTop: 24 }}>{coverTab.children}</div></div>) }, premiumIntimationTab, premiumIntimationCustomerTab, ...viewTabs.slice(2, -1), newPolicyTab, ...viewTabs.slice(-1)] : [detailsTab, ...viewTabs.filter((t) => t.key !== 'vehicle' && t.key !== 'insurance' && !(noPayment && t.key === 'payment'))];
 
   /* ═══════════════════════════════════════════════════════════════════ */
   return (

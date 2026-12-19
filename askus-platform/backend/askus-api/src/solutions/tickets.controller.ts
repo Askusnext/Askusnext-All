@@ -159,7 +159,7 @@ class QuoteRowDto {
 
 class QuotationComparisonDto {
   @IsOptional() @IsString() @MaxLength(20) quoteDate?: string;
-  @IsOptional() @IsString() @MaxLength(30) ccGvw?: string;
+  @IsString() @IsNotEmpty({ message: 'Enter the SC/CC/GVW.' }) @MaxLength(30) ccGvw: string;
 
   @IsArray()
   @ArrayMinSize(1, { message: 'Add at least one insurance company.' })
