@@ -104,6 +104,19 @@ export default function InsuranceCoverFields({ isEdit, mandatory }: { isEdit: bo
   const isBike = vehicleType === 'Bike';
   // The grids are staff only: an Askus Partner (Agent) never gets the button.
   const canOpenGrid = canUseDocuments(useAppSelector((s) => s.auth.user?.role));
+  // The grid is matched to this vehicle, so it opens only once every vehicle detail is in (Variant is optional).
+  const vehicle = (Form.useWatch([], form) ?? {}) as Record<string, unknown>;
+  const vehicleComplete = ['vehicleType', 'vehicleUsage', 'registrationDate', 'manufactureMonth', 'vehicleRegNo', 'make', 'model', 'fuelType', 'colour', 'chassisNo', 'engineNo']
+    .every((k) => String(vehicle[k] ?? '').trim());
+  const openGrid = () => {
+    const q = new URLSearchParams({ vehicle: vehicleType ?? '' });
+    const reg = dayjs(vehicle.registrationDate as Dayjs | undefined);
+    if (reg.isValid()) q.set('reg', reg.format('YYYY-MM-DD'));
+    if (vehicle.fuelType) q.set('fuel', String(vehicle.fuelType));
+    if (vehicle.vehicleUsage) q.set('usage', String(vehicle.vehicleUsage));
+    if (cover) q.set('cover', cover);
+    window.open(`/open-grid?${q.toString()}`, '_blank');
+  };
   const addOnChoices = addOnsFor(vehicleType, cover);
   const accidentChoices = accidentCoversFor(vehicleType);
   const accessoryChoices = accessoryCoversFor(vehicleType, cover);
@@ -136,8 +149,8 @@ export default function InsuranceCoverFields({ isEdit, mandatory }: { isEdit: bo
         <div style={{ ...wide, display: 'flex', alignItems: 'flex-start', gap: 12 }}>
           <Form.Item name="preferredInsurers" label="Preferred Insurers" style={{ ...item, flex: 1, minWidth: 0 }}><Select mode="multiple" options={insurerOptions('Other / not sure')} placeholder="Any insurer" /></Form.Item>
           {canOpenGrid && (
-            <Button style={{ marginTop: 31 }} disabled={!vehicleType} title={vehicleType ? undefined : 'Choose the vehicle type first'}
-              onClick={() => window.open(`/open-grid?vehicle=${encodeURIComponent(vehicleType ?? '')}`, '_blank')}>
+            <Button style={{ marginTop: 31 }} disabled={!vehicleComplete} title={vehicleComplete ? undefined : 'Fill in all the vehicle details first'}
+              onClick={openGrid}>
               Open grid
             </Button>
           )}

@@ -59,7 +59,7 @@ const COMPANIES: Company[] = [
   { id: 'tn-car', name: 'HDFC Ergo', valid: '', grids: GRIDS },
 ];
 
-export function SectionTable({ section }: { section: GridSection }) {
+export function SectionTable({ section, isMatch, onlyMatching }: { section: GridSection; isMatch?: (r: GridSection['rows'][number]) => boolean; onlyMatching?: boolean }) {
   let last = '';
   return (
     <div style={{ overflowX: 'auto', background: '#fff', border: '1px solid #e5e7eb' }}>
@@ -68,13 +68,14 @@ export function SectionTable({ section }: { section: GridSection }) {
           <tr><th style={th}>Case</th><th style={th}>Commission</th><th style={th}>Details</th></tr>
         </thead>
         <tbody>
-          {section.rows.map((r, i) => {
+          {section.rows.filter((r) => !onlyMatching || !isMatch || isMatch(r)).map((r, i) => {
+            const hit = !!isMatch?.(r);
             const head = r.group !== last ? <tr key={'g' + i}><td colSpan={3} style={{ ...td, background: '#f1f5f9', fontWeight: 700, fontSize: 13, textTransform: 'uppercase', color: '#475569' }}>{r.group}</td></tr> : null;
             last = r.group;
             return [
               head,
-              <tr key={i}>
-                <td style={{ ...td, fontWeight: 600 }}>{r.label}</td>
+              <tr key={i} style={hit ? { background: '#dcfce7', outline: '2px solid #16a34a', outlineOffset: -2 } : undefined}>
+                <td style={{ ...td, fontWeight: 600 }}>{hit && <span style={{ color: '#15803d', marginRight: 6 }}>✓</span>}{r.label}</td>
                 <td style={{ ...td, fontWeight: 700 }}>{r.rate ?? <span style={{ color: '#94a3b8', fontWeight: 400 }}>Not listed</span>}</td>
                 <td style={{ ...td, color: '#475569', fontSize: 14 }}>{r.detail}</td>
               </tr>,

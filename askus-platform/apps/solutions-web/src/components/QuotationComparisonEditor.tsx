@@ -8,7 +8,6 @@ import { COVERS } from './InsuranceCoverFields';
 import { insurerOptions } from '../lib/insurers';
 import { addonProblem, BOOKED_VIA_OPTIONS, calcQuote, isAutoQuote, isPaymentLink, marginProblem } from '../lib/quotes';
 import QuoteAddons from './QuoteAddons';
-import AskusCommissionSlab from './AskusCommissionSlab';
 import { useAppSelector } from '../store';
 import type { QuoteRow, QuotationComparisonData, Ticket } from '../types';
 
@@ -129,7 +128,6 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
         <Button type="primary" icon={<SaveOutlined />} loading={loading} onClick={handleSave}>Save quotations</Button>
       </div>
 
-      {superAdmin && <AskusCommissionSlab rows={data.rows} />}
 
       <div style={{ overflowX: 'auto', border: '1px solid #e5e7eb', borderRadius: 8 }}>
         <table style={{ borderCollapse: 'collapse', tableLayout: 'fixed', width: '100%', minWidth: COLUMNS.reduce((s, c) => s + c.width, 374) }}>

@@ -649,7 +649,7 @@ export default function TicketFormPage() {
             {/* Vehicle details */}
             {isInsurance && (
             <div className="tf-card tone-blue" style={card}>
-              <SectionTitle icon="🚗">Previous Insurance Details</SectionTitle>
+              <SectionTitle icon="🚗">Vehicle Details</SectionTitle>
               <div className="tf-fields tf-fields-3">
                 <Form.Item name="vehicleType" label="Vehicle Type" rules={newRequired} style={{ marginBottom: 11 }}>
                   <Select style={fw} placeholder="Car, Bike, Auto or Commercial vehicle" options={VEHICLE_TYPES}

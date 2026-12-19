@@ -1,7 +1,9 @@
-import { Collapse, Radio, Typography } from 'antd';
+import { Alert, Collapse, Radio, Switch, Typography } from 'antd';
+import { useState } from 'react';
+import dayjs from 'dayjs';
 import { useSearchParams } from 'react-router-dom';
 import { GENERAL_INSURERS } from '../lib/insurers';
-import { NATIONAL_GRID, ORIENTAL_GRID, type GridSection } from '../lib/commissionGrids';
+import { NATIONAL_GRID, ORIENTAL_GRID, type GridRow, type GridSection } from '../lib/commissionGrids';
 import { GRIDS, PartnerGrid, SectionTable } from './GridDetailsPage';
 import { VEHICLE_TYPES } from '../components/InsuranceCoverFields';
 
@@ -28,6 +30,30 @@ function sectionsFor(insurer: string, vehicle: string): GridSection[] {
     .map((s) => (want.groupStartsWith ? { ...s, rows: s.rows.filter((r) => r.group.startsWith(want.groupStartsWith!)) } : s))
     .filter((s) => s.rows.length > 0);
 }
+/** Which row group a chosen cover belongs to. Covers with no matching group leave the group open. */
+function groupWord(cover: string): string | undefined {
+  if (cover === 'Third Party') return 'liability';
+  if (cover === 'Standalone OD') return 'standalone';
+  if (cover === 'Bundled') return 'bundled';
+  if (cover) return 'package'; // Comprehensive, Zero Depreciation
+  return undefined;
+}
+
+/** Does this grid row fit a vehicle of this age (years) and cover? Rows with no age band are never marked. */
+function rowMatches(r: GridRow, age: number, cover: string): boolean {
+  const g = groupWord(cover);
+  if (g && !r.group.toLowerCase().includes(g)) return false;
+  const label = r.label.toLowerCase();
+  let m = label.match(/(\d+)\s*to\s*(\d+)\s*yrs/);
+  if (m) return age > +m[1] && age <= +m[2];
+  m = label.match(/up to\s*(\d+)\s*yrs/);
+  if (m) return age <= +m[1];
+  m = label.match(/above\s*(\d+)\s*yrs/);
+  if (m) return age > +m[1];
+  if (label.startsWith('new ') && label.includes('bundled')) return age < 1 && (!g || g === 'bundled' || g === 'package');
+  return false;
+}
+
 const hasPartnerGrid = (insurer: string, vehicle: string) => Boolean(PARTNER_GRIDS[insurer]?.vehicles.includes(vehicle));
 
 /**
@@ -38,6 +64,12 @@ export default function OpenGridPage() {
   const [params, setParams] = useSearchParams();
   const asked = params.get('vehicle') ?? '';
   const vehicle = VEHICLE_GRIDS[asked] ? asked : 'Car';
+  // Opened from the insurance form: the vehicle's age and cover pick the rows to mark in every insurer's grid.
+  const reg = dayjs(params.get('reg') ?? '');
+  const age = reg.isValid() ? dayjs().diff(reg, 'year', true) : undefined;
+  const cover = params.get('cover') ?? '';
+  const isMatch = age === undefined ? undefined : (r: GridRow) => rowMatches(r, age, cover);
+  const [onlyMatching, setOnlyMatching] = useState(false);
 
   const rows = GENERAL_INSURERS.map((name) => ({
     name,
@@ -61,9 +93,18 @@ export default function OpenGridPage() {
         {' '}{withGrid.length} of {rows.length} insurers have a grid uploaded.
       </p>
 
+      {age !== undefined && (
+        <Alert
+          type="success" showIcon style={{ marginBottom: 12, maxWidth: 900 }}
+          message={<>Rows matching this vehicle are marked ✓ in green: <strong>{age < 1 ? 'under 1 year' : `${age.toFixed(1)} years`} old</strong>
+            {cover ? <> · <strong>{cover}</strong></> : ' · any cover'}
+            {params.get('fuel') ? <> · {params.get('fuel')}</> : null}{params.get('usage') ? <> · {params.get('usage')}</> : null}</>}
+          description={<span>Show only the matching rows <Switch size="small" checked={onlyMatching} onChange={setOnlyMatching} style={{ marginLeft: 6 }} /></span>}
+        />
+      )}
       <Collapse
         key={vehicle}
-        defaultActiveKey={withGrid.slice(0, 1).map((r) => r.name)}
+        defaultActiveKey={(isMatch ? withGrid : withGrid.slice(0, 1)).map((r) => r.name)}
         items={withGrid.map((r) => ({
           key: r.name,
           label: <strong>{r.name}</strong>,
@@ -72,7 +113,7 @@ export default function OpenGridPage() {
               {r.sections.map((s) => (
                 <div key={s.id} style={{ marginBottom: 16 }}>
                   {r.sections.length > 1 && <Typography.Title level={5}>{s.title}</Typography.Title>}
-                  <SectionTable section={s} />
+                  <SectionTable section={s} isMatch={isMatch} onlyMatching={onlyMatching} />
                 </div>
               ))}
               {r.partner && GRIDS.map((g) => <PartnerGrid key={g.title} g={g} />)}
