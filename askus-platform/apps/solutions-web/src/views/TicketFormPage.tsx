@@ -120,6 +120,7 @@ export default function TicketFormPage() {
         const [makePart, ...modelParts] = (t.vehicleName ?? '').split(' ');
         const baseValues: Record<string, any> = {
           lastInsuranceAmount: t.policy?.lastInsuranceAmount,
+          dummyValues:     t.policy?.dummyValues === true ? 'Yes' : t.policy?.dummyValues === false ? 'No' : undefined,
           vehicleRegNo:    t.vehicleRegNo,
           make:            makePart ?? '',
           model:           modelParts.join(' '),
@@ -284,6 +285,7 @@ export default function TicketFormPage() {
         totalPremium: Math.round(netPremium),
         ncbPercent: vals.ncb as number ?? 0,
         lastInsuranceAmount: (vals.lastInsuranceAmount as number | null) ?? undefined,
+        dummyValues: vals.dummyValues === 'Yes' ? true : vals.dummyValues === 'No' ? false : undefined,
         startDate: (vals.startDate as Dayjs)?.format('YYYY-MM-DD') ?? defaultStart,
         expiryDate: (vals.expiryDate as Dayjs)?.format('YYYY-MM-DD') ?? defaultExpiry,
         insuranceStatus: (vals.insuranceStatus as Ticket['policy']['insuranceStatus']) ?? 'Active',

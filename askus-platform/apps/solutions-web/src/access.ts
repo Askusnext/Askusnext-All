@@ -6,6 +6,7 @@ type Session = { role?: UserRole; permissions?: string[] } | null | undefined;
 export const roleLabel = (role?: string | null) => (role === 'SuperAdmin' ? 'Super Admin' : role === 'Agent' ? 'Askus Partner' : role ?? '');
 
 export const isAdminRole = (role?: UserRole) => role === 'SuperAdmin' || role === 'Admin';
+export const isSuperAdminRole = (role?: UserRole | string) => role === 'SuperAdmin';
 
 // Super Admin and Admin are never restricted; Employees/Agents need the permission granted.
 export const hasPermission = (user: Session, permission?: Permission) =>
@@ -17,7 +18,7 @@ export const canUseDocuments = (role?: UserRole | string) => role === 'SuperAdmi
 /** Team chat and calls: the same people as the Documents library (never Agents / business partners or customers). */
 export const canUseChat = canUseDocuments;
 
-export const NAV_ITEMS: { to: string; label: string; permission?: Permission; adminOnly?: boolean; staffOnly?: boolean }[] = [
+export const NAV_ITEMS: { to: string; label: string; permission?: Permission; adminOnly?: boolean; staffOnly?: boolean; superAdminOnly?: boolean }[] = [
   { to: '/dashboard', label: 'Dashboard', permission: 'reports' },
   { to: '/board', label: 'Board', permission: 'tickets' },
   { to: '/tickets', label: 'Work Items', permission: 'tickets' },
@@ -39,12 +40,14 @@ export const NAV_ITEMS: { to: string; label: string; permission?: Permission; ad
   { to: '/petty-cash', label: 'Petty Cash', staffOnly: true },
   { to: '/product-orders', label: 'Product Orders', adminOnly: true },
   { to: '/users', label: 'User Management', adminOnly: true },
+  // What Askus keeps out of each commission: the Super Admin's alone.
+  { to: '/commission-slab', label: 'Commission Slab Rate', superAdminOnly: true },
 ];
 
 export const isFieldStaff = (role?: UserRole) => role === 'Employee' || role === 'Agent';
 
 export const canOpen = (user: Session, item: (typeof NAV_ITEMS)[number]) =>
-  item.staffOnly ? canUseDocuments(user?.role) : item.adminOnly ? isAdminRole(user?.role) : hasPermission(user, item.permission);
+  item.superAdminOnly ? isSuperAdminRole(user?.role) : item.staffOnly ? canUseDocuments(user?.role) : item.adminOnly ? isAdminRole(user?.role) : hasPermission(user, item.permission);
 
 // First page the user is allowed to see; null when nothing has been granted yet.
 export const homePath = (user: Session) => NAV_ITEMS.find((i) => canOpen(user, i))?.to ?? null;

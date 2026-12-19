@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { Modal } from 'antd';
 import {
 	AppstoreOutlined, BankOutlined, BarChartOutlined, CalendarOutlined, CheckSquareOutlined, ClockCircleOutlined, CloseOutlined, DownOutlined, FieldTimeOutlined, FolderOpenOutlined, FunnelPlotOutlined, HistoryOutlined, LayoutOutlined,
-	LogoutOutlined, MenuOutlined, MessageOutlined, ProfileOutlined, RightOutlined, SafetyOutlined, SyncOutlined, TeamOutlined, UserOutlined, WalletOutlined,
+	LogoutOutlined, MenuOutlined, MessageOutlined, PercentageOutlined, ProfileOutlined, RightOutlined, SafetyOutlined, SyncOutlined, TeamOutlined, UserOutlined, WalletOutlined,
 	AppstoreAddOutlined,
 } from '@ant-design/icons';
 import { logout, useAppDispatch, useAppSelector } from '../store';
@@ -42,6 +42,7 @@ const NAV_ICONS: Record<string, ReactNode> = {
 	'/petty-cash': <WalletOutlined />,
 	'/product-orders': <WalletOutlined />,
 	'/users': <UserOutlined />,
+	'/commission-slab': <PercentageOutlined />,
 };
 
 const MODULE_KEY = 'askus_erp_module';

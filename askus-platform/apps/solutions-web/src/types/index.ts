@@ -84,6 +84,8 @@ export interface Vehicle {
 
 export interface InsurancePolicy {
   lastInsuranceAmount?: number;
+  /** The previous insurance details entered are placeholders, not the customer's real policy. */
+  dummyValues?: boolean;
   id: string;
   insurer: string;
   policyNumber?: string;

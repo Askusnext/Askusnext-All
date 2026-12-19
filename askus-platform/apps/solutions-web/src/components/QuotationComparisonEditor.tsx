@@ -8,6 +8,8 @@ import { COVERS } from './InsuranceCoverFields';
 import { insurerOptions } from '../lib/insurers';
 import { addonProblem, BOOKED_VIA_OPTIONS, calcQuote, isAutoQuote, isPaymentLink, marginProblem } from '../lib/quotes';
 import QuoteAddons from './QuoteAddons';
+import AskusCommissionSlab from './AskusCommissionSlab';
+import { useAppSelector } from '../store';
 import type { QuoteRow, QuotationComparisonData, Ticket } from '../types';
 
 /** Blank rows a new comparison starts with, for convenience; any number of insurers (one or more) can be saved. */
@@ -20,7 +22,7 @@ type NumKey = 'idv' | 'basicOd' | 'odPremium' | 'odDiscount' | 'tpPremium' | 'po
 type TextKey = 'insurer' | 'gridPoints' | 'partner' | 'policyType';
 
 /** `auto` columns are worked out from the others (see calcQuote) and are not typed in. */
-const COLUMNS: { title: string; key: NumKey | TextKey; num?: boolean; pct?: boolean; auto?: boolean; width: number; placeholder?: string }[] = [
+const ALL_COLUMNS: { title: string; key: NumKey | TextKey; num?: boolean; pct?: boolean; auto?: boolean; width: number; placeholder?: string }[] = [
   { title: 'Insurer', key: 'insurer', width: 230, placeholder: 'Select insurer' },
   { title: 'Grid Points', key: 'gridPoints', width: 90 },
   { title: 'Booked Via', key: 'partner', width: 120 },
@@ -39,6 +41,8 @@ const COLUMNS: { title: string; key: NumKey | TextKey; num?: boolean; pct?: bool
   { title: 'Customer Discount (₹)', key: 'offer', num: true, auto: true, width: 120 },
   { title: 'Customer Pays (₹)', key: 'payable', num: true, auto: true, width: 115 },
 ];
+/** Our own margin is the Super Admin's to see; everyone else gets the table without that column. */
+const columnsFor = (superAdmin: boolean) => (superAdmin ? ALL_COLUMNS : ALL_COLUMNS.filter((c) => c.key !== 'margin'));
 const inr = (n?: number) => (n == null ? '—' : `₹${Math.round(n).toLocaleString('en-IN')}`);
 
 /**
@@ -46,6 +50,8 @@ const inr = (n?: number) => (n == null ? '—' : `₹${Math.round(n).toLocaleStr
  * commission, our margin and the discount passed on to the customer. For staff only; it is never sent to the customer.
  */
 export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket: Ticket; onSaved: () => void }) {
+  const superAdmin = useAppSelector((s) => s.auth.user?.role) === 'SuperAdmin';
+  const COLUMNS = columnsFor(superAdmin);
   const saved = ticket.quotationComparison;
   // New rows start with the cover the customer asked for on New Policy Details.
   const emptyRow = (): QuoteRow => ({ insurer: '', policyType: ticket.insuranceDetails?.newCoverType || undefined });
@@ -122,6 +128,8 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
         )}
         <Button type="primary" icon={<SaveOutlined />} loading={loading} onClick={handleSave}>Save quotations</Button>
       </div>
+
+      {superAdmin && <AskusCommissionSlab rows={data.rows} />}
 
       <div style={{ overflowX: 'auto', border: '1px solid #e5e7eb', borderRadius: 8 }}>
         <table style={{ borderCollapse: 'collapse', tableLayout: 'fixed', width: '100%', minWidth: COLUMNS.reduce((s, c) => s + c.width, 374) }}>

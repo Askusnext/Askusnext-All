@@ -220,6 +220,7 @@ export default function TicketDetailPage() {
           <VRow label="IDV" value={ticket.policy.idv ? `₹${ticket.policy.idv.toLocaleString('en-IN')}` : undefined} />
           <VRow label="NCB %" value={`${ticket.policy.ncbPercent}%`} />
           <VRow label="Previous Insurance Amount" value={ticket.policy.lastInsuranceAmount ? `₹${ticket.policy.lastInsuranceAmount.toLocaleString('en-IN')}` : undefined} />
+          <VRow label="Dummy Values" value={ticket.policy.dummyValues === undefined ? undefined : ticket.policy.dummyValues ? 'Yes' : 'No'} />
           <VRow label="Start Date" value={new Date(ticket.policy.startDate).toLocaleDateString('en-IN')} />
           <VRow label="Expiry Date" value={
             <span style={{ color: expiryDays <= 0 ? '#cf1322' : expiryDays <= 30 ? '#d46b08' : undefined, fontWeight: expiryDays <= 30 ? 600 : 400 }}>

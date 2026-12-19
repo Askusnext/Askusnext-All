@@ -35,6 +35,7 @@ import TimesheetPage from './views/TimesheetPage';
 import TrackedHoursPage from './views/TrackedHoursPage';
 import AttendancePage from './views/AttendancePage';
 import UserManagementPage from './views/UserManagementPage';
+import CommissionSlabPage from './views/CommissionSlabPage';
 import PresencePage from './views/PresencePage';
 import LoansPage from './views/LoansPage';
 import InsuranceRequestsPage from './views/InsuranceRequestsPage';
@@ -51,7 +52,7 @@ import ProductOrdersPage from './views/ProductOrdersPage';
 import PublicQuotationPage from './views/PublicQuotationPage';
 import { erpRoutes } from './erp/routes';
 import type { Permission } from './types';
-import { canUseDocuments, hasPermission, homePath, isAdminRole } from './access';
+import { canUseDocuments, hasPermission, homePath, isAdminRole, isSuperAdminRole } from './access';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const token = localStorage.getItem('tms_token');
@@ -64,9 +65,9 @@ function storedUser() {
 }
 
 // Admin-only routes use adminOnly; everything else is gated by the permission an Admin granted.
-function RoleRoute({ permission, adminOnly, staffOnly, children }: { permission?: Permission; adminOnly?: boolean; staffOnly?: boolean; children: React.ReactNode }) {
+function RoleRoute({ permission, adminOnly, staffOnly, superAdminOnly, children }: { permission?: Permission; adminOnly?: boolean; staffOnly?: boolean; superAdminOnly?: boolean; children: React.ReactNode }) {
   const user = storedUser();
-  const allowed = staffOnly ? canUseDocuments(user?.role) : adminOnly ? isAdminRole(user?.role) : hasPermission(user, permission);
+  const allowed = superAdminOnly ? isSuperAdminRole(user?.role) : staffOnly ? canUseDocuments(user?.role) : adminOnly ? isAdminRole(user?.role) : hasPermission(user, permission);
   if (!allowed) {
     const home = homePath(user);
     return home ? <Navigate to={home} replace /> : <NoAccess />;
@@ -306,6 +307,11 @@ export default function App() {
                 </RoleRoute></ProtectedRoute>
               } />
               <Route path="product-orders" element={<RoleRoute adminOnly><ProductOrdersPage /></RoleRoute>} />
+              <Route path="commission-slab" element={
+                <ProtectedRoute><RoleRoute superAdminOnly>
+                  <CommissionSlabPage />
+                </RoleRoute></ProtectedRoute>
+              } />
               <Route path="users" element={
                 <ProtectedRoute><RoleRoute adminOnly>
                   <UserManagementPage />
