@@ -22,6 +22,8 @@ const money = { to: (v?: number | null) => v, from: (v: string | null) => (v ===
 @Entity({ schema: SCHEMA, name: 'insurance_details' })
 @Check('CHK_insurance_details_vehicle_type', `"vehicle_type" IN (${list(VEHICLE_TYPES)})`)
 @Check('CHK_insurance_details_duration', `"plan_duration_years" BETWEEN 1 AND 3`)
+@Check('CHK_insurance_details_deductible', `"voluntary_deductible" IN (0, 500, 750, 1000, 1500, 2000, 2500, 3000)`)
+@Check('CHK_insurance_details_discount', `"discount_percent" BETWEEN 0 AND 100`)
 @Check('CHK_insurance_details_year', `"vehicle_year" BETWEEN 1950 AND 2100`)
 @Check('CHK_insurance_details_fuel_v2', `"fuel_type" IN (${list(FUEL_TYPES)})`)
 @Check('CHK_insurance_details_cover_v3', `"new_cover_type" IN (${list(COVER_TYPES)})`)
@@ -128,6 +130,12 @@ export class InsuranceDetails {
 
   @Column({ type: 'smallint', nullable: true })
   planDurationYears: number | null;
+
+  @Column({ type: 'integer', nullable: true })
+  voluntaryDeductible: number | null;
+
+  @Column({ type: 'smallint', nullable: true })
+  discountPercent: number | null;
 
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;

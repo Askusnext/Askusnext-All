@@ -4,7 +4,7 @@ import { STAFF_KEYS, authFetch, authFileUrl } from './session';
 export type WorkItemFileKind = 'Insurance' | 'RC' | 'Aadhaar' | 'PAN' | 'VehiclePhoto' | 'SalarySlip' | 'BankStatement' | 'ITR' | 'IncomeProof' | 'CardImage' | 'PremiumIntimation' | 'PremiumIntimationCustomer' | 'QuotationComparison' | 'QuotationCustomer' | 'Other';
 
 export const FILE_KIND_LABEL: Record<string, string> = {
-  Insurance: 'Current insurance copy', RC: 'RC', Aadhaar: 'Aadhaar', PAN: 'PAN', VehiclePhoto: 'Vehicle photo',
+  Insurance: 'Previous insurance copy', RC: 'RC', Aadhaar: 'Aadhaar', PAN: 'PAN', VehiclePhoto: 'Vehicle photo',
   SalarySlip: 'Salary slip', BankStatement: 'Bank statement', ITR: 'ITR', IncomeProof: 'Income proof', CardImage: 'Credit card photo',
   PremiumIntimation: 'Premium Intimation', PremiumIntimationCustomer: 'Premium Intimation (Customer)', QuotationComparison: 'Insurance quotations (Askus)', QuotationCustomer: 'Insurance quotations (Customer)', Other: 'Document',
 };

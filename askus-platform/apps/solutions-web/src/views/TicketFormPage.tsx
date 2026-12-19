@@ -647,7 +647,7 @@ export default function TicketFormPage() {
             {/* Vehicle details */}
             {isInsurance && (
             <div className="tf-card tone-blue" style={card}>
-              <SectionTitle icon="🚗">Current Insured Vehicle</SectionTitle>
+              <SectionTitle icon="🚗">Previous Insurance Details</SectionTitle>
               <div className="tf-fields">
                 <Form.Item name="vehicleType" label="Vehicle Type" rules={newRequired} style={{ marginBottom: 11, gridColumn: '1 / -1' }}>
                   <Select style={fw} placeholder="Car, Bike, Auto or Commercial vehicle" options={VEHICLE_TYPES}
@@ -677,6 +677,9 @@ export default function TicketFormPage() {
                 </Form.Item>
                 <Form.Item name="model" label="Model" rules={[{ required:true, message:'Required' }]} style={{ marginBottom: 11 }}>
                   <Input placeholder="XUV3XO MX2 PRO" style={inp} />
+                </Form.Item>
+                <Form.Item name="variant" label="Variant" style={{ marginBottom: 11 }}>
+                  <Input maxLength={80} placeholder="MX2 Pro AT (mStallion TCMPFi)" style={inp} />
                 </Form.Item>
                 <Form.Item name="fuelType" label="Fuel Type" rules={newRequired} style={{ marginBottom: 11 }}>
                   <Select placeholder="Select…" style={fw}>

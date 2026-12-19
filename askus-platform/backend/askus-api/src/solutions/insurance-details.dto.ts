@@ -33,6 +33,8 @@ export class InsuranceDetailsDto {
   @ValidateIf((o) => o.ownershipTransfer === true) @Matches(/^\d{6}$/, { message: 'previousOwnerPincode must be 6 digits' }) previousOwnerPincode?: string;
   @ValidateIf((o) => o.ownershipTransfer === true) @Matches(/^\d{10}$/, { message: 'previousOwnerPhone must be 10 digits' }) previousOwnerPhone?: string;
   @IsOptional() @IsIn([1, 2, 3]) planDurationYears?: number;
+  @IsOptional() @IsIn([0, 500, 750, 1000, 1500, 2000, 2500, 3000]) voluntaryDeductible?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(100) discountPercent?: number;
   @IsOptional() @IsInt() @Min(1950) @Max(2100) vehicleYear?: number;
   @IsOptional() @IsIn(FUEL_TYPES as unknown as string[]) fuelType?: string;
   @IsOptional() @IsString() @MaxLength(30) vehicleColour?: string;

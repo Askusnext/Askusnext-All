@@ -15,11 +15,12 @@ export const COVERS = [
   { value: 'Third Party', label: 'Third Party' },
   { value: 'Standalone OD', label: 'Standalone Own Damage (SAOD)' },
 ];
+const DEDUCTIBLES = [0, 500, 750, 1000, 1500, 2000, 2500, 3000];
 const RELATIONSHIPS = ['Spouse', 'Son', 'Daughter', 'Father', 'Mother', 'Brother', 'Sister', 'Other'];
 const ADDONS = ['Zero Depreciation', '24x7 Roadside Assistance', 'Engine Protection Cover', 'Consumables', 'Personal Accident Cover'];
 const BIKE_ADDONS = ['Zero Depreciation', '24x7 Roadside Assistance', 'Engine Protection Cover', 'Consumables', 'Invoice Price Cover'];
 const BIKE_ACCIDENT_COVERS = ['Owner-Driver PA Cover', 'Paid Driver Cover', 'TPPD Cover'];
-const CAR_ADDONS = ['Zero Depreciation', '24x7 Roadside Assistance', 'Engine Protection Cover', 'Consumables', 'Key & Lock Replacement', 'Tyre Protector', 'Loss of Personal Belongings'];
+const CAR_ADDONS = ['Zero Depreciation', '24x7 Roadside Assistance', 'Engine Protection Cover', 'Consumables', 'Key & Lock Replacement', 'Tyre Protector', 'Loss of Personal Belongings', 'Invoice Price Cover', 'Daily Allowance', 'RIM Damage Cover', 'NCB Protector'];
 const PASSENGER_COVERS = ['₹1 Lac Unnamed Passenger Cover', '₹2 Lac Unnamed Passenger Cover'];
 const CAR_ACCIDENT_COVERS = ['Owner-Driver PA Cover', 'Paid Driver Cover', ...PASSENGER_COVERS];
 const CAR_ACCESSORY_COVERS = ['Bi-Fuel Kit Cover', 'Electrical Accessories', 'Non-Electrical Accessories'];
@@ -120,6 +121,14 @@ export default function InsuranceCoverFields({ isEdit, mandatory }: { isEdit: bo
           <Form.Item name="newIdv" label="New IDV (INR)" rules={[...rules, { type: 'number', min: 10000, message: 'IDV must be at least 10,000' }]} style={item}><InputNumber style={full} placeholder="500000" /></Form.Item>
         )}
         <Form.Item name="netPremium" label="Net Premium (INR)" style={item}><InputNumber style={full} placeholder="15000" /></Form.Item>
+        {cover !== 'Third Party' && (
+          <Form.Item name="voluntaryDeductible" label="Voluntary Deductible (INR)" style={item}>
+            <Select allowClear options={DEDUCTIBLES.map((v) => ({ value: v, label: v === 0 ? 'None' : `₹${v}` }))} placeholder="None" />
+          </Form.Item>
+        )}
+        <Form.Item name="discountPercent" label="Discount (%)" extra="Flexi discount asked from the insurer" style={item}>
+          <InputNumber style={full} min={0} max={100} precision={0} placeholder="0" />
+        </Form.Item>
         <Form.Item name="preferredInsurers" label="Preferred Insurers" style={wide}><Select mode="multiple" options={insurerOptions('Other / not sure')} placeholder="Any insurer" /></Form.Item>
         {!hasTickLists(vehicleType) && (
           <Form.Item name="addOns" label="Add-ons" style={wide}>
@@ -141,7 +150,7 @@ export default function InsuranceCoverFields({ isEdit, mandatory }: { isEdit: bo
             <Checkbox.Group options={opts(accessoryChoices)} style={{ flexDirection: 'column', gap: 8 }} />
           </Form.Item>
         )}
-        {isBike && (
+        {(isBike || vehicleType === 'Car') && (
           <Form.Item name="planDurationYears" label="Plan Duration" initialValue={1} style={wide}>
             <Radio.Group options={[1, 2, 3].map((y) => ({ value: y, label: `${y} Year` }))} />
           </Form.Item>
@@ -171,7 +180,7 @@ export default function InsuranceCoverFields({ isEdit, mandatory }: { isEdit: bo
       {!isEdit && (
         <>
           <Card heading="📎 Documents" tone="red">
-            <FileField name="docInsurance" label="Current Insurance Copy" style={item} />
+            <FileField name="docInsurance" label="Previous Insurance Copy" style={item} />
             <div style={item}>
               <FileField name="docRC" label="RC" min={1} max={2} style={{ marginBottom: 6 }} />
               <RcManualToggle />
@@ -218,7 +227,10 @@ export function toInsuranceDetails(v: Record<string, any>): InsuranceDetails | n
     previousOwnerCity: v.ownershipTransfer === 'Yes' ? text(v.previousOwnerCity) : undefined,
     previousOwnerPincode: v.ownershipTransfer === 'Yes' ? text(v.previousOwnerPincode) : undefined,
     previousOwnerPhone: v.ownershipTransfer === 'Yes' ? text(v.previousOwnerPhone) : undefined,
-    planDurationYears: isBike ? v.planDurationYears ?? 1 : undefined,
+    planDurationYears: isBike || v.vehicleType === 'Car' ? v.planDurationYears ?? 1 : undefined,
+    variant: text(v.variant),
+    voluntaryDeductible: v.newCoverType === 'Third Party' ? undefined : v.voluntaryDeductible ?? undefined,
+    discountPercent: v.discountPercent ?? undefined,
     fuelType: v.fuelType || undefined,
     vehicleColour: text(v.colour),
     chassisNumber: text(v.chassisNo),
@@ -240,7 +252,7 @@ export function fromInsuranceDetails(d: InsuranceDetails): Record<string, unknow
   const asYesNo = (x?: boolean | null) => (x === true ? 'Yes' : x === false ? 'No' : undefined);
   const asDate = (x?: string | null) => (x ? dayjs(x) : undefined);
   return {
-    accessoryCovers: d.accessoryCovers ?? [], vehicleUsage: d.vehicleUsage ?? undefined,
+    accessoryCovers: d.accessoryCovers ?? [], variant: d.variant ?? undefined, voluntaryDeductible: d.voluntaryDeductible ?? undefined, discountPercent: d.discountPercent ?? undefined, vehicleUsage: d.vehicleUsage ?? undefined,
     registrationDate: asDate(d.registrationDate), manufactureMonth: asDate(d.manufactureMonth ? `${d.manufactureMonth}-01` : null),
     tpExpiryDate: asDate(d.tpExpiryDate), claimMade: asYesNo(d.claimMade), ownerType: d.ownerType ?? undefined, ownershipTransfer: asYesNo(d.ownershipTransfer),
     previousOwnerName: d.previousOwnerName ?? undefined, previousOwnerAddress: d.previousOwnerAddress ?? undefined,

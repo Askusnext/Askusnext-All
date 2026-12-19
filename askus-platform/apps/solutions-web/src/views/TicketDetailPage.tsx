@@ -193,6 +193,7 @@ export default function TicketDetailPage() {
           <VRow label="Registration No." value={<strong>{ticket.vehicleRegNo}</strong>} />
           <VRow label="Work Item Type" value={ticket.ticketType} />
           <VRow label="Vehicle" value={ticket.vehicleName} />
+          <VRow label="Variant" value={details?.variant ?? undefined} />
           <VRow label="Fuel Type" value={details?.fuelType ?? undefined} />
           <VRow label="Colour" value={details?.vehicleColour ?? undefined} />
           <VRow label="Chassis No." value={details?.chassisNumber ?? undefined} />
@@ -209,16 +210,16 @@ export default function TicketDetailPage() {
       ),
     },
     {
-      key: 'insurance', label: 'Current Insurance',
+      key: 'insurance', label: 'Previous Insurance',
       children: (
         <div>
-          <SectionTitle>🛡️ Current Insurance Details</SectionTitle>
+          <SectionTitle>🛡️ Previous Insurance Details</SectionTitle>
           <VRow label="Insurer" value={<strong>{ticket.policy.insurer}</strong>} />
           <VRow label="Policy Type" value={ticket.policy.policyType} />
           <VRow label="Policy No." value={ticket.policy.policyNumber} />
           <VRow label="IDV" value={ticket.policy.idv ? `₹${ticket.policy.idv.toLocaleString('en-IN')}` : undefined} />
           <VRow label="NCB %" value={`${ticket.policy.ncbPercent}%`} />
-          <VRow label="Current Insurance Amount" value={ticket.policy.lastInsuranceAmount ? `₹${ticket.policy.lastInsuranceAmount.toLocaleString('en-IN')}` : undefined} />
+          <VRow label="Previous Insurance Amount" value={ticket.policy.lastInsuranceAmount ? `₹${ticket.policy.lastInsuranceAmount.toLocaleString('en-IN')}` : undefined} />
           <VRow label="Start Date" value={new Date(ticket.policy.startDate).toLocaleDateString('en-IN')} />
           <VRow label="Expiry Date" value={
             <span style={{ color: expiryDays <= 0 ? '#cf1322' : expiryDays <= 30 ? '#d46b08' : undefined, fontWeight: expiryDays <= 30 ? 600 : 400 }}>
@@ -367,9 +368,11 @@ export default function TicketDetailPage() {
         <VRow label="Total Premium" value={<strong>₹{ticket.policy.totalPremium.toLocaleString('en-IN')}</strong>} />
         <VRow label="Preferred Insurers" value={details?.preferredInsurers.join(', ') || undefined} />
         <VRow label="Add-ons" value={details?.addOns.join(', ') || undefined} />
+        <VRow label="Voluntary Deductible" value={details?.voluntaryDeductible != null ? (details.voluntaryDeductible ? `₹${details.voluntaryDeductible}` : 'None') : undefined} />
+        <VRow label="Discount" value={details?.discountPercent != null ? `${details.discountPercent}%` : undefined} />
         <VRow label="Accident Covers" value={details?.accidentCovers?.join(', ') || undefined} />
         <VRow label="Accessories Cover" value={details?.accessoryCovers?.join(', ') || undefined} />
-        {details?.vehicleType === 'Bike' && <VRow label="Plan Duration" value={details.planDurationYears ? `${details.planDurationYears} Year` : undefined} />}
+        {(details?.vehicleType === 'Bike' || details?.vehicleType === 'Car') && <VRow label="Plan Duration" value={details.planDurationYears ? `${details.planDurationYears} Year` : undefined} />}
         <div style={{ marginTop:14 }}><SectionTitle>👪 Nominee</SectionTitle></div>
         <VRow label="Name" value={details?.nominee?.fullName} />
         <VRow label="Relationship" value={details?.nominee?.relationship} />
@@ -487,10 +490,10 @@ export default function TicketDetailPage() {
 
           {isInsurance && <>
           <Card size="small" title="Documents" style={{ borderRadius:10 }}>
-            <DocStatus has={hasIns} label="Current insurance copy" />
+            <DocStatus has={hasIns} label="Previous insurance copy" />
           </Card>
 
-          <Card size="small" title="Current insurance status" style={{ borderRadius:10 }}>
+          <Card size="small" title="Previous insurance status" style={{ borderRadius:10 }}>
             <div style={{ fontSize:14 }}>
               <div style={{ display:'flex', justifyContent:'space-between', padding:'5px 0', borderBottom:'1px solid #f5f5f5' }}>
                 <span style={{ color:'#111827' }}>Status</span>
@@ -503,7 +506,7 @@ export default function TicketDetailPage() {
                 </span>
               </div>
               <div style={{ display:'flex', justifyContent:'space-between', padding:'5px 0' }}>
-                <span style={{ color:'#111827' }}>Current amount</span>
+                <span style={{ color:'#111827' }}>Previous amount</span>
                 <span style={{ fontWeight:600 }}>{ticket.policy.lastInsuranceAmount ? `₹${ticket.policy.lastInsuranceAmount.toLocaleString('en-IN')}` : '—'}</span>
               </div>
             </div>

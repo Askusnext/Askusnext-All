@@ -60,7 +60,7 @@ const fullWidth = { width: '100%' };
 function InsuranceFields({ withPremium = false }: { withPremium?: boolean }) {
   return (
     <div className="tf-card tone-purple" style={card}>
-      <div style={cardTitle}><span className="workspace-module-icon">🛡️</span>Current Insurance Details</div>
+      <div style={cardTitle}><span className="workspace-module-icon">🛡️</span>Previous Insurance Details</div>
       <div style={grid2}>
         <Form.Item name="insurer" label="Insurer" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 11 }}>
           <Select showSearch placeholder="Select insurer" style={fullWidth} options={insurerOptions('Other')} />
@@ -124,7 +124,7 @@ function InsuranceFields({ withPremium = false }: { withPremium?: boolean }) {
           </Select>
         </Form.Item>
 
-        <Form.Item name="lastInsuranceAmount" label="Current Insurance Amount (INR)" style={{ marginBottom: 11 }}>
+        <Form.Item name="lastInsuranceAmount" label="Previous Insurance Amount (INR)" style={{ marginBottom: 11 }}>
           <InputNumber style={fullWidth} min={0} placeholder="Optional" />
         </Form.Item>
       </div>

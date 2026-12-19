@@ -3,7 +3,7 @@ import { AutoComplete, Button, InputNumber, Modal, Select } from 'antd';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import type { QuoteAddon, QuoteRow } from '../types';
 
-const COMMON = ['Zero Depreciation', 'Engine Protect', 'Return to Invoice', 'Roadside Assistance', 'Consumables', 'NCB Protect', 'Key Replacement', 'PA Owner Driver', 'Legal Liability to Driver'];
+const COMMON = ['Zero Depreciation', 'Engine Protect', 'Return to Invoice', 'Roadside Assistance', 'Consumables', 'NCB Protect', 'Key Replacement', 'PA Owner Driver', 'Legal Liability to Driver', 'Tyre Protector', 'Loss of Personal Belongings', 'Daily Allowance', 'RIM Damage Cover'];
 
 /** The add-ons of one insurer's quote. Their amounts are part of the OD / TP premium typed in the table. */
 export default function QuoteAddons({ row, onChange }: { row: QuoteRow; onChange: (addons: QuoteAddon[] | undefined) => void }) {

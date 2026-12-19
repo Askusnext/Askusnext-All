@@ -218,6 +218,7 @@ export class TicketsService {
     await m.getRepository(InsuranceDetails).save({
       ticketId,
       vehicleType: d.vehicleType, accidentCovers: d.accidentCovers ?? [], planDurationYears: d.planDurationYears ?? null,
+      voluntaryDeductible: d.voluntaryDeductible ?? null, discountPercent: d.discountPercent ?? null,
       accessoryCovers: d.accessoryCovers ?? [], vehicleUsage: d.vehicleUsage ?? null, variant: d.variant || null,
       registrationDate: d.registrationDate ?? null, manufactureMonth: d.manufactureMonth ?? null, tpExpiryDate: d.tpExpiryDate ?? null,
       claimMade: d.claimMade ?? null, ownerType: d.ownerType ?? null, ownershipTransfer: d.ownershipTransfer ?? null,

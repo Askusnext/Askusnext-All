@@ -171,6 +171,7 @@ export interface NewInsuranceTicketData {
 
 export interface InsuranceDetails {
   vehicleType?: string | null; accidentCovers?: string[]; planDurationYears?: number | null;
+  voluntaryDeductible?: number | null; discountPercent?: number | null;
   accessoryCovers?: string[]; vehicleUsage?: string | null; variant?: string | null; registrationDate?: string | null;
   manufactureMonth?: string | null; tpExpiryDate?: string | null; claimMade?: boolean | null; ownerType?: string | null; ownershipTransfer?: boolean | null;
   previousOwnerName?: string | null; previousOwnerAddress?: string | null; previousOwnerCity?: string | null; previousOwnerPincode?: string | null; previousOwnerPhone?: string | null;
