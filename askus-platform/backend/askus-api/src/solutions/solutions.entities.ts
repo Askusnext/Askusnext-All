@@ -38,6 +38,9 @@ export interface ITicketPayment {
   paymentMode?: string;
   transactionId?: string;
   paidAt?: string;
+  /** The insurer the customer chose and paid for, and the row of the saved quotation it came from. Set by the online payment. */
+  insurer?: string;
+  quoteRow?: number;
 }
 
 export interface ITicketDocument {

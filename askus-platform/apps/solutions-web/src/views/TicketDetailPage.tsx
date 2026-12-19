@@ -243,6 +243,7 @@ export default function TicketDetailPage() {
           <SectionTitle>💳 Payment Details</SectionTitle>
           <VRow label="Amount" value={`₹${ticket.payment.amount.toLocaleString('en-IN')}`} />
           {!isInsurance && <VRow label="Status" value={<PaymentStatusTag status={ticket.payment.paymentStatus} />} />}
+          <VRow label="Chosen insurer" value={ticket.payment.insurer} />
           <VRow label="Mode" value={ticket.payment.paymentMode} />
           <VRow label="Transaction ID" value={ticket.payment.transactionId} />
           <VRow label="Paid On" value={ticket.payment.paidAt ? new Date(ticket.payment.paidAt).toLocaleDateString('en-IN') : undefined} />

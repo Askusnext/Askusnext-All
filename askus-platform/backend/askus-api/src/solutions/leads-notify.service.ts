@@ -37,6 +37,9 @@ export class LeadsNotifyService {
     return rows;
   }
 
+  /** The same, for any one person who is not tied to a lead: a customer's receipt uses it too. */
+  tell(to: Contact, subject: string, text: string) { return this.tellStaff(to, subject, text); }
+
   /** An email, SMS and WhatsApp message to a staff member, not tied to a lead. True when at least one was accepted. */
   async tellStaff(to: Contact, subject: string, text: string): Promise<boolean> {
     let delivered = false;

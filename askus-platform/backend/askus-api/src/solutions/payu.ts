@@ -33,7 +33,7 @@ export function responseIsGenuine(body: Record<string, unknown>, c: PayuConfig):
   return want.length === got.length && timingSafeEqual(want, got);
 }
 
-export interface PayuTransaction { status?: string; amt?: string; udf1?: string; udf3?: string }
+export interface PayuTransaction { status?: string; amt?: string; udf1?: string; udf2?: string; udf3?: string }
 
 /** Asks PayU about one transaction; null when it cannot be told. */
 export async function verifyPayment(c: PayuConfig, txnid: string): Promise<PayuTransaction | null> {

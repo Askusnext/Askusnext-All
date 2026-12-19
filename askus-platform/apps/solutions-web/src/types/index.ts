@@ -110,6 +110,9 @@ export interface TicketPayment {
   paymentMode?: string;
   transactionId?: string;
   paidAt?: string;
+  /** The insurer the customer chose and paid for (set by the online payment). */
+  insurer?: string;
+  quoteRow?: number;
 }
 
 /* ── Payment Ticket Specific ──────────────────────────────────────────── */

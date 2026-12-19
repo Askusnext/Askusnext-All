@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash } from 'crypto';
@@ -6,7 +6,11 @@ import { Repository } from 'typeorm';
 import { isPayuTxn, newTxnId, payuAction, payuConfig, payuText, requestHash, responseIsGenuine, verifyPayment, type PayuFields } from './payu';
 import type { QuotationComparisonData } from './quotation-comparison';
 import { readQuoteToken } from './quotation-link';
+import { User } from '../identity/identity.entities';
+import { LeadsNotifyService } from './leads-notify.service';
+import { customerReceipt, rowOfLink, staffAlert, statusAfterPayment } from './payment-automation';
 import { Ticket } from './solutions.entities';
+import { TicketHistory } from './ticketing.entities';
 import { logEntry } from './tickets.service';
 
 const CF_API_VERSION = '2023-08-01';
@@ -21,7 +25,7 @@ interface CashfreeLink {
   link_notes?: { insurer?: string };
 }
 
-const fromLink = (l: CashfreeLink) => ({ id: l.link_id, amount: Number(l.link_amount_paid ?? l.link_amount), insurer: l.link_notes?.insurer });
+const fromLink = (l: CashfreeLink) => ({ id: l.link_id, amount: Number(l.link_amount_paid ?? l.link_amount), insurer: l.link_notes?.insurer, row: rowOfLink(l.link_id) ?? undefined });
 
 /** The work item a payment link was made for, read from the link's own id; null for any other link. */
 export function ticketOfLink(linkId: string): string | null {
@@ -44,6 +48,9 @@ export class QuotationPaymentService {
   constructor(
     @InjectRepository(Ticket) private readonly tickets: Repository<Ticket>,
     private readonly config: ConfigService,
+    // Optional so the payment itself never depends on the messaging being set up.
+    @Optional() private readonly notify?: LeadsNotifyService,
+    @Optional() @InjectRepository(User) private readonly users?: Repository<User>,
   ) {}
 
   private async cashfree(path: string, body?: unknown) {
@@ -167,7 +174,8 @@ export class QuotationPaymentService {
     if (found?.status !== 'success' || found.udf1 !== ticketId) return { paid: false };
     const amount = Number(found.amt);
     if (!(amount > 0)) return { paid: false };
-    await this.record(ticketId, { id: txnid, amount, insurer: found.udf3 }, 'PayU');
+    const row = Number(found.udf2);
+    await this.record(ticketId, { id: txnid, amount, insurer: found.udf3, row: Number.isInteger(row) ? row : undefined }, 'PayU');
     return { paid: true, amount, insurer: found.udf3 };
   }
 
@@ -182,20 +190,48 @@ export class QuotationPaymentService {
     return { paid: true, amount: payment.amount, insurer: payment.insurer };
   }
 
-  private async record(ticketId: string, payment: { id: string; amount: number; insurer?: string }, gateway: 'Cashfree' | 'PayU') {
+  private async record(ticketId: string, payment: { id: string; amount: number; insurer?: string; row?: number }, gateway: 'Cashfree' | 'PayU') {
     // Locked, so the webhook and the returning customer cannot both write the same payment.
-    await this.tickets.manager.transaction(async (m) => {
+    const outcome = await this.tickets.manager.transaction(async (m) => {
       const ticket = await m.getRepository(Ticket).findOne({ where: { id: ticketId }, lock: { mode: 'pessimistic_write' } });
-      if (!ticket || ticket.activityLog?.some((a) => a.action?.includes(payment.id))) return;
+      if (!ticket || ticket.activityLog?.some((a) => a.action?.includes(payment.id))) return null;
       const { amount } = payment;
       const insurer = payment.insurer ?? 'the chosen company';
       const already = ticket.payment?.paymentStatus === 'Paid';
       if (!already) {
-        ticket.payment = { ...ticket.payment, amount, paymentStatus: 'Paid', paymentMode: gateway, transactionId: payment.id, paidAt: new Date().toISOString() };
+        // The customer's choice is kept on the work item, so staff do not have to read it out of the log.
+        ticket.payment = {
+          ...ticket.payment, amount, paymentStatus: 'Paid', paymentMode: gateway, transactionId: payment.id, paidAt: new Date().toISOString(),
+          ...(payment.insurer ? { insurer: payment.insurer } : {}), ...(payment.row !== undefined ? { quoteRow: payment.row } : {}),
+        };
       }
       const what = already ? 'ANOTHER payment (check for a duplicate)' : 'payment';
       ticket.activityLog = [...(ticket.activityLog ?? []), logEntry(`Online ${what} of ₹${amount} for ${insurer} received (${payment.id})`, `Customer (${gateway})`)];
+      // The first payment on an untouched insurance item starts the work.
+      const next = already ? null : statusAfterPayment(ticket.status, ticket.ticketType);
+      if (next) {
+        const from = ticket.status;
+        ticket.status = next;
+        ticket.activityLog = [...ticket.activityLog, logEntry(`Status moved from ${from} to ${next} after the payment`, 'System (payment)')];
+        await m.getRepository(TicketHistory).save({ ticketId: ticket.id, changedById: null, changedByName: 'System (payment)', fieldChanged: 'status', oldValue: from, newValue: next });
+      }
       await m.getRepository(Ticket).save(ticket);
+      return { duplicate: already, ticket: { ticketNumber: ticket.ticketNumber, customerName: ticket.customerName, customerMobile: ticket.customerMobile, ownerId: ticket.assignedToId ?? ticket.createdById } };
     });
+    // Told after the payment is safely saved; a message that fails never undoes it.
+    if (outcome) await this.tell(outcome.ticket, outcome.duplicate, payment).catch((e) => this.logger.warn(`Payment messages for ${outcome.ticket.ticketNumber} failed: ${e instanceof Error ? e.message : e}`));
+  }
+
+  /** The owner of the work item hears of every payment (a second one is flagged); the customer gets a receipt for the first. */
+  private async tell(t: { ticketNumber: string; customerName: string; customerMobile: string; ownerId: string | null }, duplicate: boolean, payment: { id: string; amount: number; insurer?: string }) {
+    if (!this.notify) return;
+    const owner = t.ownerId && this.users ? await this.users.findOneBy({ id: t.ownerId }) : null;
+    if (owner) {
+      const alert = staffAlert({ ticketNumber: t.ticketNumber, customerName: t.customerName || 'The customer', amount: payment.amount, insurer: payment.insurer, transactionId: payment.id, duplicate });
+      await this.notify.tell({ email: owner.email, phone: owner.mobile }, alert.subject, alert.text);
+    }
+    if (!duplicate && t.customerMobile) {
+      await this.notify.tell({ phone: t.customerMobile }, 'Payment received', customerReceipt({ name: t.customerName, amount: payment.amount, insurer: payment.insurer, ticketNumber: t.ticketNumber, transactionId: payment.id }));
+    }
   }
 }
