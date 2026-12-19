@@ -37,6 +37,7 @@ import AttendancePage from './views/AttendancePage';
 import UserManagementPage from './views/UserManagementPage';
 import CommissionSlabPage from './views/CommissionSlabPage';
 import GridDetailsPage from './views/GridDetailsPage';
+import OpenGridPage from './views/OpenGridPage';
 import PresencePage from './views/PresencePage';
 import LoansPage from './views/LoansPage';
 import InsuranceRequestsPage from './views/InsuranceRequestsPage';
@@ -308,6 +309,11 @@ export default function App() {
                 </RoleRoute></ProtectedRoute>
               } />
               <Route path="product-orders" element={<RoleRoute adminOnly><ProductOrdersPage /></RoleRoute>} />
+              <Route path="open-grid" element={
+                <ProtectedRoute><RoleRoute staffOnly>
+                  <OpenGridPage />
+                </RoleRoute></ProtectedRoute>
+              } />
               <Route path="grid-details" element={
                 <ProtectedRoute><RoleRoute staffOnly>
                   <GridDetailsPage />

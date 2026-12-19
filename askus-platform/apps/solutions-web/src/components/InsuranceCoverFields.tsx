@@ -1,11 +1,13 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { Checkbox, Form, Input, InputNumber, Radio, Select } from 'antd';
+import { Button, Checkbox, Form, Input, InputNumber, Radio, Select } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import FileField from './FileField';
 import RcMatchCheck, { RcManualToggle } from './RcMatchCheck';
 import { MIN_EXPIRED_PHOTOS } from '../api/workItemFiles';
 import type { InsuranceDetails } from '../types';
 import { insurerOptions } from '../lib/insurers';
+import { canUseDocuments } from '../access';
+import { useAppSelector } from '../store';
 
 // These lists match what the database accepts.
 export const COVERS = [
@@ -100,6 +102,8 @@ export default function InsuranceCoverFields({ isEdit, mandatory }: { isEdit: bo
   const cover = Form.useWatch('newCoverType', form) as string | undefined;
   const vehicleType = Form.useWatch('vehicleType', form) as string | undefined;
   const isBike = vehicleType === 'Bike';
+  // The grids are staff only: an Askus Partner (Agent) never gets the button.
+  const canOpenGrid = canUseDocuments(useAppSelector((s) => s.auth.user?.role));
   const addOnChoices = addOnsFor(vehicleType, cover);
   const accidentChoices = accidentCoversFor(vehicleType);
   const accessoryChoices = accessoryCoversFor(vehicleType, cover);
@@ -116,6 +120,14 @@ export default function InsuranceCoverFields({ isEdit, mandatory }: { isEdit: bo
   return (
     <>
       <Card heading="🆕 New Cover Required" tone="teal">
+        {canOpenGrid && (
+          <div style={{ ...wide, display: 'flex', justifyContent: 'flex-end' }}>
+            <Button disabled={!vehicleType} title={vehicleType ? undefined : 'Choose the vehicle type first'}
+              onClick={() => window.open(`/open-grid?vehicle=${encodeURIComponent(vehicleType ?? '')}`, '_blank')}>
+              Open grid
+            </Button>
+          </div>
+        )}
         <Form.Item name="newCoverType" label="Cover Type" rules={rules} style={item}><Select options={coversFor(vehicleType)} placeholder="Select cover" /></Form.Item>
         {cover !== 'Third Party' && (
           <Form.Item name="newIdv" label="New IDV (INR)" rules={[...rules, { type: 'number', min: 10000, message: 'IDV must be at least 10,000' }]} style={item}><InputNumber style={full} placeholder="500000" /></Form.Item>

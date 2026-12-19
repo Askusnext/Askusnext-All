@@ -13,10 +13,10 @@ interface Grid {
   features: string[];
 }
 
-const GRIDS: Grid[] = [
+export const GRIDS: Grid[] = [
   {
     title: 'Private car, Tamil Nadu',
-    source: 'Comprehensive and SAOD, IRDA commission plus reward. The sheet says effective from Feb 25. It does not name an insurer.',
+    source: 'HDFC Ergo. Comprehensive and SAOD, IRDA commission plus reward. The sheet says effective from Feb 25.',
     groups: [{ label: 'Comprehensive', span: 2 }, { label: 'SAOD', span: 3 }],
     columns: [
       { label: 'Others', hint: 'Petrol, hybrid, EV' },
@@ -56,10 +56,10 @@ interface Company { id: string; name: string; valid: string; sections?: GridSect
 const COMPANIES: Company[] = [
   { id: 'oriental', name: 'Oriental Insurance', valid: 'Circular HO/MKTG/2026-27/CR-8811, dated 29.06.2026. In force 1 July 2026 to 31 March 2027. Maximum commission, all channels including MISP, except OEM business. A bundled policy pays no TP commission in later years, and many motor rates fall as the discount given to the customer rises.', sections: ORIENTAL_GRID },
   { id: 'national', name: 'National Insurance', valid: 'Master circular 39/2026-27, dated 1 Oct 2026. Remuneration plus reward, for Q3 only: 1 October to 31 December 2026. Excludes MISPs and auto tie-ups. Restricted RTOs get lower rates (two-wheelers in 99 RTOs, cars in 31, goods above 48,000 kg in 12); Tamil Nadu is on all three lists. National counts a policy new to NIC as fresh.', sections: NATIONAL_GRID },
-  { id: 'tn-car', name: 'Partner grid (TN car)', valid: '', grids: GRIDS },
+  { id: 'tn-car', name: 'HDFC Ergo', valid: '', grids: GRIDS },
 ];
 
-function SectionTable({ section }: { section: GridSection }) {
+export function SectionTable({ section }: { section: GridSection }) {
   let last = '';
   return (
     <div style={{ overflowX: 'auto', background: '#fff', border: '1px solid #e5e7eb' }}>
@@ -86,7 +86,7 @@ function SectionTable({ section }: { section: GridSection }) {
   );
 }
 
-function PartnerGrid({ g }: { g: Grid }) {
+export function PartnerGrid({ g }: { g: Grid }) {
   return (
     <section style={{ marginBottom: 32 }}>
       <Typography.Title level={4} style={{ marginBottom: 4 }}>{g.title}</Typography.Title>
