@@ -11,17 +11,17 @@ const SLAB_END = Math.ceil(CAP_AT / 50) * 50;
 const SLAB = Array.from({ length: SLAB_END / 50 }, (_, i) => (i + 1) * 50);
 
 /** The slab: one line for every 50 rupees of commission, up to where our margin stops growing. */
-export function SlabTable() {
+export function SlabTable({ full = false }: { full?: boolean }) {
   return (
     <>
         {/* The slab, one line for every 50 rupees of commission, up to where our margin stops growing. */}
-        <div style={{ maxHeight: 320, overflowY: 'auto', background: '#fff', border: '1px solid #e5e7eb' }}>
-          <table style={{ borderCollapse: 'collapse', minWidth: 330 }}>
+        <div style={{ ...(full ? { width: '100%' } : { maxHeight: 320, overflowY: 'auto' }), background: '#fff', border: '1px solid #e5e7eb' }}>
+          <table style={{ borderCollapse: 'collapse', minWidth: 330, ...(full ? { width: '100%' } : {}) }}>
             <thead>
               <tr>
-                <th style={{ ...th, position: 'sticky', top: 0 }}>Total commission (after TDS)</th>
-                <th style={{ ...th, position: 'sticky', top: 0 }}>Askus commission</th>
-                <th style={{ ...th, position: 'sticky', top: 0 }}>Customer discount</th>
+                <th style={{ ...th, ...(full ? { padding: '10px 16px', fontSize: 15 } : {}), position: 'sticky', top: 0 }}>Total commission (after TDS)</th>
+                <th style={{ ...th, ...(full ? { padding: '10px 16px', fontSize: 15 } : {}), position: 'sticky', top: 0 }}>Askus commission</th>
+                <th style={{ ...th, ...(full ? { padding: '10px 16px', fontSize: 15 } : {}), position: 'sticky', top: 0 }}>Customer discount</th>
               </tr>
             </thead>
             <tbody>

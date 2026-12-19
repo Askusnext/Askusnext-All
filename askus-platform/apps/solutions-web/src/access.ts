@@ -37,6 +37,7 @@ export const NAV_ITEMS: { to: string; label: string; permission?: Permission; ad
   { to: '/renewals', label: 'Renewals', permission: 'tickets' },
   { to: '/chat', label: 'Team Chat', staffOnly: true },
   { to: '/documents', label: 'Documents', staffOnly: true },
+  { to: '/grid-details', label: 'Grid Details', staffOnly: true }, // staff only: never shown to an Askus Partner (Agent)
   { to: '/petty-cash', label: 'Petty Cash', staffOnly: true },
   { to: '/product-orders', label: 'Product Orders', adminOnly: true },
   { to: '/users', label: 'User Management', adminOnly: true },
