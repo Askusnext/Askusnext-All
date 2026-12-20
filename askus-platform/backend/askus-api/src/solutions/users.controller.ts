@@ -25,6 +25,16 @@ class CreateStaffDto {
   @IsIn(STAFF_ROLES)
   role: (typeof STAFF_ROLES)[number];
 
+  @IsOptional()
+  @IsIn(['FREELANCER', 'EXPERIENCED'])
+  partnerCategory?: 'FREELANCER' | 'EXPERIENCED';
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(60)
+  experienceYears?: number;
+
   // Object keys returned by POST /users/aadhaar-upload-url after each page was uploaded.
   @IsString()
   aadhaarKey: string;
@@ -157,6 +167,16 @@ class UpdateStaffDto {
   @IsOptional()
   @IsIn(STAFF_ROLES)
   role?: (typeof STAFF_ROLES)[number];
+
+  @IsOptional()
+  @IsIn(['FREELANCER', 'EXPERIENCED'])
+  partnerCategory?: 'FREELANCER' | 'EXPERIENCED';
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(60)
+  experienceYears?: number;
 }
 
 // Super Admin passes every guard. Admin may manage Employees and Agents; the service blocks anything

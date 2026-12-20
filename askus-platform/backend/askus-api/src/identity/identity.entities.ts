@@ -31,6 +31,13 @@ export class User {
   @Column({ type: 'smallint', nullable: true })
   age: number | null;
 
+  /** For an Askus Partner: FREELANCER or EXPERIENCED, and the years of experience that set the monthly target. */
+  @Column({ type: 'varchar', name: 'partner_category', length: 12, nullable: true })
+  partnerCategory: 'FREELANCER' | 'EXPERIENCED' | null;
+
+  @Column({ type: 'smallint', name: 'experience_years', nullable: true })
+  experienceYears: number | null;
+
   @Column('simple-array', { default: Role.Customer })
   roles: Role[];
 

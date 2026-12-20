@@ -20,6 +20,12 @@ export class DashboardController {
     return this.dashboard.people(user);
   }
 
+  /** A partner's targets, achievement and earnings for this month. */
+  @Get('partner')
+  partner(@CurrentUser() user: AuthUser, @Query('userId', new ParseUUIDPipe({ optional: true })) userId?: string) {
+    return this.dashboard.getPartnerPerformance(user, userId);
+  }
+
   @Get('kpis')
   kpis(@CurrentUser() user: AuthUser, @Query('userId', new ParseUUIDPipe({ optional: true })) userId?: string) {
     return this.dashboard.getKPIs(user, userId);

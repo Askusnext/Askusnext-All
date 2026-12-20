@@ -2,7 +2,7 @@
  * Staff API client for the central AskUs API (NestJS + PostgreSQL).
  */
 import type {
-  Ticket, DashboardKPIs, PaginatedResponse, AuthResponse, User, PremiumIntimationData, PremiumIntimationInput,
+  Ticket, DashboardKPIs, PartnerPerformance, PaginatedResponse, AuthResponse, User, PremiumIntimationData, PremiumIntimationInput,
   QuotationComparisonData,
 } from '../types';
 import { BASE, STAFF_KEYS, authFetch, requestOtp, signInWithOtp, type OtherContact } from './session';
@@ -98,6 +98,10 @@ export const apiClient = {
   getMonthlyData: (userId?: string) =>
     get<{ month: string; tickets: number; premium: number }[]>(`/dashboard/monthly${userId ? `?userId=${userId}` : ''}`),
 
+  /** An Askus Partner's targets, achievement and earnings this month. */
+  getPartnerPerformance: (userId?: string) =>
+    get<PartnerPerformance>(`/dashboard/partner${userId ? `?userId=${userId}` : ''}`),
+
   /** The people an Admin may choose on the dashboard. */
   getDashboardUsers: () => get<{ id: string; name: string; role: string }[]>('/dashboard/users'),
 
@@ -176,7 +180,7 @@ export const apiClient = {
   getUsers: () =>
     get<User[]>('/users'),
 
-  createUser: (data: { name: string; email: string; mobile: string; role: string; aadhaarKey: string; aadhaarBackKey: string; panNumber: string; panKey: string; panBackKey: string; permissions?: string[] }) =>
+  createUser: (data: { name: string; email: string; mobile: string; role: string; aadhaarKey: string; aadhaarBackKey: string; panNumber: string; panKey: string; panBackKey: string; permissions?: string[]; partnerCategory?: string; experienceYears?: number }) =>
     post<User>('/users', data),
 
   getAadhaarUploadUrl: (contentType: string, size: number) =>
@@ -204,7 +208,7 @@ export const apiClient = {
     put<User>(`/users/${id}/permissions`, { permissions }),
 
 
-  updateUser: (id: string, data: { firstName?: string; lastName?: string; age?: number | null; email?: string; mobile?: string; role?: string; aadhaarKey?: string; aadhaarBackKey?: string }) =>
+  updateUser: (id: string, data: { firstName?: string; lastName?: string; age?: number | null; email?: string; mobile?: string; role?: string; aadhaarKey?: string; aadhaarBackKey?: string; partnerCategory?: string; experienceYears?: number }) =>
     put<User>(`/users/${id}`, data),
 
   deleteUser: (id: string) =>

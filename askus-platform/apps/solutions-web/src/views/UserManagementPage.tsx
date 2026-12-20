@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Table, Button, Modal, Form, Input, InputNumber, Select, Tag, message,
-  Space, Switch, Typography, Tooltip, Upload, Checkbox, Alert, Popconfirm,
+  Space, Switch, Typography, Tooltip, Upload, Checkbox, Alert, Popconfirm, Radio,
 } from 'antd';
 import {
   PlusOutlined, EditOutlined, ReloadOutlined, UploadOutlined, FileSearchOutlined, CheckOutlined, CloseOutlined, DeleteOutlined, IdcardOutlined,
@@ -14,6 +14,7 @@ import { PERMISSION_OPTIONS, type UserRole } from '../types';
 import { useAppSelector } from '../store';
 import { presenceApi } from '../api/presence';
 import { roleLabel } from '../access';
+import { PARTNER_TIERS, inr, partnerLabel, tierFor } from '../lib/partnerPlan';
 
 const { Title, Text } = Typography;
 
@@ -120,7 +121,7 @@ export default function UserManagementPage() {
   const openCreate = () => {
     setEditing(null);
     form.resetFields();
-    form.setFieldsValue({ role: 'Agent', permissions: [] });
+    form.setFieldsValue({ role: 'Agent', permissions: [], partnerCategory: 'FREELANCER', experienceYears: 0 });
     setModalOpen(true);
   };
 
@@ -138,6 +139,8 @@ export default function UserManagementPage() {
       email: user.email,
       mobile: user.mobile.replace(/^\+91/, ''),
       role: user.role,
+      partnerCategory: user.partnerCategory ?? 'FREELANCER',
+      experienceYears: user.experienceYears ?? 0,
       permissions: user.permissions ?? [],
       panNumber: '',
       panImage: [],
@@ -162,6 +165,7 @@ export default function UserManagementPage() {
           email: values.email.trim(),
           mobile: values.mobile,
           role: values.role,
+          ...(values.role === 'Agent' ? { partnerCategory: values.partnerCategory, experienceYears: values.partnerCategory === 'EXPERIENCED' ? values.experienceYears ?? 0 : undefined } : {}),
           aadhaar: values.aadhaarFront?.[0]?.originFileObj as File | undefined,
           aadhaarBack: values.aadhaarBack?.[0]?.originFileObj as File | undefined,
         });
@@ -184,6 +188,7 @@ export default function UserManagementPage() {
           email: values.email,
           mobile: values.mobile,
           role: values.role,
+          ...(values.role === 'Agent' ? { partnerCategory: values.partnerCategory, experienceYears: values.partnerCategory === 'EXPERIENCED' ? values.experienceYears ?? 0 : undefined } : {}),
           aadhaar: values.aadhaarFront?.[0]?.originFileObj as File | undefined,
           aadhaarBack: values.aadhaarBack?.[0]?.originFileObj as File | undefined,
           panNumber: values.panNumber,
@@ -325,7 +330,12 @@ export default function UserManagementPage() {
       width: 140,
       filters: ROLE_OPTIONS.map(r => ({ text: r.label, value: r.value })),
       onFilter: (value, record) => record.role === value,
-      render: (role: UserRole) => <Tag color={ROLE_COLORS[role]}>{roleLabel(role)}</Tag>,
+      render: (role: UserRole, u) => (
+        <Space direction="vertical" size={2}>
+          <Tag color={ROLE_COLORS[role]} style={{ margin: 0 }}>{roleLabel(role)}</Tag>
+          {role === 'Agent' && <Text type="secondary" style={{ fontSize: 12.5 }}>{partnerLabel(u.partnerCategory ?? 'FREELANCER', u.experienceYears)}</Text>}
+        </Space>
+      ),
     },
     ...(isSuperAdmin
       ? [{
@@ -553,6 +563,30 @@ export default function UserManagementPage() {
               options={roleOptions}
               disabled={!!editing && editing.email?.toLowerCase() === SUPER_ADMIN_EMAIL}
             />
+          </Form.Item>
+
+          {/* An Askus Partner is a freelancer (no target) or an experienced partner whose years set the monthly target and basic pay. */}
+          <Form.Item noStyle shouldUpdate={(a, b) => a.role !== b.role || a.partnerCategory !== b.partnerCategory || a.experienceYears !== b.experienceYears}>
+            {({ getFieldValue }) => getFieldValue('role') === 'Agent' && (
+              <div style={{ border: '1px solid #e8ecf2', borderRadius: 12, padding: '12px 14px 4px', marginBottom: 16, background: '#fafbfd' }}>
+                <Form.Item name="partnerCategory" label="Partner type" style={{ marginBottom: 10 }}>
+                  <Radio.Group optionType="button" buttonStyle="solid"
+                    options={[{ value: 'FREELANCER', label: 'Freelancer' }, { value: 'EXPERIENCED', label: 'Experienced' }]} />
+                </Form.Item>
+                {getFieldValue('partnerCategory') === 'EXPERIENCED' && (
+                  <Form.Item name="experienceYears" label="Years of experience" style={{ marginBottom: 10 }}
+                    rules={[{ required: true, type: 'integer', min: 0, max: 60, message: 'Enter whole years, 0 to 60' }]}>
+                    <InputNumber min={0} max={60} style={{ width: 160 }} addonAfter="years" />
+                  </Form.Item>
+                )}
+                <div style={{ fontSize: 13.5, color: '#475569', marginBottom: 10 }}>
+                  {getFieldValue('partnerCategory') === 'EXPERIENCED' ? (() => {
+                    const t = tierFor(getFieldValue('experienceYears'));
+                    return <><b>{t.label}</b>: basic pay {inr(t.basicPay)} a month, Motor target {inr(t.motorTarget)} a month. The other products' targets and the incentive rates are the same for everyone.</>;
+                  })() : 'Freelancer: no monthly target and no basic pay. Earns the commission recorded on the business referred.'}
+                </div>
+              </div>
+            )}
           </Form.Item>
 
           <>

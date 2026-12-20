@@ -99,13 +99,13 @@ export const userApi = {
     return loadManagedUsers().map(stripPassword);
   },
 
-  create: async (data: { name: string; email: string; mobile: string; role: UserRole; aadhaar?: File; aadhaarBack?: File; panNumber?: string; panImage?: File; panBackImage?: File; permissions?: string[]; password?: string }): Promise<ManagedUser> => {
+  create: async (data: { name: string; email: string; mobile: string; role: UserRole; aadhaar?: File; aadhaarBack?: File; panNumber?: string; panImage?: File; panBackImage?: File; permissions?: string[]; password?: string; partnerCategory?: string; experienceYears?: number }): Promise<ManagedUser> => {
     if (USE_REAL_API) {
       const aadhaarKey = data.aadhaar ? await uploadToStorage(data.aadhaar, apiClient.getAadhaarUploadUrl, 'Aadhaar front') : undefined;
       const aadhaarBackKey = data.aadhaarBack ? await uploadToStorage(data.aadhaarBack, apiClient.getAadhaarUploadUrl, 'Aadhaar back') : undefined;
       const panKey = data.panImage ? await uploadToStorage(data.panImage, apiClient.getPanUploadUrl, 'PAN front') : undefined;
       const panBackKey = data.panBackImage ? await uploadToStorage(data.panBackImage, apiClient.getPanUploadUrl, 'PAN back') : undefined;
-      const u = await apiClient.createUser({ name: data.name, email: data.email, mobile: data.mobile, role: data.role, aadhaarKey, aadhaarBackKey, panNumber: data.panNumber || undefined, panKey, panBackKey, permissions: data.permissions });
+      const u = await apiClient.createUser({ name: data.name, email: data.email, mobile: data.mobile, role: data.role, aadhaarKey, aadhaarBackKey, panNumber: data.panNumber || undefined, panKey, panBackKey, permissions: data.permissions, partnerCategory: data.partnerCategory, experienceYears: data.experienceYears });
       return { ...u, isActive: u.approvalStatus !== 'PENDING', createdAt: new Date().toISOString() };
     }
     await delay(300);
@@ -134,7 +134,7 @@ export const userApi = {
     return stripPassword(user);
   },
 
-  update: async (id: string, data: { firstName: string; lastName: string; age: number | null; email: string; mobile: string; role?: UserRole; aadhaar?: File; aadhaarBack?: File }): Promise<ManagedUser> => {
+  update: async (id: string, data: { firstName: string; lastName: string; age: number | null; email: string; mobile: string; role?: UserRole; aadhaar?: File; aadhaarBack?: File; partnerCategory?: string; experienceYears?: number }): Promise<ManagedUser> => {
     if (USE_REAL_API) {
       const { aadhaar, aadhaarBack, ...fields } = data;
       const aadhaarKey = aadhaar ? await uploadToStorage(aadhaar, apiClient.getAadhaarUploadUrl, 'Aadhaar front') : undefined;

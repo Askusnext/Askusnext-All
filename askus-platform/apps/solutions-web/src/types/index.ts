@@ -47,6 +47,9 @@ export interface User {
   mobile: string;
   /** Staff or partner code such as AP000001. */
   userCode?: string | null;
+  /** For an Askus Partner: FREELANCER or EXPERIENCED, and the years of experience. */
+  partnerCategory?: 'FREELANCER' | 'EXPERIENCED' | null;
+  experienceYears?: number | null;
   email?: string;
   role: UserRole;
   permissions?: string[];
@@ -412,6 +415,19 @@ export interface CreditCardTicketData {
   billDueDate?: string;
   swipeMachine?: string;
   swipeMode?: string;
+}
+
+/** An Askus Partner's month: targets, what has been brought in, and what has been earned. */
+export interface PartnerPerformance {
+  partner: { id: string; name: string; code: string | null; experienceYears: number | null };
+  month: string; daysLeft: number; daysInMonth: number; closedItems: number;
+  category: 'FREELANCER' | 'EXPERIENCED';
+  tier: { key: string; label: string } | null;
+  basicPay: number; totalTarget: number | null; totalAchieved: number; commission: number; incentive: number; earned: number;
+  segments: {
+    key: string; label: string; target: number | null; achieved: number; remaining: number | null; percent: number | null;
+    incentive: number; incentiveRule: string | null; tracked: boolean;
+  }[];
 }
 
 export interface DashboardKPIs {

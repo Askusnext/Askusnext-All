@@ -9,6 +9,8 @@ import { StaffHierarchyService } from './staff-hierarchy.service';
 import { TicketAccessService } from './ticket-access.service';
 import { LIVE_POLICY } from './ticket-reports.service';
 import { toTmsRole } from './users.service';
+import { LoanDetails } from './loan-details.entities';
+import { type BusinessItem, computePerformance, loanSegment, monthOf, type PartnerCategory } from './partner-plan';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const OPEN_STATES = ['Open', 'InProgress', 'AwaitingResponse', 'Reopened'];
@@ -57,6 +59,44 @@ export class DashboardService {
     // Unfinished drafts are not work items yet: the list leaves them out, so every figure here does too.
     qb.andWhere('t.isDraft = false');
     return ownerId ? this.access.ownedBy(qb, 't', ownerId) : qb;
+  }
+
+  /**
+   * An Askus Partner's month: what they were expected to bring in, what they have brought in so far from the work items they
+   * created or referred that were closed this month, and what they have earned. A freelancer has no target.
+   */
+  async getPartnerPerformance(user: AuthUser, userId?: string) {
+    const ownerId = (await this.owner(user, userId)) ?? user.id;
+    const partner = await this.users.findOne({ where: { id: ownerId } });
+    if (!partner) throw new ForbiddenException('That person was not found.');
+    const month = monthOf(istDay());
+    const closed = await this.tickets.createQueryBuilder('t')
+      .where('t.status = :closed', { closed: 'Closed' })
+      .andWhere('t.isDraft = false')
+      .andWhere('t.closedAt >= :from AND t.closedAt < :to', { from: month.start, to: month.end })
+      .andWhere('(t.createdById = :id OR t.referredById = :id)', { id: ownerId })
+      .andWhere("t.ticketType IN ('Insurance', 'Loans')")
+      .getMany();
+    const loanIds = closed.filter((t) => t.ticketType === 'Loans').map((t) => t.id);
+    const loans = loanIds.length ? await this.tickets.manager.getRepository(LoanDetails).find({ where: { ticketId: In(loanIds) } }) : [];
+    const loanOf = new Map(loans.map((l) => [l.ticketId, l]));
+    const items: BusinessItem[] = [];
+    for (const t of closed) {
+      const commission = t.referredById === ownerId ? Number(t.newPolicy?.referralCommission ?? 0) : 0;
+      if (t.ticketType === 'Insurance') items.push({ segment: 'motor', amount: Number(t.newPolicy?.netPremium ?? t.policy?.netPremium ?? 0), commission });
+      else {
+        const l = loanOf.get(t.id);
+        const segment = l ? loanSegment(l.loanType) : null;
+        if (l && segment) items.push({ segment, amount: Number(l.amount ?? 0), commission });
+      }
+    }
+    const category: PartnerCategory = partner.partnerCategory === 'EXPERIENCED' ? 'EXPERIENCED' : 'FREELANCER';
+    const perf = computePerformance({ category, experienceYears: partner.experienceYears }, items);
+    return {
+      partner: { id: partner.id, name: partner.fullName ?? partner.email ?? partner.mobile ?? partner.id, code: partner.userCode, experienceYears: partner.experienceYears },
+      month: month.label, daysLeft: month.daysLeft, daysInMonth: month.daysInMonth, closedItems: closed.length,
+      ...perf,
+    };
   }
 
   async getKPIs(user: AuthUser, userId?: string) {

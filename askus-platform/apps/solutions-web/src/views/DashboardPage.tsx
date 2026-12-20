@@ -22,6 +22,7 @@ import { useAppSelector } from '../store';
 import { isAdminRole, roleLabel } from '../access';
 import { ExpiryTag, StatusBadge, PriorityTag, AvatarInitials } from '../components/shared';
 import CountersPanel from '../components/CountersPanel';
+import PartnerPerformance from '../components/PartnerPerformance';
 import { HeaderSlotsContext } from '../components/AppLayout';
 import type { Ticket } from '../types';
 
@@ -72,6 +73,8 @@ export default function DashboardPage() {
     if (isAdmin) apiClient.getDashboardUsers().then(setPeople).catch(() => setPeople([]));
   }, [isAdmin]);
 
+  // A partner sees their own targets and earnings; an Admin sees them when they pick a partner.
+  const partnerId = me?.role === 'Agent' ? me.id : people.find((p) => p.id === picked && p.role === 'Agent')?.id;
   const { data: kpis, loading: kloading, refetch: refetchKpis } = useKPIs(userId);
   const { data: alerts, refetch: refetchAlerts } = useExpiryAlerts(60, userId);
   const { data: monthly, refetch: refetchMonthly } = useMonthlyData(userId);
@@ -259,6 +262,7 @@ export default function DashboardPage() {
         />,
         headerSlots.left
       )}
+      {partnerId && <PartnerPerformance userId={partnerId === me?.id ? undefined : partnerId} />}
       <CountersPanel userId={userId} />
       {/* KPI cards */}
       <Row gutter={[14, 14]} style={{ marginBottom: 22 }}>

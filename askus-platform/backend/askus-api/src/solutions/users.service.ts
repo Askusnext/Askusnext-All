@@ -38,6 +38,8 @@ export const toTmsUser = (u: User) => ({
   email: u.email,
   mobile: u.mobile,
   userCode: u.userCode,
+  partnerCategory: u.partnerCategory,
+  experienceYears: u.experienceYears,
   role: toTmsRole(u.roles),
   permissions: u.permissions ?? [],
   hasAadhaar: !!u.aadhaarKey && !!u.aadhaarBackKey,
@@ -205,6 +207,13 @@ export class UsersService {
     return `${prefix}${String(row.n).padStart(6, '0')}`;
   }
 
+  /** An Askus Partner is a freelancer or an experienced partner; experience (whole years) sets the target. Anyone else has neither. */
+  private partnerProfile(role: StaffRole | undefined, category?: 'FREELANCER' | 'EXPERIENCED', years?: number) {
+    if (role !== 'Agent') return { partnerCategory: null, experienceYears: null };
+    const experienced = category === 'EXPERIENCED';
+    return { partnerCategory: category ?? 'FREELANCER', experienceYears: experienced ? Math.max(0, Math.min(60, Math.floor(years ?? 0))) : null };
+  }
+
   /** Staff who became staff later (an approved request) get their code then; an existing code is never changed. */
   private async ensureUserCode(user: User) {
     if (!user.userCode) user.userCode = await this.nextUserCode(user.roles);
@@ -224,6 +233,8 @@ export class UsersService {
       panBackKey: string;
       permissions?: string[];
       password?: string;
+      partnerCategory?: 'FREELANCER' | 'EXPERIENCED';
+      experienceYears?: number;
     },
   ) {
     if (!this.assignable(actor).includes(body.role)) throw new ForbiddenException(`You cannot create a ${body.role}`);
@@ -246,6 +257,7 @@ export class UsersService {
         email,
         mobile,
         userCode: await this.nextUserCode([FROM_TMS[body.role]]),
+        ...this.partnerProfile(body.role, body.partnerCategory, body.experienceYears),
         // The person proves both contacts with an OTP on each at their first sign-in.
         emailVerifiedAt: null,
         mobileVerifiedAt: null,
@@ -369,7 +381,7 @@ export class UsersService {
   async update(
     actor: AuthUser,
     id: string,
-    body: { firstName?: string; lastName?: string; age?: number | null; email?: string; mobile?: string; role?: StaffRole; aadhaarKey?: string; aadhaarBackKey?: string },
+    body: { firstName?: string; lastName?: string; age?: number | null; email?: string; mobile?: string; role?: StaffRole; aadhaarKey?: string; aadhaarBackKey?: string; partnerCategory?: 'FREELANCER' | 'EXPERIENCED'; experienceYears?: number },
   ) {
     const user = await this.getManaged(actor, id);
     if (body.role && !this.assignable(actor).includes(body.role)) throw new ForbiddenException(`You cannot assign ${body.role}`);
@@ -413,6 +425,13 @@ export class UsersService {
     if (body.role) {
       user.roles = [FROM_TMS[body.role]];
       if (body.role === 'Admin') user.permissions = [];
+    }
+    // The partner's category and experience: set when given, and cleared if the person is no longer a partner.
+    const nowPartner = user.roles.includes(Role.Agent);
+    if (!nowPartner) { user.partnerCategory = null; user.experienceYears = null; }
+    else if (body.partnerCategory !== undefined || body.experienceYears !== undefined || body.role === 'Agent') {
+      const p = this.partnerProfile('Agent', body.partnerCategory ?? user.partnerCategory ?? undefined, body.experienceYears ?? user.experienceYears ?? undefined);
+      user.partnerCategory = p.partnerCategory; user.experienceYears = p.experienceYears;
     }
     await this.ensureUserCode(user);
     const saved = await this.users.save(user);
