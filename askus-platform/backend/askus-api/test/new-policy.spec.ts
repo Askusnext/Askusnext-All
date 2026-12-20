@@ -3,7 +3,7 @@ import { cashbackFromNewPolicy, missingNewPolicy as missing, parseNewPolicy } fr
 
 const full = {
   insurer: 'IFFCO Tokio', policyNumber: 'P1', coverType: 'Comprehensive', startDate: '2026-12-20', expiryDate: '2027-12-19',
-  idv: 500000, ncbPercent: 20, netPremium: 10000, gst: 1800, totalPremium: 11800, internalNotes: 'Policy copy checked',
+  idv: 500000, ncbPercent: 20, netPremium: 10000, gst: 1800, totalPremium: 11800, internalNotes: 'Policy copy checked', customerPayMode: 'Cash',
 };
 
 const copy = [{ type: 'PolicyCopy' }];
@@ -53,5 +53,12 @@ describe('new policy details', () => {
       customerPayment: { mode: 'Cash', reference: 'Cash' }, partnerPayment: { mode: 'UPI', reference: 'UTR1' },
     });
     expect(cashbackFromNewPolicy(parseNewPolicy(full))).toMatchObject({ customerAmount: 0, partnerAmount: 0, customerPayment: null, partnerPayment: null });
+  });
+  it('asks how the customer paid; an online payment needs the transaction ID and a screenshot', () => {
+    expect(missingNewPolicy(parseNewPolicy({ ...full, customerPayMode: undefined }))).toEqual(['Customer payment method']);
+    const upi = parseNewPolicy({ ...full, customerPayMode: 'UPI' });
+    expect(missingNewPolicy(upi)).toEqual(['Customer payment transaction ID / link', 'Customer payment screenshot']);
+    expect(missingNewPolicy(parseNewPolicy({ ...upi, customerPayReference: 'UTR123' }), [...copy, { type: 'PaymentProof' }])).toEqual([]);
+    expect(() => parseNewPolicy({ ...full, customerPayMode: 'Barter' })).toThrow(BadRequestException);
   });
 });

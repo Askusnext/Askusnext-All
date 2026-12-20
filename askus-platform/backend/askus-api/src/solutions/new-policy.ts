@@ -3,6 +3,8 @@ import type { Cashback } from './cashback';
 
 /** How a cashback or commission was paid. Cash and cheque need no payment screenshot; the others do. */
 export const PAY_MODES = ['UPI', 'Bank Transfer', 'Cheque', 'Cash', 'Online payment link'] as const;
+/** How the customer paid for the policy. */
+export const CUSTOMER_PAY_MODES = ['UPI', 'NEFT', 'Card', 'Cheque', 'Cash', 'Online payment link'] as const;
 const needsProof = (mode?: string) => !!mode && mode !== 'Cash' && mode !== 'Cheque';
 
 /** The policy the insurer actually issued: filled in when the work is done, and needed before an insurance item can close. */
@@ -25,6 +27,9 @@ export interface NewPolicy {
   /** UTR / cheque number, or the payment link for an online payment. */
   cashbackReference?: string;
   cashbackPaidOn?: string;
+  /** How the customer paid for the policy, with the transaction ID or payment link. */
+  customerPayMode?: string;
+  customerPayReference?: string;
   /** The customer came through an Askus Partner, who is owed a commission. */
   isReferral?: boolean;
   referralPartnerId?: string;
@@ -77,6 +82,11 @@ export function parseNewPolicy(input: unknown): NewPolicy | null {
     if (!Number.isFinite(n) || n < 0 || n > max) throw new BadRequestException(`${k === 'cashbackAmount' ? 'Cashback amount' : 'Referral commission'} is not valid.`);
     out[k] = n;
   }
+  if (typeof src.customerPayMode === 'string' && src.customerPayMode) {
+    if (!(CUSTOMER_PAY_MODES as readonly string[]).includes(src.customerPayMode)) throw new BadRequestException('Choose the customer\'s payment method from the list.');
+    out.customerPayMode = src.customerPayMode;
+  }
+  if (typeof src.customerPayReference === 'string' && src.customerPayReference.trim()) out.customerPayReference = src.customerPayReference.trim().slice(0, 300);
   for (const k of ['cashbackMode', 'referralMode'] as const) {
     const v = typeof src[k] === 'string' ? (src[k] as string) : '';
     if (v) { if (!(PAY_MODES as readonly string[]).includes(v)) throw new BadRequestException('Choose a payment mode from the list.'); out[k] = v; }
@@ -108,6 +118,11 @@ export function missingNewPolicy(p: NewPolicy | null | undefined, docs: { type: 
   if (!v.internalNotes?.trim()) miss.push('Internal notes');
   const has = (type: string) => docs.some((d) => d.type === type);
   if (!has('PolicyCopy')) miss.push('Customer policy copy');
+  if (!v.customerPayMode) miss.push('Customer payment method');
+  else if (needsProof(v.customerPayMode)) {
+    if (!v.customerPayReference) miss.push('Customer payment transaction ID / link');
+    if (!has('PaymentProof')) miss.push('Customer payment screenshot');
+  }
   const paid = (amount: number | undefined, mode: string | undefined, ref: string | undefined, on: string | undefined, proof: string, who: string) => {
     if (amount == null || (who === 'Cashback' && amount <= 0)) miss.push(`${who} amount`);
     if (!mode) miss.push(`${who} payment mode`);

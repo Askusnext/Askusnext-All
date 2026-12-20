@@ -27,7 +27,7 @@ export default function DocBox({ ticket, kind, onChanged, hint, short }: { ticke
         </div>
       ))}
       <Upload showUploadList={false} accept=".pdf,.jpg,.jpeg,.png" beforeUpload={(f) => { void add(f); return false; }}>
-        <Button icon={<UploadOutlined />}>{docs.length ? 'Add another file' : short ? 'Upload screenshot' : `Upload ${FILE_KIND_LABEL[kind]}`}</Button>
+        <Button icon={<UploadOutlined />}>{docs.length ? 'Add another file' : short ? (kind === 'PolicyCopy' ? 'Upload policy copy' : 'Upload screenshot') : `Upload ${FILE_KIND_LABEL[kind]}`}</Button>
       </Upload>
       {hint !== '' && <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>{hint ?? 'PDF, JPG or PNG, up to 10 MB'}</div>}
     </div>

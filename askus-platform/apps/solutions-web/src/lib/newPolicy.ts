@@ -11,6 +11,8 @@ export interface NewPolicy {
   gst?: number;
   totalPremium?: number;
   internalNotes?: string;
+  customerPayMode?: string;
+  customerPayReference?: string;
   hasCashback?: boolean;
   cashbackAmount?: number;
   cashbackMode?: string;
@@ -28,6 +30,8 @@ export interface NewPolicy {
 
 /** How a cashback or commission can be paid. Cash and cheque need no payment screenshot; the others do. */
 export const PAY_MODES = ['UPI', 'Bank Transfer', 'Cheque', 'Cash', 'Online payment link'];
+/** How the customer can pay for the policy. */
+export const CUSTOMER_PAY_MODES = ['UPI', 'NEFT', 'Card', 'Cheque', 'Cash', 'Online payment link'];
 export const needsProof = (mode?: string) => !!mode && mode !== 'Cash' && mode !== 'Cheque';
 
 /** What is still empty (Third Party has no IDV). Same rule as the server. */
@@ -45,6 +49,11 @@ export function missingNewPolicy(p?: NewPolicy | null, docs: { type: string }[] 
   if (!v.internalNotes?.trim()) miss.push('Internal notes');
   const has = (type: string) => docs.some((d) => d.type === type);
   if (!has('PolicyCopy')) miss.push('Customer policy copy');
+  if (!v.customerPayMode) miss.push('Customer payment method');
+  else if (needsProof(v.customerPayMode)) {
+    if (!v.customerPayReference) miss.push('Customer payment transaction ID / link');
+    if (!has('PaymentProof')) miss.push('Customer payment screenshot');
+  }
   const paid = (who: string, amount: number | undefined, mode: string | undefined, ref: string | undefined, on: string | undefined, proof: string) => {
     if (amount == null || (who === 'Cashback' && amount <= 0)) miss.push(`${who} amount`);
     if (!mode) miss.push(`${who} payment mode`);

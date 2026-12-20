@@ -5,7 +5,7 @@ import dayjs, { type Dayjs } from 'dayjs';
 import type { Ticket } from '../types';
 import { api } from '../api/mockApi';
 import { GENERAL_INSURERS } from '../lib/insurers';
-import { PAY_MODES, missingNewPolicy, needsProof, type NewPolicy } from '../lib/newPolicy';
+import { CUSTOMER_PAY_MODES, PAY_MODES, missingNewPolicy, needsProof, type NewPolicy } from '../lib/newPolicy';
 import { COVERS } from './InsuranceCoverFields';
 import { QUOTE_GST_PERCENT } from '../lib/quotes';
 import PartnerSelect from './PartnerSelect';
@@ -39,6 +39,8 @@ function initialValues(t: Ticket): FormValues {
     gst: pick('gst', t.policy?.gst || undefined),
     totalPremium: pick('totalPremium', t.policy?.totalPremium || undefined),
     internalNotes: pick('internalNotes'),
+    customerPayMode: pick('customerPayMode', t.payment?.paymentMode),
+    customerPayReference: pick('customerPayReference', t.payment?.transactionId),
     hasCashback: pick('hasCashback', false),
     cashbackAmount: pick('cashbackAmount'),
     cashbackMode: pick('cashbackMode'),
@@ -88,6 +90,7 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
   const savedKey = JSON.stringify(ticket.newPolicy ?? null) + (ticket.referredById ?? '');
   useEffect(() => { form.setFieldsValue(initialValues(ticket)); }, [ticket.id, savedKey, form]); // eslint-disable-line react-hooks/exhaustive-deps
   const cover = Form.useWatch('coverType', form);
+  const customerPayMode = Form.useWatch('customerPayMode', form);
   const hasCashback = Form.useWatch('hasCashback', form);
   const cashbackMode = Form.useWatch('cashbackMode', form);
   const isReferral = Form.useWatch('isReferral', form);
@@ -143,9 +146,27 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
         <Form.Item name="totalPremium" label="Total Premium (INR)" rules={req} style={item}><InputNumber style={full} min={0} /></Form.Item>
       </div>
 
-      <div style={{ ...section, paddingBottom: 10 }}>
-        <div style={{ fontWeight: 700, marginBottom: 6 }}>Customer policy copy <span style={{ color: '#dc2626' }}>*</span></div>
-        <DocBox ticket={ticket} kind="PolicyCopy" onChanged={onSaved} hint="The policy issued for the customer (PDF, JPG or PNG, up to 10 MB)" />
+      <div style={section}>
+        <div style={{ fontWeight: 700, marginBottom: 8 }}>Customer policy copy and payment</div>
+        <div style={grid}>
+          <Form.Item label="Customer policy copy" required style={item}>
+            <DocBox ticket={ticket} kind="PolicyCopy" onChanged={onSaved} short hint="" />
+          </Form.Item>
+          <Form.Item name="customerPayMode" label="Customer payment method" rules={req} style={item}>
+            <Select options={CUSTOMER_PAY_MODES.map((m) => ({ value: m, label: m }))} placeholder="How did the customer pay?" />
+          </Form.Item>
+          {customerPayMode && customerPayMode !== 'Cash' && (
+            <Form.Item name="customerPayReference" label={customerPayMode === 'Online payment link' ? 'Payment link' : customerPayMode === 'Cheque' ? 'Cheque number' : 'Transaction ID'}
+              rules={needsProof(customerPayMode) ? req : []} style={item}>
+              <Input maxLength={300} placeholder={customerPayMode === 'Online payment link' ? 'https://…' : undefined} />
+            </Form.Item>
+          )}
+          {needsProof(customerPayMode) && (
+            <Form.Item label="Payment screenshot" required style={item}>
+              <DocBox ticket={ticket} kind="PaymentProof" onChanged={onSaved} short hint="" />
+            </Form.Item>
+          )}
+        </div>
       </div>
 
       <div style={section}>
