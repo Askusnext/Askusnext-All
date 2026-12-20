@@ -47,7 +47,7 @@ export interface ITicketPayment {
 
 export interface ITicketDocument {
   id: string;
-  type: 'RC' | 'Insurance' | 'Aadhaar' | 'PAN' | 'VehiclePhoto' | 'SalarySlip' | 'BankStatement' | 'ITR' | 'IncomeProof' | 'CardImage' | 'PremiumIntimation' | 'PremiumIntimationCustomer' | 'QuotationComparison' | 'QuotationCustomer' | 'Other';
+  type: 'RC' | 'Insurance' | 'Aadhaar' | 'PAN' | 'VehiclePhoto' | 'SalarySlip' | 'BankStatement' | 'ITR' | 'IncomeProof' | 'CardImage' | 'PremiumIntimation' | 'PremiumIntimationCustomer' | 'QuotationComparison' | 'QuotationCustomer' | 'PolicyCopy' | 'CashbackProof' | 'CommissionProof' | 'Other';
   fileName: string;
   /** Empty for files in private storage, which are opened through a signed link. */
   fileUrl: string;

@@ -1,12 +1,13 @@
 import { STAFF_KEYS, authFetch, authFileUrl } from './session';
 
 /** Documents and photos of a work item. They go to private storage and are opened through short-lived links. */
-export type WorkItemFileKind = 'Insurance' | 'RC' | 'Aadhaar' | 'PAN' | 'VehiclePhoto' | 'SalarySlip' | 'BankStatement' | 'ITR' | 'IncomeProof' | 'CardImage' | 'PremiumIntimation' | 'PremiumIntimationCustomer' | 'QuotationComparison' | 'QuotationCustomer' | 'Other';
+export type WorkItemFileKind = 'Insurance' | 'RC' | 'Aadhaar' | 'PAN' | 'VehiclePhoto' | 'SalarySlip' | 'BankStatement' | 'ITR' | 'IncomeProof' | 'CardImage' | 'PremiumIntimation' | 'PremiumIntimationCustomer' | 'QuotationComparison' | 'QuotationCustomer' | 'PolicyCopy' | 'CashbackProof' | 'CommissionProof' | 'Other';
 
 export const FILE_KIND_LABEL: Record<string, string> = {
   Insurance: 'Previous insurance copy', RC: 'RC', Aadhaar: 'Aadhaar', PAN: 'PAN', VehiclePhoto: 'Vehicle photo',
   SalarySlip: 'Salary slip', BankStatement: 'Bank statement', ITR: 'ITR', IncomeProof: 'Income proof', CardImage: 'Credit card photo',
-  PremiumIntimation: 'Premium Intimation', PremiumIntimationCustomer: 'Premium Intimation (Customer)', QuotationComparison: 'Insurance quotations (Askus)', QuotationCustomer: 'Insurance quotations (Customer)', Other: 'Document',
+  PremiumIntimation: 'Premium Intimation', PremiumIntimationCustomer: 'Premium Intimation (Customer)', QuotationComparison: 'Insurance quotations (Askus)', QuotationCustomer: 'Insurance quotations (Customer)',
+  PolicyCopy: 'New policy copy (customer)', CashbackProof: 'Customer cashback payment screenshot', CommissionProof: 'Referral commission payment screenshot', Other: 'Document',
 };
 
 /** An expired policy needs at least this many vehicle photos. */

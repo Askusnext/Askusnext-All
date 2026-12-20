@@ -1,4 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
+import type { Cashback } from './cashback';
+
+/** How a cashback or commission was paid. Cash and cheque need no payment screenshot; the others do. */
+export const PAY_MODES = ['UPI', 'Bank Transfer', 'Cheque', 'Cash', 'Online payment link'] as const;
+const needsProof = (mode?: string) => !!mode && mode !== 'Cash' && mode !== 'Cheque';
 
 /** The policy the insurer actually issued: filled in when the work is done, and needed before an insurance item can close. */
 export interface NewPolicy {
@@ -13,6 +18,21 @@ export interface NewPolicy {
   gst?: number;
   totalPremium?: number;
   internalNotes?: string;
+  /** Cashback given to the customer. */
+  hasCashback?: boolean;
+  cashbackAmount?: number;
+  cashbackMode?: string;
+  /** UTR / cheque number, or the payment link for an online payment. */
+  cashbackReference?: string;
+  cashbackPaidOn?: string;
+  /** The customer came through an Askus Partner, who is owed a commission. */
+  isReferral?: boolean;
+  referralPartnerId?: string;
+  referralPartnerName?: string;
+  referralCommission?: number;
+  referralMode?: string;
+  referralReference?: string;
+  referralPaidOn?: string;
 }
 
 const TEXT = { insurer: 'Insurer', policyNumber: 'Policy number', coverType: 'Cover type' } as const;
@@ -48,12 +68,35 @@ export function parseNewPolicy(input: unknown): NewPolicy | null {
     if (!Number.isFinite(n) || n < 0 || n > max) throw new BadRequestException(`${k === 'ncbPercent' ? 'NCB %' : MONEY[k]} is not valid.`);
     out[k] = n;
   }
+  if (typeof src.hasCashback === 'boolean') out.hasCashback = src.hasCashback;
+  if (typeof src.isReferral === 'boolean') out.isReferral = src.isReferral;
+  for (const [k, max] of [['cashbackAmount', 10_000_000], ['referralCommission', 10_000_000]] as const) {
+    const raw = src[k];
+    if (raw === '' || raw == null) continue;
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n < 0 || n > max) throw new BadRequestException(`${k === 'cashbackAmount' ? 'Cashback amount' : 'Referral commission'} is not valid.`);
+    out[k] = n;
+  }
+  for (const k of ['cashbackMode', 'referralMode'] as const) {
+    const v = typeof src[k] === 'string' ? (src[k] as string) : '';
+    if (v) { if (!(PAY_MODES as readonly string[]).includes(v)) throw new BadRequestException('Choose a payment mode from the list.'); out[k] = v; }
+  }
+  for (const k of ['cashbackReference', 'referralReference'] as const) {
+    const v = typeof src[k] === 'string' ? (src[k] as string).trim() : '';
+    if (v) out[k] = v.slice(0, 300);
+  }
+  for (const k of ['cashbackPaidOn', 'referralPaidOn'] as const) {
+    const v = typeof src[k] === 'string' ? (src[k] as string).slice(0, 10) : '';
+    if (v) { if (!isDate(v)) throw new BadRequestException('The payment date is not valid.'); out[k] = v; }
+  }
+  if (typeof src.referralPartnerId === 'string' && /^[0-9a-f-]{36}$/i.test(src.referralPartnerId)) out.referralPartnerId = src.referralPartnerId;
+  if (typeof src.referralPartnerName === 'string') out.referralPartnerName = src.referralPartnerName.slice(0, 120);
   if (out.startDate && out.expiryDate && out.expiryDate <= out.startDate) throw new BadRequestException('The expiry date must be after the start date.');
   return out;
 }
 
 /** What is still empty. Third Party has no IDV, so it is not asked for. */
-export function missingNewPolicy(p: NewPolicy | null | undefined): string[] {
+export function missingNewPolicy(p: NewPolicy | null | undefined, docs: { type: string }[] = []): string[] {
   const v = p ?? {};
   const miss: string[] = [];
   for (const [k, label] of Object.entries({ ...TEXT, ...DATES })) if (!(v as Record<string, unknown>)[k]) miss.push(label);
@@ -63,5 +106,35 @@ export function missingNewPolicy(p: NewPolicy | null | undefined): string[] {
   }
   if (v.ncbPercent == null) miss.push('NCB %');
   if (!v.internalNotes?.trim()) miss.push('Internal notes');
+  const has = (type: string) => docs.some((d) => d.type === type);
+  if (!has('PolicyCopy')) miss.push('Customer policy copy');
+  const paid = (amount: number | undefined, mode: string | undefined, ref: string | undefined, on: string | undefined, proof: string, who: string) => {
+    if (amount == null || (who === 'Cashback' && amount <= 0)) miss.push(`${who} amount`);
+    if (!mode) miss.push(`${who} payment mode`);
+    if (!on) miss.push(`${who} paid on`);
+    if (needsProof(mode)) {
+      if (!ref) miss.push(`${who} payment link / reference`);
+      if (!has(proof)) miss.push(`${who} payment screenshot`);
+    }
+  };
+  if (v.hasCashback) paid(v.cashbackAmount, v.cashbackMode, v.cashbackReference, v.cashbackPaidOn, 'CashbackProof', 'Cashback');
+  if (v.isReferral) {
+    if (!v.referralPartnerId) miss.push('Referral partner');
+    paid(v.referralCommission, v.referralMode, v.referralReference, v.referralPaidOn, 'CommissionProof', 'Commission');
+  }
   return miss;
+}
+
+/** What closing needs in the form the cashback record keeps: taken from the New Policy Details instead of asking again. */
+export function cashbackFromNewPolicy(p: NewPolicy | null | undefined): Cashback {
+  const v = p ?? {};
+  const pay = (mode?: string, ref?: string, on?: string) => ({ mode: mode ?? '', reference: ref || (mode === 'Cash' ? 'Cash' : ''), paidOn: on ?? '' });
+  const customerAmount = v.hasCashback ? v.cashbackAmount ?? 0 : 0;
+  const partnerAmount = v.isReferral ? v.referralCommission ?? 0 : 0;
+  return {
+    customerAmount, partnerAmount,
+    partnerName: partnerAmount > 0 ? v.referralPartnerName ?? null : null,
+    customerPayment: customerAmount > 0 ? pay(v.cashbackMode, v.cashbackReference, v.cashbackPaidOn) : null,
+    partnerPayment: partnerAmount > 0 ? pay(v.referralMode, v.referralReference, v.referralPaidOn) : null,
+  };
 }

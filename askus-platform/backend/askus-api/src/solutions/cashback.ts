@@ -2,7 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import { IsNumber, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 
-export const CASHBACK_MODES = ['UPI', 'Bank Transfer', 'Cheque', 'Cash'];
+export const CASHBACK_MODES = ['UPI', 'Bank Transfer', 'Cheque', 'Cash', 'Online payment link'];
 
 /** How one cashback amount was actually sent. */
 export interface CashbackPayment { mode: string; reference: string; paidOn: string }

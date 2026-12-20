@@ -22,7 +22,7 @@ import { addonProblem, isPaymentLink, renderQuotationComparisonPdf, marginProble
 import { customerQuotation, gatewayConfigured, makeQuoteToken, readQuoteToken, upiPayee, webOrigin } from './quotation-link';
 import { Cashback, CashbackDto, cashbackText, requireCashback } from './cashback';
 import { addRenewalStartToCalendar, addRenewalToCalendar, requireRenewalDate, todayIst } from './renewal-calendar';
-import { missingNewPolicy, parseNewPolicy } from './new-policy';
+import { cashbackFromNewPolicy, missingNewPolicy, parseNewPolicy } from './new-policy';
 import { renderQuotationSheet } from './quotation-sheet-image';
 import { Role } from '../common/roles';
 
@@ -450,8 +450,18 @@ export class TicketsService {
     }
     await this.resolveReferral(changes);
     if (changes.newPolicy !== undefined) {
-      if ((changes.ticketType ?? ticket.ticketType) === 'Insurance') changes.newPolicy = parseNewPolicy(changes.newPolicy);
-      else delete changes.newPolicy;
+      if ((changes.ticketType ?? ticket.ticketType) === 'Insurance') {
+        const np = parseNewPolicy(changes.newPolicy);
+        // The referral chosen here is the work item's referral: it is checked against the registered partners and kept in step.
+        if (np && np.isReferral !== undefined) {
+          changes.referredById = np.isReferral ? (np.referralPartnerId ?? ticket.referredById ?? null) : null;
+          await this.resolveReferral(changes);
+          if (np.isReferral && !changes.referredById) throw new BadRequestException('Choose the Askus Partner who referred this customer.');
+          np.referralPartnerId = changes.referredById ?? undefined;
+          np.referralPartnerName = changes.referredByName ?? undefined;
+        }
+        changes.newPolicy = np;
+      } else delete changes.newPolicy;
     }
     if (changes.creditCardTicketData !== undefined) {
       if (CREDIT_CARD_TYPES.includes(changes.ticketType ?? ticket.ticketType)) changes.creditCardTicketData = parseCreditCardDetails(changes.creditCardTicketData);
@@ -479,10 +489,11 @@ export class TicketsService {
       const owes = ticket.ticketType === 'Insurance' || Number(ticket.payment?.amount) > 0;
       if (owes && ticket.payment?.paymentStatus !== 'Paid') throw new BadRequestException('Record the payment as Paid before closing this work item.');
       if ((changes.ticketType ?? ticket.ticketType) === 'Insurance') {
-        const missing = missingNewPolicy(changes.newPolicy ?? ticket.newPolicy);
+        const missing = missingNewPolicy(changes.newPolicy ?? ticket.newPolicy, ticket.documents ?? []);
         if (missing.length) throw new BadRequestException(`Fill in the New Policy Details before closing: ${missing.join(', ')}.`);
       }
-      changes.cashback = requireCashback(body.cashback);
+      // For insurance the cashback and referral commission come from the New Policy Details, which is where they are entered.
+      changes.cashback = requireCashback(body.cashback ?? ((changes.ticketType ?? ticket.ticketType) === 'Insurance' ? cashbackFromNewPolicy(changes.newPolicy ?? ticket.newPolicy) : undefined));
     }
     // Resolving or closing an insurance item means the new policy is in place: its expiry replaces the old one and the
     // next renewal goes on the calendar. It can also be corrected later on a resolved or closed item.

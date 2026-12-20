@@ -92,7 +92,7 @@ export default function TicketDetailPage() {
       const missing = missingNewPolicy(ticket.newPolicy);
       if (missing.length) { message.error(`Fill in the New Policy Details before closing: ${missing.join(', ')}.`); return; }
     }
-    const closed = closing ? await askClose(`Close ${ticket.ticketNumber}`, ticket.ticketType === 'Insurance' ? ticket.newPolicy?.expiryDate ?? ticket.policy?.expiryDate ?? '' : undefined, ticket.referredByName) : null;
+    const closed = closing ? await askClose(`Close ${ticket.ticketNumber}`, ticket.ticketType === 'Insurance' ? ticket.newPolicy?.expiryDate ?? ticket.policy?.expiryDate ?? '' : undefined, ticket.referredByName, ticket.ticketType !== 'Insurance') : null;
     const resolving = newStatus === 'Resolved' && ticket.ticketType === 'Insurance';
     const resolved = resolving ? await askExpiry(`Resolve ${ticket.ticketNumber}`, suggestExpiry(ticket.policy?.expiryDate ?? '', ticket.insuranceDetails?.planDurationYears ?? 1)) : null;
     const note = closing ? closed?.note : resolving ? resolved?.note : await askComment('Change status', 2000);

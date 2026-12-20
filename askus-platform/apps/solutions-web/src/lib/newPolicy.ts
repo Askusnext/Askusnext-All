@@ -11,10 +11,27 @@ export interface NewPolicy {
   gst?: number;
   totalPremium?: number;
   internalNotes?: string;
+  hasCashback?: boolean;
+  cashbackAmount?: number;
+  cashbackMode?: string;
+  /** UTR / cheque number, or the payment link for an online payment. */
+  cashbackReference?: string;
+  cashbackPaidOn?: string;
+  isReferral?: boolean;
+  referralPartnerId?: string;
+  referralPartnerName?: string;
+  referralCommission?: number;
+  referralMode?: string;
+  referralReference?: string;
+  referralPaidOn?: string;
 }
 
+/** How a cashback or commission can be paid. Cash and cheque need no payment screenshot; the others do. */
+export const PAY_MODES = ['UPI', 'Bank Transfer', 'Cheque', 'Cash', 'Online payment link'];
+export const needsProof = (mode?: string) => !!mode && mode !== 'Cash' && mode !== 'Cheque';
+
 /** What is still empty (Third Party has no IDV). Same rule as the server. */
-export function missingNewPolicy(p?: NewPolicy | null): string[] {
+export function missingNewPolicy(p?: NewPolicy | null, docs: { type: string }[] = []): string[] {
   const v = p ?? {};
   const miss: string[] = [];
   const need: [keyof NewPolicy, string][] = [
@@ -26,5 +43,21 @@ export function missingNewPolicy(p?: NewPolicy | null): string[] {
     if (v[k] == null || v[k] === '') miss.push(label);
   }
   if (!v.internalNotes?.trim()) miss.push('Internal notes');
+  const has = (type: string) => docs.some((d) => d.type === type);
+  if (!has('PolicyCopy')) miss.push('Customer policy copy');
+  const paid = (who: string, amount: number | undefined, mode: string | undefined, ref: string | undefined, on: string | undefined, proof: string) => {
+    if (amount == null || (who === 'Cashback' && amount <= 0)) miss.push(`${who} amount`);
+    if (!mode) miss.push(`${who} payment mode`);
+    if (!on) miss.push(`${who} paid on`);
+    if (needsProof(mode)) {
+      if (!ref) miss.push(`${who} payment link / reference`);
+      if (!has(proof)) miss.push(`${who} payment screenshot`);
+    }
+  };
+  if (v.hasCashback) paid('Cashback', v.cashbackAmount, v.cashbackMode, v.cashbackReference, v.cashbackPaidOn, 'CashbackProof');
+  if (v.isReferral) {
+    if (!v.referralPartnerId) miss.push('Referral partner');
+    paid('Commission', v.referralCommission, v.referralMode, v.referralReference, v.referralPaidOn, 'CommissionProof');
+  }
   return miss;
 }
