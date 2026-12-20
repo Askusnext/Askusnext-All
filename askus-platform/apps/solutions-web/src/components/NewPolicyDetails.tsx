@@ -15,19 +15,12 @@ import DocBox from './DocBox';
 const full = { width: '100%' };
 const DATE = 'YYYY-MM-DD';
 const grid = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '0 14px' } as const;
-const section = { border: '1px solid #e2e8f0', borderRadius: 10, padding: '10px 14px 2px', marginBottom: 10, background: '#fafbfc' } as const;
 const item = { marginBottom: 10 } as const;
-const cardStyle = {
-  background: '#fff', borderRadius: 16, border: '1px solid #e9edf3', marginBottom: 14,
-  boxShadow: '0 1px 2px rgba(15,23,42,.04), 0 12px 28px -20px rgba(15,23,42,.25)', padding: '14px 18px 6px',
-} as const;
-const cardTitle = { fontSize: 15, fontWeight: 800, color: '#0f172a', letterSpacing: '-0.01em', display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, paddingBottom: 10, borderBottom: '1px dashed #e2e8f0' } as const;
-
-/** One coloured section: a tinted icon badge and title, an optional control on the right, then the fields. */
+/** One section: a quiet white card with a small tinted icon, a title, an optional control on the right, then the fields. */
 function Card({ tone, icon, title, extra, children }: { tone: string; icon: string; title: string; extra?: ReactNode; children?: ReactNode }) {
   return (
-    <div className={`tf-card tone-${tone}`} style={cardStyle}>
-      <div style={cardTitle}>
+    <div className={`td-card tone-${tone}`}>
+      <div className="td-card-head">
         <span className="workspace-module-icon">{icon}</span>
         <span style={{ flex: 1 }}>{title}</span>
         {extra}
@@ -148,22 +141,12 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
   return (
     <Form form={form} layout="vertical" className="tf-form" initialValues={initialValues(ticket)} onValuesChange={total} onFinish={() => void save()}>
       {/* Where this stands: what is still empty, or that it can be closed */}
-      <div style={{
-        display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '12px 16px', marginBottom: 14, borderRadius: 14,
-        background: missing.length ? 'linear-gradient(90deg, #fff7ed, #fffbeb)' : 'linear-gradient(90deg, #ecfdf5, #f0fdf4)',
-        border: `1px solid ${missing.length ? '#fed7aa' : '#bbf7d0'}`,
-      }}>
-        <span style={{ fontSize: 22 }}>{missing.length ? '📝' : '✅'}</span>
-        <div style={{ flex: 1, minWidth: 220 }}>
-          <div style={{ fontWeight: 800, color: missing.length ? '#9a3412' : '#166534' }}>
-            {missing.length ? `${missing.length} thing${missing.length === 1 ? '' : 's'} left before this work item can be closed` : 'All policy details are filled in. This work item can be closed.'}
-          </div>
-          {missing.length > 0 && (
-            <div style={{ marginTop: 6, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-              {missing.map((m) => <Tag key={m} color="orange" style={{ margin: 0, borderRadius: 999 }}>{m}</Tag>)}
-            </div>
-          )}
-        </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '10px 14px', marginBottom: 14, borderRadius: 12,
+        background: missing.length ? '#fffbeb' : '#f0fdf4', border: `1px solid ${missing.length ? '#fde68a' : '#bbf7d0'}` }}>
+        <span style={{ fontWeight: 600, color: missing.length ? '#92400e' : '#166534' }}>
+          {missing.length ? `${missing.length} left before this work item can be closed:` : 'All policy details are filled in. This work item can be closed.'}
+        </span>
+        {missing.map((m) => <Tag key={m} bordered={false} color="warning" style={{ margin: 0 }}>{m}</Tag>)}
       </div>
 
       <Card tone="blue" icon="🛡️" title="Policy details">
