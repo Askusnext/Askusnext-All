@@ -1,4 +1,4 @@
-import { cloneElement, type CSSProperties, type ReactElement, type ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { Button, Form, Upload, message } from 'antd';
 import { UploadOutlined } from '@ant-design/icons';
 import type { UploadFile } from 'antd/es/upload/interface';
@@ -15,18 +15,8 @@ interface Props {
   max?: number;
   photos?: boolean;
   style?: CSSProperties;
-  /** Shown on the same line as the upload button (e.g. a related checkbox). */
+  /** Shown on the label line, right after the label (e.g. a related checkbox). */
   aside?: ReactNode;
-}
-
-/** Form.Item hands its value to this wrapper, which passes it to the Upload and lays the aside beside it. */
-function WithAside({ aside, children, ...rest }: { aside: ReactNode; children: ReactElement }) {
-  return (
-    <div style={{ display: 'flex', alignItems: 'flex-start', flexWrap: 'wrap', gap: '6px 16px' }}>
-      {cloneElement(children, rest)}
-      <div style={{ paddingTop: 4 }}>{aside}</div>
-    </div>
-  );
 }
 
 /** A form field that keeps the chosen files until the work item has been created. */
@@ -50,7 +40,9 @@ export default function FileField({ name, label, min = 0, max = 1, photos, style
   return (
     <Form.Item
       name={name}
-      label={label}
+      label={aside ? <span style={{ display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap', gap: '4px 16px' }}>{label}<span style={{ fontWeight: 400 }}>{aside}</span></span> : label}
+      // The label holds a checkbox, so clicking it must not open the file picker.
+      htmlFor={aside ? 'file-field-label' : undefined}
       required={min > 0}
       valuePropName="fileList"
       getValueFromEvent={(e) => e?.fileList}
@@ -62,7 +54,7 @@ export default function FileField({ name, label, min = 0, max = 1, photos, style
       extra={photos ? `JPG, PNG or WEBP, up to 10 MB each${min ? `. At least ${min} photos.` : ''}` : 'PDF, JPG or PNG, up to 10 MB'}
       style={style}
     >
-      {aside ? <WithAside aside={aside}>{upload}</WithAside> : upload}
+      {upload}
     </Form.Item>
   );
 }

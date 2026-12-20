@@ -141,7 +141,8 @@ export function renderCustomerQuotePdf(ctx: QuotationContext, data: QuotationCom
   const smallFooter = 80;
   data.rows.forEach((r, i) => {
     // A Pay button, as on the web page: this insurer's own link, or else the company's UPI address when set up.
-    const own = r.paymentLink || null;
+    // With online payment set up, the customer pays Askus the discounted amount; the company's own link is only a fallback.
+    const own = gateway ? null : r.paymentLink || null;
     const amount = payable(r) ?? 0;
     const canPay = !!own || ((upi || gateway) && !!webUrl && amount > 0);
     const cardH = canPay ? headH + payH + 7 : headH;

@@ -105,15 +105,16 @@ export default function QuotationLetterpad({ data, initialOpen, onPay }: { data:
     ['Quote Date', data.quoteDate || '—'],
   ];
 
-  // How this company can be paid, if at all: its own link first, then the gateway, then the company's UPI address.
+  // How this company can be paid, if at all: Askus's online payment first (the customer then pays the discounted amount to Askus),
+  // then the company's own link, then the company's UPI address.
   type PayAction = { href?: string; newTab?: boolean; onClick?: () => void; busy?: boolean; upi?: boolean; amount: number };
   const payAction = (r: QuoteRow, i: number): PayAction | null => {
     if (data.paid) return null;
     const amount = r.payable ?? r.policyAmount ?? 0;
-    const own = r.paymentLink && isPaymentLink(r.paymentLink) ? r.paymentLink : null;
-    if (!own && data.gateway && onPay && amount > 0) {
+    if (data.gateway && onPay && amount > 0) {
       return { amount, busy: paying === i, onClick: () => { if (paying !== null) return; setPaying(i); onPay(i).catch(() => setPaying(null)); } };
     }
+    const own = r.paymentLink && isPaymentLink(r.paymentLink) ? r.paymentLink : null;
     const href = own ?? (data.upi && amount > 0 ? upiLink(data.upi, amount, `${data.reference ?? data.vehicleRegNo} ${r.insurer}`) : null);
     return href ? { href, newTab: !!own?.startsWith('https:'), upi: !own, amount } : null;
   };

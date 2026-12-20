@@ -323,7 +323,8 @@ export default function TicketDetailPage() {
       ),
     },
     {
-      key: 'activity', label: 'Activity log',
+      // The full log is for admins; everyone else gets just the comments (the server sends them nothing more).
+      key: 'activity', label: canAssign ? 'Activity log' : 'Comments',
       children: (
         <div>
           {[...ticket.activityLog].reverse().map(log => (

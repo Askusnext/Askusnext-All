@@ -224,7 +224,14 @@ export class TicketsService {
       ...rows.map((h) => ({ id: h.id, action: this.describe(h), performedByName: h.changedByName, createdAt: h.changedAt.toISOString() })),
       ...notes.map((c) => ({ id: c.id, action: 'added a comment', note: c.body, performedByName: c.userName, createdAt: c.createdAt.toISOString() })),
     ].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-    return { ...this.format(ticket), insuranceDetails, loanDetails, activityLog: timeline, history: rows, comments: notes };
+    // The full activity log (who changed what, and when) is for admins; everyone else sees only the comments.
+    const admin = isAdminOrSuper(user);
+    return {
+      ...this.format(ticket), insuranceDetails, loanDetails,
+      activityLog: admin ? timeline : timeline.filter((e) => e.action === 'added a comment'),
+      history: admin ? rows : [],
+      comments: notes,
+    };
   }
 
   private async insuranceDetailsOf(ticketId: string) {
