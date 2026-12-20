@@ -45,6 +45,11 @@ export default function QuotationCustomerView({ ticket }: { ticket: Ticket }) {
     catch (e) { message.error(e instanceof Error ? e.message : 'Could not make the quotation image'); }
     finally { setLoadingImage(false); }
   };
+  // Tapping the picture opens the page the customer gets: every company with its own Pay button.
+  const openCustomerPage = async () => {
+    try { window.open((await quotationWebLink(ticket.id)).url, '_blank', 'noopener'); }
+    catch (e) { message.error(e instanceof Error ? e.message : 'Could not open the customer page'); }
+  };
   const closeImage = () => { if (image) URL.revokeObjectURL(image); setImage(null); };
 
   if (!rows.length) {
@@ -73,10 +78,10 @@ export default function QuotationCustomerView({ ticket }: { ticket: Ticket }) {
         footer={<Button type="primary" icon={<DownloadOutlined />} href={image ?? undefined} download={`Quotation_${ticket.vehicleRegNo || ticket.ticketNumber}.png`}>Download image</Button>}>
         {image && (
           <div style={{ maxHeight: '68vh', overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: 8 }}>
-            <img src={image} alt="Customer quotation" style={{ width: '100%', display: 'block' }} />
+            <img src={image} alt="Customer quotation" title="Click to open the customer's page" onClick={() => void openCustomerPage()} style={{ width: '100%', display: 'block', cursor: 'pointer' }} />
           </div>
         )}
-        <div style={{ marginTop: 8, fontSize: 13, color: '#475569' }}>The same sheet as the PDF and the web page. Download it to attach in WhatsApp.</div>
+        <div style={{ marginTop: 8, fontSize: 13, color: '#475569' }}>Click the picture to open the customer's page, where each company has its own Pay button. Download it to attach in WhatsApp.</div>
       </Modal>
       <QuotationLetterpad data={{
         customerName: ticket.customerName,
