@@ -29,7 +29,7 @@ export interface LetterpadData {
 interface PayActionShape { href?: string; newTab?: boolean; onClick?: () => void; busy?: boolean; upi?: boolean; amount: number }
 
 /** One insurer's OD and TP with their add-ons, then the totals. */
-function Breakdown({ r, pay, label, paying }: { r: QuoteRow; pay?: PayActionShape | null; label?: (a: PayActionShape) => string; paying?: boolean }) {
+function Breakdown({ r, pay, label, paying, onPay }: { r: QuoteRow; pay?: PayActionShape | null; label?: (a: PayActionShape) => string; paying?: boolean; onPay?: () => void }) {
   const p = quotePremium(r);
   if (!p) return <div className="ql-note">OD and TP are not entered for this quote yet.</div>;
   // A Third Party policy has no own-damage cover, so that table is left out: by the cover chosen, or when no OD amount was entered at all.
@@ -68,9 +68,7 @@ function Breakdown({ r, pay, label, paying }: { r: QuoteRow; pay?: PayActionShap
       </div>
       {pay && label && (
         <>
-          {pay.href
-            ? <a className="ql-paybtn ql-paybig" href={pay.href} target={pay.newTab ? '_blank' : undefined} rel="noopener noreferrer">{label(pay)}</a>
-            : <button type="button" className="ql-paybtn ql-paybig" disabled={paying} onClick={pay.onClick}>{label(pay)}</button>}
+          <button type="button" className="ql-paybtn ql-paybig" disabled={paying} onClick={onPay}>{label(pay)}</button>
           <div className="ql-payhint">Tap the green button to go to the secure payment page and pay for this policy.</div>
         </>
       )}
@@ -81,6 +79,7 @@ function Breakdown({ r, pay, label, paying }: { r: QuoteRow; pay?: PayActionShap
 /** The Askus letterhead with every insurer's quotation; each one opens and closes. Customer figures only. */
 export default function QuotationLetterpad({ data, initialOpen, onPay }: { data: LetterpadData; initialOpen?: number; onPay?: (row: number) => Promise<void> }) {
   const [paying, setPaying] = useState<number | null>(null);
+  const [confirm, setConfirm] = useState<number | null>(null);
   const [open, setOpen] = useState<Set<number>>(() => new Set(initialOpen != null && data.rows[initialOpen] ? [initialOpen] : []));
   // Bring the tapped company into view once, not again on every later tap.
   const wanted = useRef<HTMLElement>(null);
@@ -124,9 +123,14 @@ export default function QuotationLetterpad({ data, initialOpen, onPay }: { data:
   const payButton = (r: QuoteRow, i: number) => {
     const a = payAction(r, i);
     if (!a) return null;
-    return a.href
-      ? <a className="ql-paybtn" href={a.href} target={a.newTab ? '_blank' : undefined} rel="noopener noreferrer">{payLabel(a)}</a>
-      : <button type="button" className="ql-paybtn" disabled={paying !== null} onClick={a.onClick}>{payLabel(a)}</button>;
+    return <button type="button" className="ql-paybtn" disabled={paying !== null} onClick={() => setConfirm(i)}>{payLabel(a)}</button>;
+  };
+
+  /** Goes on to the payment itself: the company's link or UPI address, or the online gateway. */
+  const goPay = (a: PayAction) => {
+    setConfirm(null);
+    if (a.href) { if (a.newTab) window.open(a.href, '_blank', 'noopener'); else window.location.href = a.href; }
+    else a.onClick?.();
   };
 
   return (
@@ -172,7 +176,7 @@ export default function QuotationLetterpad({ data, initialOpen, onPay }: { data:
                 </span>
               </button>
               {!shown && payButton(r, i)}
-              {shown && <div className="ql-body"><Breakdown r={r} pay={payAction(r, i)} label={payLabel} paying={paying !== null} /></div>}
+              {shown && <div className="ql-body"><Breakdown r={r} pay={payAction(r, i)} label={payLabel} paying={paying !== null} onPay={() => setConfirm(i)} /></div>}
             </section>
           );
         })}
@@ -188,6 +192,24 @@ export default function QuotationLetterpad({ data, initialOpen, onPay }: { data:
         </div>
       </div>
       <img className="pi-letterhead" src="/premium-intimation-footer.png" alt="Askus contact details" />
+      {confirm !== null && data.rows[confirm] && (() => {
+        const r = data.rows[confirm];
+        const a = payAction(r, confirm);
+        if (!a) return null;
+        const total = r.policyAmount ?? quotePremium(r)?.total;
+        return (
+          <div className="ql-confirm" role="dialog" aria-modal="true" onClick={() => setConfirm(null)}>
+            <div className="ql-confirm-box" onClick={(e) => e.stopPropagation()}>
+              <div className="ql-confirm-title">{r.insurer}</div>
+              {total != null && <div className="ql-confirm-row"><span>Total premium (incl. GST)</span><b>{inr(total)}</b></div>}
+              {!!r.offer && <div className="ql-confirm-row ql-confirm-gain"><span>Your cashback / discount</span><b>– {inr(r.offer)}</b></div>}
+              <div className="ql-confirm-row ql-confirm-pay"><span>You pay</span><b>{inr(a.amount)}</b></div>
+              <button type="button" className="ql-paybtn ql-paybig" onClick={() => goPay(a)}>{a.upi ? 'Continue to UPI payment →' : 'Continue to payment →'}</button>
+              <button type="button" className="ql-confirm-cancel" onClick={() => setConfirm(null)}>Not now</button>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
