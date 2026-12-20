@@ -584,10 +584,24 @@ body.ws-app .ant-form-item-label > label, body.ws-app .ant-descriptions-item-lab
 .td-card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid #eef1f6;
   font-size: 15px; font-weight: 700; color: #0f172a; }
 .td-card .workspace-module-icon { width: 28px; height: 28px; border-radius: 8px; font-size: 13px; }
-.td-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0 28px; margin-bottom: 8px; }
+.td-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0 28px; margin-bottom: 8px; }
 .td-tile { display: flex; flex-direction: column; gap: 2px; padding: 9px 0 10px; min-width: 0; border-bottom: 1px solid #f1f4f8; }
 .td-tile.is-wide { grid-column: 1 / -1; }
 .td-tile-label { font-size: 12.5px; font-weight: 500; color: #64748b; }
 .td-tile-value { font-size: 15px; font-weight: 600; color: #0f172a; overflow-wrap: anywhere; }
 /* Where a tile is used outside a card, it stands on its own. */
 :not(.td-tiles) > .td-tile { margin-bottom: 4px; }
+
+/* Documents tab: a clean file list and an even grid of upload tiles. */
+.td-docs { margin-bottom: 6px; }
+.td-docrow { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid #f1f4f8; }
+.td-docname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: #0f172a; }
+.td-docsize { font-size: 13px; color: #64748b; white-space: nowrap; }
+.td-uploads { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.td-uploads .ant-upload, .td-uploads .ant-upload-select { display: block; width: 100%; }
+.td-drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 92px; padding: 12px; text-align: center; cursor: pointer;
+  border: 1.5px dashed #cbd5e1; border-radius: 12px; background: #fafbfd; color: #334155; transition: border-color .15s, background .15s; }
+.td-drop:hover { border-color: var(--tone, #6366f1); background: var(--tone-soft, #f4f6ff); }
+.td-drop .anticon { font-size: 18px; color: var(--tone-ink, #4f46e5); }
+.td-drop b { font-size: 14px; font-weight: 600; }
+.td-drop small { font-size: 12px; color: #64748b; }

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   Card, Tabs, Button, Select, Descriptions, Tag, Upload,
-  Input, InputNumber, DatePicker, Form, message, Spin,
+  Input, InputNumber, DatePicker, Form, message, Spin, Space,
 } from 'antd';
 import { UploadOutlined, DeleteOutlined, EditOutlined, EyeOutlined, SaveOutlined, CloseOutlined } from '@ant-design/icons';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -242,39 +242,38 @@ export default function TicketDetailPage() {
             <VRow label="Payment screenshot" value={<DocBox ticket={ticket} kind="PaymentProof" onChanged={refetch} short hint="" />} />
           )}
 
-          {ticket.payment.paymentStatus !== 'Paid' && <PaymentLinkPanel ticket={ticket} onSaved={refetch} />}
+          {ticket.payment.paymentStatus !== 'Paid' && <SectionTitle>🔗 Payment link</SectionTitle>}
+          {ticket.payment.paymentStatus !== 'Paid' && <PaymentLinkPanel ticket={ticket} onSaved={refetch} bare />}
 
+          {ticket.payment.paymentStatus !== 'Paid' && <SectionTitle>✅ Record payment</SectionTitle>}
           {ticket.payment.paymentStatus !== 'Paid' && (
-            <div style={{ marginTop:16, background:'#fafafa', border:'1px solid #f0f0f0', borderRadius:8, padding:14 }}>
-              <div style={{ fontWeight:500, fontSize:15, marginBottom:12 }}>Record payment</div>
-              <div style={{ ...grid2, marginBottom:10 }}>
-                <div>
-                  <div style={{ fontSize:14, color:'#111827', marginBottom:4 }}>Payment mode</div>
+            <div style={{ marginBottom: 12 }}>
+              <div style={grid2}>
+                <div style={{ marginBottom: 10 }}>
+                  <div style={{ fontSize:13.5, color:'#475569', marginBottom:4 }}>Payment mode</div>
                   <Select style={fw} value={payMode} onChange={setPayMode}>
                     {['UPI','NEFT','Cash','Cheque','Card'].map(m => <Select.Option key={m} value={m}>{m}</Select.Option>)}
                   </Select>
                 </div>
-                <div>
-                  <div style={{ fontSize:14, color:'#111827', marginBottom:4 }}>Transaction ID</div>
+                <div style={{ marginBottom: 10 }}>
+                  <div style={{ fontSize:13.5, color:'#475569', marginBottom:4 }}>Transaction ID</div>
                   <Input placeholder="UTR / ref number" value={payRef} onChange={e => setPayRef(e.target.value)} />
                 </div>
-              </div>
-              {isInsurance && (
-                <div style={{ marginBottom:10 }}>
-                  <div style={{ fontSize:14, color:'#111827', marginBottom:4 }}>
-                    Payment screenshot{!['Cash', 'Cheque'].includes(payMode) && <span style={{ color:'#dc2626' }}> *</span>}
+                {isInsurance && (
+                  <div style={{ marginBottom: 10 }}>
+                    <div style={{ fontSize:13.5, color:'#475569', marginBottom:4 }}>
+                      Payment screenshot{!['Cash', 'Cheque'].includes(payMode) && <span style={{ color:'#dc2626' }}> *</span>}
+                    </div>
+                    <DocBox ticket={ticket} kind="PaymentProof" onChanged={refetch} short hint="" />
                   </div>
-                  <DocBox ticket={ticket} kind="PaymentProof" onChanged={refetch} short hint="Screenshot of the customer's payment (JPG, PNG or PDF, up to 10 MB)" />
-                </div>
-              )}
-              <Button type="primary" size="small" onClick={handleMarkPaid}>
-                Mark as paid
-              </Button>
-              {ticket.payment.amount > 0 && (
-                <Button type="primary" size="small" style={{ marginLeft:8 }} onClick={handlePayOnline}>
-                  Pay online ₹{ticket.payment.amount.toLocaleString('en-IN')}
-                </Button>
-              )}
+                )}
+              </div>
+              <Space>
+                <Button type="primary" onClick={handleMarkPaid}>Mark as paid</Button>
+                {ticket.payment.amount > 0 && (
+                  <Button onClick={handlePayOnline}>Pay online ₹{ticket.payment.amount.toLocaleString('en-IN')}</Button>
+                )}
+              </Space>
             </div>
           )}
         </div>
@@ -295,24 +294,27 @@ export default function TicketDetailPage() {
               Insurance expired: {photoCount} of at least {MIN_EXPIRED_PHOTOS} vehicle photos
             </div>
           )}
-          {ticket.documents.map(doc => (
-            <div key={doc.id} style={{ display:'flex', alignItems:'center', gap:10, padding:'8px 12px', background:'#f8f8f8', borderRadius:8, marginBottom:8 }}>
-              <Tag color="blue">{FILE_KIND_LABEL[doc.type] ?? doc.type}</Tag>
-              <span style={{ flex:1, fontSize:14 }}>{doc.fileName}</span>
-              <span style={{ fontSize:13, color:'#111827' }}>{(doc.fileSizeBytes/1024/1024).toFixed(1)} MB</span>
-              <Button size="small" onClick={() => viewDocument(doc)}>View</Button>
-              <Button size="small" danger icon={<DeleteOutlined />}
-                onClick={async () => { await api.deleteDocument(ticket.id, doc.id); refetch(); }} />
-            </div>
-          ))}
-          <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:12, marginTop:14 }}>
+          <div className="td-docs">
+            {ticket.documents.map(doc => (
+              <div key={doc.id} className="td-docrow">
+                <Tag bordered={false} color="processing" style={{ margin: 0 }}>{FILE_KIND_LABEL[doc.type] ?? doc.type}</Tag>
+                <span className="td-docname" title={doc.fileName}>{doc.fileName}</span>
+                <span className="td-docsize">{doc.fileSizeBytes < 1048576 ? `${Math.max(1, Math.round(doc.fileSizeBytes / 1024))} KB` : `${(doc.fileSizeBytes / 1048576).toFixed(1)} MB`}</span>
+                <Button size="small" onClick={() => viewDocument(doc)}>View</Button>
+                <Button size="small" type="text" danger icon={<DeleteOutlined />} aria-label="Delete"
+                  onClick={async () => { await api.deleteDocument(ticket.id, doc.id); refetch(); }} />
+              </div>
+            ))}
+          </div>
+          <SectionTitle>⬆️ Add a document</SectionTitle>
+          <div className="td-uploads">
             {fileKinds.map(type => (
               <Upload key={type} multiple={type === 'VehiclePhoto' || type === 'CardImage'} beforeUpload={file => { handleUpload(file, type); return false; }}
                 showUploadList={false} accept={type === 'VehiclePhoto' || type === 'CardImage' ? '.jpg,.jpeg,.png,.webp' : '.pdf,.jpg,.jpeg,.png,.doc,.docx'}>
-                <div style={{ border:'1.5px dashed #c5d8f5', borderRadius:10, padding:'18px 16px', textAlign:'center', cursor:'pointer', background:'#f4f8ff' }}>
-                  <UploadOutlined style={{ fontSize:20, color:'#1565C0', marginBottom:6 }} />
-                  <div style={{ fontSize:14, color:'#1565C0' }}>Upload {FILE_KIND_LABEL[type]}</div>
-                  <div style={{ fontSize:13, color:'#111827' }}>{type === 'VehiclePhoto' || type === 'CardImage' ? 'JPG · PNG · WEBP' : 'PDF · JPG · PNG · DOC · DOCX'} · max 10 MB</div>
+                <div className="td-drop">
+                  <UploadOutlined />
+                  <b>{FILE_KIND_LABEL[type]}</b>
+                  <small>{type === 'VehiclePhoto' || type === 'CardImage' ? 'JPG, PNG, WEBP' : 'PDF, JPG, PNG, DOC'} · max 10 MB</small>
                 </div>
               </Upload>
             ))}

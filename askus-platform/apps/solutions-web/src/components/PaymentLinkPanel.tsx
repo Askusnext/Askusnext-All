@@ -11,7 +11,7 @@ export const paymentMessage = (name: string, amount: number, url: string, ref: s
   `Hello${name ? ` ${name}` : ''}, please complete your payment of ₹${amount.toLocaleString('en-IN')} using this link: ${url} (ref ${ref}). — AskUs`;
 
 /** Create (through the gateway) or paste a payment link for a work item, then share it. */
-export default function PaymentLinkPanel({ ticket, onSaved }: { ticket: Ticket; onSaved: () => void }) {
+export default function PaymentLinkPanel({ ticket, onSaved, bare }: { ticket: Ticket; onSaved: () => void; bare?: boolean }) {
   const canEdit = hasPermission(useAppSelector((s) => s.auth.user), 'payments');
   const { linkUrl, linkAmount } = ticket.payment;
   const [amount, setAmount] = useState<number | null>(linkAmount ?? (ticket.payment.amount || null));
@@ -34,8 +34,8 @@ export default function PaymentLinkPanel({ ticket, onSaved }: { ticket: Ticket; 
   };
 
   return (
-    <div style={{ marginTop: 16, border: '1px solid #dbeafe', borderRadius: 10, padding: 14 }}>
-      <div style={{ fontWeight: 600, fontSize: 15, marginBottom: 10 }}>🔗 Payment link</div>
+    <div style={bare ? { marginBottom: 12 } : { marginTop: 16, border: '1px solid #dbeafe', borderRadius: 10, padding: 14 }}>
+      {!bare && <div style={{ fontWeight: 600, fontSize: 15, marginBottom: 10 }}>🔗 Payment link</div>}
       {canEdit && (
         <Space direction="vertical" style={{ width: '100%', marginBottom: linkUrl ? 14 : 0 }}>
           <Space wrap>
