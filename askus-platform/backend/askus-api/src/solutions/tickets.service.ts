@@ -548,6 +548,14 @@ export class TicketsService {
 
   async updatePayment(id: string, body: Record<string, any>, user: AuthUser) {
     const { ticket } = await this.load(id, user);
+    // An insurance premium recorded as paid by hand needs proof, except for cash and cheque: the transaction ID and a screenshot.
+    if (body.paymentStatus === 'Paid' && ticket.ticketType === 'Insurance' && ticket.payment?.paymentStatus !== 'Paid') {
+      const mode = String(body.paymentMode ?? ticket.payment?.paymentMode ?? '');
+      if (mode && !['Cash', 'Cheque'].includes(mode)) {
+        if (!String(body.transactionId ?? ticket.payment?.transactionId ?? '').trim()) throw new BadRequestException('Enter the transaction ID before marking this as paid.');
+        if (!(ticket.documents ?? []).some((d) => d.type === 'PaymentProof')) throw new BadRequestException('Attach the screenshot of the customer\'s payment before marking this as paid.');
+      }
+    }
     await this.update(id, { payment: { ...ticket.payment, ...body } }, user);
     return { message: 'Payment updated' };
   }

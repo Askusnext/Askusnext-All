@@ -23,6 +23,7 @@ import { isAdminRole } from '../access';
 import { useAppSelector } from '../store';
 import type { Dayjs } from 'dayjs';
 import NewPolicyDetails from '../components/NewPolicyDetails';
+import DocBox from '../components/DocBox';
 import { missingNewPolicy } from '../lib/newPolicy';
 import { askClose, askExpiry, cashbackText, suggestExpiry } from '../components/askClose';
 
@@ -143,6 +144,11 @@ export default function TicketDetailPage() {
   };
 
   const handleMarkPaid = async () => {
+    // Same rule as the server: an insurance premium paid other than by cash or cheque needs the transaction ID and a screenshot.
+    if (isInsurance && !['Cash', 'Cheque'].includes(payMode)) {
+      if (!payRef.trim() && !ticket.payment.transactionId) { message.error('Enter the transaction ID.'); return; }
+      if (!ticket.documents.some((d) => d.type === 'PaymentProof')) { message.error("Attach the screenshot of the customer's payment."); return; }
+    }
     try {
       await api.updatePayment(ticket.id, { paymentStatus: 'Paid', paymentMode: payMode, transactionId: payRef.trim() || ticket.payment.transactionId });
       message.success('Payment marked as paid');
@@ -253,6 +259,9 @@ export default function TicketDetailPage() {
           <VRow label="Mode" value={ticket.payment.paymentMode} />
           <VRow label="Transaction ID" value={ticket.payment.transactionId} />
           <VRow label="Paid On" value={ticket.payment.paidAt ? new Date(ticket.payment.paidAt).toLocaleDateString('en-IN') : undefined} />
+          {isInsurance && ticket.payment.paymentStatus === 'Paid' && ticket.documents.some((d) => d.type === 'PaymentProof') && (
+            <VRow label="Payment screenshot" value={<DocBox ticket={ticket} kind="PaymentProof" onChanged={refetch} short hint="" />} />
+          )}
 
           {ticket.payment.paymentStatus !== 'Paid' && <PaymentLinkPanel ticket={ticket} onSaved={refetch} />}
 
@@ -271,6 +280,14 @@ export default function TicketDetailPage() {
                   <Input placeholder="UTR / ref number" value={payRef} onChange={e => setPayRef(e.target.value)} />
                 </div>
               </div>
+              {isInsurance && (
+                <div style={{ marginBottom:10 }}>
+                  <div style={{ fontSize:14, color:'#111827', marginBottom:4 }}>
+                    Payment screenshot{!['Cash', 'Cheque'].includes(payMode) && <span style={{ color:'#dc2626' }}> *</span>}
+                  </div>
+                  <DocBox ticket={ticket} kind="PaymentProof" onChanged={refetch} short hint="Screenshot of the customer's payment (JPG, PNG or PDF, up to 10 MB)" />
+                </div>
+              )}
               <Button type="primary" size="small" onClick={handleMarkPaid}>
                 Mark as paid
               </Button>
