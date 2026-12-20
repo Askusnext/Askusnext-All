@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Card, Descriptions, Drawer, Empty, Input, Select, Space, Table, Tabs, Tag, Typography, message } from 'antd';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Alert, Button, Drawer, Empty, Input, Select, Space, Table, Tabs, Tag, Typography, message } from 'antd';
 import { FileTextOutlined, ReloadOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { useAppSelector } from '../store';
@@ -11,6 +11,19 @@ import {
 } from '../api/insuranceAdmin';
 
 const { Title, Text, Paragraph } = Typography;
+
+/** A quiet white card with a small tinted icon and a title; its content sits below. */
+function Section({ tone, icon, title, children }: { tone: string; icon: string; title: string; children: React.ReactNode }) {
+  return (
+    <section className={`td-card tone-${tone}`} style={{ marginBottom: 14 }}>
+      <div className="td-card-head"><span className="workspace-module-icon">{icon}</span><span>{title}</span></div>
+      {children}
+    </section>
+  );
+}
+const Tile = ({ label, value, wide }: { label: string; value: React.ReactNode; wide?: boolean }) => (
+  <div className={`td-tile${wide ? ' is-wide' : ''}`}><span className="td-tile-label">{label}</span><span className="td-tile-value">{value ?? '—'}</span></div>
+);
 
 const STATUS: Record<RequestStatus, { label: string; color: string }> = {
   new: { label: 'New', color: 'blue' },
@@ -35,19 +48,16 @@ function StatusTag({ status }: { status: RequestStatus }) {
   return <Tag color={s.color}>{s.label}</Tag>;
 }
 
-/** Key/value pairs from a loose object, skipping empty values. */
-function Facts({ title, data }: { title: string; data?: Record<string, unknown> }) {
+/** Key/value pairs from a loose object, skipping empty values, as a card of tiles. */
+function Facts({ title, icon, tone, data }: { title: string; icon: string; tone: string; data?: Record<string, unknown> }) {
   const entries = Object.entries(data ?? {}).filter(([, v]) => v !== '' && v !== undefined && v !== null && !(Array.isArray(v) && v.length === 0));
   if (entries.length === 0) return null;
   return (
-    <>
-      <Title level={5} style={{ marginTop: 14 }}>{title}</Title>
-      <Descriptions size="small" column={2} bordered>
-        {entries.map(([k, v]) => (
-          <Descriptions.Item key={k} label={pretty(k)}>{Array.isArray(v) ? v.join(', ') : typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v)}</Descriptions.Item>
-        ))}
-      </Descriptions>
-    </>
+    <Section tone={tone} icon={icon} title={title}>
+      <div className="td-tiles">
+        {entries.map(([k, v]) => <Tile key={k} label={pretty(k)} value={Array.isArray(v) ? v.join(', ') : typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v)} />)}
+      </div>
+    </Section>
   );
 }
 
@@ -91,12 +101,12 @@ export default function InsuranceRequestsPage() {
   ), [rows, kind, statusFilter, assignFilter, meId, q]);
 
   const count = (s: RequestStatus) => rows.filter((r) => r.status === s).length;
-  const stats = [
-    { label: 'All requests', value: rows.length },
-    { label: 'New', value: count('new') },
-    { label: 'Contacted', value: count('contacted') },
-    { label: 'Quoted', value: count('quoted') },
-    { label: 'Issued', value: count('issued') },
+  const stats: { label: string; value: number; filter: string; color: string }[] = [
+    { label: 'All requests', value: rows.length, filter: 'all', color: '#64748b' },
+    { label: 'New', value: count('new'), filter: 'new', color: '#2563eb' },
+    { label: 'Contacted', value: count('contacted'), filter: 'contacted', color: '#4f46e5' },
+    { label: 'Quoted', value: count('quoted'), filter: 'quoted', color: '#ea8a0c' },
+    { label: 'Issued', value: count('issued'), filter: 'issued', color: '#16a34a' },
   ];
 
   const save = async () => {
@@ -132,7 +142,7 @@ export default function InsuranceRequestsPage() {
 
   return (
     <div style={{ padding: 28 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, gap: 12, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18, gap: 12, flexWrap: 'wrap' }}>
         <div>
           <Title level={3} style={{ margin: 0 }}>Insurance Requests</Title>
           <Text type="secondary">Everything customers submit on the insurance site, live from the database.</Text>
@@ -141,77 +151,91 @@ export default function InsuranceRequestsPage() {
       </div>
       {error && <Alert type="error" showIcon style={{ marginBottom: 16 }} message="Could not load insurance requests" description={error} />}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12, marginBottom: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12, marginBottom: 16 }}>
         {stats.map((s) => (
-          <Card key={s.label} size="small"><Text type="secondary" style={{ fontSize: 14 }}>{s.label}</Text><div style={{ fontSize: 26, fontWeight: 700 }}>{s.value}</div></Card>
+          <button key={s.label} type="button" onClick={() => setStatusFilter(s.filter)} aria-pressed={statusFilter === s.filter}
+            style={{ textAlign: 'left', padding: '12px 16px', borderRadius: 14, cursor: 'pointer', fontFamily: 'inherit', background: '#fff',
+              border: `1px solid ${statusFilter === s.filter ? s.color : '#e8ecf2'}`, boxShadow: statusFilter === s.filter ? `0 0 0 3px ${s.color}22` : '0 1px 2px rgba(15,23,42,.03)' }}>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 13.5, color: '#64748b' }}>
+              <i style={{ width: 8, height: 8, borderRadius: '50%', background: s.color, display: 'inline-block' }} />{s.label}
+            </span>
+            <div style={{ fontSize: 28, fontWeight: 700, color: '#0f172a', lineHeight: 1.25 }}>{s.value}</div>
+          </button>
         ))}
       </div>
 
-      <Space style={{ marginBottom: 12 }} wrap>
-        <Input.Search placeholder="Search name, mobile, vehicle number" allowClear style={{ width: 320 }} onChange={(e) => setSearch(e.target.value)} />
-        <Select value={statusFilter} onChange={setStatusFilter} style={{ width: 170 }}
-          options={[{ value: 'all', label: 'All statuses' }, ...REQUEST_STATUSES.map((s) => ({ value: s, label: STATUS[s].label }))]} />
-        <Select value={assignFilter} onChange={setAssignFilter} style={{ width: 170 }}
-          options={[{ value: 'all', label: 'Everyone\'s items' }, { value: 'mine', label: 'Assigned to me' }, { value: 'none', label: 'Unassigned' }]} />
-      </Space>
+      <div style={{ background: '#fff', border: '1px solid #e8ecf2', borderRadius: 14, padding: '14px 18px 6px', boxShadow: '0 1px 2px rgba(15,23,42,.03)' }}>
+        <Space style={{ marginBottom: 10 }} wrap>
+          <Input.Search placeholder="Search name, mobile, vehicle number" allowClear style={{ width: 320 }} onChange={(e) => setSearch(e.target.value)} />
+          <Select value={statusFilter} onChange={setStatusFilter} style={{ width: 170 }}
+            options={[{ value: 'all', label: 'All statuses' }, ...REQUEST_STATUSES.map((s) => ({ value: s, label: STATUS[s].label }))]} />
+          <Select value={assignFilter} onChange={setAssignFilter} style={{ width: 170 }}
+            options={[{ value: 'all', label: 'Everyone\'s items' }, { value: 'mine', label: 'Assigned to me' }, { value: 'none', label: 'Unassigned' }]} />
+        </Space>
 
-      <Tabs
-        activeKey={kind}
-        onChange={(k) => setKind(k as 'offline' | 'upload')}
-        items={[
-          { key: 'offline', label: `Car & bike quotes (${rows.filter((r) => r.kind === 'offline').length})` },
-          { key: 'upload', label: `Documents sent (${rows.filter((r) => r.kind === 'upload').length})` },
-        ]}
-      />
-      <Table<InsuranceRequestRow>
-        rowKey="id" loading={loading} columns={columns} dataSource={shown}
-        onRow={(r) => ({ onClick: () => setOpen(r), style: { cursor: 'pointer' } })}
-        locale={{ emptyText: <Empty description="Nothing here yet" /> }} scroll={{ x: 800 }}
-      />
+        <Tabs
+          activeKey={kind}
+          onChange={(k) => setKind(k as 'offline' | 'upload')}
+          items={[
+            { key: 'offline', label: `Car & bike quotes (${rows.filter((r) => r.kind === 'offline').length})` },
+            { key: 'upload', label: `Documents sent (${rows.filter((r) => r.kind === 'upload').length})` },
+          ]}
+        />
+        <Table<InsuranceRequestRow>
+          rowKey="id" loading={loading} columns={columns} dataSource={shown}
+          onRow={(r) => ({ onClick: () => setOpen(r), style: { cursor: 'pointer' } })}
+          locale={{ emptyText: <Empty description="Nothing here yet" /> }} scroll={{ x: 800 }}
+        />
+      </div>
 
-      <Drawer open={Boolean(open)} width={700} onClose={() => setOpen(null)} title={open ? <Space>{who(open).name}<StatusTag status={open.status} /></Space> : ''}>
+      <Drawer open={Boolean(open)} width={720} onClose={() => setOpen(null)} title={open ? <Space>{who(open).name}<StatusTag status={open.status} /></Space> : ''} styles={{ body: { background: '#f8fafc' } }}>
         {open && (
           <>
-            <Descriptions size="small" column={2} bordered style={{ marginBottom: 12 }}>
-              <Descriptions.Item label="Customer">{who(open).name}</Descriptions.Item>
-              <Descriptions.Item label="Mobile">{who(open).mobile || '—'}</Descriptions.Item>
-              <Descriptions.Item label="Kind">{open.kind === 'offline' ? `${pretty(open.vehicleType)} insurance quote` : 'Documents sent'}</Descriptions.Item>
-              <Descriptions.Item label="Submitted">{when(open.createdAt)}</Descriptions.Item>
-              {open.cashbackUpTo ? <Descriptions.Item label="Cashback up to">₹{open.cashbackUpTo}</Descriptions.Item> : null}
-              {open.type ? <Descriptions.Item label="Document type">{open.type}</Descriptions.Item> : null}
-            </Descriptions>
+            <Section tone="blue" icon="🛡️" title="Request">
+              <div className="td-tiles">
+                <Tile label="Customer" value={who(open).name} />
+                <Tile label="Mobile" value={who(open).mobile || '—'} />
+                <Tile label="Kind" value={open.kind === 'offline' ? `${pretty(open.vehicleType)} insurance quote` : 'Documents sent'} />
+                <Tile label="Submitted" value={when(open.createdAt)} />
+                {open.cashbackUpTo ? <Tile label="Cashback up to" value={`₹${open.cashbackUpTo}`} /> : null}
+                {open.type ? <Tile label="Document type" value={open.type} /> : null}
+              </div>
+            </Section>
 
-            <AssignBox assignedToId={open.assignedToId} assignedToName={open.assignedToName}
-              onAssign={async (id) => { await insuranceAdminApi.assign(open.id, id); await load(); }} />
+            <Section tone="purple" icon="✅" title="Assign and update">
+              <AssignBox assignedToId={open.assignedToId} assignedToName={open.assignedToName}
+                onAssign={async (id) => { await insuranceAdminApi.assign(open.id, id); await load(); }} />
+              <Space direction="vertical" style={{ width: '100%', marginBottom: 10 }}>
+                <Select value={status} onChange={setStatus} style={{ width: 200 }} options={REQUEST_STATUSES.map((s) => ({ value: s, label: STATUS[s].label }))} />
+                <Input.TextArea rows={2} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note for your team (the customer can see this too)" />
+                <Button type="primary" loading={saving} disabled={status === open.status && note.trim() === (open.adminNote ?? '')} onClick={() => void save()}>Save</Button>
+                {open.updatedBy && <Text type="secondary" style={{ fontSize: 13.5 }}>Last updated by {open.updatedBy}, {when(open.updatedAt)}</Text>}
+              </Space>
+            </Section>
 
-            <Title level={5}>Update status</Title>
-            <Space direction="vertical" style={{ width: '100%' }}>
-              <Select value={status} onChange={setStatus} style={{ width: 200 }} options={REQUEST_STATUSES.map((s) => ({ value: s, label: STATUS[s].label }))} />
-              <Input.TextArea rows={2} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note for your team (the customer can see this too)" />
-              <Button type="primary" loading={saving} disabled={status === open.status && note.trim() === (open.adminNote ?? '')} onClick={() => void save()}>Save</Button>
-              {open.updatedBy && <Text type="secondary" style={{ fontSize: 14 }}>Last updated by {open.updatedBy}, {when(open.updatedAt)}</Text>}
-            </Space>
-
-            <Title level={5} style={{ marginTop: 16 }}>Documents</Title>
-            {open.documents.length === 0 ? <Text type="secondary">No files attached.</Text> : (
-              <Table size="small" pagination={false} rowKey="key" dataSource={open.documents}
-                columns={[
-                  { title: 'File', render: (_, d) => (<div>{d.name}<br /><Text type="secondary" style={{ fontSize: 14 }}>{d.kind === 'rc' ? 'RC · ' : d.kind === 'policy' ? 'Previous policy · ' : ''}{kb(d.size)}</Text></div>) },
-                  { title: '', align: 'right', render: (_, d) => (<Button size="small" icon={<FileTextOutlined />} onClick={() => void insuranceAdminApi.openDocument(d.key).catch((e) => message.error(errText(e)))}>View</Button>) },
-                ]}
-              />
-            )}
+            <Section tone="pink" icon="📎" title="Documents">
+              {open.documents.length === 0 ? <Text type="secondary" style={{ display: 'block', marginBottom: 10 }}>No files attached.</Text> : (
+                <Table size="small" pagination={false} rowKey="key" dataSource={open.documents} showHeader={false} style={{ marginBottom: 8 }}
+                  columns={[
+                    { title: 'File', render: (_, d) => (<div>{d.name}<br /><Text type="secondary" style={{ fontSize: 13.5 }}>{d.kind === 'rc' ? 'RC · ' : d.kind === 'policy' ? 'Previous policy · ' : ''}{kb(d.size)}</Text></div>) },
+                    { title: '', align: 'right', render: (_, d) => (<Button size="small" icon={<FileTextOutlined />} onClick={() => void insuranceAdminApi.openDocument(d.key).catch((e) => message.error(errText(e)))}>View</Button>) },
+                  ]}
+                />
+              )}
+            </Section>
 
             {open.kind === 'offline' && (
               <>
-                <Facts title="Applicant" data={open.applicant} />
-                <Facts title="Vehicle" data={open.vehicle} />
-                <Facts title="Previous policy" data={open.policy} />
-                <Facts title="Plan wanted" data={open.plan as Record<string, unknown> | undefined} />
+                <Facts title="Applicant" icon="👤" tone="green" data={open.applicant} />
+                <Facts title="Vehicle" icon="🚗" tone="blue" data={open.vehicle} />
+                <Facts title="Previous policy" icon="📄" tone="amber" data={open.policy} />
+                <Facts title="Plan wanted" icon="🆕" tone="teal" data={open.plan as Record<string, unknown> | undefined} />
               </>
             )}
-            <ItemTrail entityId={open.id} refreshKey={`${open.updatedAt}${open.assignedToId ?? ''}${open.status}`} />
-            <Paragraph type="secondary" style={{ fontSize: 14, marginTop: 14 }}>Request ID {open.id}</Paragraph>
+            <Section tone="slate" icon="🕘" title="Activity">
+              <ItemTrail entityId={open.id} refreshKey={`${open.updatedAt}${open.assignedToId ?? ''}${open.status}`} />
+              <Paragraph type="secondary" style={{ fontSize: 13.5, marginTop: 8 }}>Request ID {open.id}</Paragraph>
+            </Section>
           </>
         )}
       </Drawer>
