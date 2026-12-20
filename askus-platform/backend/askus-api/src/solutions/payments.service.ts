@@ -6,6 +6,7 @@ import { AuthUser } from '../common/access';
 import { Ticket } from './solutions.entities';
 import { TicketAccessService } from './ticket-access.service';
 import { logEntry } from './tickets.service';
+import { cashfreeFrom } from './cashfree-config';
 
 const CF_API_VERSION = '2023-08-01';
 
@@ -25,19 +26,17 @@ export class PaymentsService {
   }
 
   private get cashfree() {
-    const appId = this.config.get<string>('CASHFREE_APP_ID');
-    const secret = this.config.get<string>('CASHFREE_SECRET_KEY');
-    if (!appId || !secret) {
-      throw new InternalServerErrorException('Cashfree not configured. Set CASHFREE_APP_ID and CASHFREE_SECRET_KEY.');
+    const cf = cashfreeFrom((k) => this.config.get<string>(k));
+    if (!cf) {
+      throw new InternalServerErrorException('Cashfree not configured. Set CASHFREE_APP_ID and CASHFREE_SECRET_KEY (or CASHFREE_PG_CLIENT_ID and CASHFREE_PG_CLIENT_SECRET).');
     }
-    const env = (this.config.get<string>('CASHFREE_ENV') ?? 'sandbox').toLowerCase();
     return {
-      env,
-      base: env === 'production' ? 'https://api.cashfree.com/pg' : 'https://sandbox.cashfree.com/pg',
+      env: cf.production ? 'production' : 'sandbox',
+      base: cf.base,
       headers: {
         'Content-Type': 'application/json',
-        'x-client-id': appId,
-        'x-client-secret': secret,
+        'x-client-id': cf.appId,
+        'x-client-secret': cf.secret,
         'x-api-version': CF_API_VERSION,
       },
     };
@@ -84,7 +83,7 @@ export class PaymentsService {
     this.assertPayable(ticket);
     const phone = (ticket.customerMobile || '').replace(/\D/g, '').slice(-10);
     if (phone.length !== 10) throw new BadRequestException('Add the customer\'s 10-digit mobile number first.');
-    if (!this.config.get<string>('CASHFREE_APP_ID') || !this.config.get<string>('CASHFREE_SECRET_KEY')) {
+    if (!cashfreeFrom((k) => this.config.get<string>(k))) {
       throw new BadRequestException('The payment gateway is not set up on this server. Paste a payment link instead.');
     }
     const cf = this.cashfree;

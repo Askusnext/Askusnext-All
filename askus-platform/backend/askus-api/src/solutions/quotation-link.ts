@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from 'crypto';
 import type { QuotationComparisonData, QuotationContext } from './quotation-comparison';
+import { cashfreeSettings } from './cashfree-config';
 
 /** The web page a customer opens without signing in. The link names one work item, expires and cannot be altered. */
 const sign = (secret: string, data: string) => createHmac('sha256', secret).update(`quote-link|${data}`).digest('base64url');
@@ -24,8 +25,8 @@ export function upiPayee(env: { UPI_PAYEE_ID?: string; UPI_PAYEE_NAME?: string }
 }
 
 /** Whether a payment gateway's keys are set (PayU or Cashfree), so customers can be offered online payment. */
-export const gatewayConfigured = (env: { CASHFREE_APP_ID?: string; CASHFREE_SECRET_KEY?: string; PAYU_MERCHANT_KEY?: string; PAYU_MERCHANT_SALT?: string }) =>
-  !!(env.PAYU_MERCHANT_KEY && env.PAYU_MERCHANT_SALT) || !!(env.CASHFREE_APP_ID && env.CASHFREE_SECRET_KEY);
+export const gatewayConfigured = (env: Record<string, string | undefined>) =>
+  !!(env.PAYU_MERCHANT_KEY && env.PAYU_MERCHANT_SALT) || !!cashfreeSettings(env);
 
 /** The work item a token is for; null when it is forged or out of date. */
 export function readQuoteToken(secret: string, token: string, now = Date.now()): string | null {

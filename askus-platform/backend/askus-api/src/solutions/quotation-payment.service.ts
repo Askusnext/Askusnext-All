@@ -6,6 +6,7 @@ import { Repository } from 'typeorm';
 import { isPayuTxn, newTxnId, payuAction, payuConfig, payuText, requestHash, responseIsGenuine, verifyPayment, type PayuFields } from './payu';
 import type { QuotationComparisonData } from './quotation-comparison';
 import { readQuoteToken } from './quotation-link';
+import { cashfreeFrom } from './cashfree-config';
 import { User } from '../identity/identity.entities';
 import { LeadsNotifyService } from './leads-notify.service';
 import { customerReceipt, rowOfLink, staffAlert, statusAfterPayment } from './payment-automation';
@@ -54,13 +55,11 @@ export class QuotationPaymentService {
   ) {}
 
   private async cashfree(path: string, body?: unknown) {
-    const appId = this.config.get<string>('CASHFREE_APP_ID');
-    const secret = this.config.get<string>('CASHFREE_SECRET_KEY');
-    if (!appId || !secret) throw new BadRequestException('Online payment is not set up. Please contact Askus.');
-    const live = (this.config.get<string>('CASHFREE_ENV') ?? 'sandbox').toLowerCase() === 'production';
-    const res = await fetch(`${live ? 'https://api.cashfree.com/pg' : 'https://sandbox.cashfree.com/pg'}${path}`, {
+    const cf = cashfreeFrom((k) => this.config.get<string>(k));
+    if (!cf) throw new BadRequestException('Online payment is not set up. Please contact Askus.');
+    const res = await fetch(`${cf.base}${path}`, {
       method: body ? 'POST' : 'GET',
-      headers: { 'Content-Type': 'application/json', 'x-client-id': appId, 'x-client-secret': secret, 'x-api-version': CF_API_VERSION },
+      headers: { 'Content-Type': 'application/json', 'x-client-id': cf.appId, 'x-client-secret': cf.secret, 'x-api-version': CF_API_VERSION },
       body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(15_000),
     }).catch(() => null);

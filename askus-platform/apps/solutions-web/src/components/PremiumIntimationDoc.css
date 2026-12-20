@@ -144,3 +144,16 @@ button.ql-paybtn:disabled { opacity: .7; }
 .ql-paybar > em { font-style: normal; font-weight: 800; background: #fff; color: #166534; padding: 5px 12px; border-radius: 999px; white-space: nowrap; }
 .ql-totals button.ql-paybar:hover { background: #14532d; }
 .ql-totals button.ql-paybar:disabled { opacity: .75; cursor: wait; }
+
+/* The standard, eye-catching Pay Now button. */
+.ql-paynow { display: block; width: 100%; margin: 14px 0 0; padding: 15px 18px; border: 0; border-radius: 14px; cursor: pointer; font-family: inherit;
+  font-size: 18px; font-weight: 800; letter-spacing: .2px; color: #fff; background: linear-gradient(135deg, #ff8a00 0%, #ff4d1a 100%);
+  box-shadow: 0 8px 20px -6px rgba(255, 77, 26, .6); animation: ql-pulse 2s ease-in-out infinite; transition: transform .15s ease, box-shadow .15s ease; }
+.ql-paynow:hover { transform: translateY(-1px); box-shadow: 0 12px 26px -6px rgba(255, 77, 26, .7); }
+.ql-paynow:active { transform: translateY(0); }
+.ql-paynow:disabled { opacity: .75; cursor: wait; animation: none; }
+.ql-paynow-sm { width: calc(100% - 24px); margin: 0 12px 12px; padding: 12px; font-size: 16px; }
+.ql-item.is-open .ql-paynow-sm { display: none; }
+.ql-paynote { margin-top: 6px; text-align: center; font-size: 12px; color: var(--muted); }
+@keyframes ql-pulse { 0%, 100% { box-shadow: 0 8px 20px -6px rgba(255, 77, 26, .6), 0 0 0 0 rgba(255, 138, 0, .45); } 50% { box-shadow: 0 8px 20px -6px rgba(255, 77, 26, .6), 0 0 0 10px rgba(255, 138, 0, 0); } }
+@media (prefers-reduced-motion: reduce) { .ql-paynow { animation: none; } }

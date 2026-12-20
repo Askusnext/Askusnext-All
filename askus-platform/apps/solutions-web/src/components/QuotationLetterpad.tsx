@@ -64,16 +64,14 @@ function Breakdown({ r, pay, label, paying, onPay }: { r: QuoteRow; pay?: PayAct
       <div className="ql-totals">
         <div><span>Total premium (incl. GST)</span><b>{inr(r.policyAmount ?? p.total)}</b></div>
         {!!r.offer && <div><span>Discount</span><b className="pi-neg">– {inr(r.offer)}</b></div>}
-        {pay && label ? (
-          <button type="button" className="ql-pay ql-paybar" disabled={paying} onClick={onPay} aria-label="Pay now">
-            <span>You pay</span>
-            <b>{inr(r.payable ?? r.policyAmount ?? p.total)}</b>
-            <em>{pay.busy ? 'Opening payment…' : 'Pay now →'}</em>
-          </button>
-        ) : (
-          <div className="ql-pay"><span>You pay</span><b>{inr(r.payable ?? r.policyAmount ?? p.total)}</b></div>
-        )}
+        <div className="ql-pay"><span>You pay</span><b>{inr(r.payable ?? r.policyAmount ?? p.total)}</b></div>
       </div>
+      {pay && label && (
+        <>
+          <button type="button" className="ql-paynow" disabled={paying} onClick={onPay}>{pay.busy ? 'Opening payment…' : `🔒 Pay ${inr(pay.amount)} Now`}</button>
+          <div className="ql-paynote">Secure payment · UPI, Cards, Net Banking</div>
+        </>
+      )}
     </>
   );
 }
@@ -124,7 +122,7 @@ export default function QuotationLetterpad({ data, initialOpen, onPay }: { data:
   const payButton = (r: QuoteRow, i: number) => {
     const a = payAction(r, i);
     if (!a) return null;
-    return <button type="button" className="ql-paybtn" disabled={paying !== null} onClick={() => goPay(a)}>{payLabel(a)}</button>;
+    return <button type="button" className="ql-paynow ql-paynow-sm" disabled={paying !== null} onClick={() => goPay(a)}>{a.busy ? 'Opening payment…' : `🔒 Pay ${inr(a.amount)} Now`}</button>;
   };
 
   /** Goes on to the payment itself: the company's link or UPI address, or the online gateway. */
