@@ -12,7 +12,6 @@ export interface NewPolicy {
   totalPremium?: number;
   internalNotes?: string;
   customerPayMode?: string;
-  customerPayReference?: string;
   hasCashback?: boolean;
   cashbackAmount?: number;
   cashbackMode?: string;
@@ -50,10 +49,7 @@ export function missingNewPolicy(p?: NewPolicy | null, docs: { type: string }[] 
   const has = (type: string) => docs.some((d) => d.type === type);
   if (!has('PolicyCopy')) miss.push('Customer policy copy');
   if (!v.customerPayMode) miss.push('Customer payment method');
-  else if (needsProof(v.customerPayMode)) {
-    if (!v.customerPayReference) miss.push('Customer payment transaction ID / link');
-    if (!has('PaymentProof')) miss.push('Customer payment screenshot');
-  }
+
   const paid = (who: string, amount: number | undefined, mode: string | undefined, ref: string | undefined, on: string | undefined, proof: string) => {
     if (amount == null || (who === 'Cashback' && amount <= 0)) miss.push(`${who} amount`);
     if (!mode) miss.push(`${who} payment mode`);

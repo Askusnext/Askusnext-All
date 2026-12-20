@@ -135,3 +135,12 @@ button.ql-paybtn:disabled { opacity: .7; }
 .ql-confirm-pay { border-bottom: 0; font-size: 17px; font-weight: 800; color: #166534; }
 .ql-confirm-box .ql-paybtn { margin: 8px 0 0; width: 100%; }
 .ql-confirm-cancel { display: block; width: 100%; margin-top: 8px; padding: 9px; border: 0; background: none; color: var(--muted); font-family: inherit; font-size: 14px; cursor: pointer; }
+
+/* The green "You pay" bar is itself the Pay button: tapping it goes straight to the payment page. */
+.ql-totals button.ql-paybar { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 13px 12px; border: 0; border-top: 1px solid var(--line);
+  font-family: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+.ql-paybar > span { font-weight: 600; }
+.ql-paybar > b { margin-left: auto; font-size: 18px; }
+.ql-paybar > em { font-style: normal; font-weight: 800; background: #fff; color: #166534; padding: 5px 12px; border-radius: 999px; white-space: nowrap; }
+.ql-totals button.ql-paybar:hover { background: #14532d; }
+.ql-totals button.ql-paybar:disabled { opacity: .75; cursor: wait; }

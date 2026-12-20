@@ -54,11 +54,9 @@ describe('new policy details', () => {
     });
     expect(cashbackFromNewPolicy(parseNewPolicy(full))).toMatchObject({ customerAmount: 0, partnerAmount: 0, customerPayment: null, partnerPayment: null });
   });
-  it('asks how the customer paid; an online payment needs the transaction ID and a screenshot', () => {
+  it('asks how the customer paid, and only that', () => {
     expect(missingNewPolicy(parseNewPolicy({ ...full, customerPayMode: undefined }))).toEqual(['Customer payment method']);
-    const upi = parseNewPolicy({ ...full, customerPayMode: 'UPI' });
-    expect(missingNewPolicy(upi)).toEqual(['Customer payment transaction ID / link', 'Customer payment screenshot']);
-    expect(missingNewPolicy(parseNewPolicy({ ...upi, customerPayReference: 'UTR123' }), [...copy, { type: 'PaymentProof' }])).toEqual([]);
+    expect(missingNewPolicy(parseNewPolicy({ ...full, customerPayMode: 'UPI' }))).toEqual([]);
     expect(() => parseNewPolicy({ ...full, customerPayMode: 'Barter' })).toThrow(BadRequestException);
   });
 });

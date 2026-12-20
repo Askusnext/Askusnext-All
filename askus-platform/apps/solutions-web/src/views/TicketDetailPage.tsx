@@ -23,31 +23,12 @@ import { isAdminRole } from '../access';
 import { useAppSelector } from '../store';
 import type { Dayjs } from 'dayjs';
 import NewPolicyDetails from '../components/NewPolicyDetails';
+import { SectionTitle, VRow, sectionize } from '../components/DetailSections';
 import DocBox from '../components/DocBox';
 import { missingNewPolicy } from '../lib/newPolicy';
 import { askClose, askExpiry, cashbackText, suggestExpiry } from '../components/askClose';
 
 const STATUS_OPTS = STATUS_OPTIONS;
-
-/* ── tiny reusable view row ──────────────────────────────────────────── */
-function VRow({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div style={{ display:'flex', padding:'7px 0', borderBottom:'1px solid #f0f0f0', gap:8 }}>
-      <span style={{ fontSize:14, color:'#111827', minWidth:140, flexShrink:0 }}>{label}</span>
-      <span style={{ fontSize:15, fontWeight:700, color:'#000', flex:1 }}>{value ?? '—'}</span>
-    </div>
-  );
-}
-
-/* ── section header used in edit mode ───────────────────────────────── */
-function SectionTitle({ children }: { children: React.ReactNode }) {
-  return (
-    <div style={{ fontSize:14, fontWeight:700, color:'#1565C0', letterSpacing:0.3,
-      borderBottom:'1px solid #e8f0fe', paddingBottom:8, marginBottom:14, marginTop:4 }}>
-      {children}
-    </div>
-  );
-}
 
 export default function TicketDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -210,9 +191,7 @@ export default function TicketDetailPage() {
           <VRow label="Colour" value={details?.vehicleColour ?? undefined} />
           <VRow label="Chassis No." value={details?.chassisNumber ?? undefined} />
           <VRow label="Engine No." value={details?.engineNumber ?? undefined} />
-          <div style={{ marginTop:14 }}>
-            <SectionTitle>👤 Owner Details</SectionTitle>
-          </div>
+          <SectionTitle>👤 Owner Details</SectionTitle>
           <VRow label="Owner Name" value={ticket.customerName} />
           <VRow label="Mobile" value={ticket.customerMobile} />
           <VRow label="Address" value={details?.ownerAddress ?? undefined} />
@@ -398,7 +377,7 @@ export default function TicketDetailPage() {
         <VRow label="Accident Covers" value={details?.accidentCovers?.join(', ') || undefined} />
         <VRow label="Accessories Cover" value={details?.accessoryCovers?.join(', ') || undefined} />
         {(details?.vehicleType === 'Bike' || details?.vehicleType === 'Car') && <VRow label="Plan Duration" value={details.planDurationYears ? `${details.planDurationYears} Year` : undefined} />}
-        <div style={{ marginTop:14 }}><SectionTitle>👪 Nominee</SectionTitle></div>
+        <SectionTitle>👪 Nominee</SectionTitle>
         <VRow label="Name" value={details?.nominee?.fullName} />
         <VRow label="Relationship" value={details?.nominee?.relationship} />
         <VRow label="Age" value={details?.nominee?.age} />
@@ -453,7 +432,7 @@ export default function TicketDetailPage() {
 
   // General and Daily Activity work is never paid for, so there is nothing for a Payment tab to track.
   const noPayment = ticket.ticketType === 'General' || ticket.ticketType === 'DailyActivity';
-  const tabs = loanTabs ? [...loanTabs, ...viewTabs.filter((t) => t.key !== 'vehicle' && t.key !== 'insurance')] : isInsurance ? [viewTabs[0], { ...viewTabs[1], children: (<div>{viewTabs[1].children}<div style={{ marginTop: 24 }}>{coverTab.children}</div></div>) }, premiumIntimationTab, premiumIntimationCustomerTab, ...viewTabs.slice(2, -1), newPolicyTab, ...viewTabs.slice(-1)] : [detailsTab, ...viewTabs.filter((t) => t.key !== 'vehicle' && t.key !== 'insurance' && !(noPayment && t.key === 'payment'))];
+  const tabs = loanTabs ? [...loanTabs, ...viewTabs.filter((t) => t.key !== 'vehicle' && t.key !== 'insurance')] : isInsurance ? [viewTabs[0], { ...viewTabs[1], children: (<div>{viewTabs[1].children}{coverTab.children}</div>) }, premiumIntimationTab, premiumIntimationCustomerTab, ...viewTabs.slice(2, -1), newPolicyTab, ...viewTabs.slice(-1)] : [detailsTab, ...viewTabs.filter((t) => t.key !== 'vehicle' && t.key !== 'insurance' && !(noPayment && t.key === 'payment'))];
 
   /* ═══════════════════════════════════════════════════════════════════ */
   return (
@@ -497,7 +476,7 @@ export default function TicketDetailPage() {
 
         {/* LEFT — view tabs OR edit form */}
         <Card style={{ borderRadius:10 }}>
-          <Tabs items={tabs} />
+          <Tabs items={tabs.map((t) => ({ ...t, children: sectionize(t.children) }))} />
         </Card>
 
         {/* RIGHT — sidebar (always visible) */}
