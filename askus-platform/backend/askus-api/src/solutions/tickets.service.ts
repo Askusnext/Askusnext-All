@@ -23,7 +23,7 @@ import { customerQuotation, gatewayConfigured, makeQuoteToken, readQuoteToken, u
 import { Cashback, CashbackDto, cashbackText, requireCashback } from './cashback';
 import { addRenewalStartToCalendar, addRenewalToCalendar, requireRenewalDate, todayIst } from './renewal-calendar';
 import { cashbackFromNewPolicy, missingNewPolicy, parseNewPolicy } from './new-policy';
-import { hidesOldCompleted, weekStartIst } from './daily-activity';
+import { completedCutoff, hidesOldCompleted } from './daily-activity';
 import { renderQuotationSheet } from './quotation-sheet-image';
 import { Role } from '../common/roles';
 
@@ -192,7 +192,7 @@ export class TicketsService {
     if (query.activityDate) qb.andWhere(`t.dailyActivityTicketData ->> 'activityDate' = :activityDate`, { activityDate: query.activityDate });
     // Every Sunday the previous weeks' completed daily activities leave the list (searching or filtering brings them back).
     if (hidesOldCompleted(query)) {
-      qb.andWhere(`(t.status <> 'Closed' OR t.closedAt IS NULL OR t.closedAt >= :weekStart)`, { weekStart: weekStartIst() });
+      qb.andWhere(`(t.status <> 'Closed' OR t.closedAt IS NULL OR t.closedAt >= :weekStart)`, { weekStart: completedCutoff() });
     }
     qb.orderBy('t.createdAt', 'DESC').skip((page - 1) * pageSize).take(pageSize);
 
