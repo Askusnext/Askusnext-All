@@ -4,7 +4,7 @@ import { Button, Select, Spin, message } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import { useTickets } from '../hooks';
 import { api } from '../api/mockApi';
-import { PriorityTag } from '../components/shared';
+import { PriorityTag, statusLabel } from '../components/shared';
 import NewWorkItemButton from '../components/NewWorkItemButton';
 import { isAdminRole } from '../access';
 import { useAppSelector } from '../store';
@@ -20,13 +20,12 @@ const COLS: { key: TicketStatus; label: string; dot: string }[] = [
   { key: 'Reopened',         label: 'Reopened',          dot: '#dc2626' }, // red
 ];
 
-// The board starts over every Monday: a ticket that is still open carries forward no matter how old it is, but a
-// closed one only shows in the Closed column for the week it was closed in, so the board doesn't pile up forever.
-function mondayStartOfThisWeek(): Date {
+// The board starts over every Sunday: a ticket that is still open carries forward no matter how old it is, but a
+// closed one only shows in the Closed column until the Sunday after it was closed, so the board doesn't pile up.
+function sundayStartOfThisWeek(): Date {
   const d = new Date();
   d.setHours(0, 0, 0, 0);
-  const sinceMonday = (d.getDay() + 6) % 7; // Mon=0 ... Sun=6
-  d.setDate(d.getDate() - sinceMonday);
+  d.setDate(d.getDate() - d.getDay()); // Sun=0 ... Sat=6
   return d;
 }
 
@@ -54,7 +53,7 @@ export default function BoardPage() {
     closedAt: moved[t.id] === 'Closed' ? new Date().toISOString() : t.closedAt,
   })), [data, moved]);
   const agents = useMemo(() => [...new Set((data?.data ?? []).map(t => t.assignedToName).filter((n): n is string => !!n))], [data]);
-  const weekStart = useMemo(() => mondayStartOfThisWeek(), []);
+  const weekStart = useMemo(() => sundayStartOfThisWeek(), []);
   const byStatus = (s: TicketStatus) => tickets.filter(t => {
     if (t.status !== s || (agentFilter && t.assignedToName !== agentFilter)) return false;
     if (s === 'Closed') { const closedAt = t.closedAt ? new Date(t.closedAt) : null; return Boolean(closedAt && closedAt >= weekStart); }
@@ -73,8 +72,10 @@ export default function BoardPage() {
     const closed = closing ? await askClose(`Close ${t.ticketNumber}`, t.ticketType === 'Insurance' ? t.newPolicy?.expiryDate ?? t.policy?.expiryDate ?? '' : undefined, t.referredByName, t.ticketType !== 'Insurance') : null;
     const resolving = status === 'Resolved' && t.ticketType === 'Insurance';
     const resolved = resolving ? await askExpiry(`Resolve ${t.ticketNumber}`, suggestExpiry(t.policy?.expiryDate ?? '')) : null;
-    const note = closing ? closed?.note : resolving ? resolved?.note : await askComment(`Move ${t.ticketNumber} to ${COLS.find(c => c.key === status)?.label}`, 2000);
-    if (!note) return;
+    const completingDaily = t.ticketType === 'DailyActivity' && status === 'Closed';
+    const note = closing ? closed?.note : resolving ? resolved?.note
+      : await askComment(`Move ${t.ticketNumber} to ${statusLabel(status, t.ticketType)}`, 2000, completingDaily);
+    if (note == null || (!note && !completingDaily)) return;
     setMoved(m => ({ ...m, [id]: status }));
     try {
       await api.updateTicketStatus(id, status, note, closed?.cashback, closed?.renewalDate ?? resolved?.renewalDate);
@@ -133,7 +134,7 @@ export default function BoardPage() {
                           onDragEnd={() => { setDragging(null); setOverCol(null); }}
                           onClick={() => navigate(`/tickets/${t.id}`)}
                           onKeyDown={(e) => { if (e.key === 'Enter') navigate(`/tickets/${t.id}`); }}>
-                          <div className="board-card-status"><i aria-hidden />{col.label}</div>
+                          <div className="board-card-status"><i aria-hidden />{statusLabel(col.key, t.ticketType)}</div>
                           <div className="board-card-meta"><span>{t.ticketNumber}</span><span>{t.ticketType}</span></div>
                           <div className="board-card-title">{t.title}</div>
                           <div className="board-card-sub">{[t.vehicleRegNo, t.customerName].filter(Boolean).join(' · ')}</div>

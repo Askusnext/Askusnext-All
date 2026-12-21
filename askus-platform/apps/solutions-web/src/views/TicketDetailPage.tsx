@@ -8,7 +8,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import dayjs from 'dayjs';
 import { useTicket, useMutation } from '../hooks';
 import { api } from '../api/mockApi';
-import { STATUS_OPTIONS, WorkflowSteps, StatusBadge, PriorityTag, InsuranceStatusTag, PaymentStatusTag, DocStatus, AvatarInitials } from '../components/shared';
+import { STATUS_OPTIONS, statusLabel, WorkflowSteps, StatusBadge, PriorityTag, InsuranceStatusTag, PaymentStatusTag, DocStatus, AvatarInitials } from '../components/shared';
 import type { Ticket, TicketStatus } from '../types';
 import { askComment } from '../components/askComment';
 import { typeLabel } from '../components/workItemTypes';
@@ -77,8 +77,10 @@ export default function TicketDetailPage() {
     const closed = closing ? await askClose(`Close ${ticket.ticketNumber}`, ticket.ticketType === 'Insurance' ? ticket.newPolicy?.expiryDate ?? ticket.policy?.expiryDate ?? '' : undefined, ticket.referredByName, ticket.ticketType !== 'Insurance') : null;
     const resolving = newStatus === 'Resolved' && ticket.ticketType === 'Insurance';
     const resolved = resolving ? await askExpiry(`Resolve ${ticket.ticketNumber}`, suggestExpiry(ticket.policy?.expiryDate ?? '', ticket.insuranceDetails?.planDurationYears ?? 1)) : null;
-    const note = closing ? closed?.note : resolving ? resolved?.note : await askComment('Change status', 2000);
-    if (!note) return;
+    const completingDaily = ticket.ticketType === 'DailyActivity' && newStatus === 'Closed';
+    const note = closing ? closed?.note : resolving ? resolved?.note
+      : await askComment(completingDaily ? 'Mark as completed' : ticket.ticketType === 'DailyActivity' && newStatus === 'Reopened' ? 'Not completed: why?' : 'Change status', 2000, completingDaily);
+    if (note == null || (!note && !completingDaily)) return;
     try {
       await api.updateTicketStatus(ticket.id, newStatus, note, closed?.cashback, closed?.renewalDate ?? resolved?.renewalDate);
       message.success('Status updated');
@@ -460,8 +462,8 @@ export default function TicketDetailPage() {
                 Edit
               </Button>
               )}
-              <Select defaultValue={ticket.status} style={{ width:140 }} onChange={v => setNewStatus(v)}>
-                {STATUS_OPTS.filter(o => o.value !== 'Closed' || canAssign || ticket.status === 'Closed').map(o => <Select.Option key={o.value} value={o.value}>{o.label}</Select.Option>)}
+              <Select defaultValue={ticket.status} style={{ width: ticket.ticketType === 'DailyActivity' ? 210 : 140 }} onChange={v => setNewStatus(v)}>
+                {STATUS_OPTS.filter(o => o.value !== 'Closed' || canAssign || ticket.status === 'Closed').map(o => <Select.Option key={o.value} value={o.value}>{statusLabel(o.value, ticket.ticketType)}</Select.Option>)}
               </Select>
               <Button type="primary" onClick={handleStatusSave}>Save status</Button>
               <DeleteWorkItemButton id={ticket.id} number={ticket.ticketNumber} onDeleted={() => navigate('/tickets')}>Delete</DeleteWorkItemButton>
@@ -486,7 +488,7 @@ export default function TicketDetailPage() {
         <div style={{ display:'flex', flexDirection:'column', gap:12 }}>
           <Card size="small" title="Work item info" style={{ borderRadius:10 }}>
             {[
-              ['Status',      <StatusBadge status={ticket.status as TicketStatus} />],
+              ['Status',      <StatusBadge status={ticket.status as TicketStatus} ticketType={ticket.ticketType} />],
               ...(ticket.cashback ? [['Cashback', cashbackText(ticket.cashback)] as [string, string]] : []),
               ['Priority',    <PriorityTag priority={ticket.priority} />],
               ['Assigned to', ticket.assignedToName ?? '—'],

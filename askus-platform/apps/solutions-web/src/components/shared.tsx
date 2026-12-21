@@ -25,8 +25,13 @@ const STATUS_LABEL: Record<TicketStatus, string> = {
 };
 export const STATUS_OPTIONS = (Object.keys(STATUS_LABEL) as TicketStatus[]).map((value) => ({ value, label: STATUS_LABEL[value] }));
 
-export function StatusBadge({ status }: { status: TicketStatus }) {
-  return <Pill color={STATUS_COLOR[status]}>{STATUS_LABEL[status]}</Pill>;
+/** A daily activity is either done or not: its Closed and Reopened stages are worded that way. */
+export const statusLabel = (status: TicketStatus, ticketType?: string) =>
+  ticketType === 'DailyActivity' && status === 'Closed' ? 'Completed'
+    : ticketType === 'DailyActivity' && status === 'Reopened' ? 'Reopened (not completed)' : STATUS_LABEL[status];
+
+export function StatusBadge({ status, ticketType }: { status: TicketStatus; ticketType?: string }) {
+  return <Pill color={STATUS_COLOR[status]}>{statusLabel(status, ticketType)}</Pill>;
 }
 
 // ── Priority tag ─────────────────────────────────────────────────────────────

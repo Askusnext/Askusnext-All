@@ -490,7 +490,9 @@ export class TicketsService {
     // Moving to another status always needs a comment; saving a form that leaves the status alone does not.
     const comment = typeof note === 'string' ? note.trim() : '';
     const moved = !finalizingDraft && changes.status !== undefined && changes.status !== ticket.status;
-    if (moved && !comment) throw new BadRequestException('Add a comment before changing the status.');
+    // Ticking off a daily activity needs no comment; saying it was not completed (and every other move) does.
+    const completingDaily = (changes.ticketType ?? ticket.ticketType) === 'DailyActivity' && changes.status === 'Closed';
+    if (moved && !comment && !completingDaily) throw new BadRequestException('Add a comment before changing the status.');
     if (changes.status === 'Closed' && ticket.status !== 'Closed' && !NO_CASHBACK_TYPES.includes(changes.ticketType ?? ticket.ticketType)) {
       // Money that is owed has to be in before the work item is closed.
       const owes = ticket.ticketType === 'Insurance' || Number(ticket.payment?.amount) > 0;
@@ -543,7 +545,7 @@ export class TicketsService {
           ticketId: ticket.id, changedById: user.id, changedByName: user.name, fieldChanged: 'insurance details', oldValue: null, newValue: 'saved',
         }));
       }
-      if (moved) await this.insertComment(m, ticket.id, comment, user);
+      if (moved && comment) await this.insertComment(m, ticket.id, comment, user);
       return this.format(ticket);
     });
   }
@@ -580,7 +582,9 @@ export class TicketsService {
 
       if (key === 'status') {
         if (!TICKET_STATUSES.includes(next)) throw new BadRequestException('Unknown status');
-        if (!STATUS_FLOW[ticket.status]?.includes(next)) throw new BadRequestException(`A ${ticket.status} ticket cannot move to ${next}.`);
+        // A daily activity can be marked "not completed" (Reopened) from any state, not only after it was finished.
+        const notCompleted = ticket.ticketType === 'DailyActivity' && next === 'Reopened';
+        if (!notCompleted && !STATUS_FLOW[ticket.status]?.includes(next)) throw new BadRequestException(`A ${ticket.status} ticket cannot move to ${next}.`);
         if (next === 'Closed' && !isAdminOrSuper(user)) throw new ForbiddenException('Only an admin can close a work item.');
         ticket.status = next;
         const now = new Date();

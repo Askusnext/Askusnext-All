@@ -137,7 +137,7 @@ export default function TicketsPage() {
                   <td className={`wi-by${t.createdByName ? '' : ' wi-empty'}`} data-label="By" style={{ padding:'10px 8px', fontSize:14, fontWeight:600, color:'#111827' }}>{t.createdByName || '—'}</td>
                   <td className={`wi-insurer${t.policy?.insurer ? '' : ' wi-empty'}`} data-label="Insurer" style={{ padding:'10px 8px', fontSize:14, fontWeight:600, color:'#111827' }}>{t.policy?.insurer || '—'}</td>
                   <td className={`wi-expiry${t.policy?.expiryDate ? '' : ' wi-empty'}`} style={{ padding:'10px 8px' }}>{t.policy?.expiryDate ? <ExpiryTag date={t.policy.expiryDate} /> : '—'}</td>
-                  <td className="wi-status" style={{ padding:'10px 8px' }}><StatusBadge status={t.status as TicketStatus} /></td>
+                  <td className="wi-status" style={{ padding:'10px 8px' }}><StatusBadge status={t.status as TicketStatus} ticketType={t.ticketType} /></td>
                   <td className="wi-priority" style={{ padding:'10px 8px' }}><PriorityTag priority={t.priority as Priority} /></td>
                   <td className="wi-actions" style={{ padding:'10px 8px' }} onClick={e => e.stopPropagation()}>
                     <div style={{ display:'flex', gap:5 }}>
