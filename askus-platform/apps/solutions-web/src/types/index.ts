@@ -45,7 +45,7 @@ export interface User {
   lastName?: string | null;
   age?: number | null;
   mobile: string;
-  /** Staff or partner code such as AP000001. */
+  /** Staff or partner code such as ASPA000001. */
   userCode?: string | null;
   /** For an Askus Partner: FREELANCER or EXPERIENCED, and the years of experience. */
   partnerCategory?: 'FREELANCER' | 'EXPERIENCED' | null;

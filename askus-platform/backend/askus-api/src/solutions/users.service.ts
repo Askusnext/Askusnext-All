@@ -199,12 +199,30 @@ export class UsersService {
     return toTmsUser(user);
   }
 
-  /** The next free code for the person's role: AP000001 for a partner, EM… employee, AD… admin, SA… super admin. */
+  /** ASSP super admin, ASAD admin, ASEM employee, ASPA Askus Partner; `sequence` is the number series behind each. */
+  private codeSeries(roles: Role[]) {
+    if (roles.includes(Role.SuperAdmin)) return { prefix: 'ASSP', sequence: 'sa' };
+    if (roles.includes(Role.Admin)) return { prefix: 'ASAD', sequence: 'ad' };
+    if (roles.includes(Role.Employee)) return { prefix: 'ASEM', sequence: 'em' };
+    if (roles.includes(Role.Agent)) return { prefix: 'ASPA', sequence: 'ap' };
+    return null;
+  }
+
+  /** The next free code for the person's role, for example ASPA000001. */
   private async nextUserCode(roles: Role[]): Promise<string | null> {
-    const prefix = roles.includes(Role.SuperAdmin) ? 'SA' : roles.includes(Role.Admin) ? 'AD' : roles.includes(Role.Employee) ? 'EM' : roles.includes(Role.Agent) ? 'AP' : null;
-    if (!prefix) return null;
-    const [row] = await this.users.query(`select nextval('identity.user_code_${prefix.toLowerCase()}_seq') as n`);
-    return `${prefix}${String(row.n).padStart(6, '0')}`;
+    const series = this.codeSeries(roles);
+    if (!series) return null;
+    const [row] = await this.users.query(`select nextval('identity.user_code_${series.sequence}_seq') as n`);
+    return `${series.prefix}${String(row.n).padStart(6, '0')}`;
+  }
+
+  /**
+   * A code matches the role: someone who moves from employee to partner gets the next ASPA number in place of their ASEM one.
+   * A number is never handed to anyone else afterwards.
+   */
+  private async ensureUserCode(user: User) {
+    const series = this.codeSeries(user.roles);
+    if (series && !user.userCode?.startsWith(series.prefix)) user.userCode = await this.nextUserCode(user.roles);
   }
 
   /** An Askus Partner is a freelancer or an experienced partner; experience (whole years) sets the target. Anyone else has neither. */
@@ -214,9 +232,25 @@ export class UsersService {
     return { partnerCategory: category ?? 'FREELANCER', experienceYears: experienced ? Math.max(0, Math.min(60, Math.floor(years ?? 0))) : null };
   }
 
-  /** Staff who became staff later (an approved request) get their code then; an existing code is never changed. */
-  private async ensureUserCode(user: User) {
-    if (!user.userCode) user.userCode = await this.nextUserCode(user.roles);
+  /** A person can be a customer and a partner (or staff) at once: giving them a role keeps their customer side. */
+  private rolesWith(current: Role[] | undefined, role: StaffRole): Role[] {
+    return current?.includes(Role.Customer) ? [Role.Customer, FROM_TMS[role]] : [FROM_TMS[role]];
+  }
+
+  /**
+   * The mobile and email must be free, with one exception: a person who already signed up as a customer is given the staff or
+   * partner role on that same account, and stays a customer too. Only the Super Admin can do that, because an Admin's addition waits for approval.
+   */
+  private async customerToUpgrade(isSuper: boolean, mobile: string, email: string): Promise<User | null> {
+    const byMobile = await this.users.findOne({ where: { mobile } });
+    const byEmail = await this.users.findOne({ where: { email } });
+    const taken = (what: string) => new ConflictException(`This ${what} is already registered to another user`);
+    if (byMobile && byEmail && byMobile.id !== byEmail.id) throw taken('email');
+    const existing = byMobile ?? byEmail;
+    if (!existing) return null;
+    if (!existing.isActive || existing.roles.some((r) => r !== Role.Customer)) throw taken(byMobile ? 'mobile number' : 'email');
+    if (!isSuper) throw new ConflictException('This person already has a customer account. Ask the Super Admin to add them.');
+    return existing;
   }
 
   async create(
@@ -248,11 +282,10 @@ export class UsersService {
     const email = normalizeIdentifier(body.email);
     if (!body.mobile?.trim()) throw new BadRequestException('A mobile number is required');
     const mobile = normalizeIdentifier(body.mobile);
-    if (await this.users.findOne({ where: { mobile } })) throw new ConflictException('This mobile number is already registered to another user');
-    if (await this.users.findOne({ where: { email } })) throw new ConflictException('This email is already registered to another user');
+    const customer = await this.customerToUpgrade(isSuper, mobile, email);
 
     const user = await this.users.save(
-      this.users.create({
+      Object.assign(customer ?? this.users.create(), {
         fullName: body.name,
         email,
         mobile,
@@ -261,7 +294,7 @@ export class UsersService {
         // The person proves both contacts with an OTP on each at their first sign-in.
         emailVerifiedAt: null,
         mobileVerifiedAt: null,
-        roles: [FROM_TMS[body.role]],
+        roles: this.rolesWith(customer?.roles, body.role),
         permissions,
         aadhaarKey: body.aadhaarKey,
         aadhaarBackKey: body.aadhaarBackKey,
@@ -272,13 +305,16 @@ export class UsersService {
         // Admins need a Super Admin's sign-off; Super Admin creations are live immediately.
         approvalStatus: isSuper ? 'APPROVED' : 'PENDING',
         isActive: isSuper,
-      }),
+        // A customer's password and signed-in sessions must not carry over into a staff account.
+        ...(customer ? { passwordHash: null } : {}),
+      } satisfies Partial<User>),
     );
+    if (customer) await this.users.query('update identity.sessions set revoked_at = now() where user_id = $1 and revoked_at is null', [user.id]);
     await this.audit.log({
       actorId: actor.id,
       action: isSuper ? 'staff.create' : 'staff.request',
       resource: `user:${user.id}`,
-      metadata: { role: body.role },
+      metadata: { role: body.role, ...(customer ? { fromCustomer: true } : {}) },
     });
     return toTmsUser(user);
   }
@@ -307,7 +343,7 @@ export class UsersService {
     if (selfRequest && approve) {
       if (!body.role) throw new BadRequestException('Choose a role for this person');
       if (!this.assignable(actor).includes(body.role)) throw new ForbiddenException(`You cannot assign ${body.role}`);
-      user.roles = [FROM_TMS[body.role]];
+      user.roles = this.rolesWith(user.roles, body.role);
       user.permissions = this.cleanPermissions(body.role, body.permissions);
       user.isActive = true;
     } else if (!selfRequest) {
@@ -423,7 +459,7 @@ export class UsersService {
     }
     const wasAdmin = toTmsRole(user.roles) === 'Admin';
     if (body.role) {
-      user.roles = [FROM_TMS[body.role]];
+      user.roles = this.rolesWith(user.roles, body.role);
       if (body.role === 'Admin') user.permissions = [];
     }
     // The partner's category and experience: set when given, and cleared if the person is no longer a partner.

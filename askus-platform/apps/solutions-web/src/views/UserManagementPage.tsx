@@ -313,7 +313,7 @@ export default function UserManagementPage() {
         </Space>
       ),
     },
-    { title: 'Code', dataIndex: 'userCode', key: 'userCode', width: 105, render: (c?: string | null) => (c ? <Text strong>{c}</Text> : <Text type="secondary">—</Text>) },
+    { title: 'Code', dataIndex: 'userCode', key: 'userCode', width: 140, render: (c?: string | null) => (c ? <Text strong>{c}</Text> : <Text type="secondary">—</Text>) },
     { title: 'Age', dataIndex: 'age', key: 'age', width: 64, render: (age?: number | null) => age ?? <Text type="secondary">—</Text> },
     { title: 'Email', dataIndex: 'email', key: 'email', width: 250 },
     { title: 'Mobile', dataIndex: 'mobile', key: 'mobile', width: 145 },
