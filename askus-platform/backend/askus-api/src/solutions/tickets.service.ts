@@ -23,6 +23,7 @@ import { customerQuotation, gatewayConfigured, makeQuoteToken, readQuoteToken, u
 import { Cashback, CashbackDto, cashbackText, requireCashback } from './cashback';
 import { addRenewalStartToCalendar, addRenewalToCalendar, requireRenewalDate, todayIst } from './renewal-calendar';
 import { cashbackFromNewPolicy, missingNewPolicy, parseNewPolicy } from './new-policy';
+import { hidesOldCompleted, weekStartIst } from './daily-activity';
 import { renderQuotationSheet } from './quotation-sheet-image';
 import { Role } from '../common/roles';
 
@@ -157,7 +158,7 @@ export class TicketsService {
 
   async findAll(user: AuthUser, query: {
     search?: string; status?: string; priority?: string; insurer?: string;
-    ticketType?: string; excludeType?: string; assignedToId?: string; createdById?: string; page?: string; pageSize?: string; drafts?: string;
+    ticketType?: string; excludeType?: string; assignedToId?: string; createdById?: string; page?: string; pageSize?: string; drafts?: string; activityDate?: string;
   }) {
     const page = Math.max(1, parseInt(query.page || '1', 10) || 1);
     const pageSize = Math.min(100, Math.max(1, parseInt(query.pageSize || '20', 10) || 20));
@@ -179,10 +180,19 @@ export class TicketsService {
     if (query.createdById) qb.andWhere('t.createdById = :creator', { creator: query.createdById });
     if (query.insurer) qb.andWhere(`t.policy ->> 'insurer' = :insurer`, { insurer: query.insurer });
     if (query.search) {
+      // Daily activities are found by what was done: the task title, its description and the notes.
       qb.andWhere(
-        '(t.customerName ILIKE :search OR t.vehicleRegNo ILIKE :search OR t.ticketNumber ILIKE :search)',
+        `(t.customerName ILIKE :search OR t.vehicleRegNo ILIKE :search OR t.ticketNumber ILIKE :search OR t.title ILIKE :search
+          OR t.internalNotes ILIKE :search OR t.dailyActivityTicketData ->> 'taskTitle' ILIKE :search
+          OR t.dailyActivityTicketData ->> 'taskDescription' ILIKE :search OR t.dailyActivityTicketData ->> 'managerNotes' ILIKE :search
+          OR t.dailyActivityTicketData ->> 'blockers' ILIKE :search)`,
         { search: `%${query.search}%` },
       );
+    }
+    if (query.activityDate) qb.andWhere(`t.dailyActivityTicketData ->> 'activityDate' = :activityDate`, { activityDate: query.activityDate });
+    // Every Sunday the previous weeks' completed daily activities leave the list (searching or filtering brings them back).
+    if (hidesOldCompleted(query)) {
+      qb.andWhere(`(t.status <> 'Closed' OR t.closedAt IS NULL OR t.closedAt >= :weekStart)`, { weekStart: weekStartIst() });
     }
     qb.orderBy('t.createdAt', 'DESC').skip((page - 1) * pageSize).take(pageSize);
 

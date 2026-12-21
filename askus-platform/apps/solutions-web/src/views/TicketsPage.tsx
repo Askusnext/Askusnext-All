@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { insurerOptions } from '../lib/insurers';
-import { Card, Select, Button, Input, Tag, Spin, Tabs } from 'antd';
+import { Card, Select, Button, Input, Tag, Spin, Tabs, DatePicker } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTickets } from '../hooks';
@@ -20,7 +20,7 @@ export default function TicketsPage() {
   const [params] = useSearchParams();
   const initialType = params.get('type') || 'all';
   const [activeTab, setActiveTab] = useState<string>(initialType);
-  const [filters, setFilters] = useState({ search:'', status: params.get('status') || '', priority:'', insurer:'', ticketType: initialType === 'all' ? '' : initialType, createdById:'', page:1, pageSize:20 });
+  const [filters, setFilters] = useState({ search:'', status: params.get('status') || '', priority:'', insurer:'', ticketType: initialType === 'all' ? '' : initialType, createdById:'', activityDate:'', page:1, pageSize:20 });
   // Daily Activity is listed only on its own tab, never mixed into All Work Items.
   const { data, loading, refetch } = useTickets(
     activeTab === 'all' && !filters.ticketType ? { ...filters, excludeType: 'DailyActivity' } : filters
@@ -28,7 +28,8 @@ export default function TicketsPage() {
   const set = (k: string, v: string) => setFilters(f => ({ ...f, [k]: v, page:1 }));
   // Tabs and the "Work item type" select both drive the same server-side filter, so every tab's
   // count and pagination come straight from the backend instead of being re-filtered client-side.
-  const selectTab = (key: string) => { setActiveTab(key); set('ticketType', key === 'all' ? '' : key); };
+  const selectTab = (key: string) => { setActiveTab(key); set('ticketType', key === 'all' ? '' : key); if (key !== 'DailyActivity') set('activityDate', ''); };
+  const daily = activeTab === 'DailyActivity';
   // These two are created only from their own tab, not from the global "New work item" menu.
   const isCcTab = activeTab === 'CCBillPayment' || activeTab === 'CCSwipe';
 
@@ -79,8 +80,11 @@ export default function TicketsPage() {
 
       <Card style={{ marginBottom:14, borderRadius:10 }} styles={{ body:{ padding:'12px 16px' } }}>
         <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
-          <Input.Search placeholder="Search reg. no., owner, work item…" style={{ flex:1, minWidth:200 }} allowClear
+          <Input.Search placeholder={daily ? 'Search task title, description or notes…' : 'Search reg. no., owner, work item…'} style={{ flex:1, minWidth:200 }} allowClear
             onSearch={v => set('search', v)} />
+          {daily && (
+            <DatePicker placeholder="Activity date" format="DD/MM/YYYY" style={{ width:160 }} onChange={d => set('activityDate', d ? d.format('YYYY-MM-DD') : '')} />
+          )}
           <Select placeholder="Status" allowClear style={{ width:130 }} value={filters.status || undefined} onChange={v => set('status', v ?? '')}>
             {STATUS_OPTIONS.map(s => <Select.Option key={s.value} value={s.value}>{s.label}</Select.Option>)}
           </Select>
@@ -102,6 +106,11 @@ export default function TicketsPage() {
               options={people.map(p => ({ value: p.id, label: p.name }))} />
           )}
         </div>
+        {daily && (
+          <div style={{ marginTop:8, fontSize:13, color:'#64748b' }}>
+            Completed activities from earlier weeks leave this list every Sunday. Search, pick an activity date or choose the status "Closed" to find them.
+          </div>
+        )}
       </Card>
 
       <Card style={{ borderRadius:10 }} styles={{ body:{ padding:0 } }}>
@@ -132,7 +141,8 @@ export default function TicketsPage() {
                   </td>
                   <td className="wi-details" style={{ padding:'10px 8px' }}>
                     <div style={{ fontWeight:700, fontSize:14, color:'#0f172a' }}>{t.vehicleRegNo ? `${t.vehicleRegNo} · ${t.vehicleName}` : t.title}</div>
-                    <div style={{ fontSize:13, color:'#111827', fontWeight:500 }}>{t.customerName}</div>
+                    <div style={{ fontSize:13, color:'#111827', fontWeight:500 }}>{t.ticketType === 'DailyActivity' && t.dailyActivityTicketData?.activityDate
+                      ? new Date(t.dailyActivityTicketData.activityDate).toLocaleDateString('en-GB') : t.customerName}</div>
                   </td>
                   <td className={`wi-by${t.createdByName ? '' : ' wi-empty'}`} data-label="By" style={{ padding:'10px 8px', fontSize:14, fontWeight:600, color:'#111827' }}>{t.createdByName || '—'}</td>
                   <td className={`wi-insurer${t.policy?.insurer ? '' : ' wi-empty'}`} data-label="Insurer" style={{ padding:'10px 8px', fontSize:14, fontWeight:600, color:'#111827' }}>{t.policy?.insurer || '—'}</td>
