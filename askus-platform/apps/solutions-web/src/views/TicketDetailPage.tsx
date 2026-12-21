@@ -77,9 +77,11 @@ export default function TicketDetailPage() {
     const closed = closing ? await askClose(`Close ${ticket.ticketNumber}`, ticket.ticketType === 'Insurance' ? ticket.newPolicy?.expiryDate ?? ticket.policy?.expiryDate ?? '' : undefined, ticket.referredByName, ticket.ticketType !== 'Insurance') : null;
     const resolving = newStatus === 'Resolved' && ticket.ticketType === 'Insurance';
     const resolved = resolving ? await askExpiry(`Resolve ${ticket.ticketNumber}`, suggestExpiry(ticket.policy?.expiryDate ?? '', ticket.insuranceDetails?.planDurationYears ?? 1)) : null;
-    const completingDaily = ticket.ticketType === 'DailyActivity' && newStatus === 'Closed';
-    const note = closing ? closed?.note : resolving ? resolved?.note
-      : await askComment(completingDaily ? 'Mark as completed' : ticket.ticketType === 'DailyActivity' && newStatus === 'Reopened' ? 'Not completed: why?' : 'Change status', 2000, completingDaily);
+    const completingDaily = ticket.ticketType === 'DailyActivity' && (newStatus === 'Resolved' || newStatus === 'Closed');
+    // A completed daily activity closes straight away: no comment box.
+    const justComplete = completingDaily && newStatus === 'Closed';
+    const note = closing ? closed?.note : resolving ? resolved?.note : justComplete ? ''
+      : await askComment(completingDaily ? 'Mark as resolved' : ticket.ticketType === 'DailyActivity' && newStatus === 'Reopened' ? 'Not completed: why?' : 'Change status', 2000, completingDaily);
     if (note == null || (!note && !completingDaily)) return;
     try {
       await api.updateTicketStatus(ticket.id, newStatus, note, closed?.cashback, closed?.renewalDate ?? resolved?.renewalDate);

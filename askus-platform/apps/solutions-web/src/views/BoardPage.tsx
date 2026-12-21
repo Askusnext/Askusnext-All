@@ -72,8 +72,9 @@ export default function BoardPage() {
     const closed = closing ? await askClose(`Close ${t.ticketNumber}`, t.ticketType === 'Insurance' ? t.newPolicy?.expiryDate ?? t.policy?.expiryDate ?? '' : undefined, t.referredByName, t.ticketType !== 'Insurance') : null;
     const resolving = status === 'Resolved' && t.ticketType === 'Insurance';
     const resolved = resolving ? await askExpiry(`Resolve ${t.ticketNumber}`, suggestExpiry(t.policy?.expiryDate ?? '')) : null;
-    const completingDaily = t.ticketType === 'DailyActivity' && status === 'Closed';
-    const note = closing ? closed?.note : resolving ? resolved?.note
+    const completingDaily = t.ticketType === 'DailyActivity' && (status === 'Resolved' || status === 'Closed');
+    // A completed daily activity closes straight away: no comment box.
+    const note = closing ? closed?.note : resolving ? resolved?.note : completingDaily && status === 'Closed' ? ''
       : await askComment(`Move ${t.ticketNumber} to ${statusLabel(status, t.ticketType)}`, 2000, completingDaily);
     if (note == null || (!note && !completingDaily)) return;
     setMoved(m => ({ ...m, [id]: status }));

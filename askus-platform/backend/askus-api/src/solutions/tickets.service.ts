@@ -490,8 +490,8 @@ export class TicketsService {
     // Moving to another status always needs a comment; saving a form that leaves the status alone does not.
     const comment = typeof note === 'string' ? note.trim() : '';
     const moved = !finalizingDraft && changes.status !== undefined && changes.status !== ticket.status;
-    // Ticking off a daily activity needs no comment; saying it was not completed (and every other move) does.
-    const completingDaily = (changes.ticketType ?? ticket.ticketType) === 'DailyActivity' && changes.status === 'Closed';
+    // Finishing a daily activity (Resolved by the employee, Closed by the admin) needs no comment; "not completed" and every other move do.
+    const completingDaily = (changes.ticketType ?? ticket.ticketType) === 'DailyActivity' && (changes.status === 'Resolved' || changes.status === 'Closed');
     if (moved && !comment && !completingDaily) throw new BadRequestException('Add a comment before changing the status.');
     if (changes.status === 'Closed' && ticket.status !== 'Closed' && !NO_CASHBACK_TYPES.includes(changes.ticketType ?? ticket.ticketType)) {
       // Money that is owed has to be in before the work item is closed.
