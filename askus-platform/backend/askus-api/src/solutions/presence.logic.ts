@@ -1,20 +1,10 @@
 import type { PresenceState } from './presence.entities';
 
-/** Version of the notice text staff accept. Bump it to force everyone to decide again. */
-export const NOTICE_VERSION = '1';
-
+/** What staff are told about presence. It is always on for them; there is nothing to accept or withdraw. */
 export const NOTICE = {
-  version: NOTICE_VERSION,
-  title: 'Share your workspace presence?',
+  title: 'Workspace presence',
   summary:
     'Askus Solutions records whether this workspace is in view, in the background, or no longer reachable. Authorized managers can see that status. Other tabs and apps are not monitored.',
-  collected: 'Your signed-in staff identity, an opaque session identifier, a presence state and the times it changed.',
-  audience: 'Only your current reporting Admin and authorized Super Admins.',
-  notCollected:
-    'No other tab URLs, other website titles, desktop applications, keystrokes, screenshots, recordings, microphone, camera or off-site browsing.',
-  meaning:
-    '"Active" only means a Solutions tab is visible and focused. It does not prove typing, productivity or working time, and it is not used for attendance or payroll.',
-  stop: 'Withdraw permission any time from the presence indicator in the header. Signing out or an expired session also stops it.',
 };
 
 export interface PresenceConfig {
@@ -23,8 +13,6 @@ export interface PresenceConfig {
   awayAfterMs: number;
   historyRetentionDays: number;
   maxSessionsPerUser: number;
-  /** How long "Not now" stays quiet before the prompt may be offered again. */
-  deferDays: number;
 }
 
 const num = (v: string | undefined, d: number, min: number, max: number) => {
@@ -39,7 +27,6 @@ export function loadPresenceConfig(env: NodeJS.ProcessEnv = process.env): Presen
     awayAfterMs: num(env.PRESENCE_AWAY_MINUTES, 10, 1, 240) * 60_000,
     historyRetentionDays: num(env.PRESENCE_HISTORY_RETENTION_DAYS, 30, 1, 365),
     maxSessionsPerUser: num(env.PRESENCE_MAX_SESSIONS, 8, 1, 50),
-    deferDays: num(env.PRESENCE_DEFER_DAYS, 1, 0, 30),
   };
 }
 
@@ -77,16 +64,4 @@ export function computeState(sessions: SessionView[], prior: PriorState | null, 
   const since = prior && (prior.state === 'background' || prior.state === 'away') && prior.backgroundSince ? prior.backgroundSince : now;
   const state: PresenceState = now.getTime() - since.getTime() >= cfg.awayAfterMs ? 'away' : 'background';
   return { state, backgroundSince: since, lastSeenAt };
-}
-
-/** Whether a stored decision is still in force for the current notice. */
-export function consentInForce(c: { noticeVersion: string; decision: string } | null): boolean {
-  return !!c && c.noticeVersion === NOTICE_VERSION && c.decision === 'accepted';
-}
-
-/** Whether the prompt should be shown: no decision for this notice version, or a deferral that has lapsed. */
-export function needsDecision(c: { noticeVersion: string; decision: string; decidedAt: Date } | null, now: Date, deferDays: number): boolean {
-  if (!c || c.noticeVersion !== NOTICE_VERSION) return true;
-  if (c.decision === 'deferred') return now.getTime() - c.decidedAt.getTime() >= deferDays * 86_400_000;
-  return false; // accepted or withdrawn for this version: respected until the notice changes
 }

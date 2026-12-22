@@ -20,10 +20,8 @@ export interface Notice {
 export interface MyPresence {
   role: string;
   trackable: boolean;
-  needsDecision: boolean;
   notice: Notice;
   config: { heartbeatSeconds: number };
-  consent: { decision: 'accepted' | 'deferred' | 'withdrawn'; noticeVersion: string; decidedAt: string; current: boolean } | null;
   state: PresenceState;
   stateSince: string | null;
   lastSeenAt: string | null;
@@ -72,9 +70,6 @@ const qs = (f: TeamFilter) => {
 
 export const presenceApi = {
   me: () => call<MyPresence>('/presence/me'),
-  accept: (noticeVersion: string) => call<MyPresence>('/presence/consent/accept', 'POST', { noticeVersion }),
-  defer: (noticeVersion: string) => call<MyPresence>('/presence/consent/defer', 'POST', { noticeVersion }),
-  withdraw: () => call<MyPresence>('/presence/consent/withdraw', 'POST'),
   startSession: (inView: boolean) => call<{ sessionId: string; heartbeatSeconds: number }>('/presence/sessions', 'POST', { inView }),
   heartbeat: (sessionId: string, inView: boolean, seq: number) => call<{ ok: boolean; ignored: boolean }>('/presence/heartbeat', 'POST', { sessionId, inView, seq }),
   endSession: (sessionId: string) => call<{ ok: boolean }>('/presence/sessions/end', 'POST', { sessionId }),

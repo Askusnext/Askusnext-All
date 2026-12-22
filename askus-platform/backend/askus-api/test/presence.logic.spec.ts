@@ -1,4 +1,4 @@
-import { computeState, consentInForce, loadPresenceConfig, needsDecision, NOTICE_VERSION, SessionView } from '../src/solutions/presence.logic';
+import { computeState, loadPresenceConfig, SessionView } from '../src/solutions/presence.logic';
 
 // Deterministic server clock: every test passes `now` explicitly.
 const T0 = new Date('2026-11-18T10:00:00Z');
@@ -63,28 +63,6 @@ describe('presence aggregation (fake clock)', () => {
 
   it('no sessions at all -> Offline with no last seen', () => {
     expect(computeState([], null, at(1), cfg)).toEqual({ state: 'offline', backgroundSince: null, lastSeenAt: null });
-  });
-});
-
-describe('consent and notice versioning', () => {
-  const now = new Date('2026-11-18T10:00:00Z');
-  it('accepts only the current version', () => {
-    expect(consentInForce({ noticeVersion: NOTICE_VERSION, decision: 'accepted' })).toBe(true);
-    expect(consentInForce({ noticeVersion: '0', decision: 'accepted' })).toBe(false);
-    expect(consentInForce({ noticeVersion: NOTICE_VERSION, decision: 'withdrawn' })).toBe(false);
-    expect(consentInForce(null)).toBe(false);
-  });
-  it('prompts when nothing is decided or the notice changed (never silently migrates)', () => {
-    expect(needsDecision(null, now, 1)).toBe(true);
-    expect(needsDecision({ noticeVersion: '0', decision: 'accepted', decidedAt: now }, now, 1)).toBe(true);
-  });
-  it('does not nag after Not now until the deferral lapses', () => {
-    const d = { noticeVersion: NOTICE_VERSION, decision: 'deferred', decidedAt: now };
-    expect(needsDecision(d, new Date(now.getTime() + 3_600_000), 1)).toBe(false);
-    expect(needsDecision(d, new Date(now.getTime() + 86_400_000), 1)).toBe(true);
-  });
-  it('respects an explicit withdrawal until the notice changes', () => {
-    expect(needsDecision({ noticeVersion: NOTICE_VERSION, decision: 'withdrawn', decidedAt: now }, now, 1)).toBe(false);
   });
 });
 

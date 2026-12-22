@@ -33,6 +33,8 @@ export class PresenceTracker {
   private unlisten: (() => void) | null = null;
   private lastInView: boolean | null = null;
   private starting = false;
+  private retry: ReturnType<typeof setTimeout> | null = null;
+  private stopped = false;
   status: TrackerStatus = 'idle';
 
   constructor(
@@ -74,8 +76,11 @@ export class PresenceTracker {
       ]);
       this.link?.start(res.sessionId);
       this.set('running');
-    } catch {
-      this.set('idle'); // not enabled or the request failed: nothing is running
+    } catch (e) {
+      this.set('idle'); // nothing is running
+      // A passing failure (network, server restarting) must not leave the person offline until they reload.
+      const msg = e instanceof Error ? e.message : '';
+      if (!this.stopped && !/not enabled/i.test(msg)) this.retry = setTimeout(() => void this.start(), this.heartbeatSeconds * 1000);
     } finally {
       this.starting = false;
     }
@@ -87,6 +92,7 @@ export class PresenceTracker {
     try {
       await this.api.heartbeat(this.sessionId, inView, ++this.seq);
       this.lastInView = inView;
+      this.set('running'); // the server has a new reading: whoever shows the state should ask again
     } catch (e) {
       const msg = e instanceof Error ? e.message : '';
       if (/not enabled/i.test(msg)) {
@@ -104,6 +110,8 @@ export class PresenceTracker {
   private clear() {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    if (this.retry) clearTimeout(this.retry);
+    this.retry = null;
     this.unlisten?.();
     this.unlisten = null;
   }
@@ -111,6 +119,7 @@ export class PresenceTracker {
   /** Stops sending heartbeats. `endRemote` tells the server too (logout, withdrawal). */
   stop(endRemote = true) {
     const id = this.sessionId;
+    this.stopped = true;
     this.clear();
     this.sessionId = null;
     this.link?.stop(endRemote);

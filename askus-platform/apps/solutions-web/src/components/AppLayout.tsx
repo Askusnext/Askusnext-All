@@ -11,6 +11,7 @@ import { STAFF_KEYS, clearSession } from '../api/session';
 import { NAV_ITEMS, canOpen, canUseChat, homePath, roleLabel } from '../access';
 import { ERP_MODULES, flatNav, moduleForPath, moduleHome, visibleNav, type ErpModule, type ModuleNavItem } from '../erp/modules';
 import { clearCollectionCache } from '../erp/store';
+import PresenceGate from './PresenceGate';
 import LocationTracker from './LocationTracker';
 import Brand from './Brand';
 import { stopPresenceForLogout } from '../presence/session';
@@ -201,6 +202,7 @@ export default function AppLayout() {
 							))}
 					</nav>
 					<div className="workspace-profile">
+						<div className="workspace-presence"><PresenceGate role={user?.role} /></div>
 						<div className="workspace-user">
 							<span className="workspace-avatar" aria-hidden>{initials(user?.name)}</span>
 							<span className="workspace-user-text">

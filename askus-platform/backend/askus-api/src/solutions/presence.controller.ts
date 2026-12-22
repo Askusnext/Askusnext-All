@@ -9,13 +9,6 @@ import { Role } from '../common/roles';
 import { PresenceService } from './presence.service';
 import { StaffHierarchyService } from './staff-hierarchy.service';
 
-class NoticeDto {
-  @IsOptional()
-  @IsString()
-  @MaxLength(20)
-  noticeVersion?: string;
-}
-
 class StartDto {
   @IsBoolean()
   inView: boolean;
@@ -91,33 +84,12 @@ export class PresenceController {
     private readonly hierarchy: StaffHierarchyService,
   ) {}
 
-  // ── the signed-in person's own consent and tracking (Admin / Employee / Agent) ──
+  // ── the signed-in person's own tracking (Admin / Employee / Agent) ──
 
   @Roles(...SELF)
   @Get('me')
   me(@CurrentUser() u: AuthUser) {
     return this.presence.me(u);
-  }
-
-  @Roles(...SELF)
-  @Throttle(FEW)
-  @Post('consent/accept')
-  accept(@CurrentUser() u: AuthUser, @Body() dto: NoticeDto) {
-    return this.presence.decide(u, 'accepted', dto.noticeVersion);
-  }
-
-  @Roles(...SELF)
-  @Throttle(FEW)
-  @Post('consent/defer')
-  defer(@CurrentUser() u: AuthUser, @Body() dto: NoticeDto) {
-    return this.presence.decide(u, 'deferred', dto.noticeVersion);
-  }
-
-  @Roles(...SELF)
-  @Throttle(FEW)
-  @Post('consent/withdraw')
-  withdraw(@CurrentUser() u: AuthUser) {
-    return this.presence.decide(u, 'withdrawn');
   }
 
   @Roles(...SELF)

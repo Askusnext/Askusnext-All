@@ -1,11 +1,11 @@
-import { BadRequestException, ConflictException, ForbiddenException, GoneException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, GoneException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { randomBytes } from 'crypto';
 import { DataSource, In, IsNull, LessThan, Repository } from 'typeorm';
 import { AuthUser } from '../common/access';
 import { User } from '../identity/identity.entities';
-import { PresenceConfig, NOTICE, NOTICE_VERSION, computeState, consentInForce, loadPresenceConfig, needsDecision } from './presence.logic';
-import { OfflineReason, PresenceConsent, PresenceCurrent, PresenceSession, PresenceState, PresenceTransition } from './presence.entities';
+import { PresenceConfig, NOTICE, computeState, loadPresenceConfig } from './presence.logic';
+import { OfflineReason, PresenceCurrent, PresenceSession, PresenceState, PresenceTransition } from './presence.entities';
 import { PresenceBus, StaffHierarchyService, Viewer, staffName } from './staff-hierarchy.service';
 import { toTmsRole } from './tms-role';
 
@@ -43,7 +43,6 @@ export class PresenceService implements OnModuleInit, OnModuleDestroy {
 
   constructor(
     @InjectRepository(User) private readonly users: Repository<User>,
-    @InjectRepository(PresenceConsent) private readonly consents: Repository<PresenceConsent>,
     @InjectRepository(PresenceSession) private readonly sessions: Repository<PresenceSession>,
     @InjectRepository(PresenceCurrent) private readonly states: Repository<PresenceCurrent>,
     @InjectRepository(PresenceTransition) private readonly transitions: Repository<PresenceTransition>,
@@ -76,41 +75,13 @@ export class PresenceService implements OnModuleInit, OnModuleDestroy {
     const v = await this.hierarchy.viewer(actor);
     if (!v || v.role === 'Customer') throw new ForbiddenException();
     const base = { notice: NOTICE, config: { heartbeatSeconds: this.cfg.heartbeatSeconds }, role: v.role };
-    if (v.role === 'SuperAdmin') return { ...base, trackable: false, needsDecision: false, consent: null, state: 'not_enabled' as DisplayState, stateSince: null, lastSeenAt: null };
-    const c = await this.consents.findOneBy({ userId: v.id });
-    const now = this.now();
+    if (v.role === 'SuperAdmin') return { ...base, trackable: false, state: 'not_enabled' as DisplayState, stateSince: null, lastSeenAt: null };
     const row = await this.rowFor(v.id);
-    return {
-      ...base,
-      trackable: true,
-      needsDecision: needsDecision(c, now, this.cfg.deferDays),
-      consent: c ? { decision: c.decision, noticeVersion: c.noticeVersion, decidedAt: c.decidedAt.toISOString(), current: c.noticeVersion === NOTICE_VERSION } : null,
-      state: row?.state ?? 'not_enabled',
-      stateSince: row?.stateSince ?? null,
-      lastSeenAt: row?.lastSeenAt ?? null,
-    };
-  }
-
-  async decide(actor: Pick<AuthUser, 'id'>, decision: 'accepted' | 'deferred' | 'withdrawn', noticeVersion?: string) {
-    const v = await this.trackable(actor);
-    if (noticeVersion !== undefined && noticeVersion !== NOTICE_VERSION) throw new ConflictException('The notice has changed. Please review it again.');
-    const existing = await this.consents.findOneBy({ userId: v.id });
-    if (decision === 'deferred' && consentInForce(existing)) throw new ConflictException('Presence is already enabled. Withdraw it instead.');
-    if (decision === 'withdrawn' && !existing) throw new ConflictException('Presence has not been enabled');
-    await this.consents.save(this.consents.create({ userId: v.id, noticeVersion: NOTICE_VERSION, decision, decidedAt: this.now() }));
-    if (decision !== 'accepted') await this.endAll(v.id, 'withdrawn');
-    return this.me(actor);
-  }
-
-  /** Immediately ends every session of a person and re-aggregates (used on withdrawal). */
-  async endAll(userId: string, reason: 'withdrawn' | 'logout') {
-    await this.sessions.update({ userId, endedAt: IsNull() }, { endedAt: this.now(), endReason: reason });
-    await this.evaluate(userId, true);
+    return { ...base, trackable: true, state: row?.state ?? 'offline', stateSince: row?.stateSince ?? null, lastSeenAt: row?.lastSeenAt ?? null };
   }
 
   async startSession(actor: Pick<AuthUser, 'id'>, inView: boolean) {
     const v = await this.trackable(actor);
-    if (!consentInForce(await this.consents.findOneBy({ userId: v.id }))) throw new ForbiddenException('Browser presence is not enabled');
     const now = this.now();
     const id = randomBytes(24).toString('base64url');
     await this.sessions.save(this.sessions.create({ id, userId: v.id, inView, seq: 0, startedAt: now, lastSeenAt: now, endedAt: null, endReason: null }));
@@ -125,10 +96,6 @@ export class PresenceService implements OnModuleInit, OnModuleDestroy {
   async heartbeat(actor: Pick<AuthUser, 'id'>, dto: { sessionId: string; inView: boolean; seq: number }) {
     const v = await this.trackable(actor);
     if (!ID40.test(dto.sessionId)) throw new BadRequestException('Invalid session');
-    if (!consentInForce(await this.consents.findOneBy({ userId: v.id }))) {
-      await this.endAll(v.id, 'withdrawn');
-      throw new ForbiddenException('Browser presence is not enabled');
-    }
     // The session must belong to the caller; someone else's session id behaves like an unknown one.
     const s = await this.sessions.findOneBy({ id: dto.sessionId, userId: v.id });
     if (!s || s.endedAt) throw new GoneException('Session ended');
@@ -197,14 +164,14 @@ export class PresenceService implements OnModuleInit, OnModuleDestroy {
 
   // ───────────────────────── live link (employee-side WebSocket) ─────────────────────────
 
-  /** True when this person takes part in presence (Admin, Employee or Agent) and has an accepted notice. */
+  /** True when this person takes part in presence (Admin, Employee or Agent). */
   async canTrack(userId: string): Promise<boolean> {
     try {
       await this.trackable({ id: userId });
+      return true;
     } catch {
       return false;
     }
-    return consentInForce(await this.consents.findOneBy({ userId }));
   }
 
   /** Whether this open session belongs to this person. */
@@ -237,7 +204,7 @@ export class PresenceService implements OnModuleInit, OnModuleDestroy {
     const row = await this.rowFor(userId);
     if (!row) return;
     const last = this.published.get(userId);
-    if (last !== undefined && row.version === last && row.state !== 'not_enabled') return;
+    if (last !== undefined && row.version === last) return;
     this.published.set(userId, row.version);
     this.bus.emit('presence', row);
   }
@@ -275,8 +242,7 @@ export class PresenceService implements OnModuleInit, OnModuleDestroy {
 
   // ───────────────────────── manager reads (always scoped in the query) ─────────────────────────
 
-  private display(state: PresenceState | null, c: { decision: string; noticeVersion: string } | null, lastSeenAt: Date | null): DisplayState {
-    if (!consentInForce(c)) return 'not_enabled';
+  private display(state: PresenceState | null, lastSeenAt: Date | null): DisplayState {
     if (!state) return 'offline';
     // Read-time guard: a stale "active" is never shown even if the expiry tick is late.
     if (state !== 'offline' && (!lastSeenAt || this.now().getTime() - lastSeenAt.getTime() >= this.cfg.offlineAfterMs)) return 'offline';
@@ -287,12 +253,11 @@ export class PresenceService implements OnModuleInit, OnModuleDestroy {
   async rowFor(userId: string): Promise<PresenceRow | null> {
     const u = await this.users.findOneBy({ id: userId });
     if (!u) return null;
-    const [ps, pc, admin] = await Promise.all([
+    const [ps, admin] = await Promise.all([
       this.states.findOneBy({ userId }),
-      this.consents.findOneBy({ userId }),
       u.reportingAdminId ? this.users.findOneBy({ id: u.reportingAdminId }) : Promise.resolve(null),
     ]);
-    const state = this.display(ps?.state ?? null, pc, ps?.lastSeenAt ?? null);
+    const state = this.display(ps?.state ?? null, ps?.lastSeenAt ?? null);
     return {
       userId: u.id,
       name: staffName(u),
@@ -301,7 +266,7 @@ export class PresenceService implements OnModuleInit, OnModuleDestroy {
       reportingAdminName: admin ? staffName(admin) : null,
       state,
       offlineReason: state === 'offline' ? ps?.offlineReason ?? 'lost' : null,
-      stateSince: state === 'not_enabled' ? null : ps?.stateSince?.toISOString() ?? null,
+      stateSince: ps?.stateSince?.toISOString() ?? null,
       lastSeenAt: ps?.lastSeenAt?.toISOString() ?? null,
       version: ps?.version ?? 0,
     };
@@ -317,10 +282,8 @@ export class PresenceService implements OnModuleInit, OnModuleDestroy {
 
     const qb = this.hierarchy
       .scopedUsers(v, 'u')
-      .leftJoin(PresenceCurrent, 'ps', 'ps.userId = u.id')
-      .leftJoin(PresenceConsent, 'pc', 'pc.userId = u.id');
-    const stateExpr = `CASE WHEN pc.decision = 'accepted' AND pc.noticeVersion = :nv THEN COALESCE(ps.state, 'offline') ELSE 'not_enabled' END`;
-    qb.setParameter('nv', NOTICE_VERSION);
+      .leftJoin(PresenceCurrent, 'ps', 'ps.userId = u.id');
+    const stateExpr = `COALESCE(ps.state, 'offline')`;
     if (q.role) {
       const r = q.role === 'Admin' ? 'ADMIN' : q.role.toUpperCase();
       qb.andWhere(`u.roles ~ :rre`, { rre: `(^|,)${r}(,|$)` });

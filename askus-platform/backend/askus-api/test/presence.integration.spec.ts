@@ -14,8 +14,7 @@ import { DataSource } from 'typeorm';
 import WebSocket from 'ws';
 import { Role } from '../src/common/roles';
 import { User } from '../src/identity/identity.entities';
-import { MonitoringConsent } from '../src/solutions/monitoring.entities';
-import { PresenceConsent, PresenceTransition, StaffAssignmentAudit } from '../src/solutions/presence.entities';
+import { PresenceTransition, StaffAssignmentAudit } from '../src/solutions/presence.entities';
 import { PresenceService } from '../src/solutions/presence.service';
 import { PresenceBus } from '../src/solutions/staff-hierarchy.service';
 
@@ -59,9 +58,8 @@ async function call(who: string | null, method: string, path: string, body?: unk
   return { status: res.status, body: json };
 }
 
-/** Allow + start one tab; returns the opaque session id. */
+/** Start one tab; returns the opaque session id. */
 async function enable(who: string, inView = true) {
-  expect((await call(who, 'POST', '/presence/consent/accept', {})).status).toBe(201);
   const r = await call(who, 'POST', '/presence/sessions', { inView });
   expect(r.status).toBe(201);
   return r.body.sessionId as string;
@@ -284,79 +282,22 @@ describe('server-side scope for Admins (never the UI)', () => {
   });
 });
 
-describe('consent', () => {
-  it.each(['adminA', 'emp1', 'agent1'])('%s is prompted when no current consent exists', async (who) => {
+describe('always on', () => {
+  it.each(['adminA', 'emp1', 'agent1'])('%s is tracked without being asked', async (who) => {
     const me = (await call(who, 'GET', '/presence/me')).body;
-    expect(me).toMatchObject({ trackable: true, needsDecision: true, consent: null, state: 'not_enabled' });
-    expect(me.notice.summary).toMatch(/Other tabs and apps are not monitored/);
+    expect(me).toMatchObject({ trackable: true, state: 'offline' });
   });
 
-  it('Super Admin is an observer: no prompt, cannot accept or start; Customer is excluded entirely', async () => {
-    expect((await call('sa', 'GET', '/presence/me')).body).toMatchObject({ trackable: false, needsDecision: false });
-    expect((await call('sa', 'POST', '/presence/consent/accept', {})).status).toBe(403);
+  it('there is nothing to accept or withdraw', async () => {
+    for (const path of ['accept', 'defer', 'withdraw']) expect((await call('emp2', 'POST', `/presence/consent/${path}`, {})).status).toBe(404);
+  });
+
+  it('Super Admin is an observer and cannot start; Customer is excluded entirely', async () => {
+    expect((await call('sa', 'GET', '/presence/me')).body).toMatchObject({ trackable: false });
     expect((await call('sa', 'POST', '/presence/sessions', { inView: true })).status).toBe(403);
     expect((await call('cust', 'GET', '/presence/me')).status).toBe(403);
-    expect((await call('cust', 'POST', '/presence/consent/accept', {})).status).toBe(403);
     expect((await call('cust', 'POST', '/presence/sessions', { inView: true })).status).toBe(403);
     expect((await call('cust', 'POST', '/presence/heartbeat', { sessionId: 'x'.repeat(24), inView: true, seq: 1 })).status).toBe(403);
-    expect(await db.getRepository(PresenceConsent).count({ where: { userId: people.cust.id } })).toBe(0);
-    expect(await db.getRepository(PresenceConsent).count({ where: { userId: people.sa.id } })).toBe(0);
-  });
-
-  it('a session cannot start without consent', async () => {
-    expect((await call('emp2', 'POST', '/presence/sessions', { inView: true })).status).toBe(403);
-  });
-
-  it('desktop-agent consent is NOT reused', async () => {
-    await db.getRepository(MonitoringConsent).save({ userId: people.emp2.id, policyVersion: '1', consentAcceptedAt: new Date() });
-    expect((await call('emp2', 'GET', '/presence/me')).body.needsDecision).toBe(true);
-    expect((await call('emp2', 'POST', '/presence/sessions', { inView: true })).status).toBe(403);
-  });
-
-  it('Not now persists, starts no ingestion, and does not nag on later requests (route changes)', async () => {
-    const r = await call('emp2', 'POST', '/presence/consent/defer', {});
-    expect(r.body.consent).toMatchObject({ decision: 'deferred', current: true });
-    for (let i = 0; i < 3; i++) expect((await call('emp2', 'GET', '/presence/me')).body.needsDecision).toBe(false);
-    expect((await call('emp2', 'POST', '/presence/sessions', { inView: true })).status).toBe(403);
-    expect(await db.query(`SELECT 1 FROM solutions.presence_sessions WHERE user_id = $1`, [people.emp2.id])).toHaveLength(0);
-    advance(2 * 86_400_000); // the deferral lapses and the choice is offered again
-    expect((await call('emp2', 'GET', '/presence/me')).body.needsDecision).toBe(true);
-    advance(-2 * 86_400_000);
-  });
-
-  it('Allow stores the notice version and starts a session only after the server confirms', async () => {
-    const acc = await call('emp2', 'POST', '/presence/consent/accept', { noticeVersion: '1' });
-    expect(acc.body.consent).toMatchObject({ decision: 'accepted', noticeVersion: '1', current: true });
-    const sid = (await call('emp2', 'POST', '/presence/sessions', { inView: true })).body.sessionId;
-    expect(sid).toMatch(/^[A-Za-z0-9_-]{20,40}$/);
-    expect(sid).not.toContain('.'); // not a JWT
-    await call('emp2', 'POST', '/presence/sessions/end', { sessionId: sid });
-  });
-
-  it('a stale notice version is refused with a conflict (never silently migrated)', async () => {
-    expect((await call('emp1', 'POST', '/presence/consent/accept', { noticeVersion: '0' })).status).toBe(409);
-  });
-
-  it('a newer notice requires a new decision, and an old-version acceptance starts nothing', async () => {
-    await db.getRepository(PresenceConsent).save({ userId: people.emp2.id, noticeVersion: '0', decision: 'accepted', decidedAt: clock });
-    expect((await call('emp2', 'GET', '/presence/me')).body).toMatchObject({ needsDecision: true, state: 'not_enabled' });
-    expect((await call('emp2', 'POST', '/presence/sessions', { inView: true })).status).toBe(403);
-    await call('emp2', 'POST', '/presence/consent/accept', {}); // decide again for the current version
-  });
-
-  it('withdrawal stops ingestion immediately and invalidates every session', async () => {
-    const s1 = (await call('emp2', 'POST', '/presence/sessions', { inView: true })).body.sessionId;
-    const s2 = (await call('emp2', 'POST', '/presence/sessions', { inView: false })).body.sessionId;
-    expect((await beat('emp2', s1, true)).status).toBe(201);
-    expect((await call('emp2', 'POST', '/presence/consent/withdraw')).body.consent.decision).toBe('withdrawn');
-    expect((await beat('emp2', s1, true)).status).toBe(403);
-    expect((await beat('emp2', s2, true)).status).toBe(403);
-    expect((await call('emp2', 'POST', '/presence/sessions', { inView: true })).status).toBe(403);
-    expect(await db.query(`SELECT 1 FROM solutions.presence_sessions WHERE user_id = $1 AND ended_at IS NULL`, [people.emp2.id])).toHaveLength(0);
-    expect(await stateOf('sa', 'emp2')).toBe('not_enabled'); // distinct from offline
-    // revisit: a withdrawn decision stays respected, and the person can turn it on again
-    expect((await call('emp2', 'GET', '/presence/me')).body.needsDecision).toBe(false);
-    expect((await call('emp2', 'POST', '/presence/consent/accept', {})).body.consent.decision).toBe('accepted');
   });
 
   it('a heartbeat for someone else’s session id behaves like an unknown session', async () => {
@@ -428,12 +369,6 @@ describe('presence lifecycle (fake clock, server time only)', () => {
     expect(await stateOf('adminA', 'agent1')).toBe('active');
   });
 
-  it('withdrawal with several live sessions clears them all and manager shows Not enabled', async () => {
-    await call('agent1', 'POST', '/presence/consent/withdraw');
-    expect(await db.query(`SELECT 1 FROM solutions.presence_sessions WHERE user_id = $1 AND ended_at IS NULL`, [people.agent1.id])).toHaveLength(0);
-    expect(await stateOf('adminA', 'agent1')).toBe('not_enabled');
-  });
-
   it('logout ends the session and re-evaluates', async () => {
     const s = await enable('emp2', true);
     expect(await stateOf('adminB', 'emp2')).toBe('active');
@@ -468,12 +403,9 @@ describe('presence lifecycle (fake clock, server time only)', () => {
 });
 
 describe('rate limiting', () => {
-  it('consent and heartbeat endpoints are rate-limited per client (429) when limiting is on', async () => {
+  it('heartbeat endpoint is rate-limited per client (429) when limiting is on', async () => {
     process.env.DISABLE_RATE_LIMIT = 'false';
     try {
-      const statuses: number[] = [];
-      for (let i = 0; i < 14; i++) statuses.push((await call('adminB', 'POST', '/presence/consent/withdraw')).status);
-      expect(statuses).toContain(429);
       const beats: number[] = [];
       for (let i = 0; i < 45; i++) beats.push((await call('adminB', 'POST', '/presence/heartbeat', { sessionId: 'x'.repeat(24), inView: true, seq: i + 1 })).status);
       expect(beats).toContain(429);
@@ -601,7 +533,6 @@ describe('WebSocket: authenticated, origin-checked, scoped per viewer', () => {
     for (const c of [a, b, sa]) { c.send({ type: 'subscribe' }); await c.waitFor((m) => m.type === 'snapshot'); }
 
     // Eve (Admin A's report) goes live.
-    await call('emp1', 'POST', '/presence/consent/accept', {});
     const sid = (await call('emp1', 'POST', '/presence/sessions', { inView: true })).body.sessionId;
     expect(await a.waitFor((m) => m.type === 'upsert' && m.row.userId === people.emp1.id)).toBeTruthy();
     expect(await sa.waitFor((m) => m.type === 'upsert' && m.row.userId === people.emp1.id)).toBeTruthy();
@@ -728,7 +659,6 @@ describe('Teams-style presence: why someone is offline, and the employee live li
   const row = async (who: string) => (await call('sa', 'GET', '/presence/team?pageSize=200')).body.rows.find((r: any) => r.userId === people[who].id);
   const startTab = async (who: string, inView = true) => {
     advance(1); // real time always moves on between a tab closing and the next one opening
-    await call(who, 'POST', '/presence/consent/accept', {});
     const r = await call(who, 'POST', '/presence/sessions', { inView });
     expect(r.status).toBe(201);
     return r.body.sessionId as string;
@@ -782,13 +712,6 @@ describe('Teams-style presence: why someone is offline, and the employee live li
     const history = (await call('adminA', 'GET', `/presence/team/${people.emp1.id}/history?limit=20`)).body.transitions;
     expect(history.some((t: any) => t.to === 'offline' && t.reason === 'closed')).toBe(true);
     expect(history.some((t: any) => t.to === 'offline' && t.reason === 'lost')).toBe(true);
-  });
-
-  it('withdrawing permission is neither closed nor lost', async () => {
-    await startTab('agent1');
-    await call('agent1', 'POST', '/presence/consent/withdraw', {});
-    expect((await call('agent1', 'GET', '/presence/me')).body.state).toBe('not_enabled');
-    await call('agent1', 'POST', '/presence/consent/accept', {});
   });
 
   it('an employee can open the live link but never the manager socket, and a customer can open neither', async () => {
