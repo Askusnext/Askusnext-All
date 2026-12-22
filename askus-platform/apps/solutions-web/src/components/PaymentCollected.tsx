@@ -3,7 +3,7 @@ import { Checkbox, message } from 'antd';
 import { api } from '../api/mockApi';
 import type { Ticket } from '../types';
 
-export default function PaymentCollected({ ticket, onSaved }: { ticket: Ticket; onSaved: () => void }) {
+export default function PaymentCollected({ ticket, onSaved }: { ticket: Pick<Ticket, 'id' | 'status' | 'payment'>; onSaved: () => void }) {
   const [saving, setSaving] = useState(false);
 
   const save = async (collected: boolean) => {

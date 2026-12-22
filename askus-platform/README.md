@@ -57,7 +57,6 @@ Run layout and login interaction tests with
 On Node 25, prefix this command with `NODE_OPTIONS=--no-experimental-webstorage`
 so jsdom supplies browser storage instead of Node's experimental implementation.
 
-## Careers applications
 ## Work item closure
 Only an Admin or Super Admin can close a work item, including when creating or
 finalizing one. Employees can still resolve work for admin review.

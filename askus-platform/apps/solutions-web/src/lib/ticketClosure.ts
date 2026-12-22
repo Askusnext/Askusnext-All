@@ -4,7 +4,7 @@ import { missingNewPolicy } from './newPolicy';
 export const requiresPaymentCollection = (type: TicketType) =>
   ['Insurance', 'NewInsurance', 'CCSwipe', 'CCBillPayment'].includes(type);
 
-export function ticketClosureProblem(ticket: Ticket, canClose: boolean): string | null {
+export function ticketClosureProblem(ticket: Pick<Ticket, 'ticketType' | 'payment' | 'newPolicy' | 'documents'>, canClose: boolean): string | null {
   if (!canClose) return 'Only an Admin or Super Admin can close a work item.';
   if (requiresPaymentCollection(ticket.ticketType) && ticket.payment?.collected !== true) {
     return 'Tick "Payment collected" in the Payment tab before closing this work item.';
