@@ -18,6 +18,7 @@ import { StorageService } from '../storage/storage.service';
 import { TicketAccessService, isAdminOrSuper } from './ticket-access.service';
 import { TicketComment, TicketHistory } from './ticketing.entities';
 import { computePremiumIntimationTotals, renderPremiumIntimationPdf, type PremiumIntimationData } from './premium-intimation';
+import { balanceProblem, paymentBalance } from './payment-balance';
 import { addonProblem, isPaymentLink, renderQuotationComparisonPdf, marginProblem, withQuoteCalculations, type QuotationComparisonData } from './quotation-comparison';
 import { customerQuotation, gatewayConfigured, makeQuoteToken, readQuoteToken, upiPayee, webOrigin } from './quotation-link';
 import { Cashback, CashbackDto, cashbackText, requireCashback } from './cashback';
@@ -68,6 +69,13 @@ const PAYMENT_COLLECTION_TYPES = ['Insurance', 'NewInsurance', 'CCSwipe', 'CCBil
 function validatePaymentCollection(payment: unknown) {
   if (payment && typeof payment === 'object' && 'collected' in payment && typeof payment.collected !== 'boolean') {
     throw new BadRequestException('Payment collected must be a checkbox value (true or false).');
+  }
+  const p = (payment ?? {}) as Record<string, unknown>;
+  for (const [key, label] of [['amount', 'Total amount'], ['collectedAmount', 'Collected amount'], ['cashbackAmount', 'Cashback amount']] as const) {
+    const v = p[key];
+    if (v !== undefined && (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 100_000_000)) {
+      throw new BadRequestException(`${label} is not valid.`);
+    }
   }
 }
 
@@ -526,6 +534,10 @@ export class TicketsService {
       if (PAYMENT_COLLECTION_TYPES.includes(ticketType) && payment?.collected !== true) {
         throw new BadRequestException('Tick "Payment collected" in the Payment tab before closing this work item.');
       }
+      if (PAYMENT_COLLECTION_TYPES.includes(ticketType)) {
+        const { remaining } = paymentBalance(ticketType, payment, changes.newPolicy ?? ticket.newPolicy);
+        if (remaining > 0) throw new BadRequestException(balanceProblem(remaining));
+      }
       // Money that is owed has to be in before the work item is closed.
       const owes = ticketType === 'Insurance' || Number(payment?.amount) > 0;
       if (owes && payment?.paymentStatus !== 'Paid') throw new BadRequestException('Record the payment as Paid before closing this work item.');
@@ -635,6 +647,8 @@ export class TicketsService {
         const p = next as Ticket['payment'];
         const previous = prev as Ticket['payment'] | undefined;
         log('payment', null, `${p?.paymentStatus ?? 'updated'}${p?.amount ? ` — ₹${p.amount}` : ''}`);
+        if (p?.collectedAmount !== previous?.collectedAmount) log('collected amount', previous?.collectedAmount ?? 0, p?.collectedAmount ?? 0);
+        if (p?.cashbackAmount !== previous?.cashbackAmount) log('payment cashback', previous?.cashbackAmount ?? 0, p?.cashbackAmount ?? 0);
         if (p?.collected !== previous?.collected) log('payment collected', previous?.collected ?? false, p?.collected ?? false);
       } else if (key === 'newPolicy') {
         log('new policy details', null, 'saved');

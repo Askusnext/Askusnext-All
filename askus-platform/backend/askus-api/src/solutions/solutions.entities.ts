@@ -38,6 +38,10 @@ export interface ITicketPayment {
   amount: number;
   paymentStatus: PaymentStatus;
   collected?: boolean;
+  /** Received from the customer so far (all instalments added up). */
+  collectedAmount?: number;
+  /** Cashback on non-insurance work; insurance keeps it in the New Policy Details. */
+  cashbackAmount?: number;
   paymentMode?: string;
   transactionId?: string;
   paidAt?: string;

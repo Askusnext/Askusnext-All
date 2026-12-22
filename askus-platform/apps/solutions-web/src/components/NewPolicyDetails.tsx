@@ -148,7 +148,7 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
           {missing.length ? `${missing.length} policy details left before closing:` : 'All policy details are filled in.'}
         </span>
         {missing.map((m) => <Tag key={m} bordered={false} color="warning" style={{ margin: 0 }}>{m}</Tag>)}
-        <span>Only an Admin or Super Admin can close this work item after payment is recorded as Paid and Payment collected is ticked.</span>
+        <span>Only an Admin or Super Admin can close this work item after the full amount (total premium less cashback) is collected, payment is recorded as Paid and Payment collected is ticked.</span>
       </div>
 
       <Card tone="blue" icon="🛡️" title="Policy details">

@@ -17,9 +17,17 @@ describe('work item closure', () => {
   });
 
   it('allows confirmed card payments, but preserves paid-status checks', () => {
-    const card = ticket('CCSwipe', true, 100);
+    const base = ticket('CCSwipe', true, 100);
+    const card = { ...base, payment: { ...base.payment, collectedAmount: 100 } };
     expect(ticketClosureProblem(card, true)).toBeNull();
     expect(ticketClosureProblem({ ...card, payment: { ...card.payment, paymentStatus: 'Pending' } }, true)).toMatch(/Paid/);
+  });
+
+  it('blocks closing while total less cashback is not fully collected', () => {
+    const base = ticket('CCSwipe', true, 10000);
+    const paying = (collectedAmount: number) => ({ ...base, payment: { ...base.payment, cashbackAmount: 500, collectedAmount } });
+    expect(ticketClosureProblem(paying(6000), true)).toMatch(/3,500 remaining/);
+    expect(ticketClosureProblem(paying(9500), true)).toBeNull();
   });
 
   it('keeps policy requirements and allows office work without collection', () => {

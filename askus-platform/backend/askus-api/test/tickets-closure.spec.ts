@@ -112,13 +112,14 @@ describe('ticket closure enforcement', () => {
   });
 
   it('preserves the paid-status requirement after collection is confirmed', async () => {
-    ticket.payment = { amount: 100, paymentStatus: 'Pending', collected: true };
+    ticket.payment = { amount: 100, paymentStatus: 'Pending', collected: true, collectedAmount: 100 };
     await expect(service.updateStatus(ticket.id, 'Closed', 'Checked', user(Role.Admin), cashback)).rejects.toThrow(/Paid/);
   });
 
   it('closes confirmed insurance only after the policy requirements are satisfied', async () => {
     ticket.ticketType = 'Insurance';
     ticket.payment.collected = true;
+    ticket.payment.collectedAmount = 118;
     await expect(service.updateStatus(ticket.id, 'Closed', 'Checked', user(Role.SuperAdmin))).rejects.toThrow(/New Policy Details/);
     ticket.newPolicy = {
       insurer: 'Test Insurer', policyNumber: 'P1', coverType: 'Comprehensive',
@@ -129,6 +130,28 @@ describe('ticket closure enforcement', () => {
     await service.updateStatus(ticket.id, 'Closed', 'Checked', user(Role.SuperAdmin));
     expect(ticket.status).toBe('Closed');
     expect(ticket.policy.expiryDate).toBe('2099-01-01');
+  });
+
+  it('blocks closing until total less cashback has been collected', async () => {
+    ticket.payment = { amount: 10000, paymentStatus: 'Paid', collected: true, cashbackAmount: 500, collectedAmount: 6000 };
+    await expect(service.updateStatus(ticket.id, 'Closed', 'Checked', user(Role.Admin), cashback)).rejects.toThrow(/3,500 remaining/);
+    await service.updatePayment(ticket.id, { collectedAmount: 9500 }, user(Role.Employee));
+    await service.updateStatus(ticket.id, 'Closed', 'Checked', user(Role.Admin), cashback);
+    expect(ticket.status).toBe('Closed');
+  });
+
+  it('takes the insurance total and cashback from the issued policy', async () => {
+    ticket.ticketType = 'Insurance';
+    ticket.payment = { amount: 0, paymentStatus: 'Paid', collected: true, collectedAmount: 9000 };
+    ticket.newPolicy = { totalPremium: 10000, hasCashback: true, cashbackAmount: 500 };
+    await expect(service.updateStatus(ticket.id, 'Closed', 'Checked', user(Role.Admin))).rejects.toThrow(/500 remaining/);
+  });
+
+  it('rejects amounts that are not non-negative numbers', async () => {
+    for (const collectedAmount of ['100', -1, null, NaN]) {
+      await expect(service.updatePayment(ticket.id, { collectedAmount }, user(Role.Employee))).rejects.toThrow(BadRequestException);
+    }
+    expect(save).not.toHaveBeenCalled();
   });
 
   it('still allows employees to resolve work and admins to close daily activities without payment', async () => {

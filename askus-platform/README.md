@@ -66,6 +66,11 @@ closing, even when the tracked amount is zero. It is saved in the Payment tab
 (also available in New Policy Details for insurance), independently of payment
 status; online payments do not tick it automatically. Existing paid work items
 without a saved confirmation must also be confirmed before closing.
+Those items also cannot be closed while money is pending: the Payment tab records
+the amount **collected so far**, and it has to reach the net payable (total less
+cashback). Insurance takes the total and cashback from New Policy Details; CC
+Swipe and CC Bill Payment enter them in the Payment tab. Open items saved before
+this rule have no collected amount, so enter it before closing them.
 The existing paid-status, policy-details, cashback, and renewal requirements
 still apply. The backend enforces closure rules for status and general updates.
 
