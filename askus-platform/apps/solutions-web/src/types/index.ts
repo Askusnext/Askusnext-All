@@ -112,6 +112,7 @@ export interface TicketPayment {
   linkCreatedAt?: string;
   amount: number;
   paymentStatus: PaymentStatus;
+  collected?: boolean;
   paymentMode?: string;
   transactionId?: string;
   paidAt?: string;

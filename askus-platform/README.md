@@ -58,6 +58,19 @@ On Node 25, prefix this command with `NODE_OPTIONS=--no-experimental-webstorage`
 so jsdom supplies browser storage instead of Node's experimental implementation.
 
 ## Careers applications
+## Work item closure
+Only an Admin or Super Admin can close a work item, including when creating or
+finalizing one. Employees can still resolve work for admin review.
+Insurance (including legacy New Insurance), CC Swipe, and CC Bill Payment work
+items require the **Payment collected** checkbox to be manually ticked before
+closing, even when the tracked amount is zero. It is saved in the Payment tab
+(also available in New Policy Details for insurance), independently of payment
+status; online payments do not tick it automatically. Existing paid work items
+without a saved confirmation must also be confirmed before closing.
+The existing paid-status, policy-details, cashback, and renewal requirements
+still apply. The backend enforces closure rules for status and general updates.
+
+## Careers applications
 Selecting a position navigates to `/careers?position=...`, replacing the job
 list with the application form at the top of the page. The selected role survives
 a refresh or shared URL. A back link returns to the openings, and an open

@@ -11,6 +11,7 @@ import { QUOTE_GST_PERCENT } from '../lib/quotes';
 import PartnerSelect from './PartnerSelect';
 import type { WorkItemFileKind } from '../api/workItemFiles';
 import DocBox from './DocBox';
+import PaymentCollected from './PaymentCollected';
 
 const full = { width: '100%' };
 const DATE = 'YYYY-MM-DD';
@@ -144,9 +145,10 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '10px 14px', marginBottom: 14, borderRadius: 12,
         background: missing.length ? '#fffbeb' : '#f0fdf4', border: `1px solid ${missing.length ? '#fde68a' : '#bbf7d0'}` }}>
         <span style={{ fontWeight: 600, color: missing.length ? '#92400e' : '#166534' }}>
-          {missing.length ? `${missing.length} left before this work item can be closed:` : 'All policy details are filled in. This work item can be closed.'}
+          {missing.length ? `${missing.length} policy details left before closing:` : 'All policy details are filled in.'}
         </span>
         {missing.map((m) => <Tag key={m} bordered={false} color="warning" style={{ margin: 0 }}>{m}</Tag>)}
+        <span>Only an Admin or Super Admin can close this work item after payment is recorded as Paid and Payment collected is ticked.</span>
       </div>
 
       <Card tone="blue" icon="🛡️" title="Policy details">
@@ -172,6 +174,7 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
       </Card>
 
       <Card tone="purple" icon="📄" title="Customer policy copy and payment">
+        <PaymentCollected ticket={ticket} onSaved={onSaved} />
         <div style={grid}>
           <Form.Item label="Customer policy copy" required style={item}>
             <DocBox ticket={ticket} kind="PolicyCopy" onChanged={onSaved} short hint="" />

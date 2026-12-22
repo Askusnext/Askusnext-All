@@ -37,6 +37,7 @@ export interface ITicketPayment {
   linkCreatedAt?: string;
   amount: number;
   paymentStatus: PaymentStatus;
+  collected?: boolean;
   paymentMode?: string;
   transactionId?: string;
   paidAt?: string;

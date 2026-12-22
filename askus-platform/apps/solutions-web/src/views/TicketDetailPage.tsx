@@ -25,7 +25,8 @@ import type { Dayjs } from 'dayjs';
 import NewPolicyDetails from '../components/NewPolicyDetails';
 import { SectionTitle, VRow, sectionize } from '../components/DetailSections';
 import DocBox from '../components/DocBox';
-import { missingNewPolicy } from '../lib/newPolicy';
+import { requiresPaymentCollection, ticketClosureProblem } from '../lib/ticketClosure';
+import PaymentCollected from '../components/PaymentCollected';
 import { askClose, askExpiry, cashbackText, suggestExpiry } from '../components/askClose';
 
 const STATUS_OPTS = STATUS_OPTIONS;
@@ -68,12 +69,11 @@ export default function TicketDetailPage() {
 
   const handleStatusSave = async () => {
     if (!newStatus || newStatus === ticket.status) return;
-    const closing = newStatus === 'Closed' && !['General', 'DailyActivity'].includes(ticket.ticketType);
-    if (closing && (ticket.ticketType === 'Insurance' || Number(ticket.payment?.amount) > 0) && ticket.payment?.paymentStatus !== 'Paid') { message.error('Record the payment as Paid before closing this work item.'); return; }
-    if (closing && ticket.ticketType === 'Insurance') {
-      const missing = missingNewPolicy(ticket.newPolicy);
-      if (missing.length) { message.error(`Fill in the New Policy Details before closing: ${missing.join(', ')}.`); return; }
+    if (newStatus === 'Closed') {
+      const problem = ticketClosureProblem(ticket, canAssign);
+      if (problem) { message.error(problem); return; }
     }
+    const closing = newStatus === 'Closed' && !['General', 'DailyActivity'].includes(ticket.ticketType);
     const closed = closing ? await askClose(`Close ${ticket.ticketNumber}`, ticket.ticketType === 'Insurance' ? ticket.newPolicy?.expiryDate ?? ticket.policy?.expiryDate ?? '' : undefined, ticket.referredByName, ticket.ticketType !== 'Insurance') : null;
     const resolving = newStatus === 'Resolved' && ticket.ticketType === 'Insurance';
     const resolved = resolving ? await askExpiry(`Resolve ${ticket.ticketNumber}`, suggestExpiry(ticket.policy?.expiryDate ?? '', ticket.insuranceDetails?.planDurationYears ?? 1)) : null;
@@ -236,6 +236,7 @@ export default function TicketDetailPage() {
       children: (
         <div>
           <SectionTitle>💳 Payment Details</SectionTitle>
+          {requiresPaymentCollection(ticket.ticketType) && <PaymentCollected ticket={ticket} onSaved={refetch} />}
           <VRow label="Amount" value={`₹${ticket.payment.amount.toLocaleString('en-IN')}`} />
           {!isInsurance && <VRow label="Status" value={<PaymentStatusTag status={ticket.payment.paymentStatus} />} />}
           <VRow label="Chosen insurer" value={ticket.payment.insurer} />

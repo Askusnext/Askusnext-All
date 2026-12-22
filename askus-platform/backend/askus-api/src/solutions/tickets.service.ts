@@ -63,6 +63,19 @@ const SILENT_FIELDS = new Set(['isDraft', 'draftExpiresAt', 'draftFormData', 'cu
 
 /** Office work earns nothing, so there is no cashback to state when it is closed. */
 const NO_CASHBACK_TYPES = ['General', 'DailyActivity'];
+const PAYMENT_COLLECTION_TYPES = ['Insurance', 'NewInsurance', 'CCSwipe', 'CCBillPayment'];
+
+function validatePaymentCollection(payment: unknown) {
+  if (payment && typeof payment === 'object' && 'collected' in payment && typeof payment.collected !== 'boolean') {
+    throw new BadRequestException('Payment collected must be a checkbox value (true or false).');
+  }
+}
+
+function assertCanClose(status: unknown, user: AuthUser) {
+  if (status === 'Closed' && !isAdminOrSuper(user)) {
+    throw new ForbiddenException('Only an Admin or Super Admin can close a work item.');
+  }
+}
 /** The first day of a policy term that ends on `expiry`. */
 const startOfTerm = (expiry: string, years: number) => {
   const d = new Date(`${expiry}T00:00:00Z`);
@@ -390,7 +403,9 @@ export class TicketsService {
   }
 
   async create(body: Record<string, any>, user: AuthUser) {
+    assertCanClose(body.status, user);
     if (body.isDraft) return this.createDraft(body, user);
+    validatePaymentCollection(body.payment);
     const loan = body.loanDetails && body.ticketType === 'Loans' ? parseLoanDetails(body.loanDetails) : null;
     // Checked before anything is written, so a bad value leaves no half-created work item behind.
     const insurance = body.insuranceDetails && body.ticketType === 'Insurance' ? parseInsuranceDetails(body.insuranceDetails) : null;
@@ -442,6 +457,7 @@ export class TicketsService {
    */
   async update(id: string, body: Record<string, any>, user: AuthUser) {
     const { ticket } = await this.load(id, user);
+    if (ticket.status !== 'Closed') assertCanClose(body.status, user);
 
     // Still a draft being saved as a draft: keep the raw form, nothing else is touched or validated.
     if (body.isDraft === true) {
@@ -455,6 +471,7 @@ export class TicketsService {
     const loan = loanDetails && (rest.ticketType ?? ticket.ticketType) === 'Loans' ? parseLoanDetails(loanDetails) : null;
     const insurance = insuranceDetails && (rest.ticketType ?? ticket.ticketType) === 'Insurance' ? parseInsuranceDetails(insuranceDetails) : null;
     const changes = pickWritable(rest) as Record<string, any>;
+    validatePaymentCollection(changes.payment);
     // Finishing a draft or changing the vehicle on an insurance work item must not produce a duplicate either.
     if ((changes.ticketType ?? ticket.ticketType) === 'Insurance' && (finalizingDraft || insurance || changes.vehicleRegNo !== undefined)) {
       const current = insurance ? null : await this.insuranceDetailsOf(ticket.id);
@@ -504,9 +521,14 @@ export class TicketsService {
     const completingDaily = (changes.ticketType ?? ticket.ticketType) === 'DailyActivity' && (changes.status === 'Resolved' || changes.status === 'Closed');
     if (moved && !comment && !completingDaily) throw new BadRequestException('Add a comment before changing the status.');
     if (changes.status === 'Closed' && ticket.status !== 'Closed' && !NO_CASHBACK_TYPES.includes(changes.ticketType ?? ticket.ticketType)) {
+      const ticketType = changes.ticketType ?? ticket.ticketType;
+      const payment = changes.payment ?? ticket.payment;
+      if (PAYMENT_COLLECTION_TYPES.includes(ticketType) && payment?.collected !== true) {
+        throw new BadRequestException('Tick "Payment collected" in the Payment tab before closing this work item.');
+      }
       // Money that is owed has to be in before the work item is closed.
-      const owes = ticket.ticketType === 'Insurance' || Number(ticket.payment?.amount) > 0;
-      if (owes && ticket.payment?.paymentStatus !== 'Paid') throw new BadRequestException('Record the payment as Paid before closing this work item.');
+      const owes = ticketType === 'Insurance' || Number(payment?.amount) > 0;
+      if (owes && payment?.paymentStatus !== 'Paid') throw new BadRequestException('Record the payment as Paid before closing this work item.');
       if ((changes.ticketType ?? ticket.ticketType) === 'Insurance') {
         const missing = missingNewPolicy(changes.newPolicy ?? ticket.newPolicy, ticket.documents ?? []);
         if (missing.length) throw new BadRequestException(`Fill in the New Policy Details before closing: ${missing.join(', ')}.`);
@@ -595,7 +617,7 @@ export class TicketsService {
         // A daily activity can be marked "not completed" (Reopened) from any state, not only after it was finished.
         const notCompleted = ticket.ticketType === 'DailyActivity' && next === 'Reopened';
         if (!notCompleted && !STATUS_FLOW[ticket.status]?.includes(next)) throw new BadRequestException(`A ${ticket.status} ticket cannot move to ${next}.`);
-        if (next === 'Closed' && !isAdminOrSuper(user)) throw new ForbiddenException('Only an admin can close a work item.');
+        assertCanClose(next, user);
         ticket.status = next;
         const now = new Date();
         if (next === 'Resolved') ticket.resolvedAt = now;
@@ -610,8 +632,10 @@ export class TicketsService {
         (ticket as unknown as Record<string, unknown>)[key] = key === 'dueDate' ? (next ? new Date(next) : null) : next;
       }
       if (key === 'payment') {
-        const p = next as { paymentStatus?: string; amount?: number };
+        const p = next as Ticket['payment'];
+        const previous = prev as Ticket['payment'] | undefined;
         log('payment', null, `${p?.paymentStatus ?? 'updated'}${p?.amount ? ` — ₹${p.amount}` : ''}`);
+        if (p?.collected !== previous?.collected) log('payment collected', previous?.collected ?? false, p?.collected ?? false);
       } else if (key === 'newPolicy') {
         log('new policy details', null, 'saved');
       } else if (key === 'cashback') {
