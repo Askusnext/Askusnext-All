@@ -16,5 +16,9 @@ export function paymentBalance(ticketType: string, payment: Partial<ITicketPayme
   return { total, cashback, netPayable: net / 100, collected, remaining: Math.max(net - paise(collected), 0) / 100 };
 }
 
+/** Collected so far after money arrives online: added to what was already there, so instalments are not lost. */
+export const addCollected = (payment: Partial<ITicketPayment> | null | undefined, amount: number) =>
+  Math.round((Number(payment?.collectedAmount ?? 0) + amount) * 100) / 100;
+
 export const balanceProblem = (remaining: number) =>
   `Payment pending: ₹${remaining.toLocaleString('en-IN')} remaining. Collect the full amount before closing this work item.`;

@@ -56,9 +56,19 @@ describe('paying a quotation through Cashfree', () => {
     Object.assign(links.get(id), { link_status: 'PAID', link_amount_paid: 12803 });
     expect(await service.status(token(), id)).toMatchObject({ paid: true, amount: 12803, insurer: 'new india' });
     await service.confirm(id);
-    expect(ticket.payment).toMatchObject({ paymentStatus: 'Paid', amount: 12803, paymentMode: 'Cashfree', transactionId: id });
+    expect(ticket.payment).toMatchObject({ paymentStatus: 'Paid', amount: 12803, paymentMode: 'Cashfree', transactionId: id, collectedAmount: 12803 });
     expect(ticket.activityLog).toHaveLength(1);
     await expect(start(service, 0)).rejects.toThrow(/already been paid/);
+  });
+
+  it('adds an online payment to what was already collected by hand', async () => {
+    const { service, ticket, links, made } = setup();
+    ticket.payment.collectedAmount = 3000;
+    await start(service);
+    Object.assign(links.get(made[0].link_id), { link_status: 'PAID', link_amount_paid: 6108 });
+    await service.confirm(made[0].link_id);
+    await service.confirm(made[0].link_id);
+    expect(ticket.payment.collectedAmount).toBe(9108);
   });
 
   it('refuses a bad token, a missing company, another item\'s link and a server without keys', async () => {
@@ -113,7 +123,7 @@ describe('paying a quotation through PayU', () => {
     known[f.txnid] = { status: 'success', amt: '12803.00', udf1: ID, udf3: 'new india' };
     expect(await service.payuResult(posted(f, 'success'))).toBe(f.txnid);
     expect(await service.status(token(), f.txnid)).toMatchObject({ paid: true, amount: 12803 });
-    expect(ticket.payment).toMatchObject({ paymentStatus: 'Paid', paymentMode: 'PayU', transactionId: f.txnid, amount: 12803 });
+    expect(ticket.payment).toMatchObject({ paymentStatus: 'Paid', paymentMode: 'PayU', transactionId: f.txnid, amount: 12803, collectedAmount: 12803 });
     expect(ticket.activityLog).toHaveLength(1);
   });
 

@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AuthUser } from '../common/access';
+import { addCollected } from './payment-balance';
 import { Ticket } from './solutions.entities';
 import { TicketAccessService } from './ticket-access.service';
 import { logEntry } from './tickets.service';
@@ -133,12 +134,15 @@ export class PaymentsService {
     if (ticket.payment?.transactionId !== orderId) throw new BadRequestException('Order does not belong to this ticket');
 
     const res = await fetch(`${cf.base}/orders/${encodeURIComponent(orderId)}`, { headers: cf.headers });
-    const data = (await res.json()) as { order_status?: string; message?: string };
+    const data = (await res.json()) as { order_status?: string; order_amount?: number; message?: string };
     if (!res.ok) throw new InternalServerErrorException(data?.message || 'Failed to fetch order');
 
     if (data.order_status === 'PAID' && ticket.payment.paymentStatus !== 'Paid') {
+      // What the gateway says was ordered; the tracked amount may have been edited since.
+      const received = Number(data.order_amount ?? ticket.payment.amount ?? 0);
       ticket.payment = {
         ...ticket.payment,
+        collectedAmount: addCollected(ticket.payment, received),
         paymentStatus: 'Paid',
         paymentMode: 'Cashfree',
         transactionId: orderId,
@@ -146,7 +150,7 @@ export class PaymentsService {
       };
       ticket.activityLog = [
         ...(ticket.activityLog ?? []),
-        logEntry(`recorded online payment of ₹${ticket.payment.amount}`, user.name),
+        logEntry(`recorded online payment of ₹${received}`, user.name),
       ];
       await this.tickets.save(ticket);
     }

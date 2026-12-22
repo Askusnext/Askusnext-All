@@ -8,6 +8,7 @@ import type { QuotationComparisonData } from './quotation-comparison';
 import { readQuoteToken } from './quotation-link';
 import { cashfreeFrom } from './cashfree-config';
 import { User } from '../identity/identity.entities';
+import { addCollected } from './payment-balance';
 import { LeadsNotifyService } from './leads-notify.service';
 import { customerReceipt, rowOfLink, staffAlert, statusAfterPayment } from './payment-automation';
 import { Ticket } from './solutions.entities';
@@ -204,6 +205,8 @@ export class QuotationPaymentService {
           ...(payment.insurer ? { insurer: payment.insurer } : {}), ...(payment.row !== undefined ? { quoteRow: payment.row } : {}),
         };
       }
+      // Every transaction counts once (the log check above), including one that follows an earlier part payment.
+      ticket.payment = { ...ticket.payment, collectedAmount: addCollected(ticket.payment, amount) };
       const what = already ? 'ANOTHER payment (check for a duplicate)' : 'payment';
       ticket.activityLog = [...(ticket.activityLog ?? []), logEntry(`Online ${what} of ₹${amount} for ${insurer} received (${payment.id})`, `Customer (${gateway})`)];
       // The first payment on an untouched insurance item starts the work.
