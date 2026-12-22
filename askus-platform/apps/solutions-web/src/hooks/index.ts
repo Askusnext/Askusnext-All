@@ -51,17 +51,19 @@ export function useTickets(params: { search?: string; status?: string; priority?
 
 export function useTicket(id: string) {
   const [ticket, setTicket] = useState<Ticket | null>(null);
-  const [loading, setLoading] = useState(true);
+  // Which id has been loaded: `loading` is only for the first load of a work item. A refetch after a save keeps the
+  // page on screen, so the open tab and what is typed in it are not lost.
+  const [loadedId, setLoadedId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    setLoading(true);
     const t = await api.getTicketById(id);
-    setTicket(t);
-    setLoading(false);
+    // A copy, so a source that changes the same object (the mock) still redraws.
+    setTicket(t ? { ...t } : t);
+    setLoadedId(id);
   }, [id]);
 
   useEffect(() => { load(); }, [load]);
-  return { ticket, loading, refetch: load, setTicket };
+  return { ticket, loading: loadedId !== id, refetch: load, setTicket };
 }
 
 // ── Mutations ────────────────────────────────────────────────────────────────
