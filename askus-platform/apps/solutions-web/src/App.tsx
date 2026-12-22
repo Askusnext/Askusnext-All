@@ -22,6 +22,7 @@ import CustomerTicketsPage from './views/CustomerTicketsPage';
 import CustomerTicketFormPage from './views/CustomerTicketFormPage';
 import CustomerTicketDetailPage from './views/CustomerTicketDetailPage';
 import DashboardPage from './views/DashboardPage';
+import CollectionsPage from './views/CollectionsPage';
 import BoardPage from './views/BoardPage';
 import TicketsPage from './views/TicketsPage';
 import TicketDetailPage from './views/TicketDetailPage';
@@ -199,6 +200,11 @@ export default function App() {
               <Route path="dashboard" element={
                 <ProtectedRoute><RoleRoute permission="reports">
                   <DashboardPage />
+                </RoleRoute></ProtectedRoute>
+              } />
+              <Route path="collections" element={
+                <ProtectedRoute><RoleRoute permission="reports">
+                  <CollectionsPage />
                 </RoleRoute></ProtectedRoute>
               } />
               <Route path="board" element={

@@ -481,3 +481,15 @@ export interface OTPResponse {
   sessionId: string;
   message: string;
 }
+
+/* ── Payment collections report ───────────────────────────────────────── */
+interface CollectionItem { ticketId: string; ticketNumber: string; customerName: string }
+export interface PersonCollections {
+  id: string | null;
+  name: string;
+  achieved: number;
+  pending: number;
+  receipts: (CollectionItem & { amount: number; at: string })[];
+  dues: (CollectionItem & { netPayable: number; collected: number; remaining: number })[];
+}
+export interface CollectionReport { month: string; achieved: number; pending: number; people: PersonCollections[] }

@@ -3,7 +3,7 @@
  */
 import type {
   Ticket, DashboardKPIs, PartnerPerformance, PaginatedResponse, AuthResponse, User, PremiumIntimationData, PremiumIntimationInput,
-  QuotationComparisonData,
+  QuotationComparisonData, CollectionReport,
 } from '../types';
 import { BASE, STAFF_KEYS, authFetch, requestOtp, signInWithOtp, type OtherContact } from './session';
 import type { Me } from './session';
@@ -97,6 +97,12 @@ export const apiClient = {
 
   getMonthlyData: (userId?: string) =>
     get<{ month: string; tickets: number; premium: number }[]>(`/dashboard/monthly${userId ? `?userId=${userId}` : ''}`),
+
+  /** Payments collected and pending by person; `month` is YYYY-MM, this month when left out. */
+  getCollections: (month?: string, userId?: string) => {
+    const q = new URLSearchParams({ ...(month ? { month } : {}), ...(userId ? { userId } : {}) }).toString();
+    return get<CollectionReport>(`/dashboard/collections${q ? `?${q}` : ''}`);
+  },
 
   /** An Askus Partner's targets, achievement and earnings this month. */
   getPartnerPerformance: (userId?: string) =>

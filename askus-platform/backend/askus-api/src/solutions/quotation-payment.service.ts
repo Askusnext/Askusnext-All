@@ -206,7 +206,9 @@ export class QuotationPaymentService {
         };
       }
       // Every transaction counts once (the log check above), including one that follows an earlier part payment.
+      const before = ticket.payment?.collectedAmount ?? 0;
       ticket.payment = { ...ticket.payment, collectedAmount: addCollected(ticket.payment, amount) };
+      await m.getRepository(TicketHistory).save({ ticketId: ticket.id, changedById: null, changedByName: `Customer (${gateway})`, fieldChanged: 'collected amount', oldValue: String(before), newValue: String(ticket.payment.collectedAmount) });
       const what = already ? 'ANOTHER payment (check for a duplicate)' : 'payment';
       ticket.activityLog = [...(ticket.activityLog ?? []), logEntry(`Online ${what} of ₹${amount} for ${insurer} received (${payment.id})`, `Customer (${gateway})`)];
       // The first payment on an untouched insurance item starts the work.

@@ -1,10 +1,13 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository, SelectQueryBuilder } from 'typeorm';
+import { And, In, LessThan, MoreThanOrEqual, Repository, SelectQueryBuilder } from 'typeorm';
 import { AuthUser } from '../common/access';
 import { User } from '../identity/identity.entities';
 import { InsuranceDetails } from './insurance-details.entities';
 import { Ticket } from './solutions.entities';
+import { collectorOf, summariseCollections } from './collections';
+import { TicketHistory } from './ticketing.entities';
+import { PAYMENT_COLLECTION_TYPES } from './payment-balance';
 import { StaffHierarchyService } from './staff-hierarchy.service';
 import { TicketAccessService } from './ticket-access.service';
 import { LIVE_POLICY } from './ticket-reports.service';
@@ -97,6 +100,37 @@ export class DashboardService {
       month: month.label, daysLeft: month.daysLeft, daysInMonth: month.daysInMonth, closedItems: closed.length,
       ...perf,
     };
+  }
+
+  /**
+   * Payments by person: collected in the chosen month (IST, 1st to last day) and still pending now. A Super Admin
+   * sees everyone, an Admin their team, anyone else only themselves.
+   */
+  async getCollections(user: AuthUser, month?: string, userId?: string) {
+    if (month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new BadRequestException('Month must look like 2026-12.');
+    const ownerId = await this.owner(user, userId);
+    const scope = await this.hierarchy.staffScope(user);
+    const allowed = ownerId ? [ownerId] : scope.all ? null : scope.ids.length ? scope.ids : [user.id];
+    const { start, end, label } = monthOf(month ? `${month}-01` : istDay());
+
+    const changes = await this.tickets.manager.getRepository(TicketHistory).find({
+      where: { fieldChanged: 'collected amount', changedAt: And(MoreThanOrEqual(start), LessThan(end)) },
+      order: { changedAt: 'DESC' },
+    });
+    const qb = this.tickets.createQueryBuilder('t')
+      // Only what the report reads: a work item carries large JSON that has no place here.
+      .select(['t.id', 't.ticketNumber', 't.customerName', 't.ticketType', 't.status', 't.createdById', 't.assignedToId', 't.payment', 't.newPolicy'])
+      .where('t.isDraft = false')
+      .andWhere('t.ticketType IN (:...types)', { types: PAYMENT_COLLECTION_TYPES });
+    // Open work (it may still be owed) and anything that took money this month.
+    const paidIds = [...new Set(changes.map((c) => c.ticketId))];
+    qb.andWhere(paidIds.length ? '(t.status != :closed OR t.id IN (:...paidIds))' : 't.status != :closed', { closed: 'Closed', paidIds });
+    const tickets = (await qb.getMany()).filter((t) => !allowed || allowed.includes(collectorOf(t) ?? ''));
+
+    const ids = [...new Set(tickets.map(collectorOf).filter((id): id is string => !!id))];
+    const users = ids.length ? await this.users.find({ where: { id: In(ids) } }) : [];
+    const names = new Map(users.map((u) => [u.id, u.fullName ?? u.email ?? u.mobile ?? u.id]));
+    return { month: label, ...summariseCollections(changes, tickets, names) };
   }
 
   async getKPIs(user: AuthUser, userId?: string) {

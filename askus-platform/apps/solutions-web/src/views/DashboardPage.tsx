@@ -21,6 +21,7 @@ import { apiClient } from '../api/api';
 import { useAppSelector } from '../store';
 import { isAdminRole, roleLabel } from '../access';
 import { ExpiryTag, StatusBadge, PriorityTag, AvatarInitials } from '../components/shared';
+import CollectionsTile from '../components/CollectionsTile';
 import CountersPanel from '../components/CountersPanel';
 import PartnerPerformance from '../components/PartnerPerformance';
 import { HeaderSlotsContext } from '../components/AppLayout';
@@ -264,6 +265,7 @@ export default function DashboardPage() {
       )}
       {partnerId && <PartnerPerformance userId={partnerId === me?.id ? undefined : partnerId} />}
       <CountersPanel userId={userId} />
+      <CollectionsTile userId={userId} />
       {/* KPI cards */}
       <Row gutter={[14, 14]} style={{ marginBottom: 22 }}>
         {[

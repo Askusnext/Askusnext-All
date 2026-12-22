@@ -26,6 +26,12 @@ export class DashboardController {
     return this.dashboard.getPartnerPerformance(user, userId);
   }
 
+  /** Payments collected and pending, person by person, for one month. */
+  @Get('collections')
+  collections(@CurrentUser() user: AuthUser, @Query('month') month?: string, @Query('userId', new ParseUUIDPipe({ optional: true })) userId?: string) {
+    return this.dashboard.getCollections(user, month, userId);
+  }
+
   @Get('kpis')
   kpis(@CurrentUser() user: AuthUser, @Query('userId', new ParseUUIDPipe({ optional: true })) userId?: string) {
     return this.dashboard.getKPIs(user, userId);

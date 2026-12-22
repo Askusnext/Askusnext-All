@@ -5,6 +5,7 @@ import { Repository } from 'typeorm';
 import { AuthUser } from '../common/access';
 import { addCollected } from './payment-balance';
 import { Ticket } from './solutions.entities';
+import { TicketHistory } from './ticketing.entities';
 import { TicketAccessService } from './ticket-access.service';
 import { logEntry } from './tickets.service';
 import { cashfreeFrom } from './cashfree-config';
@@ -140,6 +141,7 @@ export class PaymentsService {
     if (data.order_status === 'PAID' && ticket.payment.paymentStatus !== 'Paid') {
       // What the gateway says was ordered; the tracked amount may have been edited since.
       const received = Number(data.order_amount ?? ticket.payment.amount ?? 0);
+      const before = ticket.payment.collectedAmount ?? 0;
       ticket.payment = {
         ...ticket.payment,
         collectedAmount: addCollected(ticket.payment, received),
@@ -153,6 +155,7 @@ export class PaymentsService {
         logEntry(`recorded online payment of ₹${received}`, user.name),
       ];
       await this.tickets.save(ticket);
+      await this.tickets.manager.getRepository(TicketHistory).save({ ticketId: ticket.id, changedById: user.id, changedByName: user.name, fieldChanged: 'collected amount', oldValue: String(before), newValue: String(ticket.payment.collectedAmount) });
     }
     return { orderStatus: data.order_status, paymentStatus: ticket.payment.paymentStatus };
   }

@@ -1,6 +1,8 @@
 import type { NewPolicy } from './new-policy';
 import type { ITicketPayment } from './solutions.entities';
 
+export const PAYMENT_COLLECTION_TYPES = ['Insurance', 'NewInsurance', 'CCSwipe', 'CCBillPayment'];
+
 /**
  * What the customer still owes: total (the issued premium for insurance, else the tracked amount)
  * less any cashback, less what has been collected so far.

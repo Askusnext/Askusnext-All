@@ -18,7 +18,7 @@ import { StorageService } from '../storage/storage.service';
 import { TicketAccessService, isAdminOrSuper } from './ticket-access.service';
 import { TicketComment, TicketHistory } from './ticketing.entities';
 import { computePremiumIntimationTotals, renderPremiumIntimationPdf, type PremiumIntimationData } from './premium-intimation';
-import { balanceProblem, paymentBalance } from './payment-balance';
+import { balanceProblem, PAYMENT_COLLECTION_TYPES, paymentBalance } from './payment-balance';
 import { addonProblem, isPaymentLink, renderQuotationComparisonPdf, marginProblem, withQuoteCalculations, type QuotationComparisonData } from './quotation-comparison';
 import { customerQuotation, gatewayConfigured, makeQuoteToken, readQuoteToken, upiPayee, webOrigin } from './quotation-link';
 import { Cashback, CashbackDto, cashbackText, requireCashback } from './cashback';
@@ -64,7 +64,6 @@ const SILENT_FIELDS = new Set(['isDraft', 'draftExpiresAt', 'draftFormData', 'cu
 
 /** Office work earns nothing, so there is no cashback to state when it is closed. */
 const NO_CASHBACK_TYPES = ['General', 'DailyActivity'];
-const PAYMENT_COLLECTION_TYPES = ['Insurance', 'NewInsurance', 'CCSwipe', 'CCBillPayment'];
 
 function validatePaymentCollection(payment: unknown) {
   if (payment && typeof payment === 'object' && 'collected' in payment && typeof payment.collected !== 'boolean') {
