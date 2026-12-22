@@ -37,36 +37,43 @@ export default function PaymentCollected({ ticket, onSaved }: { ticket: Pick<Tic
     'Payment amounts saved', 'Could not save the payment amounts');
 
   const field = (key: keyof typeof draft, label: string) => (
-    <label style={{ display: 'block' }}>
-      <div style={{ color: '#475569', marginBottom: 4 }}>{label}</div>
-      <InputNumber style={{ width: 170 }} min={0} max={100_000_000} disabled={locked} value={draft[key] ?? null}
+    <label style={{ display: 'block', flex: '1 1 180px', maxWidth: 240 }}>
+      <div style={{ color: '#475569', fontWeight: 600, marginBottom: 6 }}>{label}</div>
+      <InputNumber aria-label={label} size="large" style={{ width: '100%' }} prefix="₹" placeholder="0" min={0} max={100_000_000} disabled={locked} value={draft[key] ?? null}
         onChange={(v) => setDraft((d) => ({ ...d, [key]: v ?? undefined }))}
         onPressEnter={(e) => { e.preventDefault(); saveAmounts(); }} />
     </label>
   );
 
+  const pending = balance.remaining > 0;
+  const figures = [['Total', balance.total], ['Cashback', balance.cashback], ['Net payable', balance.netPayable], ['Collected', balance.collected]] as const;
+
   return (
-    <div style={{ marginBottom: 14 }}>
-      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 8 }}>
-        {!insurance && field('amount', 'Total amount (INR)')}
-        {!insurance && field('cashbackAmount', 'Cashback amount (INR)')}
-        {field('collectedAmount', 'Collected so far (INR)')}
-        <Button disabled={locked || !dirty} onClick={saveAmounts}>Save amounts</Button>
+    <div style={{ marginBottom: 16, border: '1px solid #e2e8f0', borderRadius: 12, overflow: 'hidden' }}>
+      <dl style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 12, margin: 0, padding: '12px 16px', background: '#f8fafc' }}>
+        {figures.map(([label, value]) => (
+          <div key={label}>
+            <dt style={{ color: '#64748b', fontSize: 12.5 }}>{label}</dt>
+            <dd style={{ margin: 0, fontSize: 18, fontWeight: label === 'Net payable' ? 800 : 600, color: '#0f172a' }}>{rupees(value)}</dd>
+          </div>
+        ))}
+      </dl>
+      <div role="status" style={{ padding: '8px 16px', fontWeight: 600, color: pending ? '#92400e' : '#166534', background: pending ? '#fffbeb' : '#f0fdf4', borderBlock: `1px solid ${pending ? '#fde68a' : '#bbf7d0'}` }}>
+        {pending ? `Payment pending: ${rupees(balance.remaining)} remaining` : 'No balance pending'}
       </div>
-      <div style={{ marginBottom: 4 }}>
-        Total {rupees(balance.total)} − Cashback {rupees(balance.cashback)} = <b>Net payable {rupees(balance.netPayable)}</b> · Collected {rupees(balance.collected)}
-      </div>
-      <div role="status" style={{ fontWeight: 600, marginBottom: 8, color: balance.remaining > 0 ? '#b45309' : '#166534' }}>
-        {balance.remaining > 0 ? `Payment pending: ${rupees(balance.remaining)} remaining` : 'No balance pending'}
-      </div>
-      <Checkbox checked={ticket.payment?.collected === true} disabled={locked}
-        onChange={(e) => void update({ collected: e.target.checked },
-          e.target.checked ? 'Payment collection confirmed' : 'Payment collection confirmation removed',
-          'Could not save payment collection confirmation')}>
-        Payment collected
-      </Checkbox>
-      <div style={{ color: '#64748b', marginTop: 4 }}>
-        An Admin or Super Admin can close this work item only when nothing is pending and this is ticked.
+      <div style={{ padding: '14px 16px' }}>
+        <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 14 }}>
+          {!insurance && field('amount', 'Total amount (INR)')}
+          {!insurance && field('cashbackAmount', 'Cashback amount (INR)')}
+          {field('collectedAmount', 'Collected so far (INR)')}
+          <Button size="large" type={dirty ? 'primary' : 'default'} disabled={locked || !dirty} onClick={saveAmounts}>Save amounts</Button>
+        </div>
+        <Checkbox checked={ticket.payment?.collected === true} disabled={locked}
+          onChange={(e) => void update({ collected: e.target.checked },
+            e.target.checked ? 'Payment collection confirmed' : 'Payment collection confirmation removed',
+            'Could not save payment collection confirmation')}>
+          <b>Payment collected</b>
+        </Checkbox>
       </div>
     </div>
   );

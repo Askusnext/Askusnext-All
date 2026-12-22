@@ -148,7 +148,6 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
           {missing.length ? `${missing.length} policy details left before closing:` : 'All policy details are filled in.'}
         </span>
         {missing.map((m) => <Tag key={m} bordered={false} color="warning" style={{ margin: 0 }}>{m}</Tag>)}
-        <span>Only an Admin or Super Admin can close this work item after the full amount (total premium less cashback) is collected, payment is recorded as Paid and Payment collected is ticked.</span>
       </div>
 
       <Card tone="blue" icon="🛡️" title="Policy details">
@@ -187,14 +186,12 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
 
       <Card tone="amber" icon="🎁" title="Cashback to the customer"
         extra={<Form.Item name="hasCashback" valuePropName="checked" style={{ margin: 0 }}><Checkbox>Cashback given</Checkbox></Form.Item>}>
-        {hasCashback
-          ? <PaymentBlock ticket={ticket} p="cashback" mode={cashbackMode} kind="CashbackProof" amountLabel="Cashback amount (INR)" onChanged={onSaved} />
-          : <div style={{ color: '#64748b', marginBottom: 12 }}>No cashback for this customer. Tick "Cashback given" to enter the amount and how it was paid.</div>}
+        {hasCashback && <PaymentBlock ticket={ticket} p="cashback" mode={cashbackMode} kind="CashbackProof" amountLabel="Cashback amount (INR)" onChanged={onSaved} />}
       </Card>
 
       <Card tone="pink" icon="🤝" title="Referral commission"
         extra={<Form.Item name="isReferral" valuePropName="checked" style={{ margin: 0 }}><Checkbox>Came through an Askus Partner</Checkbox></Form.Item>}>
-        {isReferral ? (
+        {isReferral && (
           <PaymentBlock ticket={ticket} p="referral" mode={referralMode} kind="CommissionProof" amountLabel="Referral commission (INR)" onChanged={onSaved}
             lead={(
               <Form.Item name="referralPartnerId" label="Askus Partner" rules={[{ required: true, message: 'Select the partner' }]} style={item}
@@ -202,7 +199,7 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
                 <PartnerSelect disabled={!!ticket.referredById} />
               </Form.Item>
             )} />
-        ) : <div style={{ color: '#64748b', marginBottom: 12 }}>Direct customer: no referral partner. Tick "Came through an Askus Partner" to enter the partner and commission.</div>}
+        )}
       </Card>
 
       <Card tone="slate" icon="🗒️" title="Internal notes">
