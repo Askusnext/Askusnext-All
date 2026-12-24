@@ -5,7 +5,7 @@ import dayjs, { type Dayjs } from 'dayjs';
 import type { Ticket } from '../types';
 import { api } from '../api/mockApi';
 import { GENERAL_INSURERS } from '../lib/insurers';
-import { CUSTOMER_PAY_MODES, PAY_MODES, missingNewPolicy, needsProof, type NewPolicy } from '../lib/newPolicy';
+import { CUSTOMER_PAY_MODES, PAY_MODES, missingNewPolicy, needsProof, withReferral, type NewPolicy } from '../lib/newPolicy';
 import { COVERS } from './InsuranceCoverFields';
 import { QUOTE_GST_PERCENT } from '../lib/quotes';
 import PartnerSelect from './PartnerSelect';
@@ -58,8 +58,9 @@ function initialValues(t: Ticket): FormValues {
     cashbackMode: pick('cashbackMode'),
     cashbackReference: pick('cashbackReference'),
     cashbackPaidOn: day(saved?.cashbackPaidOn),
-    isReferral: pick('isReferral', !!t.referredById),
-    referralPartnerId: pick('referralPartnerId', t.referredById ?? undefined),
+    // The work item's own referral wins, so one chosen after these details were saved is not missed.
+    isReferral: !!t.referredById || !!saved?.isReferral,
+    referralPartnerId: t.referredById ?? saved?.referralPartnerId,
     referralCommission: pick('referralCommission'),
     referralMode: pick('referralMode'),
     referralReference: pick('referralReference'),
@@ -75,10 +76,11 @@ function PaymentBlock({ ticket, p, mode, kind, amountLabel, onChanged, lead }: {
 }) {
   const amount = p === 'cashback' ? 'cashbackAmount' : 'referralCommission';
   const req = [{ required: true, message: 'Required' }];
+  const amountRule = [{ required: true, message: p === 'cashback' ? 'Enter the cashback amount' : 'Enter the referral commission' }, { type: 'number' as const, min: 1, message: 'Must be more than 0' }];
   return (
     <div style={grid}>
       {lead}
-      <Form.Item name={amount} label={amountLabel} rules={req} style={item}><InputNumber style={full} min={p === 'cashback' ? 1 : 0} /></Form.Item>
+      <Form.Item name={amount} label={amountLabel} rules={amountRule} style={item}><InputNumber style={full} min={0} /></Form.Item>
       <Form.Item name={`${p}Mode`} label="Mode of payment" rules={req} style={item}><Select options={PAY_MODES.map((m) => ({ value: m, label: m }))} placeholder="Select mode" /></Form.Item>
       <Form.Item name={`${p}PaidOn`} label="Paid on" rules={req} style={item}><DatePicker style={full} format="DD/MM/YYYY" disabledDate={(d) => d.isAfter(dayjs(), 'day')} /></Form.Item>
       {mode && mode !== 'Cash' && (
@@ -108,7 +110,7 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
   const referralMode = Form.useWatch('referralMode', form);
   const req = [{ required: true, message: 'Required' }];
   const insurers = [...new Set([ticket.payment?.insurer, ...GENERAL_INSURERS].filter(Boolean) as string[])];
-  const missing = missingNewPolicy(ticket.newPolicy, ticket.documents);
+  const missing = missingNewPolicy(withReferral(ticket.newPolicy, ticket.referredById), ticket.documents);
 
   // GST is worked out from the net premium (it can still be corrected by hand); the total is always net + GST.
   const total = (changed: Partial<FormValues>) => {
@@ -172,6 +174,11 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
         </div>
       </Card>
 
+      <Card tone="amber" icon="🎁" title="Cashback to the customer"
+        extra={<Form.Item name="hasCashback" valuePropName="checked" style={{ margin: 0 }}><Checkbox>Cashback given</Checkbox></Form.Item>}>
+        {hasCashback && <PaymentBlock ticket={ticket} p="cashback" mode={cashbackMode} kind="CashbackProof" amountLabel="Cashback amount (INR)" onChanged={onSaved} />}
+      </Card>
+
       <Card tone="purple" icon="📄" title="Customer policy copy and payment">
         <PaymentCollected ticket={ticket} onSaved={onSaved} />
         <div style={grid}>
@@ -182,11 +189,6 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
             <Select options={CUSTOMER_PAY_MODES.map((m) => ({ value: m, label: m }))} placeholder="How did the customer pay?" />
           </Form.Item>
         </div>
-      </Card>
-
-      <Card tone="amber" icon="🎁" title="Cashback to the customer"
-        extra={<Form.Item name="hasCashback" valuePropName="checked" style={{ margin: 0 }}><Checkbox>Cashback given</Checkbox></Form.Item>}>
-        {hasCashback && <PaymentBlock ticket={ticket} p="cashback" mode={cashbackMode} kind="CashbackProof" amountLabel="Cashback amount (INR)" onChanged={onSaved} />}
       </Card>
 
       <Card tone="pink" icon="🤝" title="Referral commission"

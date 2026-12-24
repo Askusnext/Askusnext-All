@@ -33,6 +33,10 @@ export const PAY_MODES = ['UPI', 'Bank Transfer', 'Cheque', 'Cash', 'Online paym
 export const CUSTOMER_PAY_MODES = ['UPI', 'NEFT', 'Card', 'Cheque', 'Cash', 'Online payment link'];
 export const needsProof = (mode?: string) => !!mode && mode !== 'Cash' && mode !== 'Cheque';
 
+/** The work item's own referral counts too: one chosen after these details were saved still needs its commission. */
+export const withReferral = (p?: NewPolicy | null, partnerId?: string | null): NewPolicy | null | undefined =>
+  partnerId ? { ...p, isReferral: true, referralPartnerId: partnerId } : p;
+
 /** What is still empty (Third Party has no IDV). Same rule as the server. */
 export function missingNewPolicy(p?: NewPolicy | null, docs: { type: string }[] = []): string[] {
   const v = p ?? {};
@@ -51,7 +55,7 @@ export function missingNewPolicy(p?: NewPolicy | null, docs: { type: string }[] 
   if (!v.customerPayMode) miss.push('Customer payment method');
 
   const paid = (who: string, amount: number | undefined, mode: string | undefined, ref: string | undefined, on: string | undefined, proof: string) => {
-    if (amount == null || (who === 'Cashback' && amount <= 0)) miss.push(`${who} amount`);
+    if (amount == null || amount <= 0) miss.push(`${who} amount`);
     if (!mode) miss.push(`${who} payment mode`);
     if (!on) miss.push(`${who} paid on`);
     if (needsProof(mode)) {

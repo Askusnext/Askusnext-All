@@ -23,7 +23,7 @@ import { addonProblem, isPaymentLink, renderQuotationComparisonPdf, marginProble
 import { customerQuotation, gatewayConfigured, makeQuoteToken, readQuoteToken, upiPayee, webOrigin } from './quotation-link';
 import { Cashback, CashbackDto, cashbackText, requireCashback } from './cashback';
 import { addRenewalStartToCalendar, addRenewalToCalendar, requireRenewalDate, todayIst } from './renewal-calendar';
-import { cashbackFromNewPolicy, missingNewPolicy, parseNewPolicy } from './new-policy';
+import { cashbackFromNewPolicy, missingNewPolicy, parseNewPolicy, withReferral } from './new-policy';
 import { lockInsuranceVehicles, plainVehicleNo, type VehicleIdentity } from './insurance-duplicates';
 import { completedCutoff, hidesOldCompleted } from './daily-activity';
 import { renderQuotationSheet } from './quotation-sheet-image';
@@ -535,6 +535,11 @@ export class TicketsService {
     // Finishing a daily activity (Resolved by the employee, Closed by the admin) needs no comment; "not completed" and every other move do.
     const completingDaily = (changes.ticketType ?? ticket.ticketType) === 'DailyActivity' && (changes.status === 'Resolved' || changes.status === 'Closed');
     if (moved && !comment && !completingDaily) throw new BadRequestException('Add a comment before changing the status.');
+    const issuedPolicy = withReferral(
+      changes.newPolicy ?? ticket.newPolicy,
+      changes.referredById !== undefined ? changes.referredById : ticket.referredById,
+      changes.referredById !== undefined ? changes.referredByName : ticket.referredByName,
+    );
     if (changes.status === 'Closed' && ticket.status !== 'Closed' && !NO_CASHBACK_TYPES.includes(changes.ticketType ?? ticket.ticketType)) {
       const ticketType = changes.ticketType ?? ticket.ticketType;
       const payment = changes.payment ?? ticket.payment;
@@ -549,11 +554,11 @@ export class TicketsService {
       const owes = ticketType === 'Insurance' || Number(payment?.amount) > 0;
       if (owes && payment?.paymentStatus !== 'Paid') throw new BadRequestException('Record the payment as Paid before closing this work item.');
       if ((changes.ticketType ?? ticket.ticketType) === 'Insurance') {
-        const missing = missingNewPolicy(changes.newPolicy ?? ticket.newPolicy, ticket.documents ?? []);
+        const missing = missingNewPolicy(issuedPolicy, ticket.documents ?? []);
         if (missing.length) throw new BadRequestException(`Fill in the New Policy Details before closing: ${missing.join(', ')}.`);
       }
       // For insurance the cashback and referral commission come from the New Policy Details, which is where they are entered.
-      changes.cashback = requireCashback(body.cashback ?? ((changes.ticketType ?? ticket.ticketType) === 'Insurance' ? cashbackFromNewPolicy(changes.newPolicy ?? ticket.newPolicy) : undefined));
+      changes.cashback = requireCashback(body.cashback ?? ((changes.ticketType ?? ticket.ticketType) === 'Insurance' ? cashbackFromNewPolicy(issuedPolicy) : undefined));
     }
     // Resolving or closing an insurance item means the new policy is in place: its expiry replaces the old one and the
     // next renewal goes on the calendar. It can also be corrected later on a resolved or closed item.

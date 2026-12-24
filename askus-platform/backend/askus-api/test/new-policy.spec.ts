@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { cashbackFromNewPolicy, missingNewPolicy as missing, parseNewPolicy } from '../src/solutions/new-policy';
+import { cashbackFromNewPolicy, missingNewPolicy as missing, parseNewPolicy, withReferral } from '../src/solutions/new-policy';
 
 const full = {
   insurer: 'IFFCO Tokio', policyNumber: 'P1', coverType: 'Comprehensive', startDate: '2026-12-20', expiryDate: '2027-12-19',
@@ -44,6 +44,16 @@ describe('new policy details', () => {
   it('a referral needs the partner, the commission and how it was paid', () => {
     const r = parseNewPolicy({ ...full, isReferral: true });
     expect(missingNewPolicy(r)).toEqual(['Referral partner', 'Commission amount', 'Commission payment mode', 'Commission paid on']);
+  });
+  it('does not accept a referral commission of zero', () => {
+    const paid = { ...full, isReferral: true, referralPartnerId: '00000000-0000-4000-8000-000000000001', referralMode: 'Cash', referralPaidOn: '2026-12-20' };
+    expect(missingNewPolicy(parseNewPolicy({ ...paid, referralCommission: 0 }))).toEqual(['Commission amount']);
+    expect(missingNewPolicy(parseNewPolicy({ ...paid, referralCommission: 800 }))).toEqual([]);
+  });
+  it("asks for the commission when the work item has a referral these details do not mention", () => {
+    const p = parseNewPolicy({ ...full, isReferral: false });
+    expect(missingNewPolicy(withReferral(p, 'partner-1'))).toContain('Commission amount');
+    expect(missingNewPolicy(withReferral(p, null))).toEqual([]);
   });
   it('closing takes the cashback and commission from these details', () => {
     const p = parseNewPolicy({ ...full, hasCashback: true, cashbackAmount: 500, cashbackMode: 'Cash', cashbackPaidOn: '2026-12-20',

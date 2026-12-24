@@ -1,11 +1,11 @@
 import type { Ticket, TicketType } from '../types';
-import { missingNewPolicy } from './newPolicy';
+import { missingNewPolicy, withReferral } from './newPolicy';
 import { balanceProblem, paymentBalance } from './paymentBalance';
 
 export const requiresPaymentCollection = (type: TicketType) =>
   ['Insurance', 'NewInsurance', 'CCSwipe', 'CCBillPayment'].includes(type);
 
-export function ticketClosureProblem(ticket: Pick<Ticket, 'ticketType' | 'payment' | 'newPolicy' | 'documents'>, canClose: boolean): string | null {
+export function ticketClosureProblem(ticket: Pick<Ticket, 'ticketType' | 'payment' | 'newPolicy' | 'documents' | 'referredById'>, canClose: boolean): string | null {
   if (!canClose) return 'Only an Admin or Super Admin can close a work item.';
   if (requiresPaymentCollection(ticket.ticketType) && ticket.payment?.collected !== true) {
     return 'Tick "Payment collected" in the Payment tab before closing this work item.';
@@ -19,7 +19,7 @@ export function ticketClosureProblem(ticket: Pick<Ticket, 'ticketType' | 'paymen
     return 'Record the payment as Paid before closing this work item.';
   }
   if (ticket.ticketType === 'Insurance') {
-    const missing = missingNewPolicy(ticket.newPolicy, ticket.documents);
+    const missing = missingNewPolicy(withReferral(ticket.newPolicy, ticket.referredById), ticket.documents);
     if (missing.length) return `Fill in the New Policy Details before closing: ${missing.join(', ')}.`;
   }
   return null;

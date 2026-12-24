@@ -103,6 +103,10 @@ export function parseNewPolicy(input: unknown): NewPolicy | null {
   return out;
 }
 
+/** The work item's own referral counts too: one chosen after these details were saved still needs its commission. */
+export const withReferral = (p: NewPolicy | null | undefined, partnerId?: string | null, partnerName?: string | null): NewPolicy | null | undefined =>
+  partnerId ? { ...p, isReferral: true, referralPartnerId: partnerId, referralPartnerName: partnerName ?? p?.referralPartnerName } : p;
+
 /** What is still empty. Third Party has no IDV, so it is not asked for. */
 export function missingNewPolicy(p: NewPolicy | null | undefined, docs: { type: string }[] = []): string[] {
   const v = p ?? {};
@@ -119,7 +123,7 @@ export function missingNewPolicy(p: NewPolicy | null | undefined, docs: { type: 
   if (!v.customerPayMode) miss.push('Customer payment method');
 
   const paid = (amount: number | undefined, mode: string | undefined, ref: string | undefined, on: string | undefined, proof: string, who: string) => {
-    if (amount == null || (who === 'Cashback' && amount <= 0)) miss.push(`${who} amount`);
+    if (amount == null || amount <= 0) miss.push(`${who} amount`);
     if (!mode) miss.push(`${who} payment mode`);
     if (!on) miss.push(`${who} paid on`);
     if (needsProof(mode)) {
