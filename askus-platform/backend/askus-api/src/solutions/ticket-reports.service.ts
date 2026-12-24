@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, SelectQueryBuilder } from 'typeorm';
 import { AuthUser } from '../common/access';
 import { CounterService } from './counter.service';
+import { lockInsuranceVehicles, plainVehicleNo } from './insurance-duplicates';
 import { Priority, Ticket, TicketType } from './solutions.entities';
 import { TicketAccessService } from './ticket-access.service';
 import { TicketHistory } from './ticketing.entities';
@@ -34,6 +35,11 @@ export const LIVE_POLICY = `t.policy IS NOT NULL
   AND COALESCE(t.policy ->> 'expiryDate', '') <> '' AND COALESCE(t.policy ->> 'insuranceStatus', '') <> 'Cancelled'
   AND NOT EXISTS (SELECT 1 FROM solutions.tickets t2 WHERE t2.deleted_at IS NULL AND t2.id <> t.id AND t2.vehicle_reg_no = t.vehicle_reg_no
                   AND t2.vehicle_reg_no IS NOT NULL AND COALESCE(t2.policy ->> 'expiryDate', '') > (t.policy ->> 'expiryDate'))`;
+
+/** Someone is already working on insurance for this vehicle, so a renewal ticket would be a second one for the same job. */
+const BEING_WORKED_ON = `EXISTS (SELECT 1 FROM solutions.tickets o WHERE o.deleted_at IS NULL AND o.id <> t.id AND o.is_draft = false
+  AND o.ticket_type = 'Insurance' AND o.status IN ('Open','InProgress','AwaitingResponse','Reopened')
+  AND ${plainVehicleNo('o.vehicle_reg_no')} = ${plainVehicleNo('t.vehicle_reg_no')})`;
 
 @Injectable()
 export class TicketReportsService implements OnModuleInit {
@@ -146,7 +152,7 @@ export class TicketReportsService implements OnModuleInit {
 
   /**
    * Opens a renewal ticket for every finished policy that is inside the renewal window and has none yet.
-   * One per vehicle per expiry date, so running it again (or from several servers) does not duplicate.
+   * A vehicle someone already has an open insurance work item for is skipped. One per vehicle per expiry date, so running it again (or from several servers) does not duplicate.
    */
   async generateRenewals(): Promise<{ created: number; tickets: string[] }> {
     const today = istDay();
@@ -154,6 +160,7 @@ export class TicketReportsService implements OnModuleInit {
     const due = await this.tickets.createQueryBuilder('t')
       .where(LIVE_POLICY).andWhere(`t.ticketType = 'Insurance' AND t.status IN ('Resolved','Closed') AND t.vehicleRegNo IS NOT NULL AND t.policy ->> 'expiryDate' <= :limit`, { limit })
       .andWhere(`NOT EXISTS (SELECT 1 FROM solutions.tickets r WHERE r.deleted_at IS NULL AND r.renewal_for = (t.policy ->> 'expiryDate') AND r.vehicle_reg_no = t.vehicle_reg_no AND r.renewal_of_id IS NOT NULL)`)
+      .andWhere(`NOT ${BEING_WORKED_ON}`)
       .orderBy(`t.policy ->> 'expiryDate'`, 'ASC').limit(200).getMany();
 
     const made: string[] = [];
@@ -162,7 +169,10 @@ export class TicketReportsService implements OnModuleInit {
       const left = Math.round((new Date(`${expiry}T00:00:00Z`).getTime() - new Date(`${today}T00:00:00Z`).getTime()) / DAY_MS);
       const priority: Priority = left <= 7 ? 'Critical' : left <= 15 ? 'High' : 'Medium';
       const ticketNumber = await this.counter.nextTicketNumber();
-      await this.tickets.manager.transaction(async (m) => {
+      const opened = await this.tickets.manager.transaction(async (m) => {
+        // Looked at again with others held back: staff, or this job on another server, may have opened one just now.
+        await lockInsuranceVehicles(m);
+        if (await m.getRepository(Ticket).createQueryBuilder('t').where('t.id = :id', { id: src.id }).andWhere(BEING_WORKED_ON).getCount()) return false;
         const saved = await m.getRepository(Ticket).save(m.getRepository(Ticket).create({
           ticketNumber, title: `Renewal due: ${src.vehicleRegNo} (${src.policy!.insurer || 'policy'}) ${left < 0 ? `expired ${expiry}` : `expires ${expiry}`}`,
           status: 'Open', priority, ticketType: 'Insurance', dueDate: new Date(`${expiry}T00:00:00+05:30`),
@@ -173,8 +183,9 @@ export class TicketReportsService implements OnModuleInit {
         await m.getRepository(TicketHistory).save(m.getRepository(TicketHistory).create({
           ticketId: saved.id, changedById: null, changedByName: 'System (renewals)', fieldChanged: 'created', oldValue: null, newValue: `${ticketNumber} — renewal of ${src.ticketNumber}`,
         }));
+        return true;
       });
-      made.push(ticketNumber);
+      if (opened) made.push(ticketNumber);
     }
     return { created: made.length, tickets: made };
   }

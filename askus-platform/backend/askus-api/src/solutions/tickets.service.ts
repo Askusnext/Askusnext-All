@@ -24,6 +24,7 @@ import { customerQuotation, gatewayConfigured, makeQuoteToken, readQuoteToken, u
 import { Cashback, CashbackDto, cashbackText, requireCashback } from './cashback';
 import { addRenewalStartToCalendar, addRenewalToCalendar, requireRenewalDate, todayIst } from './renewal-calendar';
 import { cashbackFromNewPolicy, missingNewPolicy, parseNewPolicy } from './new-policy';
+import { lockInsuranceVehicles, plainVehicleNo, type VehicleIdentity } from './insurance-duplicates';
 import { completedCutoff, hidesOldCompleted } from './daily-activity';
 import { renderQuotationSheet } from './quotation-sheet-image';
 import { Role } from '../common/roles';
@@ -380,12 +381,12 @@ export class TicketsService {
    * can be followed by a new one, for example next year's renewal). Spaces, dashes and case
    * are ignored, so "TN 01 AB 1234" and "tn01ab1234" are the same vehicle.
    */
-  private async assertVehicleNotTaken(regNo: unknown, chassis: unknown, engine: unknown, exceptTicketId?: string) {
+  private async assertVehicleNotTaken({ regNo, chassis, engine, exceptTicketId }: VehicleIdentity, m: EntityManager = this.tickets.manager) {
     const norm = (v: unknown) => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     const reg = norm(regNo), ch = norm(chassis), en = norm(engine);
     if (!reg && !ch && !en) return;
-    const clean = (col: string) => `regexp_replace(upper(coalesce(${col}, '')), '[^A-Z0-9]', '', 'g')`;
-    const qb = this.tickets.createQueryBuilder('t')
+    const clean = plainVehicleNo;
+    const qb = m.getRepository(Ticket).createQueryBuilder('t')
       .leftJoin(InsuranceDetails, 'd', 'd.ticket_id = t.id')
       .select('t.ticket_number', 'ticketNumber')
       .addSelect(clean('t.vehicle_reg_no'), 'reg')
@@ -418,7 +419,9 @@ export class TicketsService {
     // Checked before anything is written, so a bad value leaves no half-created work item behind.
     const insurance = body.insuranceDetails && body.ticketType === 'Insurance' ? parseInsuranceDetails(body.insuranceDetails) : null;
     const card = CREDIT_CARD_TYPES.includes(body.ticketType) ? parseCreditCardDetails(body.creditCardTicketData) : null;
-    if (body.ticketType === 'Insurance') await this.assertVehicleNotTaken(body.vehicleRegNo, insurance?.chassisNumber, insurance?.engineNumber);
+    const identity: VehicleIdentity | null = body.ticketType === 'Insurance'
+      ? { regNo: body.vehicleRegNo, chassis: insurance?.chassisNumber, engine: insurance?.engineNumber } : null;
+    if (identity) await this.assertVehicleNotTaken(identity);
     const ticketNumber = await this.counter.nextTicketNumber();
     const { customer, vehicle } = await this.resolveCustomerAndVehicle(body);
 
@@ -447,6 +450,8 @@ export class TicketsService {
     await this.resolveReferral(fields);
 
     return this.tickets.manager.transaction(async (m) => {
+      // Checked again with others held back: a double click, or two people saving at once, both pass the check above.
+      if (identity) { await lockInsuranceVehicles(m); await this.assertVehicleNotTaken(identity, m); }
       const saved = await m.getRepository(Ticket).save(
         m.getRepository(Ticket).create({ customerName: '', customerMobile: '', ...fields, ticketNumber, customerId: customer?.id ?? null, vehicleId: vehicle?.id ?? null, createdById: user.id }),
       );
@@ -481,14 +486,16 @@ export class TicketsService {
     const changes = pickWritable(rest) as Record<string, any>;
     validatePaymentCollection(changes.payment);
     // Finishing a draft or changing the vehicle on an insurance work item must not produce a duplicate either.
+    let identity: VehicleIdentity | null = null;
     if ((changes.ticketType ?? ticket.ticketType) === 'Insurance' && (finalizingDraft || insurance || changes.vehicleRegNo !== undefined)) {
       const current = insurance ? null : await this.insuranceDetailsOf(ticket.id);
-      await this.assertVehicleNotTaken(
-        changes.vehicleRegNo ?? ticket.vehicleRegNo,
-        insurance ? insurance.chassisNumber : current?.chassisNumber,
-        insurance ? insurance.engineNumber : current?.engineNumber,
-        ticket.id,
-      );
+      identity = {
+        regNo: changes.vehicleRegNo ?? ticket.vehicleRegNo,
+        chassis: insurance ? insurance.chassisNumber : current?.chassisNumber,
+        engine: insurance ? insurance.engineNumber : current?.engineNumber,
+        exceptTicketId: ticket.id,
+      };
+      await this.assertVehicleNotTaken(identity);
     }
     await this.resolveReferral(changes);
     if (changes.newPolicy !== undefined) {
@@ -559,6 +566,7 @@ export class TicketsService {
       if (policy.expiryDate !== renewal) changes.policy = { ...policy, startDate: startOfTerm(renewal, (insurance ?? await this.insuranceDetailsOf(ticket.id))?.planDurationYears ?? 1), expiryDate: renewal };
     }
     return this.tickets.manager.transaction(async (m) => {
+      if (identity) { await lockInsuranceVehicles(m); await this.assertVehicleNotTaken(identity, m); }
       await this.applyChanges(m, ticket, changes, user);
       // Saving the new policy puts its renewal on the calendar: on the expiry date, and again one month before it.
       const issued = changes.newPolicy as { expiryDate?: string } | null | undefined;
