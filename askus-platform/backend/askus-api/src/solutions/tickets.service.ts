@@ -375,20 +375,19 @@ export class TicketsService {
     return this.format(saved);
   }
 
-  /**
-   * One vehicle gets one insurance work item: creating (or editing into) a second one with the same vehicle number,
-   * chassis number or engine number is refused. Closed, draft and deleted work items do not count (a closed one
-   * can be followed by a new one, for example next year's renewal). Spaces, dashes and case
-   * are ignored, so "TN 01 AB 1234" and "tn01ab1234" are the same vehicle.
+/**
+   * The open (non-draft, non-closed) insurance work item already on this vehicle, chassis or engine number,
+   * if any. Spaces, dashes and case are ignored, so "TN 01 AB 1234" and "tn01ab1234" are the same vehicle.
    */
-  private async assertVehicleNotTaken({ regNo, chassis, engine, exceptTicketId }: VehicleIdentity, m: EntityManager = this.tickets.manager) {
+  private async findVehicleConflict({ regNo, chassis, engine, exceptTicketId }: VehicleIdentity, m: EntityManager = this.tickets.manager) {
     const norm = (v: unknown) => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     const reg = norm(regNo), ch = norm(chassis), en = norm(engine);
-    if (!reg && !ch && !en) return;
+    if (!reg && !ch && !en) return null;
     const clean = plainVehicleNo;
     const qb = m.getRepository(Ticket).createQueryBuilder('t')
       .leftJoin(InsuranceDetails, 'd', 'd.ticket_id = t.id')
-      .select('t.ticket_number', 'ticketNumber')
+      .select('t.id', 'id')
+      .addSelect('t.ticket_number', 'ticketNumber')
       .addSelect(clean('t.vehicle_reg_no'), 'reg')
       .addSelect(clean('d.chassis_number'), 'chassis')
       .addSelect(clean('d.engine_number'), 'engine')
@@ -401,14 +400,31 @@ export class TicketsService {
         if (en) w.orWhere(`${clean('d.engine_number')} = :en`, { en });
       }));
     if (exceptTicketId) qb.andWhere('t.id <> :exceptTicketId', { exceptTicketId });
-    const hit = await qb.limit(1).getRawOne<{ ticketNumber: string; reg: string; chassis: string; engine: string }>();
-    if (!hit) return;
+    const hit = await qb.limit(1).getRawOne<{ id: string; ticketNumber: string; reg: string; chassis: string; engine: string }>();
+    if (!hit) return null;
     const same = [
       reg && hit.reg === reg ? 'vehicle number' : null,
       ch && hit.chassis === ch ? 'chassis number' : null,
       en && hit.engine === en ? 'engine number' : null,
     ].filter(Boolean).join(', ');
-    throw new ConflictException(`An insurance work item already exists for this vehicle (${hit.ticketNumber}, same ${same}). Open that work item instead of creating a new one.`);
+    return { ticketId: hit.id, ticketNumber: hit.ticketNumber, same };
+  }
+
+  /**
+   * One vehicle gets one insurance work item: creating (or editing into) a second one with the same vehicle number,
+   * chassis number or engine number is refused. Closed, draft and deleted work items do not count (a closed one
+   * can be followed by a new one, for example next year's renewal).
+   */
+  private async assertVehicleNotTaken(identity: VehicleIdentity, m: EntityManager = this.tickets.manager) {
+    const hit = await this.findVehicleConflict(identity, m);
+    if (!hit) return;
+    throw new ConflictException(`An insurance work item already exists for this vehicle (${hit.ticketNumber}, same ${hit.same}). Open that work item instead of creating a new one.`);
+  }
+
+  /** For the New Work Item form: the open insurance work item already on this vehicle number, so it can be opened instead of duplicated. */
+  async findVehicleTicket(regNo: string) {
+    const hit = await this.findVehicleConflict({ regNo });
+    return hit ? { ticketId: hit.ticketId, ticketNumber: hit.ticketNumber } : null;
   }
 
   async create(body: Record<string, any>, user: AuthUser) {

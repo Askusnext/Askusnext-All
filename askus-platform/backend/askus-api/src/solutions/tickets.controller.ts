@@ -201,6 +201,11 @@ export class TicketsController {
     return this.tickets.findAll(user, query);
   }
 
+  @Get('vehicle-check')
+  vehicleCheck(@Query('regNo') regNo = '') {
+    return this.tickets.findVehicleTicket(regNo);
+  }
+
   @Get(':id')
   findOne(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
     return this.tickets.findOne(id, user);

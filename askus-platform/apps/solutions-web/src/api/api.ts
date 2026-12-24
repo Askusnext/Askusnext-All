@@ -132,6 +132,10 @@ export const apiClient = {
     return get<PaginatedResponse<Ticket>>(`/tickets?${q.toString()}`);
   },
 
+  /** The open insurance work item already on this vehicle number, if any, so it can be opened instead of duplicated. */
+  vehicleCheck: (regNo: string) =>
+    get<{ ticketId: string; ticketNumber: string } | null>(`/tickets/vehicle-check?regNo=${encodeURIComponent(regNo)}`),
+
   discardDraft: (id: string) =>
     del<void>(`/tickets/${id}/draft`),
 

@@ -8,6 +8,7 @@ import { useMutation } from '../hooks';
 import { collectsDocumentsInline, renderTicketTypeFields } from '../components/TicketTypeForm';
 import { WORK_ITEM_TYPES, typeLabel } from '../components/workItemTypes';
 import InsuranceCoverFields, { VEHICLE_TYPES, coversFor, fuelsFor, usagesFor, fromInsuranceDetails, toInsuranceDetails } from '../components/InsuranceCoverFields';
+import VehicleDuplicateCheck from '../components/VehicleDuplicateCheck';
 import { uploadWorkItemFile, type WorkItemFileKind } from '../api/workItemFiles';
 import LoanDetailsFields, { fromLoan, toLoanDetails } from '../components/LoanDetailsFields';
 import PartnerSelect from '../components/PartnerSelect';
@@ -55,6 +56,7 @@ function deserializeDraftValues(data: Record<string, unknown>): Record<string, u
 export default function TicketFormPage() {
   const [form] = Form.useForm();
   const vehicleType = Form.useWatch('vehicleType', form) as string | undefined;
+  const vehicleRegNo = Form.useWatch('vehicleRegNo', form) as string | undefined;
   const navigate = useNavigate();
   const { id } = useParams<{ id?: string }>();
   const isEdit = Boolean(id);
@@ -685,6 +687,7 @@ export default function TicketFormPage() {
                   style={{ marginBottom: 11 }}>
                   <Input placeholder="TN40AE6775" style={{ ...inp }} />
                 </Form.Item>
+                {!formIsEdit && <VehicleDuplicateCheck regNo={vehicleRegNo} />}
                 <Form.Item name="make" label="Make" rules={[{ required:true, message:'Required' }]} style={{ marginBottom: 11 }}>
                   <Input placeholder="Mahindra" style={inp} />
                 </Form.Item>

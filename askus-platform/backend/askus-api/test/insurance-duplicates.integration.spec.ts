@@ -77,6 +77,20 @@ it('allows a new one once the earlier one is closed', async () => {
   expect(await active()).toBe(2);
 });
 
+describe('findVehicleTicket', () => {
+  it('finds the open work item for a vehicle, however the number is typed, and nothing for one that has none', async () => {
+    const { id, ticketNumber } = await insurance('TN38CL6129') as { id: string; ticketNumber: string };
+    expect(await service.findVehicleTicket('tn 38-cl 6129')).toEqual({ ticketId: id, ticketNumber });
+    expect(await service.findVehicleTicket('TN01AA9999')).toBeNull();
+  });
+
+  it('ignores a closed work item, so the vehicle is free again', async () => {
+    const { id } = await insurance('TN01AA0003');
+    await db.getRepository(Ticket).update(id, { status: 'Closed' });
+    expect(await service.findVehicleTicket('TN01AA0003')).toBeNull();
+  });
+});
+
 describe('the automatic renewal job', () => {
   const policy = { insurer: 'Oriental', expiryDate: new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10), insuranceStatus: 'Active' };
   const finished = async (reg: string) => {

@@ -523,6 +523,16 @@ const mockImpl = {
     return tickets.find(t => t.id === id) ?? null;
   },
 
+  /** The open insurance work item already on this vehicle number, if any. Spaces, dashes and case are ignored. */
+  vehicleCheck: async (regNo: string): Promise<{ ticketId: string; ticketNumber: string } | null> => {
+    await delay(250);
+    const plain = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const reg = plain(regNo);
+    if (!reg) return null;
+    const hit = tickets.find(t => !t.isDraft && t.ticketType === 'Insurance' && t.status !== 'Closed' && plain(t.vehicleRegNo || '') === reg);
+    return hit ? { ticketId: hit.id, ticketNumber: hit.ticketNumber } : null;
+  },
+
   createTicket: async (data: Partial<Ticket>): Promise<Ticket> => {
     await delay(500);
     const ticket: Ticket = {
@@ -688,6 +698,7 @@ export const api: typeof mockImpl & {
       // Tickets
       getTickets:          (params) => apiClient.getTickets(params),
       getTicketById:       (id) => apiClient.getTicketById(id),
+      vehicleCheck:        (regNo) => apiClient.vehicleCheck(regNo),
       createTicket:        (data) => apiClient.createTicket(data),
       updateTicket:        (id, data) => apiClient.updateTicket(id, data),
       discardDraft:        (id) => apiClient.discardDraft(id),

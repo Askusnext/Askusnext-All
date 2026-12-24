@@ -1,0 +1,50 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import VehicleDuplicateCheck from '../src/components/VehicleDuplicateCheck';
+import { api } from '../src/api/mockApi';
+
+vi.mock('../src/api/mockApi', () => ({ api: { vehicleCheck: vi.fn() } }));
+
+const navigate = vi.fn();
+vi.mock('react-router-dom', async (orig) => ({ ...(await orig<typeof import('react-router-dom')>()), useNavigate: () => navigate }));
+
+beforeEach(() => { vi.useFakeTimers(); vi.mocked(api.vehicleCheck).mockReset(); navigate.mockReset(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+const flush = async () => { await act(async () => { await vi.runAllTimersAsync(); }); };
+
+describe('vehicle duplicate check', () => {
+  it('shows nothing for a short or unmatched registration number', async () => {
+    vi.mocked(api.vehicleCheck).mockResolvedValue(null);
+    render(<MemoryRouter><VehicleDuplicateCheck regNo="TN3" /></MemoryRouter>);
+    await flush();
+    expect(api.vehicleCheck).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('offers to open the existing work item once a match comes back, ignoring spaces and case', async () => {
+    vi.mocked(api.vehicleCheck).mockResolvedValue({ ticketId: 't-9', ticketNumber: 'TKT-0009' });
+    render(<MemoryRouter><VehicleDuplicateCheck regNo="tn 38-cl 6129" /></MemoryRouter>);
+    await flush();
+    expect(api.vehicleCheck).toHaveBeenCalledWith('TN38CL6129');
+    expect(screen.getByText(/already has an open work item \(TKT-0009\)/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Open TKT-0009' }));
+    expect(navigate).toHaveBeenCalledWith('/tickets/t-9');
+  });
+
+  it('only checks once typing settles, and drops a stale answer that arrives after a newer one', async () => {
+    let resolveFirst!: (v: unknown) => void;
+    vi.mocked(api.vehicleCheck).mockImplementationOnce(() => new Promise((r) => { resolveFirst = r; }));
+    const { rerender } = render(<MemoryRouter><VehicleDuplicateCheck regNo="TN38CL612" /></MemoryRouter>);
+    await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+    expect(api.vehicleCheck).toHaveBeenCalledTimes(1);
+
+    vi.mocked(api.vehicleCheck).mockResolvedValueOnce(null);
+    rerender(<MemoryRouter><VehicleDuplicateCheck regNo="TN38CL6129" /></MemoryRouter>);
+    await flush();
+    resolveFirst({ ticketId: 'stale', ticketNumber: 'TKT-0001' });
+    await flush();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
