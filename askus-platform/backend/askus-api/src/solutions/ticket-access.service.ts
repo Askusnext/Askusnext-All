@@ -50,7 +50,7 @@ export class TicketAccessService {
     return { all: false, viewAll: true, userId: user.id, categories: [...cats] };
   }
 
-  /** Narrows a ticket query to what this person may see. `alias` is the ticket alias in the query. */
+  /** Narrows a ticket query to what this person may work on. `alias` is the ticket alias in the query. */
   restrict<T extends object>(qb: SelectQueryBuilder<T>, alias: string, scope: TicketScope): SelectQueryBuilder<T> {
     if (scope.all) return qb;
     return qb.andWhere(new Brackets((w) => {
@@ -60,7 +60,12 @@ export class TicketAccessService {
     }));
   }
 
-  /** One person's own items: the ones they created or are assigned to. Used on top of restrict(), never instead of it. */
+  /** Narrows a query to what this person may look at. The list, dashboard, analytics and renewals all use it, so they agree. */
+  restrictToView<T extends object>(qb: SelectQueryBuilder<T>, alias: string, scope: TicketScope): SelectQueryBuilder<T> {
+    return scope.viewAll ? qb : this.restrict(qb, alias, scope);
+  }
+
+  /** One person's own items: the ones they created or are assigned to. Used on top of restrictToView(), never instead of it. */
   ownedBy<T extends object>(qb: SelectQueryBuilder<T>, alias: string, userId: string): SelectQueryBuilder<T> {
     return qb.andWhere(new Brackets((w) => {
       w.where(`${alias}.createdById = :ownerId`, { ownerId: userId }).orWhere(`${alias}.assignedToId = :ownerIdText`, { ownerIdText: userId });

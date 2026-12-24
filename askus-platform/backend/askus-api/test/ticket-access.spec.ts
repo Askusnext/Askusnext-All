@@ -17,6 +17,17 @@ describe('who may see and change a work item', () => {
     expect(service.canAccess({ ...loan, assignedToId: 'me' }, scope)).toBe(true);
   });
 
+  it('counts and lists the same items for an Admin: every team, not only their own', async () => {
+    const qb = { andWhere: jest.fn().mockReturnThis() };
+    service.restrictToView(qb as never, 't', await service.scopeFor(user(Role.Admin)));
+    expect(qb.andWhere).not.toHaveBeenCalled();
+    for (const role of [Role.Employee, Role.Agent]) {
+      qb.andWhere.mockClear();
+      service.restrictToView(qb as never, 't', await service.scopeFor(user(role)));
+      expect(qb.andWhere).toHaveBeenCalledTimes(1);
+    }
+  });
+
   it("does not show an Admin another team's drafts", async () => {
     const scope = await service.scopeFor(user(Role.Admin));
     expect(service.canView({ ...other, ticketType: 'Loans', isDraft: true }, scope)).toBe(false);

@@ -190,7 +190,7 @@ export class TicketsService {
       qb.andWhere('t.isDraft = true').andWhere('t.createdById = :me', { me: user.id })
         .andWhere('(t.draftExpiresAt IS NULL OR t.draftExpiresAt > :now)', { now: new Date() });
     } else {
-      if (!scope.viewAll) this.access.restrict(qb, 't', scope);
+      this.access.restrictToView(qb, 't', scope);
       qb.andWhere('t.isDraft = false');
     }
     if (query.status) qb.andWhere('t.status = :status', { status: query.status });
