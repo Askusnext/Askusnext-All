@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { AutoComplete, Button, Input, InputNumber, Select, Tooltip, message } from 'antd';
+import { AutoComplete, Button, Checkbox, Input, InputNumber, Modal, Select, Tooltip, message } from 'antd';
 import { DeleteOutlined, PlusOutlined, SaveOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { api } from '../api/mockApi';
 import { COVERS } from './InsuranceCoverFields';
 import { insurerOptions } from '../lib/insurers';
-import { addonProblem, bookedViaPatch, BOOKED_VIA_OPTIONS, calcQuote, coverPatch, hidesField, isAutoQuote, isPaymentLink, marginProblem } from '../lib/quotes';
+import { addonProblem, bookedViaPatch, BOOKED_VIA_OPTIONS, calcQuote, changeCover, hidesField, isAutoQuote, isBlankQuote, isPaymentLink, isThirdParty, marginProblem, quoteKey } from '../lib/quotes';
 import QuoteAddons from './QuoteAddons';
 import { useAppSelector } from '../store';
 import type { QuoteRow, QuotationComparisonData, Ticket } from '../types';
@@ -63,8 +63,9 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
       rows: rows.length ? rows : Array.from({ length: STARTING_ROWS }, emptyRow),
     };
   });
-  // A column no row needs (own damage, when every quote is Third Party) is left out altogether.
-  const COLUMNS = columnsFor(superAdmin).filter((c) => !data.rows.every((r) => hidesField(r, c.key)));
+  // Third Party quotes have a sheet of their own, without the own-damage columns; every other cover is a package policy.
+  const thirdParty = data.rows.some(isThirdParty);
+  const packagePolicy = data.rows.some((r) => !isThirdParty(r));
   const [loading, setLoading] = useState(false);
   const save = async (...args: Parameters<typeof api.saveQuotationComparison>) => {
     setLoading(true);
@@ -80,18 +81,28 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
         ? { ...next, policyAmount: undefined, tdsPct: undefined, tds: undefined, commission: undefined, offer: undefined, payable: undefined }
         : next;
     }) }));
-  const addRow = () => setData((d) => ({ ...d, rows: [...d.rows, emptyRow()] }));
+  const setCover = (i: number, cover?: string) => setData((d) => ({ ...d, rows: changeCover(d.rows, i, cover) }));
+  const addRow = (policyType: string) => setData((d) => ({ ...d, rows: [...d.rows, { ...emptyRow(), policyType }] }));
+  const togglePackage = (on: boolean) => {
+    if (on) {
+      setData((d) => ({ ...d, rows: [...d.rows, ...Array.from({ length: Math.min(STARTING_ROWS, MAX_QUOTES - d.rows.length) }, emptyRow)] }));
+      return;
+    }
+    const remove = () => setData((d) => ({ ...d, rows: d.rows.filter(isThirdParty) }));
+    if (data.rows.every((r) => isThirdParty(r) || isBlankQuote(r))) { remove(); return; }
+    Modal.confirm({ title: 'Remove the package policy quotes?', content: 'What was entered in that sheet will be cleared.', okText: 'Remove', okButtonProps: { danger: true }, onOk: remove });
+  };
   const removeRow = (i: number) => setData((d) => ({ ...d, rows: d.rows.filter((_, ri) => ri !== i) }));
 
   const filled = data.rows.filter((r) => r.insurer.trim());
   const marginIssue = filled.map((r) => ({ r, problem: marginProblem(r) })).find((x) => x.problem);
   const companies = new Set(filled.map(companyKey)).size;
-  const duplicate = companies < filled.length;
+  const duplicate = new Set(filled.map(quoteKey)).size < filled.length;
 
   const [showMissing, setShowMissing] = useState(false);
   const handleSave = async () => {
     if (!data.ccGvw?.trim()) { setShowMissing(true); message.error('Enter the SC/CC/GVW.'); return; }
-    if (duplicate) { message.error('Each row must be a different insurance company.'); return; }
+    if (duplicate) { message.error('Each row in a sheet must be a different insurance company.'); return; }
     if (companies < 1) { message.error('Add at least one insurance company.'); return; }
     if (marginIssue) { message.error(`${marginIssue.r.insurer}: ${marginIssue.problem}.`); return; }
     // A line with no name or amount is not an add-on.
@@ -114,6 +125,87 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
   const cell = { padding: 4, borderBottom: '1px solid #e5e7eb', verticalAlign: 'top' as const };
   const head = { ...cell, padding: '8px 6px', background: '#0f766e', color: '#fff', fontSize: 13, fontWeight: 600, textAlign: 'left' as const, lineHeight: 1.25, verticalAlign: 'middle' as const };
 
+  const sheet = (tp: boolean) => {
+    const title = tp ? 'Third Party' : 'Package policy (OD + TP)';
+    const rows = data.rows.map((r, i) => ({ r, i })).filter(({ r }) => isThirdParty(r) === tp);
+    // A column no row of this sheet needs is left out altogether.
+    const COLUMNS = columnsFor(superAdmin).filter((c) => !rows.every(({ r }) => hidesField(r, c.key)));
+    return (
+      <div>
+        {thirdParty && <div style={{ marginBottom: 8, fontSize: 15, fontWeight: 700 }}>{title}</div>}
+        <div style={{ overflowX: 'auto', border: '1px solid #e5e7eb', borderRadius: 8 }}>
+          <table aria-label={title} style={{ borderCollapse: 'collapse', tableLayout: 'fixed', width: '100%', minWidth: COLUMNS.reduce((s, c) => s + c.width, 374) }}>
+            <thead>
+              <tr>
+                <th style={{ ...head, width: 28 }}>#</th>
+                {COLUMNS.map((c) => <th key={c.key} style={{ ...head, width: c.width }}>{c.title}</th>)}
+                <th style={{ ...head, width: 90 }}>Add-ons</th>
+                <th style={{ ...head, width: 220 }}>Payment Link</th>
+                <th style={{ ...head, width: 36 }} />
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(({ r, i }, n) => { const calc = calcQuote(r); const badMargin = !!r.insurer.trim() && !!marginProblem(r); return (
+                <tr key={i} style={{ background: n % 2 ? '#f8fafc' : '#fff' }}>
+                  <td style={{ ...cell, padding: '9px 6px', fontSize: 14, color: '#111827' }}>{n + 1}</td>
+                  {COLUMNS.map((c) => (
+                    <td key={c.key} style={{ ...cell, background: c.auto || (c.key === 'odPremium' && r.basicOd != null) ? '#f1f5f9' : undefined }}>
+                      {hidesField(r, c.key) ? null : c.auto || (c.key === 'odPremium' && r.basicOd != null) ? (
+                        <div style={{ padding: '3px 6px', fontSize: 15, fontWeight: 600, color: c.key === 'payable' ? '#166534' : undefined }}>
+                          {inr(calc[c.key as NumKey])}
+                        </div>
+                      ) : c.key === 'policyType' ? (
+                        <Select size="small" style={{ width: '100%' }} allowClear={!tp} placeholder="Select" popupMatchSelectWidth={false}
+                          value={r.policyType || undefined}
+                          options={QUOTE_COVERS}
+                          optionLabelProp="value"
+                          onChange={(v) => setCover(i, v ?? undefined)} />
+                      ) : c.key === 'insurer' ? (
+                        // The same insurer list the rest of the app uses; an older saved name outside it still shows as it is.
+                        <Select size="small" showSearch allowClear style={{ width: '100%' }} placeholder={c.placeholder} popupMatchSelectWidth={false}
+                          value={r.insurer || undefined} options={insurerOptions()}
+                          onChange={(v) => setRow(i, { insurer: v ?? '' })} />
+                      ) : c.key === 'partner' ? (
+                        <AutoComplete size="small" style={{ width: '100%' }} popupMatchSelectWidth={false} options={BOOKED_VIA_OPTIONS.map((value) => ({ value }))}
+                          value={r.partner ?? ''} placeholder="Own Portal"
+                          onChange={(v) => setRow(i, bookedViaPatch(r, v ?? ''))} />
+                      ) : c.num ? (
+                        <InputNumber size="small" min={0} max={c.pct ? 100 : undefined} style={{ width: '100%' }}
+                          status={c.key === 'margin' && badMargin ? 'error' : undefined}
+                          title={c.key === 'margin' && badMargin ? marginProblem(r) ?? undefined : undefined}
+                          value={r[c.key as NumKey] ?? null}
+                          onChange={(v) => setRow(i, { [c.key]: v ?? undefined } as Partial<QuoteRow>)} />
+                      ) : (
+                        <Input size="small" maxLength={40} placeholder={c.placeholder}
+                          value={(r[c.key as TextKey] as string | undefined) ?? ''}
+                          onChange={(e) => setRow(i, { [c.key]: e.target.value } as Partial<QuoteRow>)} />
+                      )}
+                    </td>
+                  ))}
+                  <td style={cell}><QuoteAddons row={r} onChange={(addons) => setRow(i, { addons })} /></td>
+                  <td style={{ ...cell, minWidth: 220 }}>
+                    <Input size="small" maxLength={500} placeholder="https:// or upi://pay link" value={r.paymentLink ?? ''}
+                      status={r.paymentLink && !isPaymentLink(r.paymentLink.trim()) ? 'error' : undefined}
+                      onChange={(e) => setRow(i, { paymentLink: e.target.value })} />
+                  </td>
+                  <td style={cell}>
+                    <Tooltip title={rows.length <= 1 ? 'At least one row' : 'Remove row'}>
+                      <Button size="small" type="text" danger icon={<DeleteOutlined />}
+                        disabled={rows.length <= 1} onClick={() => removeRow(i)} />
+                    </Tooltip>
+                  </td>
+                </tr>
+              ); })}
+            </tbody>
+          </table>
+        </div>
+        <Button style={{ marginTop: 10 }} icon={<PlusOutlined />} disabled={data.rows.length >= MAX_QUOTES} onClick={() => addRow(tp ? 'Third Party' : DEFAULT_COVER)}>
+          Add insurance company
+        </Button>
+      </div>
+    );
+  };
+
   return (
     <div>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginBottom: 12 }}>
@@ -126,76 +218,14 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
         <Button type="primary" icon={<SaveOutlined />} loading={loading} onClick={handleSave}>Save quotations</Button>
       </div>
 
-
-      <div style={{ overflowX: 'auto', border: '1px solid #e5e7eb', borderRadius: 8 }}>
-        <table style={{ borderCollapse: 'collapse', tableLayout: 'fixed', width: '100%', minWidth: COLUMNS.reduce((s, c) => s + c.width, 374) }}>
-          <thead>
-            <tr>
-              <th style={{ ...head, width: 28 }}>#</th>
-              {COLUMNS.map((c) => <th key={c.key} style={{ ...head, width: c.width }}>{c.title}</th>)}
-              <th style={{ ...head, width: 90 }}>Add-ons</th>
-              <th style={{ ...head, width: 220 }}>Payment Link</th>
-              <th style={{ ...head, width: 36 }} />
-            </tr>
-          </thead>
-          <tbody>
-            {data.rows.map((r, i) => { const calc = calcQuote(r); const badMargin = !!r.insurer.trim() && !!marginProblem(r); return (
-              <tr key={i} style={{ background: i % 2 ? '#f8fafc' : '#fff' }}>
-                <td style={{ ...cell, padding: '9px 6px', fontSize: 14, color: '#111827' }}>{i + 1}</td>
-                {COLUMNS.map((c) => (
-                  <td key={c.key} style={{ ...cell, background: c.auto || (c.key === 'odPremium' && r.basicOd != null) ? '#f1f5f9' : undefined }}>
-                    {hidesField(r, c.key) ? null : c.auto || (c.key === 'odPremium' && r.basicOd != null) ? (
-                      <div style={{ padding: '3px 6px', fontSize: 15, fontWeight: 600, color: c.key === 'payable' ? '#166534' : undefined }}>
-                        {inr(calc[c.key as NumKey])}
-                      </div>
-                    ) : c.key === 'policyType' ? (
-                      <Select size="small" style={{ width: '100%' }} allowClear placeholder="Select" popupMatchSelectWidth={false}
-                        value={r.policyType || undefined}
-                        options={QUOTE_COVERS}
-                        optionLabelProp="value"
-                        onChange={(v) => setRow(i, coverPatch(r, v ?? undefined))} />
-                    ) : c.key === 'insurer' ? (
-                      // The same insurer list the rest of the app uses; an older saved name outside it still shows as it is.
-                      <Select size="small" showSearch allowClear style={{ width: '100%' }} placeholder={c.placeholder} popupMatchSelectWidth={false}
-                        value={r.insurer || undefined} options={insurerOptions()}
-                        onChange={(v) => setRow(i, { insurer: v ?? '' })} />
-                    ) : c.key === 'partner' ? (
-                      <AutoComplete size="small" style={{ width: '100%' }} popupMatchSelectWidth={false} options={BOOKED_VIA_OPTIONS.map((value) => ({ value }))}
-                        value={r.partner ?? ''} placeholder="Own Portal"
-                        onChange={(v) => setRow(i, bookedViaPatch(r, v ?? ''))} />
-                    ) : c.num ? (
-                      <InputNumber size="small" min={0} max={c.pct ? 100 : undefined} style={{ width: '100%' }}
-                        status={c.key === 'margin' && badMargin ? 'error' : undefined}
-                        title={c.key === 'margin' && badMargin ? marginProblem(r) ?? undefined : undefined}
-                        value={r[c.key as NumKey] ?? null}
-                        onChange={(v) => setRow(i, { [c.key]: v ?? undefined } as Partial<QuoteRow>)} />
-                    ) : (
-                      <Input size="small" maxLength={40} placeholder={c.placeholder}
-                        value={(r[c.key as TextKey] as string | undefined) ?? ''}
-                        onChange={(e) => setRow(i, { [c.key]: e.target.value } as Partial<QuoteRow>)} />
-                    )}
-                  </td>
-                ))}
-                <td style={cell}><QuoteAddons row={r} onChange={(addons) => setRow(i, { addons })} /></td>
-                <td style={{ ...cell, minWidth: 220 }}>
-                  <Input size="small" maxLength={500} placeholder="https:// or upi://pay link" value={r.paymentLink ?? ''}
-                    status={r.paymentLink && !isPaymentLink(r.paymentLink.trim()) ? 'error' : undefined}
-                    onChange={(e) => setRow(i, { paymentLink: e.target.value })} />
-                </td>
-                <td style={cell}>
-                  <Tooltip title={data.rows.length <= 1 ? 'At least one row' : 'Remove row'}>
-                    <Button size="small" type="text" danger icon={<DeleteOutlined />}
-                      disabled={data.rows.length <= 1} onClick={() => removeRow(i)} />
-                  </Tooltip>
-                </td>
-              </tr>
-            ); })}
-          </tbody>
-        </table>
-      </div>
-      <Button style={{ marginTop: 10 }} icon={<PlusOutlined />} disabled={data.rows.length >= MAX_QUOTES} onClick={addRow}>
-        Add insurance company
-      </Button>
+      {thirdParty && sheet(true)}
+      {thirdParty && (
+        <Checkbox style={{ margin: '16px 0', fontWeight: 600 }} checked={packagePolicy} disabled={!packagePolicy && data.rows.length >= MAX_QUOTES}
+          onChange={(e) => togglePackage(e.target.checked)}>
+          Package policy (OD + TP) quotes also
+        </Checkbox>
+      )}
+      {packagePolicy && sheet(false)}
     </div>
   );
 }

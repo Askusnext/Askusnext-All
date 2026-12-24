@@ -1,5 +1,5 @@
 import { calcQuote } from '../lib/quotes';
-import type { Ticket, DashboardKPIs, PaginatedResponse, User, UserRole, OTPResponse, AuthResponse, TicketStatus, Priority, PolicyType, InsuranceStatus, PaymentStatus, PremiumIntimationData, PremiumIntimationInput, QuotationComparisonData } from '../types';
+import type { PolicySummary, Ticket, DashboardKPIs, PaginatedResponse, User, UserRole, OTPResponse, AuthResponse, TicketStatus, Priority, PolicyType, InsuranceStatus, PaymentStatus, PremiumIntimationData, PremiumIntimationInput, QuotationComparisonData } from '../types';
 import { apiClient } from './api';
 import type { OtherContact } from './session';
 import { computePremiumIntimationTotals } from '../lib/premiumIntimation';
@@ -533,6 +533,16 @@ const mockImpl = {
     return hit ? { ticketId: hit.id, ticketNumber: hit.ticketNumber } : null;
   },
 
+  policyLookup: async (regNo: string): Promise<PolicySummary[]> => {
+    await delay(250);
+    const plain = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    return tickets.filter(t => t.ticketType === 'Insurance' && plain(regNo) !== '' && plain(t.vehicleRegNo || '') === plain(regNo)).map(t => ({
+      ticketId: t.id, ticketNumber: t.ticketNumber, status: t.status, vehicleRegNo: t.vehicleRegNo, vehicleName: t.vehicleName, customerName: t.customerName,
+      insurer: t.newPolicy?.insurer ?? null, policyNumber: t.newPolicy?.policyNumber ?? null, startDate: t.newPolicy?.startDate ?? null, expiryDate: t.newPolicy?.expiryDate ?? null,
+      state: t.newPolicy?.policyNumber ? 'active' : 'pending', canOpen: true,
+    }));
+  },
+
   createTicket: async (data: Partial<Ticket>): Promise<Ticket> => {
     await delay(500);
     const ticket: Ticket = {
@@ -699,6 +709,7 @@ export const api: typeof mockImpl & {
       getTickets:          (params) => apiClient.getTickets(params),
       getTicketById:       (id) => apiClient.getTicketById(id),
       vehicleCheck:        (regNo) => apiClient.vehicleCheck(regNo),
+      policyLookup:        (regNo) => apiClient.policyLookup(regNo),
       createTicket:        (data) => apiClient.createTicket(data),
       updateTicket:        (id, data) => apiClient.updateTicket(id, data),
       discardDraft:        (id) => apiClient.discardDraft(id),

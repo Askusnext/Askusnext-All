@@ -27,6 +27,24 @@ export const OD_FIELDS = ['idv', 'basicOd', 'odDiscount', 'odPremium', 'odCommis
 
 export const isThirdParty = (r: Pick<QuoteRow, 'policyType'>) => r.policyType === 'Third Party';
 
+/** One quote per company for each kind of cover: the same company may quote both Third Party and a package policy. Mirrors the backend. */
+export const quoteKey = (r: Pick<QuoteRow, 'insurer' | 'policyType'>) => `${r.insurer.trim().toLowerCase()}|${isThirdParty(r) ? 'tp' : 'package'}`;
+
+/** A row nobody has typed anything into yet; its cover alone does not count. */
+export const isBlankQuote = (r: QuoteRow) =>
+  Object.entries(r).every(([k, v]) => k === 'policyType' || v == null || v === '' || (Array.isArray(v) && !v.length));
+
+/**
+ * Changes one row's cover. While that is the only thing being decided (no other row is filled, and all are of the same
+ * kind), the blank rows follow it, so choosing Third Party turns the whole sheet into a Third Party one.
+ */
+export function changeCover(rows: QuoteRow[], i: number, cover?: string): QuoteRow[] {
+  const others = rows.filter((_, ri) => ri !== i);
+  const kindChanges = isThirdParty(rows[i]) !== isThirdParty({ policyType: cover });
+  const follow = kindChanges && others.every((r) => isBlankQuote(r) && isThirdParty(r) === isThirdParty(rows[i]));
+  return rows.map((r, ri) => (ri === i || follow ? { ...r, ...coverPatch(r, cover) } : r));
+}
+
 /** Whether this row has no use for the field. An older Third Party quote that does hold an OD figure still shows it. */
 export const hidesField = (r: QuoteRow, key: string) =>
   (isPointsBased(r) ? key === 'odCommissionPct' || key === 'tpCommissionPct' : key === 'activityPoints') ||
@@ -148,3 +166,14 @@ export function upiLink(payee: UpiPayee, amount: number, note: string) {
 
 /** Mirrors the backend: only a web payment page or a UPI link may be handed to a customer. */
 export const isPaymentLink = (url: string) => /^(https:\/\/[^\s/]+\.[^\s]+|upi:\/\/pay\?[^\s]+)$/i.test(url);
+
+/**
+ * The quotes as the customer reads them: Third Party first, then the package policies, each under its own title. With only
+ * one kind there is a single untitled group. `i` stays the row's place in the saved list: links and payments go by it. Mirrors the backend.
+ */
+export function quoteSections<R extends { policyType?: string | null }>(rows: R[]): { title: string | null; rows: { r: R; i: number }[] }[] {
+  const all = rows.map((r, i) => ({ r, i }));
+  const tp = all.filter(({ r }) => r.policyType === 'Third Party');
+  if (!tp.length || tp.length === all.length) return [{ title: null, rows: all }];
+  return [{ title: 'Third Party policy', rows: tp }, { title: 'Package policy (own damage + third party)', rows: all.filter(({ r }) => r.policyType !== 'Third Party') }];
+}

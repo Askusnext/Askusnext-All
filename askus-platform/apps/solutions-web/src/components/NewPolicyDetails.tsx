@@ -68,6 +68,15 @@ function initialValues(t: Ticket): FormValues {
   };
 }
 
+/** The form's values the way they are stored. */
+const toNewPolicy = (v: FormValues): NewPolicy => {
+  const fmt = (d?: Dayjs) => d?.format(DATE);
+  return {
+    ...v, startDate: fmt(v.startDate), expiryDate: fmt(v.expiryDate), cashbackPaidOn: fmt(v.cashbackPaidOn), referralPaidOn: fmt(v.referralPaidOn),
+    hasCashback: !!v.hasCashback, isReferral: !!v.isReferral,
+  };
+};
+
 const refLabel = (mode?: string) => (mode === 'Online payment link' ? 'Payment link' : mode === 'Cheque' ? 'Cheque number' : 'UTR / transaction ID');
 
 /** One payment: amount, mode, and (for an online payment) the link or UTR and a screenshot. Used for the customer cashback and the referral commission. */
@@ -108,6 +117,8 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
   const cashbackMode = Form.useWatch('cashbackMode', form);
   const isReferral = Form.useWatch('isReferral', form);
   const referralMode = Form.useWatch('referralMode', form);
+  // Everything typed so far, so the payment box below reacts at once instead of after Save changes.
+  const typed = Form.useWatch([], form) as FormValues | undefined;
   const req = [{ required: true, message: 'Required' }];
   const insurers = [...new Set([ticket.payment?.insurer, ...GENERAL_INSURERS].filter(Boolean) as string[])];
   const missing = missingNewPolicy(withReferral(ticket.newPolicy, ticket.referredById), ticket.documents);
@@ -125,15 +136,10 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
     if (netPremium != null && gst != null) form.setFieldValue('totalPremium', round2(netPremium + gst));
   };
 
+  const store = () => api.updateTicket(ticket.id, { newPolicy: toNewPolicy(form.getFieldsValue()) } as Partial<Ticket>);
   const save = async () => {
-    const v = form.getFieldsValue();
-    const fmt = (d?: Dayjs) => d?.format(DATE);
-    const newPolicy = {
-      ...v, startDate: fmt(v.startDate), expiryDate: fmt(v.expiryDate), cashbackPaidOn: fmt(v.cashbackPaidOn), referralPaidOn: fmt(v.referralPaidOn),
-      hasCashback: !!v.hasCashback, isReferral: !!v.isReferral,
-    } as NewPolicy;
     try {
-      await api.updateTicket(ticket.id, { newPolicy } as Partial<Ticket>);
+      await store();
       message.success('New policy details saved');
       onSaved();
     } catch (e) {
@@ -142,9 +148,9 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
   };
 
   return (
-    <Form form={form} layout="vertical" className="tf-form" initialValues={initialValues(ticket)} onValuesChange={total} onFinish={() => void save()}>
+    <Form form={form} layout="vertical" className="tf-form td-cards np-form" initialValues={initialValues(ticket)} onValuesChange={total} onFinish={() => void save()}>
       {/* Where this stands: what is still empty, or that it can be closed */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '10px 14px', marginBottom: 14, borderRadius: 12,
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '10px 14px', borderRadius: 12,
         background: missing.length ? '#fffbeb' : '#f0fdf4', border: `1px solid ${missing.length ? '#fde68a' : '#bbf7d0'}` }}>
         <span style={{ fontWeight: 600, color: missing.length ? '#92400e' : '#166534' }}>
           {missing.length ? `${missing.length} policy details left before closing:` : 'All policy details are filled in.'}
@@ -176,11 +182,11 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
 
       <Card tone="amber" icon="🎁" title="Cashback to the customer"
         extra={<Form.Item name="hasCashback" valuePropName="checked" style={{ margin: 0 }}><Checkbox>Cashback given</Checkbox></Form.Item>}>
-        {hasCashback && <PaymentBlock ticket={ticket} p="cashback" mode={cashbackMode} kind="CashbackProof" amountLabel="Cashback amount (INR)" onChanged={onSaved} />}
+        {hasCashback && <PaymentBlock ticket={ticket} p="cashback" mode={cashbackMode} kind="CashbackProof" amountLabel="Cashback (INR)" onChanged={onSaved} />}
       </Card>
 
       <Card tone="purple" icon="📄" title="Customer policy copy and payment">
-        <PaymentCollected ticket={ticket} onSaved={onSaved} />
+        <PaymentCollected ticket={ticket} onSaved={onSaved} details={typed && toNewPolicy(typed)} saveDetails={store} />
         <div style={grid}>
           <Form.Item label="Customer policy copy" required style={item}>
             <DocBox ticket={ticket} kind="PolicyCopy" onChanged={onSaved} short hint="" />
@@ -194,7 +200,7 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
       <Card tone="pink" icon="🤝" title="Referral commission"
         extra={<Form.Item name="isReferral" valuePropName="checked" style={{ margin: 0 }}><Checkbox>Came through an Askus Partner</Checkbox></Form.Item>}>
         {isReferral && (
-          <PaymentBlock ticket={ticket} p="referral" mode={referralMode} kind="CommissionProof" amountLabel="Referral commission (INR)" onChanged={onSaved}
+          <PaymentBlock ticket={ticket} p="referral" mode={referralMode} kind="CommissionProof" amountLabel="Commission (INR)" onChanged={onSaved}
             lead={(
               <Form.Item name="referralPartnerId" label="Askus Partner" rules={[{ required: true, message: 'Select the partner' }]} style={item}
                 tooltip={ticket.referredById ? 'Taken from this work item.' : 'Only partners already registered in the portal are listed.'}>

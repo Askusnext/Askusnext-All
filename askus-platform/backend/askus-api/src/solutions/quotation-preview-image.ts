@@ -78,6 +78,7 @@ export function renderQuotationPreview(d: PreviewData): Buffer {
 
   // One line per company
   const rows = d.rows.slice(0, MAX_ROWS);
+  const mixed = new Set(d.rows.map((r) => r.policyType)).size > 1;
   const more = d.rows.length - rows.length;
   const top = 214;
   const bottom = H - 86;
@@ -89,9 +90,17 @@ export function renderQuotationPreview(d: PreviewData): Buffer {
     g.textBaseline = 'middle';
     g.fillStyle = NAVY;
     g.font = '700 31px AskusBold';
-    let name = titleCase(r.insurer.toLowerCase());
+    // The cover is named only when the quotes differ in it, as a company may be there twice.
+    const cover = mixed ? r.policyType?.trim() : '';
+    const full = titleCase(r.insurer.toLowerCase());
+    if (cover) g.font = '700 27px AskusBold';
+    let name = full;
     while (g.measureText(name).width > 470 && name.length > 4) name = name.slice(0, -2);
-    g.fillText(name === titleCase(r.insurer.toLowerCase()) ? name : `${name}…`, 52, mid);
+    g.fillText(name === full ? name : `${name}…`, 52, cover ? mid - rh * 0.17 : mid);
+    if (cover) {
+      g.fillStyle = MUTED; g.font = '600 19px AskusSemi';
+      g.fillText(cover, 52, mid + rh * 0.24);
+    }
     const total = r.policyAmount;
     g.textAlign = 'right';
     g.fillStyle = '#1e293b';

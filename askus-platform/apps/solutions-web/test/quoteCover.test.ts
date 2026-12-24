@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bookedViaPatch, calcQuote, coverPatch, hidesField } from '../src/lib/quotes';
+import { bookedViaPatch, calcQuote, changeCover, coverPatch, hidesField } from '../src/lib/quotes';
 import type { QuoteRow } from '../src/types';
 
 const row: QuoteRow = {
@@ -50,5 +50,17 @@ describe('PB Partners activity points', () => {
   });
   it('drops the points when another way of booking is chosen', () => {
     expect(bookedViaPatch({ ...row, partner: via, activityPoints: 100 }, 'PB Partners')).toEqual({ partner: 'PB Partners', activityPoints: undefined });
+  });
+});
+
+describe('changing the cover of one row', () => {
+  const blank: QuoteRow = { insurer: '', policyType: 'Zero Depreciation' };
+  it('takes the blank rows with it', () => {
+    expect(changeCover([blank, blank], 0, 'Third Party').map((r) => r.policyType)).toEqual(['Third Party', 'Third Party']);
+  });
+  it('leaves the others alone once one of them is filled or both kinds are in use', () => {
+    expect(changeCover([blank, row, blank], 0, 'Third Party').map((r) => r.policyType)).toEqual(['Third Party', 'Zero Depreciation', 'Zero Depreciation']);
+    const tp = { ...blank, policyType: 'Third Party' };
+    expect(changeCover([tp, blank, blank], 1, 'Third Party').map((r) => r.policyType)).toEqual(['Third Party', 'Third Party', 'Zero Depreciation']);
   });
 });

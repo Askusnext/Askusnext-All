@@ -1,6 +1,7 @@
 import { createCanvas, GlobalFonts, loadImage } from '@napi-rs/canvas';
 import { join } from 'path';
 import { COLORS } from './letterhead-pdf';
+import { quoteSections } from './quote-sections';
 
 /**
  * The customer's quotation as a picture of the same A4 sheet as the PDF and the web page: letterhead, number plate, facts,
@@ -47,7 +48,9 @@ export async function renderQuotationSheet(d: SheetData): Promise<Buffer> {
 
   // A long list grows the sheet instead of running onto a second page.
   const topOfRows = FRAME + frameW * HEADER_RATIO + 10 + 46 + 34 + 4 * 19 + 10 + 16;
-  const rowsEnd = topOfRows + d.rows.length * (headH + gap);
+  const sections = quoteSections(d.rows);
+  const titleH = 20;
+  const rowsEnd = topOfRows + d.rows.length * (headH + gap) + sections.filter((s) => s.title).length * titleH;
   const pageH = Math.max(PAGE_H, Math.ceil(rowsEnd + 20 + smallFooter + FRAME));
   const frameBottom = pageH - FRAME;
 
@@ -124,7 +127,11 @@ export async function renderQuotationSheet(d: SheetData): Promise<Buffer> {
   y += 16;
 
   // One line per company
-  d.rows.forEach((r) => {
+  sections.forEach((section) => section.rows.forEach(({ r }, n) => {
+    if (n === 0 && section.title) {
+      text(section.title, x0, y + 3, { width: w, size: 10.5, color: teal });
+      y += titleH;
+    }
     g.lineWidth = 0.7; g.strokeStyle = line; rrect(x0, y, w, headH, 8); g.stroke();
     const mid = y + headH / 2;
     g.fillStyle = teal; g.beginPath(); g.arc(x0 + 18, mid, 8, 0, Math.PI * 2); g.fill();
@@ -151,7 +158,7 @@ export async function renderQuotationSheet(d: SheetData): Promise<Buffer> {
     if (r.offer) figure('Discount', r.offer, right - 76, negative, 10, '–');
     if (r.policyAmount != null) figure('Total premium (incl. GST)', r.policyAmount, right - 150, navy, 10);
     y += headH + gap;
-  });
+  }));
 
   text('This is a quotation only, not a policy certificate. Final premium and terms are as per the insurer at the time of issue.',
     x0, y + 4, { width: w, size: 7, color: muted, align: 'center' });

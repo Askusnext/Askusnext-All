@@ -24,8 +24,37 @@ describe('new policy details', () => {
     expect((screen.getByRole('checkbox', { name: 'Came through an Askus Partner' }) as HTMLInputElement).checked).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: /Save changes/ }));
     await waitFor(() => expect(screen.getByText('Enter the referral commission')).toBeTruthy());
-    fireEvent.change(screen.getByLabelText('Referral commission (INR)'), { target: { value: '0' } });
+    fireEvent.change(screen.getByLabelText('Commission (INR)'), { target: { value: '0' } });
     await waitFor(() => expect(screen.getByText('Must be more than 0')).toBeTruthy());
     expect(api.updateTicket).not.toHaveBeenCalled();
+  });
+
+  it('opens "Payment collected" as soon as the payouts are typed, and ticking saves the details before the confirmation', async () => {
+    const order: string[] = [];
+    vi.mocked(api.updateTicket).mockImplementation(async () => { order.push('details'); return {} as never; });
+    vi.mocked(api.updatePayment).mockImplementation(async () => { order.push('payment'); });
+    render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ referredById: 'p1', payment: { amount: 0, paymentStatus: 'Pending', collectedAmount: 799 },
+      // The mode and date are saved; the amounts are only typed below.
+      newPolicy: { netPremium: 714, gst: 128.52, totalPremium: 842.52, hasCashback: true, cashbackMode: 'Cash', cashbackPaidOn: '2026-12-24', referralMode: 'Cash', referralPaidOn: '2026-12-24' } })} />);
+    const box = () => screen.getByRole('checkbox', { name: 'Payment collected' }) as HTMLInputElement;
+    expect(box().disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Cashback (INR)'), { target: { value: '50' } });
+    await waitFor(() => expect(screen.getByText('₹792.52')).toBeTruthy());
+    expect(box().disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Commission (INR)'), { target: { value: '50' } });
+    await waitFor(() => expect(box().disabled).toBe(false));
+    expect(api.updateTicket).not.toHaveBeenCalled();
+    fireEvent.click(box());
+    await waitFor(() => expect(order).toEqual(['details', 'payment']));
+    expect(vi.mocked(api.updateTicket).mock.calls[0][1]).toMatchObject({ newPolicy: { cashbackAmount: 50, referralCommission: 50, cashbackPaidOn: '2026-12-24' } });
+    expect(api.updatePayment).toHaveBeenCalledWith('t1', { collected: true });
+  });
+
+  it('does not confirm the payment when the details could not be saved', async () => {
+    vi.mocked(api.updateTicket).mockRejectedValue(new Error('No connection'));
+    render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ newPolicy: { totalPremium: 0 } })} />);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Payment collected' }));
+    await waitFor(() => expect(screen.getByText('No connection')).toBeTruthy());
+    expect(api.updatePayment).not.toHaveBeenCalled();
   });
 });

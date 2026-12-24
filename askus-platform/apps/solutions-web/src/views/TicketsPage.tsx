@@ -148,9 +148,10 @@ export default function TicketsPage() {
                   </td>
                   <td className="wi-type" style={{ padding:'10px 8px', fontWeight:600, fontSize:14, color:'#1e293b' }}>
                     {typeLabel(t.ticketType)}{t.vehicleType ? <div style={{ fontSize:13, fontWeight:600, color:'#111827' }}>{t.vehicleType}</div> : null}
+                    {['Endorsement', 'Claim'].includes(t.supportTicketData?.issueCategory ?? '') && <div style={{ fontSize:13, fontWeight:600, color:'#111827' }}>{t.supportTicketData?.issueCategory}</div>}
                   </td>
                   <td className="wi-details" style={{ padding:'10px 8px' }}>
-                    <div style={{ fontWeight:700, fontSize:14, color:'#0f172a' }}>{t.vehicleRegNo ? `${t.vehicleRegNo} · ${t.vehicleName}` : t.title}</div>
+                    <div style={{ fontWeight:700, fontSize:14, color:'#0f172a' }}>{t.vehicleRegNo ? [t.vehicleRegNo, t.vehicleName].filter(Boolean).join(' · ') : t.title}</div>
                     <div style={{ fontSize:13, color:'#111827', fontWeight:500 }}>{t.ticketType === 'DailyActivity' && t.dailyActivityTicketData?.activityDate
                       ? new Date(t.dailyActivityTicketData.activityDate).toLocaleDateString('en-GB') : t.customerName}</div>
                   </td>

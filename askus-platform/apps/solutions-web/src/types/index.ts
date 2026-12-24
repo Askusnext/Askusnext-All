@@ -236,7 +236,7 @@ export interface DailyActivityTicketData {
 
 export interface SupportTicketData {
   channel?: 'Call' | 'WhatsApp' | 'Email' | 'InPerson' | 'Portal';
-  issueCategory?: 'Technical' | 'CustomerQuery' | 'PaymentSupport' | 'PolicySupport' | 'Other';
+  issueCategory?: 'Endorsement' | 'Claim' | 'Technical' | 'CustomerQuery' | 'PaymentSupport' | 'PolicySupport' | 'Other';
   issueSummary?: string;
   reporterName?: string;
   reporterContact?: string;
@@ -244,6 +244,24 @@ export interface SupportTicketData {
   rootCause?: string;
   resolutionNotes?: string;
   resolvedAt?: string;
+}
+
+/** The policy behind an insurance work item, as shown where another work item links to it. */
+export interface PolicySummary {
+  ticketId: string; ticketNumber: string; status: string;
+  vehicleRegNo: string; vehicleName: string; customerName: string;
+  insurer: string | null; policyNumber: string | null; startDate: string | null; expiryDate: string | null;
+  /** pending: no policy has been issued on that work item yet. */
+  state: 'active' | 'upcoming' | 'expired' | 'pending';
+  canOpen: boolean;
+}
+
+/** An endorsement, claim or support item raised on an insurance work item's vehicle. */
+export interface LinkedRequest {
+  id: string; ticketNumber: string; status: string; createdAt: string; assignedToName: string | null;
+  category: string | null; summary: string | null; canOpen: boolean;
+  /** The work item it was raised on, when that is another year's policy of the same vehicle. */
+  otherPolicy: string | null;
 }
 
 export interface GeneralTicketData {
@@ -369,6 +387,11 @@ export interface Ticket {
   referredById?: string | null;
   referredByName?: string | null;
   createdById?: string | null;
+  /** Support items: the insurance work item this is about. */
+  linkedTicketId?: string | null;
+  linkedPolicy?: PolicySummary | null;
+  /** Insurance items: the endorsements, claims and support work on this vehicle. */
+  linkedRequests?: LinkedRequest[];
   /** Who created it; null for customer-raised and pre-existing tickets. */
   createdByName?: string | null;
   /** False when an Admin is looking at another team's item: view only. */

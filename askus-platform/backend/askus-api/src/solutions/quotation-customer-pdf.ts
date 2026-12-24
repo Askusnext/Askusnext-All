@@ -1,6 +1,7 @@
 import PDFDocument from 'pdfkit';
 import { join } from 'path';
 import { COLORS } from './letterhead-pdf';
+import { quoteSections } from './quote-sections';
 import type { QuotationComparisonData, QuotationContext, QuoteRow } from './quotation-comparison';
 
 /**
@@ -139,7 +140,9 @@ export function renderCustomerQuotePdf(ctx: QuotationContext, data: QuotationCom
   const disclaimerH = 20;
   const fullFooter = (frameW - 2) * FOOTER_RATIO;
   const smallFooter = 80;
-  data.rows.forEach((r, i) => {
+  const titleH = 20;
+  quoteSections(data.rows).forEach((section) => section.rows.forEach(({ r, i }, n) => {
+    const title = n === 0 ? section.title : null;
     // A Pay button, as on the web page: this insurer's own link, or else the company's UPI address when set up.
     // With online payment set up, the customer pays Askus the discounted amount; the company's own link is only a fallback.
     const own = gateway ? null : r.paymentLink || null;
@@ -147,10 +150,14 @@ export function renderCustomerQuotePdf(ctx: QuotationContext, data: QuotationCom
     const canPay = !!own || ((upi || gateway) && !!webUrl && amount > 0);
     const cardH = canPay ? headH + payH + 7 : headH;
     // The footer gives up height before a line is pushed to a second page.
-    if (y + cardH > frameBottom - smallFooter - disclaimerH) {
+    if (y + (title ? titleH : 0) + cardH > frameBottom - smallFooter - disclaimerH) {
       closePage(smallFooter);
       doc.addPage({ size: 'A4', margin: 0 });
       y = openPage();
+    }
+    if (title) {
+      text(title, x0, y + 4, { width: w, size: 10.5, color: teal });
+      y += titleH;
     }
     doc.lineWidth(0.7).roundedRect(x0, y, w, cardH, 8).strokeColor(line).stroke();
     const mid = y + headH / 2;
@@ -203,7 +210,7 @@ export function renderCustomerQuotePdf(ctx: QuotationContext, data: QuotationCom
     // The line above the button opens this insurer on the web page.
     if (webUrl) doc.link(x0, y, w, headH, `${webUrl}?open=${i}`);
     y += cardH + gap;
-  });
+  }));
 
   text('This is a quotation only, not a policy certificate. Final premium and terms are as per the insurer at the time of issue.',
     x0, y + 4, { width: w, size: 7, color: muted, align: 'center' });

@@ -3,6 +3,7 @@ import { DatePicker, Form, Input, InputNumber, Radio, Select } from 'antd';
 import dayjs from 'dayjs';
 import type { TicketType } from '../types';
 import { insurerOptions } from '../lib/insurers';
+import PolicyLinkField from './PolicyLinkField';
 import DocumentsUpload from './DocumentsUpload';
 import FileField from './FileField';
 
@@ -50,7 +51,7 @@ const cardTitle: React.CSSProperties = {
 
 const grid2: React.CSSProperties = {
   display: 'grid',
-  gridTemplateColumns: '1fr 1fr',
+  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
   gap: '0 18px',
 };
 
@@ -268,11 +269,18 @@ function DailyActivityFields({ isEdit }: { isEdit: boolean }) {
   );
 }
 
-function SupportFields({ isEdit }: { isEdit: boolean }) {
+const SUMMARY_HINT: Record<string, string> = {
+  Endorsement: 'What has to change in the policy: name, address, vehicle number, loan / hypothecation, NCB…',
+  Claim: 'What happened, when and where, and the garage if known',
+};
+
+function SupportFields({ isEdit, linksPolicy }: { isEdit: boolean; linksPolicy: boolean }) {
+  const category = Form.useWatch('supportIssueCategory', Form.useFormInstance()) as string | undefined;
   return (
     <div style={card}>
       <div style={cardTitle}>Support Details</div>
       <div style={grid2}>
+        {linksPolicy && <PolicyLinkField required={category === 'Endorsement' || category === 'Claim'} inputStyle={inputStyle} />}
         <Form.Item name="supportChannel" label="Channel" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 11 }}>
           <Select placeholder="Select channel" style={fullWidth}>
             {['Call', 'WhatsApp', 'Email', 'InPerson', 'Portal'].map((c) => (
@@ -284,6 +292,7 @@ function SupportFields({ isEdit }: { isEdit: boolean }) {
         <Form.Item name="supportIssueCategory" label="Issue Category" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 11 }}>
           <Select placeholder="Select category" style={fullWidth}>
             {[
+              ...(linksPolicy ? [['Endorsement', 'Endorsement'], ['Claim', 'Claim']] : []),
               ['Technical', 'Technical'],
               ['CustomerQuery', 'Customer Query'],
               ['PaymentSupport', 'Payment Support'],
@@ -296,7 +305,7 @@ function SupportFields({ isEdit }: { isEdit: boolean }) {
         </Form.Item>
 
         <Form.Item name="supportIssueSummary" label="Issue Summary" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 11, gridColumn: '1 / -1' }}>
-          <Input.TextArea rows={3} style={{ ...inputStyle, resize: 'none' }} placeholder="Describe the issue" />
+          <Input.TextArea rows={3} style={{ ...inputStyle, resize: 'none' }} placeholder={SUMMARY_HINT[category ?? ''] ?? 'Describe the issue'} />
         </Form.Item>
 
         <Form.Item name="supportReporterName" label="Reported By" style={{ marginBottom: 11 }}>
@@ -406,7 +415,7 @@ export function renderTicketTypeFields(ticketType: TicketType, isEdit = false) {
       return <CreditCardFields key={ticketType} isSwipe={ticketType === 'CCSwipe'} isEdit={isEdit} />;
     case 'Support':
     case 'Other':
-      return <SupportFields isEdit={isEdit} />;
+      return <SupportFields isEdit={isEdit} linksPolicy={ticketType === 'Support'} />;
     default:
       return <InsuranceFields withPremium />;
   }

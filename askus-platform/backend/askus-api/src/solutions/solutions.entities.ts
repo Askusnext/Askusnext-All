@@ -266,6 +266,11 @@ export class Ticket {
   @Column({ type: 'varchar', nullable: true })
   renewalFor: string | null;
 
+  /** On an endorsement, claim or other support item: the insurance work item it is about. */
+  @Index('IDX_tickets_linked_ticket')
+  @Column({ type: 'uuid', nullable: true })
+  linkedTicketId: string | null;
+
   @Column({ type: 'jsonb', nullable: true })
   paymentTicketData: Record<string, unknown> | null;
 

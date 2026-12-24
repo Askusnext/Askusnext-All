@@ -17,6 +17,14 @@ describe('who may see and change a work item', () => {
     expect(service.canAccess({ ...loan, assignedToId: 'me' }, scope)).toBe(true);
   });
 
+  it('lets the insurance team work on an endorsement or claim linked to an insurance item, but not on other support work', async () => {
+    const scope = await service.scopeFor(user(Role.Admin));
+    expect(service.canAccess({ ...other, ticketType: 'Support', linkedTicketId: 'p' }, scope)).toBe(true);
+    expect(service.canAccess({ ...other, ticketType: 'Support', linkedTicketId: null }, scope)).toBe(false);
+    const employee = await service.scopeFor(user(Role.Employee));
+    expect(service.canAccess({ ...other, ticketType: 'Support', linkedTicketId: 'p' }, employee)).toBe(false);
+  });
+
   it('counts and lists the same items for an Admin: every team, not only their own', async () => {
     const qb = { andWhere: jest.fn().mockReturnThis() };
     service.restrictToView(qb as never, 't', await service.scopeFor(user(Role.Admin)));

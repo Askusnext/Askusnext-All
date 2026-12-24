@@ -11,6 +11,9 @@ const MENU_ITEMS = [
   { key: 'Loans', label: 'Loans' },
   { key: 'DailyActivity', label: 'Daily Activity' },
   { key: 'General', label: 'General' },
+  // Both are support work on a policy we arranged; the form links them to the vehicle's insurance work item.
+  { key: 'Support&about=Endorsement', label: 'Endorsement' },
+  { key: 'Support&about=Claim', label: 'Claim' },
   { key: 'Support', label: 'Support' },
 ];
 

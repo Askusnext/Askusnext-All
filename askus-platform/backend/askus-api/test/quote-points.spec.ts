@@ -1,5 +1,5 @@
 /** PB Partners activity points: the server must reach the same figures as the web app. */
-import { calcQuote, QuoteRow } from '../src/solutions/quotation-comparison';
+import { calcQuote, hasDuplicateQuote, QuoteRow } from '../src/solutions/quotation-comparison';
 
 const row: QuoteRow = { insurer: 'New India', partner: 'PB Partners - Activity Points', odPremium: 1000, tpPremium: 1000, activityPoints: 100 };
 
@@ -11,4 +11,15 @@ it('ignores a percentage left on a points quote', () => {
 });
 it('keeps ordinary PB Partners quotes on the percentage', () => {
   expect(calcQuote({ ...row, partner: 'PB Partners', activityPoints: undefined, odCommissionPct: 10 })).toMatchObject({ tds: 2, commission: 98 });
+});
+
+describe('one quote per company for each kind of cover', () => {
+  const q = (insurer: string, policyType?: string) => ({ insurer, policyType });
+  it('allows a company once as Third Party and once as a package policy', () => {
+    expect(hasDuplicateQuote([q('Acko', 'Third Party'), q('Acko', 'Zero Depreciation')])).toBe(false);
+  });
+  it('refuses it twice in the same kind, whatever the spacing or case', () => {
+    expect(hasDuplicateQuote([q('Acko', 'Third Party'), q(' ACKO ', 'Third Party')])).toBe(true);
+    expect(hasDuplicateQuote([q('Acko', 'Comprehensive'), q('Acko', 'Zero Depreciation')])).toBe(true);
+  });
 });

@@ -1,33 +1,38 @@
 import { useEffect, useState } from 'react';
-import { Button, Checkbox, InputNumber, message, Tooltip } from 'antd';
+import { Button, Checkbox, InputNumber, message } from 'antd';
 import { api } from '../api/mockApi';
 import type { Ticket } from '../types';
 import { paymentBalance } from '../lib/paymentBalance';
-import { missingPayouts, withReferral } from '../lib/newPolicy';
+import { missingPayouts, withReferral, type NewPolicy } from '../lib/newPolicy';
 
 const rupees = (n: number) => `₹${n.toLocaleString('en-IN')}`;
 
-export default function PaymentCollected({ ticket, onSaved }: {
+/**
+ * `details` are the New Policy Details as they stand in the form this sits in, saved or not: the figures and the tick box
+ * follow them at once. Ticking saves them first (`saveDetails`), so what was confirmed is always what is recorded.
+ */
+export default function PaymentCollected({ ticket, onSaved, details, saveDetails }: {
   ticket: Pick<Ticket, 'id' | 'status' | 'payment' | 'ticketType' | 'newPolicy' | 'documents' | 'referredById'>; onSaved: () => void;
+  details?: NewPolicy; saveDetails?: () => Promise<unknown>;
 }) {
   const [saving, setSaving] = useState(false);
   const insurance = ticket.ticketType === 'Insurance' || ticket.ticketType === 'NewInsurance';
   const saved = { amount: ticket.payment?.amount, cashbackAmount: ticket.payment?.cashbackAmount, collectedAmount: ticket.payment?.collectedAmount };
   const [draft, setDraft] = useState(saved);
   useEffect(() => { setDraft(saved); }, [ticket.id, saved.amount, saved.cashbackAmount, saved.collectedAmount]); // eslint-disable-line react-hooks/exhaustive-deps
+  const policy = details ?? ticket.newPolicy;
   // The summary follows what is typed; closing only counts what has been saved.
-  const balance = paymentBalance(ticket.ticketType, { ...ticket.payment, ...draft }, ticket.newPolicy);
+  const balance = paymentBalance(ticket.ticketType, { ...ticket.payment, ...draft }, policy);
   const dirty = draft.amount !== saved.amount || draft.cashbackAmount !== saved.cashbackAmount || draft.collectedAmount !== saved.collectedAmount;
   const locked = saving || ticket.status === 'Closed';
 
-  // "Payment collected" can only be ticked once the full amount is actually saved as received, and, for
-  // insurance, once any cashback or referral commission it owes has itself been recorded as paid out.
-  const savedBalance = paymentBalance(ticket.ticketType, ticket.payment, ticket.newPolicy);
-  const payoutsOwed = insurance ? missingPayouts(withReferral(ticket.newPolicy, ticket.referredById), ticket.documents) : [];
+  // "Payment collected" can only be ticked once the full amount is entered as received, and, for
+  // insurance, once any cashback or referral commission it owes is itself entered as paid out.
+  const payoutsOwed = insurance ? missingPayouts(withReferral(policy, ticket.referredById), ticket.documents) : [];
   const confirmed = ticket.payment?.collected === true;
-  const canConfirm = savedBalance.remaining <= 0 && payoutsOwed.length === 0;
-  const confirmReason = savedBalance.remaining > 0
-    ? `Collect the full ${rupees(savedBalance.remaining)} balance first.`
+  const canConfirm = balance.remaining <= 0 && payoutsOwed.length === 0;
+  const confirmReason = balance.remaining > 0
+    ? `Collect the full ${rupees(balance.remaining)} balance first.`
     : payoutsOwed.length
       ? `Pay out the cashback and referral commission first: ${payoutsOwed.join(', ')}.`
       : '';
@@ -45,11 +50,25 @@ export default function PaymentCollected({ ticket, onSaved }: {
     }
   };
 
-  const saveAmounts = () => void update(
-    insurance
-      ? { collectedAmount: draft.collectedAmount ?? 0 }
-      : { amount: draft.amount ?? 0, cashbackAmount: draft.cashbackAmount ?? 0, collectedAmount: draft.collectedAmount ?? 0 },
-    'Payment amounts saved', 'Could not save the payment amounts');
+  const amounts = insurance
+    ? { collectedAmount: draft.collectedAmount ?? 0 }
+    : { amount: draft.amount ?? 0, cashbackAmount: draft.cashbackAmount ?? 0, collectedAmount: draft.collectedAmount ?? 0 };
+
+  const confirm = async (collected: boolean) => {
+    if (collected && saveDetails) {
+      setSaving(true);
+      try { await saveDetails(); } catch (e) {
+        setSaving(false);
+        message.error(e instanceof Error ? e.message : 'Could not save the policy details');
+        return;
+      }
+    }
+    await update({ ...(collected && dirty ? amounts : {}), collected },
+      collected ? 'Payment collection confirmed' : 'Payment collection confirmation removed',
+      'Could not save payment collection confirmation');
+  };
+
+  const saveAmounts = () => void update(amounts, 'Payment amounts saved', 'Could not save the payment amounts');
 
   const field = (key: keyof typeof draft, label: string) => (
     <label style={{ display: 'block', flex: '1 1 180px', maxWidth: 240 }}>
@@ -77,21 +96,19 @@ export default function PaymentCollected({ ticket, onSaved }: {
         {pending ? `Payment pending: ${rupees(balance.remaining)} remaining` : 'No balance pending'}
       </div>
       <div style={{ padding: '14px 16px' }}>
-        <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 14 }}>
+        <div className="pay-amounts">
           {!insurance && field('amount', 'Total amount (INR)')}
           {!insurance && field('cashbackAmount', 'Cashback amount (INR)')}
           {field('collectedAmount', 'Collected so far (INR)')}
           <Button size="large" type={dirty ? 'primary' : 'default'} disabled={locked || !dirty} onClick={saveAmounts}>Save amounts</Button>
         </div>
-        <Tooltip title={!confirmed && confirmReason ? confirmReason : undefined}>
-          <Checkbox checked={confirmed} disabled={locked || (!confirmed && !canConfirm)}
-            onChange={(e) => void update({ collected: e.target.checked },
-              e.target.checked ? 'Payment collection confirmed' : 'Payment collection confirmation removed',
-              'Could not save payment collection confirmation')}>
-            <b>Payment collected</b>
+        <div className={`pay-confirm${confirmed ? ' is-done' : canConfirm && !locked ? ' is-ready' : ''}`}>
+          <Checkbox checked={confirmed} disabled={locked || (!confirmed && !canConfirm)} onChange={(e) => void confirm(e.target.checked)}>
+            Payment collected
           </Checkbox>
-        </Tooltip>
-        {!confirmed && confirmReason && <div style={{ color: '#92400e', fontSize: 13, marginTop: 6 }}>{confirmReason}</div>}
+          {!confirmed && confirmReason && <div className="pay-confirm-why">{confirmReason}</div>}
+          {!confirmed && canConfirm && !locked && <div className="pay-confirm-why">Everything is in. Tick to confirm{saveDetails ? '; it saves these details too' : ''}.</div>}
+        </div>
       </div>
     </div>
   );

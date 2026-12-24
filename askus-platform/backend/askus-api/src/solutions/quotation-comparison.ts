@@ -175,6 +175,12 @@ export function marginProblem(r: QuoteRow): string | null {
   return null;
 }
 
+/** One quote per company for each kind of cover: the same company may quote both Third Party and a package policy. */
+export function hasDuplicateQuote(rows: Pick<QuoteRow, 'insurer' | 'policyType'>[]): boolean {
+  const keys = rows.map((r) => `${r.insurer.trim().toLowerCase()}|${r.policyType === 'Third Party' ? 'tp' : 'package'}`);
+  return new Set(keys).size !== keys.length;
+}
+
 export function withQuoteCalculations(data: QuotationComparisonData): QuotationComparisonData {
   return { ...data, rows: data.rows.map(calcQuote) };
 }

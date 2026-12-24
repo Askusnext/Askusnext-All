@@ -206,6 +206,13 @@ export class TicketsController {
     return this.tickets.findVehicleTicket(regNo);
   }
 
+  /** For a new endorsement, claim or support item: the policies we hold for this vehicle, the one in force first. */
+  @Roles(Role.Employee)
+  @Get('policy-lookup')
+  policyLookup(@CurrentUser() user: AuthUser, @Query('regNo') regNo = '') {
+    return this.tickets.policyLookup(regNo, user);
+  }
+
   @Get(':id')
   findOne(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
     return this.tickets.findOne(id, user);

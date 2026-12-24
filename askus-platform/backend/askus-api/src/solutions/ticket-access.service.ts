@@ -73,12 +73,14 @@ export class TicketAccessService {
   }
 
   /** May open it to read. Someone else's draft is not a work item yet, so viewAll does not reach it. */
-  canView(t: Pick<Ticket, 'createdById' | 'assignedToId' | 'ticketType' | 'isDraft'>, scope: TicketScope): boolean {
+  canView(t: Pick<Ticket, 'createdById' | 'assignedToId' | 'ticketType' | 'isDraft'> & { linkedTicketId?: string | null }, scope: TicketScope): boolean {
     return this.canAccess(t, scope) || (scope.viewAll && !t.isDraft);
   }
 
   /** May work on it: change, comment, upload or delete. */
-  canAccess(t: Pick<Ticket, 'createdById' | 'assignedToId' | 'ticketType'>, scope: TicketScope): boolean {
-    return scope.all || t.createdById === scope.userId || t.assignedToId === scope.userId || scope.categories.includes(t.ticketType);
+  canAccess(t: Pick<Ticket, 'createdById' | 'assignedToId' | 'ticketType'> & { linkedTicketId?: string | null }, scope: TicketScope): boolean {
+    return scope.all || t.createdById === scope.userId || t.assignedToId === scope.userId || scope.categories.includes(t.ticketType)
+      // An endorsement or claim belongs to the team that looks after the insurance too.
+      || (!!t.linkedTicketId && scope.categories.includes('Insurance'));
   }
 }

@@ -15,16 +15,17 @@ import { parseLoanDetails, type LoanDetailsDto } from './loan-details.dto';
 import { CREDIT_CARD_TYPES, parseCreditCardDetails } from './credit-card.dto';
 import { ActivityService } from '../activity/activity.service';
 import { StorageService } from '../storage/storage.service';
-import { TicketAccessService, isAdminOrSuper } from './ticket-access.service';
+import { TicketAccessService, isAdminOrSuper, type TicketScope } from './ticket-access.service';
 import { TicketComment, TicketHistory } from './ticketing.entities';
 import { computePremiumIntimationTotals, renderPremiumIntimationPdf, type PremiumIntimationData } from './premium-intimation';
 import { balanceProblem, PAYMENT_COLLECTION_TYPES, paymentBalance } from './payment-balance';
-import { addonProblem, isPaymentLink, renderQuotationComparisonPdf, marginProblem, withQuoteCalculations, type QuotationComparisonData } from './quotation-comparison';
+import { addonProblem, hasDuplicateQuote, isPaymentLink, renderQuotationComparisonPdf, marginProblem, withQuoteCalculations, type QuotationComparisonData } from './quotation-comparison';
 import { customerQuotation, gatewayConfigured, makeQuoteToken, readQuoteToken, upiPayee, webOrigin } from './quotation-link';
 import { Cashback, CashbackDto, cashbackText, requireCashback } from './cashback';
 import { addRenewalStartToCalendar, addRenewalToCalendar, requireRenewalDate, todayIst } from './renewal-calendar';
 import { cashbackFromNewPolicy, missingNewPolicy, parseNewPolicy, withReferral } from './new-policy';
 import { lockInsuranceVehicles, plainVehicleNo, type VehicleIdentity } from './insurance-duplicates';
+import { policiesOfVehicle, policySummary, requestsOfPolicy, resolvePolicyLink } from './policy-links';
 import { completedCutoff, hidesOldCompleted } from './daily-activity';
 import { renderQuotationSheet } from './quotation-sheet-image';
 import { Role } from '../common/roles';
@@ -258,12 +259,42 @@ export class TicketsService {
     ].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     // The full activity log (who changed what, and when) is for admins; everyone else sees only the comments.
     const admin = isAdminOrSuper(user);
+    const links = await this.linksOf(ticket, scope);
     return {
-      ...this.format(ticket), canEdit: this.access.canAccess(ticket, scope), insuranceDetails, loanDetails,
+      ...this.format(ticket), canEdit: this.access.canAccess(ticket, scope), insuranceDetails, loanDetails, ...links,
       activityLog: admin ? timeline : timeline.filter((e) => e.action === 'added a comment'),
       history: admin ? rows : [],
       comments: notes,
     };
+  }
+
+  /** Both ends of the link: the policy a support item is about, or everything raised on an insurance item's vehicle. */
+  private async linksOf(ticket: Ticket, scope: TicketScope) {
+    if (ticket.ticketType === 'Insurance') {
+      const requests = await requestsOfPolicy(this.tickets.manager, ticket);
+      const others = [...new Set(requests.map((r) => r.linkedTicketId!).filter((id) => id !== ticket.id))];
+      const numbers = new Map(others.length
+        ? (await this.tickets.find({ where: { id: In(others) }, select: { id: true, ticketNumber: true } })).map((t) => [t.id, t.ticketNumber]) : []);
+      return {
+        linkedRequests: requests.map((r) => {
+          const canOpen = this.access.canView(r, scope);
+          return {
+            id: r.id, ticketNumber: r.ticketNumber, status: r.status, createdAt: r.createdAt, assignedToName: r.assignedToName,
+            category: r.supportTicketData?.issueCategory ?? null, summary: canOpen ? r.supportTicketData?.issueSummary ?? null : null, canOpen,
+            // Raised on another year's policy of the same vehicle.
+            otherPolicy: numbers.get(r.linkedTicketId!) ?? null,
+          };
+        }),
+      };
+    }
+    if (!ticket.linkedTicketId) return {};
+    const policy = await this.tickets.findOne({ where: { id: ticket.linkedTicketId } });
+    return { linkedPolicy: policy ? { ...policySummary(policy), canOpen: this.access.canView(policy, scope) } : null };
+  }
+
+  async policyLookup(regNo: string, user: AuthUser) {
+    const scope = await this.access.scopeFor(user);
+    return (await policiesOfVehicle(this.tickets.manager, regNo)).map((t) => ({ ...policySummary(t), canOpen: this.access.canView(t, scope) }));
   }
 
   private async insuranceDetailsOf(ticketId: string) {
@@ -438,10 +469,13 @@ export class TicketsService {
     const identity: VehicleIdentity | null = body.ticketType === 'Insurance'
       ? { regNo: body.vehicleRegNo, chassis: insurance?.chassisNumber, engine: insurance?.engineNumber } : null;
     if (identity) await this.assertVehicleNotTaken(identity);
+    const link = body.ticketType === 'Support'
+      ? await resolvePolicyLink(this.tickets.manager, { regNo: body.vehicleRegNo, linkedTicketId: body.linkedTicketId, category: body.supportTicketData?.issueCategory }) : null;
     const ticketNumber = await this.counter.nextTicketNumber();
     const { customer, vehicle } = await this.resolveCustomerAndVehicle(body);
 
     const fields = pickWritable(body) as Record<string, any>;
+    if (link) Object.assign(fields, link);
     delete fields.creditCardTicketData;
     if (card) fields.creditCardTicketData = card;
     if (fields.status && !TICKET_STATUSES.includes(fields.status)) throw new BadRequestException('Unknown status');
@@ -513,6 +547,13 @@ export class TicketsService {
       };
       await this.assertVehicleNotTaken(identity);
     }
+    const type = changes.ticketType ?? ticket.ticketType;
+    if (type === 'Support' && (finalizingDraft || changes.supportTicketData !== undefined || changes.vehicleRegNo !== undefined || rest.linkedTicketId !== undefined)) {
+      Object.assign(changes, await resolvePolicyLink(this.tickets.manager, {
+        regNo: changes.vehicleRegNo ?? ticket.vehicleRegNo, linkedTicketId: rest.linkedTicketId,
+        category: (changes.supportTicketData ?? ticket.supportTicketData)?.issueCategory,
+      }, ticket));
+    } else if (type !== 'Support' && ticket.linkedTicketId) changes.linkedTicketId = null;
     await this.resolveReferral(changes);
     if (changes.newPolicy !== undefined) {
       if ((changes.ticketType ?? ticket.ticketType) === 'Insurance') {
@@ -679,6 +720,10 @@ export class TicketsService {
         if (p?.collectedAmount !== previous?.collectedAmount) log('collected amount', previous?.collectedAmount ?? 0, p?.collectedAmount ?? 0);
         if (p?.cashbackAmount !== previous?.cashbackAmount) log('payment cashback', previous?.cashbackAmount ?? 0, p?.cashbackAmount ?? 0);
         if (p?.collected !== previous?.collected) log('payment collected', previous?.collected ?? false, p?.collected ?? false);
+      } else if (key === 'linkedTicketId') {
+        const ids = [prev, next].filter((x): x is string => !!x);
+        const numbers = new Map((await m.getRepository(Ticket).find({ where: { id: In(ids) }, select: { id: true, ticketNumber: true }, withDeleted: true })).map((t) => [t.id, t.ticketNumber]));
+        log('insurance work item', numbers.get(prev as string) ?? null, numbers.get(next as string) ?? null);
       } else if (key === 'newPolicy') {
         log('new policy details', null, 'saved');
       } else if (key === 'cashback') {
@@ -747,9 +792,8 @@ export class TicketsService {
     const data = withQuoteCalculations(input);
     const { ticket } = await this.load(id, user);
     if (ticket.ticketType !== 'Insurance') throw new BadRequestException('Quotations are only available on Insurance work items.');
-    const companies = data.rows.map((r) => r.insurer.trim().toLowerCase());
-    if (new Set(companies).size !== companies.length) throw new BadRequestException('Each quotation must be from a different insurance company.');
-    if (!companies.length) throw new BadRequestException('Add at least one insurance company.');
+    if (hasDuplicateQuote(data.rows)) throw new BadRequestException('Each quotation must be from a different insurance company.');
+    if (!data.rows.length) throw new BadRequestException('Add at least one insurance company.');
     for (const r of input.rows) {
       const problem = marginProblem(r);
       if (problem) throw new BadRequestException(`${r.insurer}: ${problem}.`);

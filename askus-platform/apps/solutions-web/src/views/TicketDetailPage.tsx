@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Alert, Card, ConfigProvider, Tabs, Button, Select, Descriptions, Tag, Upload,
   Input, InputNumber, DatePicker, Form, message, Spin, Space,
@@ -26,6 +26,7 @@ import NewPolicyDetails from '../components/NewPolicyDetails';
 import { SectionTitle, VRow, sectionize } from '../components/DetailSections';
 import DocBox from '../components/DocBox';
 import { requiresPaymentCollection, ticketClosureProblem } from '../lib/ticketClosure';
+import PolicyLinks from '../components/PolicyLinks';
 import PaymentCollected from '../components/PaymentCollected';
 import { askClose, askExpiry, cashbackText, suggestExpiry } from '../components/askClose';
 
@@ -36,8 +37,11 @@ export default function TicketDetailPage() {
   const { ticket, loading, refetch } = useTicket(id!);
   const navigate = useNavigate();
   const canAssign = isAdminRole(useAppSelector((s) => s.auth.user?.role));
+  // Askus Partners cannot create support work (the API refuses it).
+  const isPartner = useAppSelector((s) => s.auth.user?.role) === 'Agent';
 
   /* status-only quick update */
+  const uploads = useRef<Promise<unknown>>(Promise.resolve());
   const [newStatus, setNewStatus] = useState('');
 
   /* record payment */
@@ -58,9 +62,9 @@ export default function TicketDetailPage() {
   const typeData = (ticket.newInsuranceTicketData ?? ticket.loanTicketData ?? ticket.creditCardTicketData ?? ticket.dailyActivityTicketData ?? ticket.generalTicketData ?? ticket.supportTicketData ?? ticket.o2TaxiTicketData) as Record<string, unknown> | null | undefined;
   const fieldName = (k: string) => k.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase());
   const hasIns = ticket.documents.some(d => d.type === 'Insurance');
-  const fileKinds: WorkItemFileKind[] = ticket.ticketType === 'Insurance' ? ['Insurance', 'RC', 'Aadhaar', 'PAN', 'VehiclePhoto']
+  const fileKinds: WorkItemFileKind[] = ticket.ticketType === 'Insurance' ? ['Insurance', 'RC', 'Aadhaar', 'PAN', 'VehiclePhoto', 'Other']
     : ticket.ticketType === 'Loans' ? ['SalarySlip', 'BankStatement', 'Aadhaar', 'PAN', 'ITR', 'IncomeProof', 'Other']
-    : ticket.ticketType === 'NewInsurance' ? ['RC', 'Aadhaar', 'PAN', 'VehiclePhoto']
+    : ticket.ticketType === 'NewInsurance' ? ['RC', 'Aadhaar', 'PAN', 'VehiclePhoto', 'Other']
     : ticket.ticketType === 'CCBillPayment' || ticket.ticketType === 'CCSwipe' ? ['Aadhaar', 'CardImage', 'Other'] : ['Other'];
   const photoCount = ticket.documents.filter(d => d.type === 'VehiclePhoto').length;
   const quote = ticket.newInsuranceTicketData;
@@ -122,6 +126,11 @@ export default function TicketDetailPage() {
       message.error((err as Error).message || 'Upload failed');
     }
     return false;
+  };
+
+  // One file at a time: each save rewrites the work item's file list, so several at once could drop one another.
+  const queueUpload = (file: File, type: WorkItemFileKind) => {
+    uploads.current = uploads.current.then(() => handleUpload(file, type));
   };
 
   const viewDocument = (doc: Ticket['documents'][number]) => {
@@ -316,11 +325,11 @@ export default function TicketDetailPage() {
           <SectionTitle>⬆️ Add a document</SectionTitle>
           <div className="td-uploads">
             {fileKinds.map(type => (
-              <Upload key={type} multiple={type === 'VehiclePhoto' || type === 'CardImage'} beforeUpload={file => { handleUpload(file, type); return false; }}
+              <Upload key={type} multiple={['VehiclePhoto', 'CardImage', 'Other'].includes(type)} beforeUpload={file => { queueUpload(file, type); return false; }}
                 showUploadList={false} accept={type === 'VehiclePhoto' || type === 'CardImage' ? '.jpg,.jpeg,.png,.webp' : '.pdf,.jpg,.jpeg,.png,.doc,.docx'}>
                 <div className="td-drop">
                   <UploadOutlined />
-                  <b>{FILE_KIND_LABEL[type]}</b>
+                  <b>{type === 'Other' ? 'Other image / document' : FILE_KIND_LABEL[type]}</b>
                   <small>{type === 'VehiclePhoto' || type === 'CardImage' ? 'JPG, PNG, WEBP' : 'PDF, JPG, PNG, DOC'} · max 10 MB</small>
                 </div>
               </Upload>
@@ -511,6 +520,8 @@ export default function TicketDetailPage() {
               </div>
             ))}
           </Card>
+
+          <PolicyLinks ticket={ticket} canCreate={!isPartner} />
 
           {isInsurance && <>
           <Card size="small" title="Documents" style={{ borderRadius:10 }}>

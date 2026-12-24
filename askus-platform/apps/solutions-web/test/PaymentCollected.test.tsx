@@ -46,7 +46,7 @@ describe('payment collection confirmation', () => {
     expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
   });
 
-  it('keeps "Payment collected" disabled until the full balance is actually saved as received', () => {
+  it('keeps "Payment collected" disabled until the full balance is received', () => {
     render(<PaymentCollected ticket={{ ...ticket, payment: { amount: 10000, collectedAmount: 6000, paymentStatus: 'Paid' } }} onSaved={vi.fn()} />);
     const box = screen.getByRole('checkbox', { name: 'Payment collected' }) as HTMLInputElement;
     expect(box.disabled).toBe(true);

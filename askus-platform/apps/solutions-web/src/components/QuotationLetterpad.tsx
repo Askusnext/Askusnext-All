@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import './PremiumIntimationDoc.css';
-import { QUOTE_GST_PERCENT, quotePremium, splitAddons, isPaymentLink, upiLink, type UpiPayee } from '../lib/quotes';
+import { QUOTE_GST_PERCENT, quotePremium, quoteSections, splitAddons, isPaymentLink, upiLink, type UpiPayee } from '../lib/quotes';
 import type { QuoteRow } from '../types';
 
 const inr = (n?: number | null) => (n == null ? '—' : `₹${Math.round(n).toLocaleString('en-IN')}`);
@@ -160,25 +160,30 @@ export default function QuotationLetterpad({ data, initialOpen, onPay }: { data:
           </button>
         </div>
 
-        {data.rows.map((r, i) => {
-          const shown = open.has(i);
-          const extra = [cover ? null : r.policyType, idv != null || r.idv == null ? null : `IDV ${inr(r.idv)}`].filter(Boolean).join(' • ');
-          return (
-            <section key={`${r.insurer}${i}`} ref={i === initialOpen ? wanted : undefined} className={`ql-item${shown ? ' is-open' : ''}`}>
-              <button type="button" className="ql-head" aria-expanded={shown} onClick={() => toggle(i)}>
-                <span className="ql-sign" aria-hidden>{shown ? '−' : '+'}</span>
-                <span className="ql-name">{r.insurer}{extra && <small>{extra}</small>}</span>
-                <span className="ql-figures">
-                  {r.policyAmount != null && <span><small>Total premium (incl. GST)</small>{inr(r.policyAmount)}</span>}
-                  {!!r.offer && <span className="ql-off"><small>Discount</small>– {inr(r.offer)}</span>}
-                  <span className="ql-price"><small>You pay</small>{inr(r.payable ?? r.policyAmount)}</span>
-                </span>
-              </button>
-              {!shown && payButton(r, i)}
-              {shown && <div className="ql-body"><Breakdown r={r} pay={payAction(r, i)} label={payLabel} paying={paying !== null} onPay={() => { const a = payAction(r, i); if (a) goPay(a); }} /></div>}
-            </section>
-          );
-        })}
+        {quoteSections(data.rows).map((group) => (
+          <Fragment key={group.title ?? 'all'}>
+            {group.title && <h3 className="ql-group">{group.title}</h3>}
+            {group.rows.map(({ r, i }) => {
+              const shown = open.has(i);
+              const extra = [cover ? null : r.policyType, idv != null || r.idv == null ? null : `IDV ${inr(r.idv)}`].filter(Boolean).join(' • ');
+              return (
+                <section key={`${r.insurer}${i}`} ref={i === initialOpen ? wanted : undefined} className={`ql-item${shown ? ' is-open' : ''}`}>
+                  <button type="button" className="ql-head" aria-expanded={shown} onClick={() => toggle(i)}>
+                    <span className="ql-sign" aria-hidden>{shown ? '−' : '+'}</span>
+                    <span className="ql-name">{r.insurer}{extra && <small>{extra}</small>}</span>
+                    <span className="ql-figures">
+                      {r.policyAmount != null && <span><small>Total premium (incl. GST)</small>{inr(r.policyAmount)}</span>}
+                      {!!r.offer && <span className="ql-off"><small>Discount</small>– {inr(r.offer)}</span>}
+                      <span className="ql-price"><small>You pay</small>{inr(r.payable ?? r.policyAmount)}</span>
+                    </span>
+                  </button>
+                  {!shown && payButton(r, i)}
+                  {shown && <div className="ql-body"><Breakdown r={r} pay={payAction(r, i)} label={payLabel} paying={paying !== null} onPay={() => { const a = payAction(r, i); if (a) goPay(a); }} /></div>}
+                </section>
+              );
+            })}
+          </Fragment>
+        ))}
 
         {data.upi && (
           <div className="ql-upi">

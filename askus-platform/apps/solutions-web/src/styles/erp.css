@@ -636,3 +636,35 @@ body.ws-app .ant-form-item-label > label, body.ws-app .ant-descriptions-item-lab
 .pp-row b { color: #0f172a; font-weight: 700; }
 .pp-row b.is-gain { color: #15803d; }
 .pp-foot { margin-top: 10px; font-size: 12.5px; color: #64748b; }
+
+/* The link between an insurance work item and its endorsements and claims */
+.pol-card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; font-size: 14px; color: #0f172a; background: #fff; }
+.pol-card.is-chosen { border-color: #4f46e5; background: #f5f5ff; }
+.pol-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
+.pol-sub { font-size: 13px; color: #475569; }
+.pol-sum { font-size: 14px; color: #0f172a; overflow-wrap: anywhere; }
+.pol-row { padding: 8px 0; border-bottom: 1px solid #f1f4f8; }
+.pol-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.pol-radio.ant-radio-wrapper { align-items: center; margin: 0; }
+.pol-radio.ant-radio-wrapper > span:last-child { flex: 1; min-width: 0; }
+
+/* "Payment collected": large, and it lights up the moment everything it waits for has been entered */
+.pay-confirm { padding: 14px 16px; border: 2px dashed #cbd5e1; border-radius: 12px; background: #f8fafc; }
+.pay-confirm .ant-checkbox-wrapper { font-size: 18px; font-weight: 800; align-items: center; }
+.pay-confirm .ant-checkbox-inner { width: 26px; height: 26px; }
+.pay-confirm .ant-checkbox-inner::after { inset-inline-start: 30%; width: 7px; height: 13px; }
+.pay-confirm-why { margin-top: 6px; font-size: 14px; color: #92400e; }
+.pay-confirm.is-ready { border: 2px solid #16a34a; background: #f0fdf4; animation: pay-ready .45s ease-out; }
+.pay-confirm.is-ready .ant-checkbox-inner { border-color: #16a34a; }
+.pay-confirm.is-ready .pay-confirm-why { color: #166534; }
+.pay-confirm.is-done { border: 2px solid #16a34a; background: #dcfce7; }
+@keyframes pay-ready { 0% { transform: scale(.96); } 60% { transform: scale(1.02); box-shadow: 0 0 0 8px rgba(22,163,74,.18); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .pay-confirm.is-ready { animation: none; } }
+
+/* New Policy Details: every field in a row starts and ends on the same line */
+.np-form .ant-form-item-label > label { max-width: 100%; white-space: nowrap; }
+.np-form .ant-upload-wrapper, .np-form .ant-upload, .np-form .ant-upload > .ant-btn { display: block; width: 100%; }
+.np-form .ant-upload > .ant-btn { display: flex; align-items: center; justify-content: center; min-width: 0; overflow: hidden; }
+.np-form .ant-input-textarea-show-count { margin-bottom: 22px; }
+.pay-amounts { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px; margin-bottom: 14px; }
+.pay-amounts > .ant-btn { align-self: flex-end; height: 50px !important; }

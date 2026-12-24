@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Checkbox, Form, Input, Select, InputNumber, DatePicker, message, Spin, Upload } from 'antd';
 import { WhatsAppOutlined, UploadOutlined } from '@ant-design/icons';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import dayjs from 'dayjs';
 import { api } from '../api/mockApi';
 import { useMutation } from '../hooks';
@@ -81,6 +81,9 @@ export default function TicketFormPage() {
   const isCreditCardPick = !isEdit && rawType === 'CreditCard';
   const requested = isCreditCardPick ? 'CCBillPayment' : (WORK_ITEM_TYPES.find((t) => t.value === rawType)?.value ?? 'Insurance');
   const [ticketType, setTicketType] = useState<TicketType>(requested);
+  // "Endorsement" and "Claim" open the Support form with that chosen; from an insurance work item its vehicle comes along.
+  const about = ['Endorsement', 'Claim'].find((v) => v === params.get('about'));
+  const from = useLocation().state as { vehicleRegNo?: string; linkedTicketId?: string } | null;
   const isInsurance = ticketType === 'Insurance';
   // For new General and Support work, anyone creating it chooses who will do it (the API allows the same).
   const showAssign = canAssign || (!formIsEdit && (ticketType === 'General' || ticketType === 'Support'));
@@ -96,8 +99,9 @@ export default function TicketFormPage() {
     if (isEdit) return;
     form.resetFields();
     form.setFieldsValue({ ticketType: requested, priority: defaultPriority(requested) });
+    if (requested === 'Support' && about) form.setFieldsValue({ supportIssueCategory: about, vehicleRegNo: from?.vehicleRegNo, linkedTicketId: from?.linkedTicketId });
     setTicketType(requested);
-  }, [requested, isEdit, form]);
+  }, [requested, about, from?.vehicleRegNo, from?.linkedTicketId, isEdit, form]);
 
   const [loadingTicket, setLoadingTicket] = useState(isEdit);
   const { mutate: create, loading: creating, error: createError } = useMutation(api.createTicket);
@@ -131,6 +135,7 @@ export default function TicketFormPage() {
           lastInsuranceAmount: t.policy?.lastInsuranceAmount,
           dummyValues:     t.policy?.dummyValues === true ? 'Yes' : t.policy?.dummyValues === false ? 'No' : undefined,
           vehicleRegNo:    t.vehicleRegNo,
+          linkedTicketId:  t.linkedTicketId ?? undefined,
           make:            makePart ?? '',
           model:           modelParts.join(' '),
           ownerName:       t.customerName,
@@ -365,7 +370,10 @@ export default function TicketFormPage() {
         ...(formIsEdit ? { rootCause: vals.supportRootCause as string, resolutionNotes: vals.supportResolutionNotes as string } : {}),
       };
       basePayload.supportTicketData = supportData;
-      basePayload.title = `Support - ${vals.supportIssueSummary ?? 'Issue'}`;
+      const category = supportData.issueCategory;
+      basePayload.title = category === 'Endorsement' || category === 'Claim'
+        ? `${category} - ${String(vals.vehicleRegNo ?? '').toUpperCase()} - ${vals.supportIssueSummary}`
+        : `Support - ${vals.supportIssueSummary ?? 'Issue'}`;
     }
 
     if (selectedType === 'Loans') {
@@ -392,7 +400,9 @@ export default function TicketFormPage() {
     if (selectedType !== 'Insurance') {
       delete basePayload.policy;
       delete basePayload.payment;
-      delete basePayload.vehicleRegNo;
+      // Support work names a vehicle so the server can link it to that vehicle's insurance work item.
+      if (selectedType === 'Support') basePayload.linkedTicketId = (vals.linkedTicketId as string | undefined) ?? null;
+      else delete basePayload.vehicleRegNo;
       delete basePayload.vehicleName;
       if (selectedType !== 'Loans' && !isCreditCard(selectedType)) {
         delete basePayload.customerName;
@@ -612,10 +622,10 @@ export default function TicketFormPage() {
           <button className="action-button tf-ghost" style={ghostBtn} onClick={() => navigate(isDraftTicket ? '/tickets/drafts' : isEdit ? `/tickets/${id}` : '/tickets')}>← Back</button>
           <div>
             <div style={{ fontSize: 22, fontWeight: 800, letterSpacing: '-0.02em', color: '#0f172a', margin: 0 }}>
-              {isDraftTicket ? `Resume ${typeLabel(ticketType)} Draft` : isEdit ? `Edit ${typeLabel(ticketType)} Work Item` : `${typeLabel(ticketType)} Work Item`}
+              {isDraftTicket ? `Resume ${typeLabel(ticketType)} Draft` : isEdit ? `Edit ${typeLabel(ticketType)} Work Item` : `${(ticketType === 'Support' && about) || typeLabel(ticketType)} Work Item`}
             </div>
             <div style={{ fontSize: 15, color: '#111827', margin: 0 }}>
-              {isDraftTicket ? 'Finish the details, or save your progress again' : isEdit ? 'Update the details' : `Fill in the ${typeLabel(ticketType).toLowerCase()} details`}
+              {isDraftTicket ? 'Finish the details, or save your progress again' : isEdit ? 'Update the details' : `Fill in the ${((ticketType === 'Support' && about) || typeLabel(ticketType)).toLowerCase()} details`}
             </div>
           </div>
         </div>
