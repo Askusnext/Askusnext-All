@@ -16,6 +16,8 @@ export const canUseChat = (user: Pick<AuthUser, 'roles'> | null | undefined) => 
 export const MB = 1024 * 1024;
 export const MAX_GROUP_MEMBERS = 50;
 export const MAX_BODY = 4000;
+/** How long after sending it a person may still edit their last message. */
+export const EDIT_WINDOW_MS = 60 * 60 * 1000;
 /** Calls are peer to peer (every person sends to every other person), which stays smooth up to about this many. */
 export const MAX_CALL_PARTICIPANTS = 6;
 

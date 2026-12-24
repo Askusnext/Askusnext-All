@@ -2,13 +2,13 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'crypto';
 import { EventEmitter } from 'events';
-import { DataSource, In, Repository } from 'typeorm';
+import { DataSource, In, IsNull, Repository } from 'typeorm';
 import type { AuthUser } from '../common/access';
 import { User } from '../identity/identity.entities';
 import { StorageService } from '../storage/storage.service';
 import { toTmsRole, type TmsRole } from '../solutions/tms-role';
 import {
-  attachmentRule, canUseChat, chatKeyPattern, directKeyOf, iceServers, MAX_BODY, MAX_GROUP_MEMBERS,
+  attachmentRule, canUseChat, chatKeyPattern, directKeyOf, EDIT_WINDOW_MS, iceServers, MAX_BODY, MAX_GROUP_MEMBERS,
 } from './chat.access';
 import { CallRegistry, type ActiveCallInfo, type EndedCall } from './chat.calls';
 import { ChatAttachment, ChatConversation, ChatMember, ChatMessage } from './chat.entities';
@@ -25,10 +25,13 @@ export interface PersonView { id: string; name: string; role: TmsRole }
 export interface MessageView {
   id: string; conversationId: string; senderId: string | null; senderName: string; kind: ChatMessage['kind'];
   body: string | null; attachment: Omit<ChatAttachment, 'key'> | null; meta: ChatMessage['meta']; createdAt: string; deleted: boolean;
+  editedAt: string | null;
 }
 export interface ConversationView {
   id: string; kind: ChatConversation['kind']; title: string | null; createdById: string; members: PersonView[];
   lastMessage: MessageView | null; unread: number; lastMessageAt: string; activeCall: ActiveCallInfo | null;
+  /** When each member last read the conversation; someone who has not opened it since joining is left out. */
+  reads: Record<string, string>;
 }
 
 const STAFF_ROLES_SQL = `u.roles ~ '(^|,)(SUPER_ADMIN|ADMIN|EMPLOYEE)(,|$)'`;
@@ -44,6 +47,7 @@ export function messageView(m: ChatMessage): MessageView {
     body: gone ? null : m.body,
     attachment: gone || !m.attachment ? null : { fileName: m.attachment.fileName, size: m.attachment.size, contentType: m.attachment.contentType, kind: m.attachment.kind },
     meta: gone ? null : m.meta, createdAt: m.createdAt.toISOString(), deleted: gone,
+    editedAt: gone || !m.editedAt ? null : m.editedAt.toISOString(),
   };
 }
 
@@ -146,6 +150,7 @@ export class ChatService {
       members: allMembers.filter((m) => m.conversationId === c.id).flatMap((m) => (people.get(m.userId) ? [people.get(m.userId)!] : [])),
       lastMessage: lastBy.get(c.id) ? messageView(lastBy.get(c.id)!) : null,
       unread: unreadBy.get(c.id) ?? 0, lastMessageAt: c.lastMessageAt.toISOString(), activeCall: this.calls.activeFor(c.id),
+      reads: Object.fromEntries(allMembers.filter((m) => m.conversationId === c.id && m.lastReadAt > m.joinedAt).map((m) => [m.userId, m.lastReadAt.toISOString()])),
     }));
   }
 
@@ -153,6 +158,7 @@ export class ChatService {
     return Object.assign(new ChatMessage(), {
       id: r.id, conversationId: r.conversation_id, senderId: r.sender_id, senderName: r.sender_name, kind: r.kind, body: r.body,
       attachment: r.attachment, meta: r.meta, createdAt: new Date(r.created_at as string), deletedAt: r.deleted_at ? new Date(r.deleted_at as string) : null,
+      editedAt: r.edited_at ? new Date(r.edited_at as string) : null,
     });
   }
 
@@ -321,6 +327,33 @@ export class ChatService {
     return view;
   }
 
+  /** Only your own last message, and only within an hour of sending it. */
+  async editMessage(actor: AuthUser, messageId: string, body: string): Promise<MessageView> {
+    const me = await this.viewer(actor);
+    const msg = await this.messages.findOneBy({ id: messageId });
+    if (!msg) throw new NotFoundException('Message not found');
+    await this.mine(msg.conversationId, actor.id);
+    if (msg.deletedAt) throw new BadRequestException('That message was deleted.');
+    if (msg.kind === 'system' || msg.kind === 'call') throw new BadRequestException('That entry cannot be edited.');
+    if (msg.senderId !== me.id) throw new ForbiddenException('You can only edit your own messages.');
+    if (Date.now() - msg.createdAt.getTime() > EDIT_WINDOW_MS) throw new BadRequestException('This message is too old to edit.');
+    const latest = await this.messages.createQueryBuilder('m')
+      .where('m.conversationId = :id AND m.senderId = :me AND m.deletedAt IS NULL', { id: msg.conversationId, me: me.id })
+        .andWhere(`m.kind IN ('text', 'file')`)
+      .orderBy('m.createdAt', 'DESC').getOne();
+    if (latest?.id !== msg.id) throw new BadRequestException('Only your last message can be edited.');
+    const text = clean(body, MAX_BODY) || null;
+    if (!text && !msg.attachment) throw new BadRequestException('Write a message.');
+    if (text === msg.body) return messageView(msg);
+    Object.assign(msg, { body: text, editedAt: new Date() });
+    // Only while it still exists: a delete that lands at the same moment wins.
+    const done = await this.messages.update({ id: msg.id, deletedAt: IsNull() }, { body: msg.body, editedAt: msg.editedAt });
+    if (!done.affected) throw new BadRequestException('That message was deleted.');
+    const view = messageView(msg);
+    this.bus.push(await this.memberIds(msg.conversationId), { type: 'message:edited', message: view });
+    return view;
+  }
+
   async deleteMessage(actor: AuthUser, messageId: string) {
     const me = await this.viewer(actor);
     const msg = await this.messages.findOneBy({ id: messageId });
@@ -342,8 +375,12 @@ export class ChatService {
   async markRead(actor: AuthUser, id: string) {
     await this.viewer(actor);
     await this.mine(id, actor.id);
-    await this.members.update({ conversationId: id, userId: actor.id }, { lastReadAt: new Date() });
+    // The database's clock, the same one that stamps the messages this is compared with.
+    await this.members.update({ conversationId: id, userId: actor.id }, { lastReadAt: () => 'now()' });
+    const { lastReadAt } = await this.members.findOneByOrFail({ conversationId: id, userId: actor.id });
     this.bus.push([actor.id], { type: 'read', conversationId: id });
+    const others = (await this.memberIds(id)).filter((u) => u !== actor.id);
+    this.bus.push(others, { type: 'seen', conversationId: id, userId: actor.id, at: lastReadAt.toISOString() });
     return { ok: true };
   }
 

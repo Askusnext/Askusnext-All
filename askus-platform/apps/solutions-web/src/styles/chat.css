@@ -72,6 +72,14 @@
 .tm-del { position: absolute; top: -13px; right: 6px; display: inline-flex; padding: 3px 7px; border: 1px solid var(--tm-line); border-radius: 6px; background: #fff; color: #616161; cursor: pointer; opacity: 0; transition: opacity .12s; box-shadow: 0 2px 6px rgba(0,0,0,.1); }
 .tm-bubble:hover .tm-del, .tm-del:focus-visible { opacity: 1; }
 .tm-del:hover { color: #dc2626; }
+.tm-edit-btn { right: 42px; }
+.tm-edit-btn:hover { color: var(--tm-accent, #5b5fc7); }
+@media (hover: none) { .tm-del { opacity: 1; } }
+.tm-row.is-editing .tm-col { width: min(420px, 78%); }
+.tm-row.is-editing .tm-bubble { width: 100%; box-sizing: border-box; }
+.tm-edit-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; }
+.tm-foot { display: flex; gap: 8px; margin-top: 3px; font-size: 12px; color: #616161; }
+.tm-foot .is-seen { color: #5b5fc7; font-weight: 600; }
 .chat-text { font-size: 14px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
 .chat-img-root, .chat-img { display: block; }
 .chat-img { max-width: 340px; max-height: 340px; border-radius: 4px; object-fit: cover; }

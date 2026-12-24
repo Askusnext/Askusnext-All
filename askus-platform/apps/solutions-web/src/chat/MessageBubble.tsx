@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Button, Image, Popconfirm, Tooltip, message as toast } from 'antd';
-import { DeleteOutlined, DownloadOutlined, FileOutlined, FilePdfOutlined, FileWordOutlined, PhoneOutlined, PlayCircleFilled, VideoCameraOutlined } from '@ant-design/icons';
+import { Button, Image, Input, Popconfirm, Tooltip, message as toast } from 'antd';
+import { CheckOutlined, DeleteOutlined, DownloadOutlined, EditOutlined, EyeOutlined, FileOutlined, FilePdfOutlined, FileWordOutlined, PhoneOutlined, PlayCircleFilled, VideoCameraOutlined } from '@ant-design/icons';
 import { chatApi, formatBytes, type ChatMessage } from '../api/chat';
 import { PersonAvatar } from './Avatar';
-import { callLine, stampLabel, timeLabel } from './utils';
+import { callLine, stampLabel, timeLabel, type Receipt } from './utils';
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong');
 
@@ -56,9 +56,38 @@ export function FileCard({ m }: { m: ChatMessage }) {
   );
 }
 
-export default function MessageBubble({ m, meId, canDelete, onDelete, showHeader }: {
+function EditBox({ m, onSave, onClose }: { m: ChatMessage; onSave: (body: string) => Promise<boolean>; onClose: () => void }) {
+  const [text, setText] = useState(m.body ?? '');
+  const [busy, setBusy] = useState(false);
+  const empty = !text.trim() && !m.attachment;
+  const save = async () => {
+    if (busy || empty) return;
+    if (text.trim() === (m.body ?? '')) { onClose(); return; }
+    setBusy(true);
+    const ok = await onSave(text);
+    setBusy(false);
+    if (ok) onClose();
+  };
+  return (
+    <div className="tm-edit">
+      <Input.TextArea autoFocus value={text} autoSize={{ minRows: 1, maxRows: 6 }} maxLength={4000} aria-label="Edit message"
+        onFocus={(e) => e.target.setSelectionRange(e.target.value.length, e.target.value.length)}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}
+        onPressEnter={(e) => { if (!e.shiftKey) { e.preventDefault(); void save(); } }} />
+      <div className="tm-edit-actions">
+        <Button size="small" onClick={onClose}>Cancel</Button>
+        <Button size="small" type="primary" loading={busy} disabled={empty} onClick={() => void save()}>Save</Button>
+      </div>
+    </div>
+  );
+}
+
+export default function MessageBubble({ m, meId, canDelete, onDelete, showHeader, canEdit = false, onEdit, receipt }: {
   m: ChatMessage; meId: string | null; canDelete: boolean; onDelete: (m: ChatMessage) => void; showHeader: boolean;
+  canEdit?: boolean; onEdit?: (m: ChatMessage, body: string) => Promise<boolean>; receipt?: Receipt;
 }) {
+  const [editing, setEditing] = useState(false);
   if (m.kind === 'system') return <div className="chat-system"><span>{m.body}</span></div>;
   if (m.kind === 'call') {
     const missed = m.meta?.status === 'missed' || m.meta?.status === 'cancelled' || m.meta?.status === 'declined';
@@ -73,7 +102,7 @@ export default function MessageBubble({ m, meId, canDelete, onDelete, showHeader
   const mine = m.senderId === meId;
   const a = m.attachment;
   return (
-    <div className={`tm-row${mine ? ' is-mine' : ''}${showHeader ? ' has-head' : ''}`}>
+    <div className={`tm-row${mine ? ' is-mine' : ''}${showHeader ? ' has-head' : ''}${editing && !m.deleted ? ' is-editing' : ''}`}>
       {!mine && <div className="tm-avatar-slot">{showHeader && <PersonAvatar name={m.senderName} size={32} />}</div>}
       <div className="tm-col">
         {showHeader && (
@@ -89,11 +118,26 @@ export default function MessageBubble({ m, meId, canDelete, onDelete, showHeader
             {a?.kind === 'image' && <ImageAttachment m={m} />}
             {a?.kind === 'video' && <VideoAttachment m={m} />}
             {a?.kind === 'file' && <FileCard m={m} />}
-            {m.body && <div className="chat-text">{m.body}</div>}
-            {canDelete && (
+            {editing && !m.deleted && onEdit
+              ? <EditBox m={m} onSave={(body) => onEdit(m, body)} onClose={() => setEditing(false)} />
+              : m.body && <div className="chat-text">{m.body}</div>}
+            {canEdit && !editing && (
+              <button type="button" className="tm-del tm-edit-btn" aria-label="Edit message" onClick={() => setEditing(true)}><EditOutlined /></button>
+            )}
+            {canDelete && !editing && (
               <Popconfirm title="Delete this message for everyone?" okText="Delete" okButtonProps={{ danger: true }} onConfirm={() => onDelete(m)}>
                 <button type="button" className="tm-del" aria-label="Delete message"><DeleteOutlined /></button>
               </Popconfirm>
+            )}
+          </div>
+        )}
+        {!m.deleted && (m.editedAt || receipt) && (
+          <div className="tm-foot">
+            {m.editedAt && <span>Edited</span>}
+            {receipt && (
+              <Tooltip title={receipt.names.join(', ')}>
+                <span className={receipt.seen ? 'is-seen' : undefined}>{receipt.seen ? <EyeOutlined /> : <CheckOutlined />} {receipt.label}</span>
+              </Tooltip>
             )}
           </div>
         )}

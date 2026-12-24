@@ -9,12 +9,14 @@ export interface CallMeta { mode: 'audio' | 'video'; status: 'ended' | 'missed' 
 export interface ChatMessage {
   id: string; conversationId: string; senderId: string | null; senderName: string;
   kind: 'text' | 'file' | 'call' | 'system'; body: string | null; attachment: AttachmentView | null; meta: CallMeta | null;
-  createdAt: string; deleted: boolean;
+  createdAt: string; deleted: boolean; editedAt?: string | null;
 }
 export interface ActiveCall { callId: string; mode: 'audio' | 'video'; participantIds: string[]; startedById: string }
 export interface Conversation {
   id: string; kind: 'direct' | 'group'; title: string | null; createdById: string; members: Person[];
   lastMessage: ChatMessage | null; unread: number; lastMessageAt: string; activeCall: ActiveCall | null;
+  /** When each member last read it, by user id. */
+  reads?: Record<string, string>;
 }
 export interface IceServer { urls: string | string[]; username?: string; credential?: string }
 
@@ -100,6 +102,7 @@ export const chatApi = {
   send: (id: string, body: { body?: string; attachment?: SentAttachment }) =>
     authFetch<ChatMessage>(STAFF_KEYS, `/chat/conversations/${id}/messages`, { method: 'POST', body }),
   markRead: (id: string) => authFetch<{ ok: boolean }>(STAFF_KEYS, `/chat/conversations/${id}/read`, { method: 'POST' }),
+  editMessage: (id: string, body: string) => authFetch<ChatMessage>(STAFF_KEYS, `/chat/messages/${id}`, { method: 'PATCH', body: { body } }),
   deleteMessage: (id: string) => authFetch<{ ok: boolean }>(STAFF_KEYS, `/chat/messages/${id}`, { method: 'DELETE' }),
   attachmentUrl: (messageId: string) => authFetch<{ url: string }>(STAFF_KEYS, `/chat/messages/${messageId}/attachment-url`).then((r) => r.url),
 };

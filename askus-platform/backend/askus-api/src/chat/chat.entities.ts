@@ -107,4 +107,8 @@ export class ChatMessage {
 
   @Column({ type: 'timestamptz', nullable: true })
   deletedAt: Date | null;
+
+  /** Set the first time its body is changed; shown as "Edited" next to the message. */
+  @Column({ type: 'timestamptz', nullable: true })
+  editedAt: Date | null;
 }

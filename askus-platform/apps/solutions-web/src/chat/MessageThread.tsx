@@ -5,7 +5,7 @@ import { isAdminRole } from '../access';
 import { useAppSelector } from '../store';
 import MessageBubble from './MessageBubble';
 import { useChat } from './ChatProvider';
-import { dayLabel } from './utils';
+import { dayLabel, editableId, receipts } from './utils';
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong');
 
@@ -25,6 +25,10 @@ export default function MessageThread({ conversation, registerAppend, focusId, o
   const restore = useRef<number | null>(null);
   const id = conversation.id;
   const [flashId, setFlashId] = useState<string | null>(null);
+
+  // Looked at again every so often, so the edit option goes away when its hour is up.
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
 
   const append = useCallback((m: ChatMessage) => {
     setMessages((list) => (list.some((x) => x.id === m.id) ? list : [...list, m]));
@@ -46,11 +50,13 @@ export default function MessageThread({ conversation, registerAppend, focusId, o
       socket.on('message:deleted', (m) => {
         if (m.conversationId === id) setMessages((l) => l.map((x) => (x.id === m.messageId ? { ...x, deleted: true, body: null, attachment: null } : x)));
       }),
-      // After a reconnect anything sent meanwhile is fetched again.
+      socket.on('message:edited', (m) => {
+        if (m.message?.conversationId === id) setMessages((l) => l.map((x) => (x.id === m.message.id ? m.message as ChatMessage : x)));
+      }),
+      // After a reconnect anything sent, edited or deleted meanwhile is fetched again.
       socket.on('ready', () => { void chatApi.history(id).then((r) => setMessages((l) => {
-        const have = new Set(l.map((x) => x.id));
-        const fresh = r.messages.filter((x) => !have.has(x.id));
-        return fresh.length ? [...l, ...fresh].sort((a, b) => a.createdAt.localeCompare(b.createdAt)) : l;
+        const all = new Map([...l, ...r.messages].map((x) => [x.id, x]));
+        return [...all.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
       })).catch(() => undefined); }),
     ];
     return () => offs.forEach((o) => o());
@@ -120,6 +126,16 @@ export default function MessageThread({ conversation, registerAppend, focusId, o
     catch (e) { toast.error(errText(e)); }
   };
 
+  const edit = async (m: ChatMessage, body: string) => {
+    try {
+      const saved = await chatApi.editMessage(m.id, body);
+      setMessages((l) => l.map((x) => (x.id === m.id ? saved : x)));
+      return true;
+    } catch (e) { toast.error(errText(e)); return false; }
+  };
+  const canEditId = editableId(messages, meId, now);
+  const receiptBy = receipts(messages, conversation, meId);
+
   return (
     <div className="chat-messages" ref={box} onScroll={onScroll}>
       {loading && <div className="chat-loading"><Spin size="small" /></div>}
@@ -132,7 +148,7 @@ export default function MessageThread({ conversation, registerAppend, focusId, o
         return (
           <div key={m.id} data-mid={m.id} className={flashId === m.id ? 'chat-flash' : undefined}>
             {newDay && <div className="chat-day"><span>{dayLabel(m.createdAt)}</span></div>}
-            <MessageBubble m={m} meId={meId} showHeader={showHeader}
+            <MessageBubble m={m} meId={meId} showHeader={showHeader} receipt={receiptBy[m.id]} canEdit={m.id === canEditId} onEdit={edit}
               canDelete={m.kind !== 'system' && m.kind !== 'call' && !m.deleted && (m.senderId === meId || isAdminRole(role))} onDelete={remove} />
           </div>
         );

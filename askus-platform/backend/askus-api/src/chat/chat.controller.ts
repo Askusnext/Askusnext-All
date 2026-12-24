@@ -30,6 +30,7 @@ class SendDto {
   @IsOptional() @IsString() @MaxLength(MAX_BODY) body?: string;
   @IsOptional() @ValidateNested() @Type(() => AttachmentDto) attachment?: AttachmentDto;
 }
+class EditDto { @IsString() @MaxLength(MAX_BODY) body: string }
 class UploadUrlDto {
   @IsString() @MaxLength(120) contentType: string;
   @IsInt() @Min(1) size: number;
@@ -125,6 +126,11 @@ export class ChatController {
   @HttpCode(200)
   uploadUrl(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UploadUrlDto, @CurrentUser() user: AuthUser, @Req() req: Request) {
     return this.chat.attachmentUploadUrl(user, id, dto, apiBase(req));
+  }
+
+  @Patch('messages/:id')
+  editMessage(@Param('id', ParseUUIDPipe) id: string, @Body() dto: EditDto, @CurrentUser() user: AuthUser) {
+    return this.chat.editMessage(user, id, dto.body);
   }
 
   @Delete('messages/:id')

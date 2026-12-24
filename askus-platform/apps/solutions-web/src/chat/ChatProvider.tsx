@@ -122,6 +122,8 @@ export default function ChatProvider({ enabled, children }: { enabled: boolean; 
       socket.on('conversation:new', () => void refresh()),
       socket.on('conversation:updated', () => void refresh()),
       socket.on('read', (m) => setConversations((l) => l.map((c) => (c.id === m.conversationId ? { ...c, unread: 0 } : c)))),
+      socket.on('seen', (m) => setConversations((l) => l.map((c) => (c.id === m.conversationId ? { ...c, reads: { ...c.reads, [m.userId]: m.at } } : c)))),
+      socket.on('message:edited', (m) => setConversations((l) => l.map((c) => (c.lastMessage?.id === m.message?.id ? { ...c, lastMessage: m.message as ChatMessage } : c)))),
       socket.on('typing', (m) => {
         setTyping((t) => ({ ...t, [m.conversationId]: [...(t[m.conversationId] ?? []).filter((x) => x.userId !== m.userId), { userId: m.userId, name: m.name, at: Date.now() }] }));
       }),
@@ -138,7 +140,11 @@ export default function ChatProvider({ enabled, children }: { enabled: boolean; 
         setTyping((t) => (t[msg.conversationId] ? { ...t, [msg.conversationId]: t[msg.conversationId].filter((x) => x.userId !== msg.senderId) } : t));
         setConversations((list) => {
           const next = list.map((c) => (c.id === msg.conversationId
-            ? { ...c, lastMessage: msg, lastMessageAt: msg.createdAt, unread: mine || viewing ? c.unread : c.unread + 1 }
+            ? {
+              ...c, lastMessage: msg, lastMessageAt: msg.createdAt, unread: mine || viewing ? c.unread : c.unread + 1,
+              // Whoever writes has read what came before.
+              ...(c.reads && msg.senderId && { reads: { ...c.reads, [msg.senderId]: msg.createdAt } }),
+            }
             : c));
           return next.sort((a, b) => b.lastMessageAt.localeCompare(a.lastMessageAt));
         });

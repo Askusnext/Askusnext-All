@@ -47,13 +47,14 @@ export default function ChatPage() {
   // What is open is read, now and whenever the window comes back into focus.
   useEffect(() => {
     setActiveConversation(activeId);
-    if (activeId && unreadHere > 0) markRead(activeId);
+    if (activeId && unreadHere > 0 && !document.hidden) markRead(activeId);
     return () => setActiveConversation(null);
   }, [activeId, unreadHere, setActiveConversation, markRead]);
   useEffect(() => {
-    const onFocus = () => { if (activeId) markRead(activeId); };
+    const onFocus = () => { if (activeId && !document.hidden) markRead(activeId); };
     window.addEventListener('focus', onFocus);
-    return () => window.removeEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => { window.removeEventListener('focus', onFocus); document.removeEventListener('visibilitychange', onFocus); };
   }, [activeId, markRead]);
 
   // Every active employee, so anyone can be found and messaged from the list (not only people already chatted with).

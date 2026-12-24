@@ -73,3 +73,32 @@ export function stampLabel(iso: string, now = new Date()): string {
   const d = new Date(iso);
   return sameDay(d, now) ? timeLabel(iso) : `${dayLabel(iso, now)} ${timeLabel(iso)}`;
 }
+
+const EDIT_WINDOW_MS = 60 * 60_000;
+const isWritten = (m: ChatMessage) => !m.deleted && (m.kind === 'text' || m.kind === 'file');
+
+/** The one message this person may still edit: their own last one, for an hour. The server applies the same rule. */
+export function editableId(messages: ChatMessage[], meId: string | null, now = Date.now()): string | null {
+  const last = messages.filter((m) => m.senderId === meId && isWritten(m)).at(-1);
+  return last && now - new Date(last.createdAt).getTime() < EDIT_WINDOW_MS ? last.id : null;
+}
+
+export interface Receipt { seen: boolean; label: string; names: string[] }
+
+/** What to show under this person's messages: "Seen" under the newest one someone has read, "Sent" under the newest if nobody has. */
+export function receipts(messages: ChatMessage[], c: Pick<Conversation, 'kind' | 'members' | 'reads'>, meId: string | null): Record<string, Receipt> {
+  const others = c.members.filter((p) => p.id !== meId);
+  if (!c.reads || !others.length) return {};
+  const mine = messages.filter((m) => m.senderId === meId && isWritten(m)).reverse();
+  const out: Record<string, Receipt> = {};
+  for (const m of mine) {
+    const by = others.filter((p) => (c.reads![p.id] ?? '') >= m.createdAt);
+    if (by.length) {
+      const label = c.kind === 'direct' ? 'Seen' : by.length === others.length ? 'Seen by everyone' : `Seen by ${by.length} of ${others.length}`;
+      out[m.id] = { seen: true, label, names: by.map((p) => p.name) };
+      break;
+    }
+    if (m === mine[0]) out[m.id] = { seen: false, label: 'Sent', names: [] };
+  }
+  return out;
+}

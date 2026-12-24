@@ -229,6 +229,70 @@ describe('messages', () => {
   });
 });
 
+describe('seen receipts', () => {
+  const reads = async (who: string, conv: string) => (await call(who, 'GET', '/chat/conversations')).body.find((c: any) => c.id === conv).reads;
+
+  it('tell the sender when the other person has read, live and after a reload', async () => {
+    const conv = (await call('sa', 'POST', '/chat/conversations', { kind: 'direct', userId: id('emp1') })).body.id;
+    const m = (await call('sa', 'POST', `/chat/conversations/${conv}/messages`, { body: 'seen this?' })).body;
+    expect((await reads('sa', conv))[id('emp1')]).toBeUndefined();
+    const sender = await live('sa');
+    const reader = await live('emp1');
+    await call('emp1', 'POST', `/chat/conversations/${conv}/read`);
+    const seen = await sender.until((e) => e.type === 'seen' && e.conversationId === conv);
+    expect(seen.userId).toBe(id('emp1'));
+    expect(seen.at >= m.createdAt).toBe(true);
+    expect((await reads('sa', conv))[id('emp1')]).toBe(seen.at);
+    await reader.until((e) => e.type === 'read' && e.conversationId === conv);
+    expect(sender.events.some((e) => e.type === 'read' && e.conversationId === conv)).toBe(false); // or their own unread count would clear
+    sender.close();
+    reader.close();
+  });
+
+  it('do not say a person just added to a group has read what came before', async () => {
+    const conv = (await call('emp1', 'POST', '/chat/conversations', { kind: 'group', title: 'Late', memberIds: [id('emp2')] })).body.id;
+    await call('emp1', 'POST', `/chat/conversations/${conv}/messages`, { body: 'before' });
+    await call('emp1', 'POST', `/chat/conversations/${conv}/members`, { userIds: [id('sa')] });
+    expect((await reads('emp1', conv))[id('sa')]).toBeUndefined();
+  });
+});
+
+describe('editing', () => {
+  let conv: string;
+  const say = async (who: string, body: string) => (await call(who, 'POST', `/chat/conversations/${conv}/messages`, { body })).body;
+  const edit = (who: string, mid: string, body: string) => call(who, 'PATCH', `/chat/messages/${mid}`, { body });
+  beforeAll(async () => { conv = (await call('admin', 'POST', '/chat/conversations', { kind: 'direct', userId: id('emp2') })).body.id; });
+
+  it('changes your last message for everyone, even after a reply', async () => {
+    const m = await say('admin', 'helo');
+    await say('emp2', 'hi');
+    const other = await live('emp2');
+    const r = await edit('admin', m.id, ' hello ');
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ body: 'hello', createdAt: m.createdAt });
+    expect(r.body.editedAt).toBeTruthy();
+    expect((await other.until((e) => e.type === 'message:edited')).message.body).toBe('hello');
+    other.close();
+    const shown = (await call('emp2', 'GET', `/chat/conversations/${conv}/messages`)).body.messages.find((x: any) => x.id === m.id);
+    expect(shown).toMatchObject({ body: 'hello', editedAt: r.body.editedAt });
+  });
+
+  it('is refused for an older message, someone else, an outsider, a blank text, a deleted message and after an hour', async () => {
+    const old = await say('admin', 'one');
+    const last = await say('admin', 'two');
+    expect((await edit('admin', old.id, 'x')).status).toBe(400);
+    expect((await edit('emp2', last.id, 'x')).status).toBe(403);
+    expect((await edit('sa', last.id, 'x')).status).toBe(404);
+    expect((await edit('admin', last.id, '  ')).status).toBe(400);
+    await db.getRepository(ChatMessage).update({ id: last.id }, { createdAt: new Date(Date.now() - 61 * 60_000) });
+    await db.getRepository(ChatMessage).delete({ id: old.id });
+    expect((await edit('admin', last.id, 'x')).body.message).toMatch(/too old/);
+    const gone = await say('admin', 'three');
+    await call('admin', 'DELETE', `/chat/messages/${gone.id}`);
+    expect((await edit('admin', gone.id, 'x')).status).toBe(400);
+  });
+});
+
 describe('searching inside a conversation', () => {
   it('finds words in messages and file names, only for people in it', async () => {
     const conv = (await call('emp1', 'POST', '/chat/conversations', { kind: 'direct', userId: id('admin') })).body.id;
