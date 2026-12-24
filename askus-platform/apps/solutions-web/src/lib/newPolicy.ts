@@ -37,6 +37,28 @@ export const needsProof = (mode?: string) => !!mode && mode !== 'Cash' && mode !
 export const withReferral = (p?: NewPolicy | null, partnerId?: string | null): NewPolicy | null | undefined =>
   partnerId ? { ...p, isReferral: true, referralPartnerId: partnerId } : p;
 
+/** What is still owed before a cashback or a referral commission counts as paid out: just these two, nothing else about the policy. */
+export function missingPayouts(p?: NewPolicy | null, docs: { type: string }[] = []): string[] {
+  const v = p ?? {};
+  const miss: string[] = [];
+  const has = (type: string) => docs.some((d) => d.type === type);
+  const paid = (who: string, amount: number | undefined, mode: string | undefined, ref: string | undefined, on: string | undefined, proof: string) => {
+    if (amount == null || amount <= 0) miss.push(`${who} amount`);
+    if (!mode) miss.push(`${who} payment mode`);
+    if (!on) miss.push(`${who} paid on`);
+    if (needsProof(mode)) {
+      if (!ref) miss.push(`${who} payment link / reference`);
+      if (!has(proof)) miss.push(`${who} payment screenshot`);
+    }
+  };
+  if (v.hasCashback) paid('Cashback', v.cashbackAmount, v.cashbackMode, v.cashbackReference, v.cashbackPaidOn, 'CashbackProof');
+  if (v.isReferral) {
+    if (!v.referralPartnerId) miss.push('Referral partner');
+    paid('Commission', v.referralCommission, v.referralMode, v.referralReference, v.referralPaidOn, 'CommissionProof');
+  }
+  return miss;
+}
+
 /** What is still empty (Third Party has no IDV). Same rule as the server. */
 export function missingNewPolicy(p?: NewPolicy | null, docs: { type: string }[] = []): string[] {
   const v = p ?? {};
@@ -53,20 +75,6 @@ export function missingNewPolicy(p?: NewPolicy | null, docs: { type: string }[] 
   const has = (type: string) => docs.some((d) => d.type === type);
   if (!has('PolicyCopy')) miss.push('Customer policy copy');
   if (!v.customerPayMode) miss.push('Customer payment method');
-
-  const paid = (who: string, amount: number | undefined, mode: string | undefined, ref: string | undefined, on: string | undefined, proof: string) => {
-    if (amount == null || amount <= 0) miss.push(`${who} amount`);
-    if (!mode) miss.push(`${who} payment mode`);
-    if (!on) miss.push(`${who} paid on`);
-    if (needsProof(mode)) {
-      if (!ref) miss.push(`${who} payment link / reference`);
-      if (!has(proof)) miss.push(`${who} payment screenshot`);
-    }
-  };
-  if (v.hasCashback) paid('Cashback', v.cashbackAmount, v.cashbackMode, v.cashbackReference, v.cashbackPaidOn, 'CashbackProof');
-  if (v.isReferral) {
-    if (!v.referralPartnerId) miss.push('Referral partner');
-    paid('Commission', v.referralCommission, v.referralMode, v.referralReference, v.referralPaidOn, 'CommissionProof');
-  }
+  miss.push(...missingPayouts(v, docs));
   return miss;
 }

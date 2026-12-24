@@ -6,7 +6,7 @@ import { api } from '../src/api/mockApi';
 
 vi.mock('../src/api/mockApi', () => ({ api: { updatePayment: vi.fn() } }));
 
-const ticket = { id: 'ticket-1', ticketType: 'CCSwipe' as const, status: 'Open' as const, payment: { amount: 100, paymentStatus: 'Paid' as const } };
+const ticket = { id: 'ticket-1', ticketType: 'CCSwipe' as const, status: 'Open' as const, payment: { amount: 100, paymentStatus: 'Paid' as const, collectedAmount: 100 }, documents: [] };
 afterEach(() => { cleanup(); message.destroy(); vi.restoreAllMocks(); vi.mocked(api.updatePayment).mockReset(); });
 
 describe('payment collection confirmation', () => {
@@ -44,5 +44,28 @@ describe('payment collection confirmation', () => {
     await waitFor(() => expect(error).toHaveBeenCalledWith('Payment update failed'));
     expect(onSaved).not.toHaveBeenCalled();
     expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
+  });
+
+  it('keeps "Payment collected" disabled until the full balance is actually saved as received', () => {
+    render(<PaymentCollected ticket={{ ...ticket, payment: { amount: 10000, collectedAmount: 6000, paymentStatus: 'Paid' } }} onSaved={vi.fn()} />);
+    const box = screen.getByRole('checkbox', { name: 'Payment collected' }) as HTMLInputElement;
+    expect(box.disabled).toBe(true);
+    expect(screen.getByText(/Collect the full/)).toBeTruthy();
+  });
+
+  it('keeps it disabled for insurance until any cashback and referral commission are themselves paid out', () => {
+    const insurance = { id: 'i1', ticketType: 'Insurance' as const, status: 'Open' as const, documents: [], referredById: 'partner-1',
+      payment: { amount: 0, paymentStatus: 'Paid' as const, collectedAmount: 11800 },
+      newPolicy: { totalPremium: 11800, hasCashback: true, cashbackAmount: 500 } };
+    render(<PaymentCollected ticket={insurance} onSaved={vi.fn()} />);
+    let box = screen.getByRole('checkbox', { name: 'Payment collected' }) as HTMLInputElement;
+    expect(box.disabled).toBe(true);
+    expect(screen.getByText(/Pay out the cashback and referral commission first/)).toBeTruthy();
+
+    const paidOut = { ...insurance, newPolicy: { ...insurance.newPolicy, cashbackMode: 'Cash', cashbackPaidOn: '2026-12-20',
+      isReferral: true, referralPartnerId: 'partner-1', referralCommission: 800, referralMode: 'Cash', referralPaidOn: '2026-12-20' } };
+    render(<PaymentCollected ticket={paidOut} onSaved={vi.fn()} />);
+    box = screen.getAllByRole('checkbox', { name: 'Payment collected' }).at(-1) as HTMLInputElement;
+    expect(box.disabled).toBe(false);
   });
 });
