@@ -24,6 +24,8 @@ export const isAdminOrSuper = (u: AuthUser) => isSuperAdmin(u) || u.roles.includ
 export interface TicketScope {
   /** Super Admin: every ticket. */
   all: boolean;
+  /** Admin and Super Admin: may look at every ticket, whichever team it belongs to. Changing one still needs canAccess. */
+  viewAll: boolean;
   userId: string;
   /** Admin: the categories they may work on (their teams' plus the shared ones). Empty for Employee/Agent. */
   categories: TicketType[];
@@ -32,7 +34,7 @@ export interface TicketScope {
 /**
  * The one place that decides who may see or change a ticket (so a guessed ticket id gives nothing):
  *  - Employee / Agent: tickets they created or are assigned to
- *  - Admin: those, plus every ticket in their teams' categories
+ *  - Admin: those, plus every ticket in their teams' categories; every other ticket is view only (list, detail, files)
  *  - Super Admin: everything
  */
 @Injectable()
@@ -40,12 +42,12 @@ export class TicketAccessService {
   constructor(@InjectRepository(TeamMember) private readonly members: Repository<TeamMember>) {}
 
   async scopeFor(user: AuthUser): Promise<TicketScope> {
-    if (isSuperAdmin(user)) return { all: true, userId: user.id, categories: [] };
-    if (!isAdminOrSuper(user)) return { all: false, userId: user.id, categories: [] };
+    if (isSuperAdmin(user)) return { all: true, viewAll: true, userId: user.id, categories: [] };
+    if (!isAdminOrSuper(user)) return { all: false, viewAll: false, userId: user.id, categories: [] };
     const teams = (await this.members.find({ where: { userId: user.id } })).map((m) => m.team);
     const cats = new Set<TicketType>(SHARED_CATEGORIES);
     for (const t of teams) for (const c of TEAM_CATEGORIES[t] ?? []) cats.add(c);
-    return { all: false, userId: user.id, categories: [...cats] };
+    return { all: false, viewAll: true, userId: user.id, categories: [...cats] };
   }
 
   /** Narrows a ticket query to what this person may see. `alias` is the ticket alias in the query. */
@@ -65,6 +67,12 @@ export class TicketAccessService {
     }));
   }
 
+  /** May open it to read. Someone else's draft is not a work item yet, so viewAll does not reach it. */
+  canView(t: Pick<Ticket, 'createdById' | 'assignedToId' | 'ticketType' | 'isDraft'>, scope: TicketScope): boolean {
+    return this.canAccess(t, scope) || (scope.viewAll && !t.isDraft);
+  }
+
+  /** May work on it: change, comment, upload or delete. */
   canAccess(t: Pick<Ticket, 'createdById' | 'assignedToId' | 'ticketType'>, scope: TicketScope): boolean {
     return scope.all || t.createdById === scope.userId || t.assignedToId === scope.userId || scope.categories.includes(t.ticketType);
   }

@@ -112,6 +112,7 @@ export default function TicketFormPage() {
       try {
         const t = await api.getTicketById(id);
         if (!t) { message.error('Work item not found'); navigate('/tickets'); return; }
+        if (t.canEdit === false) { navigate(`/tickets/${id}`, { replace: true }); return; }
         setSaved(t);
 
         // A draft holds its raw, maybe-incomplete form as-is; nothing to derive from policy/customer fields yet.

@@ -132,7 +132,7 @@ export default function BoardPage() {
                       const expiry = t.newPolicy?.expiryDate || t.policy?.expiryDate || '';
                       const days = expiry ? daysLeft(expiry) : Infinity;
                       return (
-                        <div key={t.id} role="button" tabIndex={0} draggable
+                        <div key={t.id} role="button" tabIndex={0} draggable={t.canEdit !== false}
                           className={`board-card prio-${String(t.priority).toLowerCase()}${dragging === t.id ? ' is-dragging' : ''}`}
                           onDragStart={(e) => { setDragging(t.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.id); }}
                           onDragEnd={() => { setDragging(null); setOverCol(null); }}

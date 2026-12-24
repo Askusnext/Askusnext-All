@@ -5,6 +5,7 @@ import { PlusOutlined } from '@ant-design/icons';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTickets } from '../hooks';
 import { apiClient } from '../api/api';
+import { activityApi, type StaffMember } from '../api/activity';
 import { isAdminRole } from '../access';
 import { useAppSelector } from '../store';
 import { StatusBadge, PriorityTag, ExpiryTag, STATUS_OPTIONS, STATUS_COLOR } from '../components/shared';
@@ -20,7 +21,7 @@ export default function TicketsPage() {
   const [params] = useSearchParams();
   const initialType = params.get('type') || 'all';
   const [activeTab, setActiveTab] = useState<string>(initialType);
-  const [filters, setFilters] = useState({ search:'', status: params.get('status') || '', priority:'', insurer:'', ticketType: initialType === 'all' ? '' : initialType, createdById:'', activityDate:'', page:1, pageSize:20 });
+  const [filters, setFilters] = useState({ search:'', status: params.get('status') || '', priority:'', insurer:'', ticketType: initialType === 'all' ? '' : initialType, createdById:'', assignedToId:'', activityDate:'', page:1, pageSize:20 });
   // Daily Activity is listed only on its own tab, never mixed into All Work Items.
   const { data, loading, refetch } = useTickets(
     activeTab === 'all' && !filters.ticketType ? { ...filters, excludeType: 'DailyActivity' } : filters
@@ -34,9 +35,13 @@ export default function TicketsPage() {
   const isCcTab = activeTab === 'CCBillPayment' || activeTab === 'CCSwipe';
 
   // Who created each item, for the "Created by" filter — an Admin's own staff list, same as the dashboard's.
+  // `staff` is everyone who can hold a work item, for the "Assigned to" filter.
+  const [staff, setStaff] = useState<StaffMember[]>([]);
   const [people, setPeople] = useState<{ id: string; name: string; role: string }[]>([]);
   useEffect(() => {
-    if (isAdmin) apiClient.getDashboardUsers().then(setPeople).catch(() => setPeople([]));
+    if (!isAdmin) return;
+    apiClient.getDashboardUsers().then(setPeople).catch(() => setPeople([]));
+    activityApi.staff().then(setStaff).catch(() => setStaff([]));
   }, [isAdmin]);
 
   return (
@@ -105,6 +110,11 @@ export default function TicketsPage() {
               onChange={v => set('createdById', v ?? '')}
               options={people.map(p => ({ value: p.id, label: p.name }))} />
           )}
+          {isAdmin && (
+            <Select placeholder="Assigned to" allowClear showSearch optionFilterProp="label" style={{ width:170 }}
+              onChange={v => set('assignedToId', v ?? '')}
+              options={staff.map(p => ({ value: p.id, label: p.name }))} />
+          )}
         </div>
         {daily && (
           <div style={{ marginTop:8, fontSize:13, color:'#64748b' }}>
@@ -119,7 +129,7 @@ export default function TicketsPage() {
           <table className="wi-table" style={{ width:'100%', borderCollapse:'collapse' }}>
             <thead>
               <tr style={{ background:'#f8fafc', borderBottom:'1px solid #e2e8f0' }}>
-                {['Work Item','Type','Details','Created by','Insurer','Expiry','Status','Priority','Actions'].map(h => (
+                {['Work Item','Type','Details','Created by',...(isAdmin ? ['Assigned to'] : []),'Insurer','Expiry','Status','Priority','Actions'].map(h => (
                   <th key={h} style={{ padding:'10px 8px', textAlign:'left', fontSize:13, fontWeight:800, color:'#1e293b', textTransform:'uppercase', letterSpacing:0 }}>{h}</th>
                 ))}
               </tr>
@@ -145,16 +155,19 @@ export default function TicketsPage() {
                       ? new Date(t.dailyActivityTicketData.activityDate).toLocaleDateString('en-GB') : t.customerName}</div>
                   </td>
                   <td className={`wi-by${t.createdByName ? '' : ' wi-empty'}`} data-label="By" style={{ padding:'10px 8px', fontSize:14, fontWeight:600, color:'#111827' }}>{t.createdByName || '—'}</td>
+                  {isAdmin && <td className="wi-assigned" data-label="Assigned to" style={{ padding:'10px 8px', fontSize:14, fontWeight:600, color:'#111827' }}>{t.assignedToName || 'Nobody yet'}</td>}
                   <td className={`wi-insurer${t.policy?.insurer ? '' : ' wi-empty'}`} data-label="Insurer" style={{ padding:'10px 8px', fontSize:14, fontWeight:600, color:'#111827' }}>{t.policy?.insurer || '—'}</td>
                   <td className={`wi-expiry${t.policy?.expiryDate ? '' : ' wi-empty'}`} style={{ padding:'10px 8px' }}>{t.policy?.expiryDate ? <ExpiryTag date={t.policy.expiryDate} /> : '—'}</td>
                   <td className="wi-status" style={{ padding:'10px 8px' }}><StatusBadge status={t.status as TicketStatus} ticketType={t.ticketType} /></td>
                   <td className="wi-priority" style={{ padding:'10px 8px' }}><PriorityTag priority={t.priority as Priority} /></td>
                   <td className="wi-actions" style={{ padding:'10px 8px' }} onClick={e => e.stopPropagation()}>
                     <div style={{ display:'flex', gap:5 }}>
-                      <Button className="wi-view" size="small" onClick={() => navigate(`/tickets/${t.id}`)}>View</Button>
-                      <Button size="small" type="primary"
-                        onClick={() => navigate(`/tickets/${t.id}`)}>Edit</Button>
-                      <DeleteWorkItemButton size="small" id={t.id} number={t.ticketNumber} onDeleted={refetch} />
+                      <Button className={t.canEdit === false ? undefined : 'wi-view'} size="small" onClick={() => navigate(`/tickets/${t.id}`)}>View</Button>
+                      {t.canEdit !== false && <>
+                        <Button size="small" type="primary"
+                          onClick={() => navigate(`/tickets/${t.id}`)}>Edit</Button>
+                        <DeleteWorkItemButton size="small" id={t.id} number={t.ticketNumber} onDeleted={refetch} />
+                      </>}
                     </div>
                   </td>
                 </tr>

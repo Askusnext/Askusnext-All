@@ -369,6 +369,8 @@ export interface Ticket {
   createdById?: string | null;
   /** Who created it; null for customer-raised and pre-existing tickets. */
   createdByName?: string | null;
+  /** False when an Admin is looking at another team's item: view only. */
+  canEdit?: boolean;
   dueDate?: string;
   internalNotes?: string;
   customerId: string;

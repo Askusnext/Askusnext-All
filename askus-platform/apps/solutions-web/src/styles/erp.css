@@ -536,7 +536,7 @@ body.ws-app .tf-form .ant-select-focused:not(.ant-select-customize-input) .ant-s
   .wi-table tbody { padding: 10px; }
   .wi-table tr {
     display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: center;
-    grid-template-areas: "number status" "details details" "type priority" "insurer expiry" "by by" "actions actions";
+    grid-template-areas: "number status" "details details" "type priority" "insurer expiry" "by by" "assigned assigned" "actions actions";
     margin-bottom: 10px; padding: 12px 14px; border: 1px solid #e2e8f0; border-radius: 14px;
   }
   .wi-table td { display: block; min-width: 0; padding: 0 !important; }
@@ -550,6 +550,7 @@ body.ws-app .tf-form .ant-select-focused:not(.ant-select-customize-input) .ant-s
   .wi-table .wi-insurer { grid-area: insurer; }
   .wi-table .wi-expiry { grid-area: expiry; justify-self: end; }
   .wi-table .wi-by { grid-area: by; }
+  .wi-table .wi-assigned { grid-area: assigned; }
   .wi-table td[data-label]::before { content: attr(data-label) ": "; font-weight: 400; color: #111827; }
   .wi-table .wi-empty { display: none; }
   .wi-table .wi-actions { grid-area: actions; margin-top: 4px; padding-top: 10px !important; border-top: 1px solid #e2e8f0; }

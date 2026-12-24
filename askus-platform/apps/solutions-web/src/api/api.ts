@@ -114,7 +114,7 @@ export const apiClient = {
   // ── Tickets ────────────────────────────────────────────────────────────────
   getTickets: (params: {
     search?: string; status?: string; priority?: string;
-    insurer?: string; ticketType?: string; excludeType?: string; createdById?: string; page?: number; pageSize?: number; drafts?: boolean; activityDate?: string;
+    insurer?: string; ticketType?: string; excludeType?: string; createdById?: string; assignedToId?: string; page?: number; pageSize?: number; drafts?: boolean; activityDate?: string;
   }) => {
     const q = new URLSearchParams();
     if (params.search)   q.set('search',   params.search);
@@ -124,6 +124,7 @@ export const apiClient = {
     if (params.excludeType) q.set('excludeType', params.excludeType);
     if (params.ticketType) q.set('ticketType', params.ticketType);
     if (params.createdById) q.set('createdById', params.createdById);
+    if (params.assignedToId) q.set('assignedToId', params.assignedToId);
     if (params.page)     q.set('page',     String(params.page));
     if (params.pageSize) q.set('pageSize', String(params.pageSize));
     if (params.drafts)   q.set('drafts',   'true');

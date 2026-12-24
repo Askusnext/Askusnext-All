@@ -184,12 +184,13 @@ export class TicketsService {
     const pageSize = Math.min(100, Math.max(1, parseInt(query.pageSize || '20', 10) || 20));
 
     const qb = this.tickets.createQueryBuilder('t');
+    const scope = await this.access.scopeFor(user);
     // Drafts are personal scratch work: only their own, never mixed into the normal work item list.
     if (query.drafts === 'true') {
       qb.andWhere('t.isDraft = true').andWhere('t.createdById = :me', { me: user.id })
         .andWhere('(t.draftExpiresAt IS NULL OR t.draftExpiresAt > :now)', { now: new Date() });
     } else {
-      this.access.restrict(qb, 't', await this.access.scopeFor(user));
+      if (!scope.viewAll) this.access.restrict(qb, 't', scope);
       qb.andWhere('t.isDraft = false');
     }
     if (query.status) qb.andWhere('t.status = :status', { status: query.status });
@@ -217,7 +218,7 @@ export class TicketsService {
     qb.orderBy('t.createdAt', 'DESC').skip((page - 1) * pageSize).take(pageSize);
 
     const [data, total] = await qb.getManyAndCount();
-    const withNames = await this.withCreatedByName(data.map((t) => this.format(t)));
+    const withNames = await this.withCreatedByName(data.map((t) => ({ ...this.format(t), canEdit: this.access.canAccess(t, scope) })));
     return { data: await this.withVehicleType(withNames), total, page, pageSize };
   }
 
@@ -242,7 +243,7 @@ export class TicketsService {
 
   /** Full detail: the ticket plus one chronological log built from the old log, the change history and the comments. */
   async findOne(id: string, user: AuthUser) {
-    const { ticket } = await this.load(id, user);
+    const { ticket, scope } = await this.loadForView(id, user);
     const insuranceDetails = ticket.ticketType === 'Insurance' ? await this.insuranceDetailsOf(id) : null;
     const loanDetails = ticket.ticketType === 'Loans' ? await this.tickets.manager.getRepository(LoanDetails).findOne({ where: { ticketId: id } }) : null;
     const [rows, notes] = await Promise.all([
@@ -257,7 +258,7 @@ export class TicketsService {
     // The full activity log (who changed what, and when) is for admins; everyone else sees only the comments.
     const admin = isAdminOrSuper(user);
     return {
-      ...this.format(ticket), insuranceDetails, loanDetails,
+      ...this.format(ticket), canEdit: this.access.canAccess(ticket, scope), insuranceDetails, loanDetails,
       activityLog: admin ? timeline : timeline.filter((e) => e.action === 'added a comment'),
       history: admin ? rows : [],
       comments: notes,
@@ -803,7 +804,7 @@ export class TicketsService {
   }
 
   async fileDownloadUrl(id: string, docId: string, user: AuthUser, baseUrl: string) {
-    const { ticket } = await this.load(id, user);
+    const { ticket } = await this.loadForView(id, user);
     const doc = (ticket.documents ?? []).find((d) => d.id === docId);
     if (!doc?.storageKey) throw new NotFoundException('Document not found');
     await this.activity.log(user, {
@@ -965,11 +966,20 @@ export class TicketsService {
     }
   }
 
-  /** Loads a ticket this person may use. Anything else looks exactly like "not found", so ids cannot be probed. */
+  /** Loads a ticket this person may change. One they cannot even see looks exactly like "not found", so ids cannot be probed. */
   private async load(id: string, user: AuthUser) {
     const ticket = await this.tickets.findOne({ where: { id } });
     const scope = await this.access.scopeFor(user);
-    if (!ticket || !this.access.canAccess(ticket, scope)) throw new NotFoundException('Not found');
+    if (ticket && this.access.canAccess(ticket, scope)) return { ticket, scope };
+    if (ticket && this.access.canView(ticket, scope)) throw new ForbiddenException('This work item belongs to another team. You can view it but not change it.');
+    throw new NotFoundException('Not found');
+  }
+
+  /** Loads a ticket to read only: an Admin may open any team's. */
+  private async loadForView(id: string, user: AuthUser) {
+    const ticket = await this.tickets.findOne({ where: { id } });
+    const scope = await this.access.scopeFor(user);
+    if (!ticket || !this.access.canView(ticket, scope)) throw new NotFoundException('Not found');
     return { ticket, scope };
   }
 }

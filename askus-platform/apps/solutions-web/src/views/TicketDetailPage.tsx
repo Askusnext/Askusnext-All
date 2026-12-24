@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import {
-  Card, Tabs, Button, Select, Descriptions, Tag, Upload,
+  Alert, Card, ConfigProvider, Tabs, Button, Select, Descriptions, Tag, Upload,
   Input, InputNumber, DatePicker, Form, message, Spin, Space,
 } from 'antd';
 import { UploadOutlined, DeleteOutlined, EditOutlined, EyeOutlined, SaveOutlined, CloseOutlined } from '@ant-design/icons';
@@ -66,6 +66,8 @@ export default function TicketDetailPage() {
   const quote = ticket.newInsuranceTicketData;
   const policyExpired = isPolicyExpired(isInsurance ? ticket.policy.expiryDate : quote?.previousExpiry);
   const details = ticket.insuranceDetails;
+  // An Admin looking at another team's item: everything is shown, nothing can be changed (the server refuses it too).
+  const readOnly = ticket.canEdit === false;
 
   const handleStatusSave = async () => {
     if (!newStatus || newStatus === ticket.status) return;
@@ -305,7 +307,7 @@ export default function TicketDetailPage() {
                 <Tag bordered={false} color="processing" style={{ margin: 0 }}>{FILE_KIND_LABEL[doc.type] ?? doc.type}</Tag>
                 <span className="td-docname" title={doc.fileName}>{doc.fileName}</span>
                 <span className="td-docsize">{doc.fileSizeBytes < 1048576 ? `${Math.max(1, Math.round(doc.fileSizeBytes / 1024))} KB` : `${(doc.fileSizeBytes / 1048576).toFixed(1)} MB`}</span>
-                <Button size="small" onClick={() => viewDocument(doc)}>View</Button>
+                <Button size="small" disabled={false} onClick={() => viewDocument(doc)}>View</Button>
                 <Button size="small" type="text" danger icon={<DeleteOutlined />} aria-label="Delete"
                   onClick={async () => { await api.deleteDocument(ticket.id, doc.id); refetch(); }} />
               </div>
@@ -458,7 +460,7 @@ export default function TicketDetailPage() {
         </div>
 
         <div style={{ display:'flex', gap:8, alignItems:'center', flexWrap:'wrap' }}>
-          <>
+          {!readOnly && <>
               <Button icon={<EyeOutlined />} disabled>View</Button>
               {ticket.ticketType !== 'NewInsurance' && (
               <Button icon={<EditOutlined />} onClick={() => navigate(`/tickets/${ticket.id}/edit`)}>
@@ -470,9 +472,14 @@ export default function TicketDetailPage() {
               </Select>
               <Button type="primary" onClick={handleStatusSave}>Save status</Button>
               <DeleteWorkItemButton id={ticket.id} number={ticket.ticketNumber} onDeleted={() => navigate('/tickets')}>Delete</DeleteWorkItemButton>
-          </>
+          </>}
         </div>
       </div>
+
+      {readOnly && (
+        <Alert type="info" showIcon style={{ marginBottom:14 }}
+          message={`View only: this work item belongs to another team. Assigned to ${ticket.assignedToName ?? 'nobody yet'}.`} />
+      )}
 
       {/* ── Workflow ─────────────────────────────────────────────────── */}
       <Card style={{ marginBottom:14, borderRadius:10 }} styles={{ body:{ padding:'14px 20px' } }}>
@@ -484,7 +491,7 @@ export default function TicketDetailPage() {
 
         {/* LEFT — view tabs OR edit form */}
         <Card style={{ borderRadius:10 }}>
-          <Tabs items={tabs.map((t) => ({ ...t, children: sectionize(t.children) }))} />
+          <Tabs items={tabs.map((t) => ({ ...t, children: <ConfigProvider componentDisabled={readOnly || undefined}>{sectionize(t.children)}</ConfigProvider> }))} />
         </Card>
 
         {/* RIGHT — sidebar (always visible) */}
@@ -531,7 +538,7 @@ export default function TicketDetailPage() {
 
           </>}
 
-          <Card size="small" title="Quick actions" style={{ borderRadius:10 }}>
+          {!readOnly && <Card size="small" title="Quick actions" style={{ borderRadius:10 }}>
             <div style={{ display:'flex', flexDirection:'column', gap:6 }}>
               <Button block size="small" onClick={() => message.success('Reminder sent to customer!')}>Send reminder</Button>
               {isInsurance && <>
@@ -540,7 +547,7 @@ export default function TicketDetailPage() {
               </>}
               <Button block size="small" danger onClick={() => message.warning('Work item escalated')}>Escalate work item</Button>
             </div>
-          </Card>
+          </Card>}
         </div>
       </div>
     </div>
