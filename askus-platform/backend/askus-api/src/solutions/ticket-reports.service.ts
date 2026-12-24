@@ -7,6 +7,7 @@ import { lockInsuranceVehicles, plainVehicleNo } from './insurance-duplicates';
 import { Priority, Ticket, TicketType } from './solutions.entities';
 import { TicketAccessService } from './ticket-access.service';
 import { TicketHistory } from './ticketing.entities';
+import { policyExpiry, policyExpirySql } from './policy-expiry';
 
 const DAY_MS = 86_400_000;
 const istDay = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(d);
@@ -24,6 +25,9 @@ const OPEN_STATES = ['Open', 'InProgress', 'AwaitingResponse', 'Reopened'];
 /** Renewals open this many days before a policy expires (override with RENEWAL_WINDOW_DAYS). */
 const windowDays = () => Math.min(120, Math.max(1, parseInt(process.env.RENEWAL_WINDOW_DAYS ?? '30', 10) || 30));
 
+/** The date a policy runs out, for the row `t` of the queries below. */
+export const EXPIRY = policyExpirySql('t');
+
 /**
  * A policy that still needs attention: an insurance ticket with an expiry date that nobody has renewed yet (no other
  * ticket for the same vehicle carries a later expiry). A renewal ticket starts out with a copy of the old policy, so it
@@ -31,10 +35,10 @@ const windowDays = () => Math.min(120, Math.max(1, parseInt(process.env.RENEWAL_
  * auto-renewal job all use this one definition, so they always agree.
  */
 export const LIVE_POLICY = `t.policy IS NOT NULL
-  AND (t.renewal_of_id IS NULL OR (t.policy ->> 'expiryDate') <> t.renewal_for)
-  AND COALESCE(t.policy ->> 'expiryDate', '') <> '' AND COALESCE(t.policy ->> 'insuranceStatus', '') <> 'Cancelled'
+  AND (t.renewal_of_id IS NULL OR ${EXPIRY} <> t.renewal_for)
+  AND ${EXPIRY} <> '' AND COALESCE(t.policy ->> 'insuranceStatus', '') <> 'Cancelled'
   AND NOT EXISTS (SELECT 1 FROM solutions.tickets t2 WHERE t2.deleted_at IS NULL AND t2.id <> t.id AND t2.vehicle_reg_no = t.vehicle_reg_no
-                  AND t2.vehicle_reg_no IS NOT NULL AND COALESCE(t2.policy ->> 'expiryDate', '') > (t.policy ->> 'expiryDate'))`;
+                  AND t2.vehicle_reg_no IS NOT NULL AND ${policyExpirySql('t2')} > ${EXPIRY})`;
 
 /** Someone is already working on insurance for this vehicle, so a renewal ticket would be a second one for the same job. */
 const BEING_WORKED_ON = `EXISTS (SELECT 1 FROM solutions.tickets o WHERE o.deleted_at IS NULL AND o.id <> t.id AND o.is_draft = false
@@ -81,8 +85,8 @@ export class TicketReportsService implements OnModuleInit {
       (await base()).select('t.ticketType', 'type').addSelect('COUNT(*)', 'n').groupBy('t.ticketType').getRawMany<{ type: TicketType; n: string }>(),
       (await base()).select('t.ticketType', 'type').addSelect('COUNT(*)', 'n').andWhere(`t.status IN ('Open','Reopened') AND t.assignedToId IS NULL`).groupBy('t.ticketType').getRawMany<{ type: TicketType; n: string }>(),
       (await base()).select('t.ticketType', 'type').addSelect('COUNT(*)', 'n').andWhere('t.status IN (:...open)', { open: OPEN_STATES }).groupBy('t.ticketType').getRawMany<{ type: TicketType; n: string }>(),
-      (await base()).andWhere(LIVE_POLICY).andWhere(`t.ticketType = 'Insurance' AND t.policy ->> 'expiryDate' >= :today AND t.policy ->> 'expiryDate' <= :in30`, { today, in30 }).getCount(),
-      (await base()).andWhere(LIVE_POLICY).andWhere(`t.ticketType = 'Insurance' AND t.policy ->> 'expiryDate' < :today`, { today }).getCount(),
+      (await base()).andWhere(LIVE_POLICY).andWhere(`t.ticketType = 'Insurance' AND ${EXPIRY} >= :today AND ${EXPIRY} <= :in30`, { today, in30 }).getCount(),
+      (await base()).andWhere(LIVE_POLICY).andWhere(`t.ticketType = 'Insurance' AND ${EXPIRY} < :today`, { today }).getCount(),
     ]);
     const n = (rows: { type: TicketType; n: string }[], c: TicketType) => Number(rows.find((r) => r.type === c)?.n ?? 0);
     const categories = CATEGORIES.map((c) => ({
@@ -133,12 +137,12 @@ export class TicketReportsService implements OnModuleInit {
     const today = istDay();
     const until = plusDays(today, Math.min(365, Math.max(1, days)));
     const rows = await (await this.visible(user))
-      .andWhere(LIVE_POLICY).andWhere(`t.ticketType = 'Insurance' AND t.policy ->> 'expiryDate' <= :until`, { until })
-      .orderBy(`t.policy ->> 'expiryDate'`, 'ASC').limit(300).getMany();
+      .andWhere(LIVE_POLICY).andWhere(`t.ticketType = 'Insurance' AND ${EXPIRY} <= :until`, { until })
+      .addSelect(EXPIRY, 'policy_expiry').orderBy('policy_expiry', 'ASC').limit(300).getMany();
     const reg = rows.map((r) => r.vehicleRegNo).filter((x): x is string => !!x);
     const renewals = reg.length ? await this.tickets.createQueryBuilder('r').where('r.renewalOfId IS NOT NULL AND r.vehicleRegNo IN (:...reg)', { reg }).getMany() : [];
     const out = rows.map((t) => {
-      const expiry = t.policy!.expiryDate;
+      const expiry = policyExpiry(t);
       const daysLeft = Math.round((new Date(`${expiry}T00:00:00Z`).getTime() - new Date(`${today}T00:00:00Z`).getTime()) / DAY_MS);
       const renewal = renewals.find((r) => r.vehicleRegNo === t.vehicleRegNo && r.renewalFor === expiry);
       return {

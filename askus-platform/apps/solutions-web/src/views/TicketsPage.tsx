@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { policyExpiry } from '../lib/policyExpiry';
 import { insurerOptions } from '../lib/insurers';
 import { Card, Select, Button, Input, Tag, Spin, Tabs, DatePicker } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
@@ -158,7 +159,9 @@ export default function TicketsPage() {
                   <td className={`wi-by${t.createdByName ? '' : ' wi-empty'}`} data-label="By" style={{ padding:'10px 8px', fontSize:14, fontWeight:600, color:'#111827' }}>{t.createdByName || '—'}</td>
                   {isAdmin && <td className="wi-assigned" data-label="Assigned to" style={{ padding:'10px 8px', fontSize:14, fontWeight:600, color:'#111827' }}>{t.assignedToName || 'Nobody yet'}</td>}
                   <td className={`wi-insurer${t.policy?.insurer ? '' : ' wi-empty'}`} data-label="Insurer" style={{ padding:'10px 8px', fontSize:14, fontWeight:600, color:'#111827' }}>{t.policy?.insurer || '—'}</td>
-                  <td className={`wi-expiry${t.policy?.expiryDate ? '' : ' wi-empty'}`} style={{ padding:'10px 8px' }}>{t.policy?.expiryDate ? <ExpiryTag date={t.policy.expiryDate} /> : '—'}</td>
+                  <td className={`wi-expiry${policyExpiry(t) ? '' : ' wi-empty'}`} style={{ padding:'10px 8px' }}>
+                    {policyExpiry(t) ? <><ExpiryTag date={policyExpiry(t)} /><div style={{ marginTop:4, fontSize:13 }}>{new Date(policyExpiry(t)).toLocaleDateString('en-GB')}</div></> : '—'}
+                  </td>
                   <td className="wi-status" style={{ padding:'10px 8px' }}><StatusBadge status={t.status as TicketStatus} ticketType={t.ticketType} /></td>
                   <td className="wi-priority" style={{ padding:'10px 8px' }}><PriorityTag priority={t.priority as Priority} /></td>
                   <td className="wi-actions" style={{ padding:'10px 8px' }} onClick={e => e.stopPropagation()}>

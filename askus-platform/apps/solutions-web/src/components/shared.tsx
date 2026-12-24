@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { daysToExpiry } from '../lib/policyExpiry';
 import type { TicketStatus, Priority, InsuranceStatus, PaymentStatus } from '../types';
 
 // A sharp, bold pill: a tinted background behind solid, dark-enough text — reads clearly at a glance instead of
@@ -44,9 +45,9 @@ export function PriorityTag({ priority }: { priority: Priority }) {
 // ── Expiry tag ───────────────────────────────────────────────────────────────
 export function ExpiryTag({ date }: { date?: string | null }) {
   if (!date || Number.isNaN(new Date(date).getTime())) return <span style={{ color: '#111827', fontWeight: 600 }}>—</span>;
-  const days = Math.ceil((new Date(date).getTime() - Date.now()) / 86400000);
+  const days = daysToExpiry(date);
   const color = days < 0 ? '#dc2626' : days <= 10 ? '#dc2626' : days <= 30 ? '#ea580c' : days <= 60 ? '#2563eb' : '#16a34a';
-  const label = days < 0 ? `Expired ${Math.abs(days)}d ago` : `${days}d left`;
+  const label = days < 0 ? `Expired ${Math.abs(days)}d ago` : days === 0 ? 'Expires today' : `${days}d left`;
   return <Pill color={color}>{label}</Pill>;
 }
 

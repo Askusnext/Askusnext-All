@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { daysToExpiry, policyExpiry } from '../lib/policyExpiry';
 import { askComment } from '../components/askComment';
 import { Button, Select, Spin, message } from 'antd';
 import { useNavigate } from 'react-router-dom';
@@ -60,7 +61,6 @@ export default function BoardPage() {
     if (s === 'Closed') { const closedAt = t.closedAt ? new Date(t.closedAt) : null; return Boolean(closedAt && closedAt >= weekStart); }
     return true;
   });
-  const daysLeft = (d: string) => Math.ceil((new Date(d).getTime() - Date.now()) / 86400000);
 
   const drop = async (status: TicketStatus) => {
     const id = dragging;
@@ -74,7 +74,7 @@ export default function BoardPage() {
     const closing = status === 'Closed' && !['General', 'DailyActivity'].includes(t.ticketType);
     const closed = closing ? await askClose(`Close ${t.ticketNumber}`, t.ticketType === 'Insurance' ? t.newPolicy?.expiryDate ?? t.policy?.expiryDate ?? '' : undefined, t.referredByName, t.ticketType !== 'Insurance') : null;
     const resolving = status === 'Resolved' && t.ticketType === 'Insurance';
-    const resolved = resolving ? await askExpiry(`Resolve ${t.ticketNumber}`, suggestExpiry(t.policy?.expiryDate ?? '')) : null;
+    const resolved = resolving ? await askExpiry(`Resolve ${t.ticketNumber}`, t.newPolicy?.expiryDate || suggestExpiry(t.policy?.expiryDate ?? '')) : null;
     const completingDaily = t.ticketType === 'DailyActivity' && (status === 'Resolved' || status === 'Closed');
     // A completed daily activity closes straight away: no comment box.
     const note = closing ? closed?.note : resolving ? resolved?.note : completingDaily && status === 'Closed' ? ''
@@ -128,9 +128,8 @@ export default function BoardPage() {
                   <div className="board-col-body">
                     {list.length === 0 && <div className="board-empty">Drop a work item here</div>}
                     {list.map(t => {
-                      // The policy expiry entered in New Policy Details; until then, the expiry of the policy it renews.
-                      const expiry = t.newPolicy?.expiryDate || t.policy?.expiryDate || '';
-                      const days = expiry ? daysLeft(expiry) : Infinity;
+                      const expiry = policyExpiry(t);
+                      const days = expiry ? daysToExpiry(expiry) : Infinity;
                       return (
                         <div key={t.id} role="button" tabIndex={0} draggable={t.canEdit !== false}
                           className={`board-card prio-${String(t.priority).toLowerCase()}${dragging === t.id ? ' is-dragging' : ''}`}
@@ -145,7 +144,7 @@ export default function BoardPage() {
                           {expiry && t.ticketType === 'Insurance' && (
                             <div className={`board-card-expiry${days < 0 ? ' is-bad' : ''}`}
                               style={days > 30 ? { background: '#f1f5f9', color: '#334155' } : undefined}>
-                              {days < 0 ? `Expired ${Math.abs(days)}d ago` : `Policy expires in ${days}d`}
+                              {days < 0 ? `Expired ${Math.abs(days)}d ago` : days === 0 ? 'Policy expires today' : `Policy expires in ${days}d`}
                               <span style={{ marginLeft: 6, fontWeight: 500 }}>({new Date(expiry).toLocaleDateString('en-GB')})</span>
                             </div>
                           )}

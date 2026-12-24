@@ -1,4 +1,5 @@
 import { calcQuote } from '../lib/quotes';
+import { policyExpiry } from '../lib/policyExpiry';
 import type { PolicySummary, Ticket, DashboardKPIs, PaginatedResponse, User, UserRole, OTPResponse, AuthResponse, TicketStatus, Priority, PolicyType, InsuranceStatus, PaymentStatus, PremiumIntimationData, PremiumIntimationInput, QuotationComparisonData } from '../types';
 import { apiClient } from './api';
 import type { OtherContact } from './session';
@@ -381,7 +382,7 @@ function buildKpis(): DashboardKPIs {
   const in30 = now + 30 * 86400000;
 
   const expiringIn30Days = tickets.filter((t) => {
-    const d = new Date(t.policy.expiryDate).getTime();
+    const d = new Date(policyExpiry(t)).getTime();
     return Number.isFinite(d) && d >= now && d <= in30;
   }).length;
 
@@ -473,7 +474,7 @@ const mockImpl = {
   getExpiryAlerts: async (days = 30, _userId?: string): Promise<Ticket[]> => {
     await delay(300);
     const cutoff = new Date(Date.now() + days * 86400000);
-    return tickets.filter(t => new Date(t.policy.expiryDate) <= cutoff).slice(0, 8);
+    return tickets.filter(t => new Date(policyExpiry(t)) <= cutoff).slice(0, 8);
   },
 
   getMonthlyData: async (_userId?: string) => {

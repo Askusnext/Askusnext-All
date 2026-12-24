@@ -31,6 +31,12 @@ describe('new policy details', () => {
     expect(() => parseNewPolicy({ ...full, expiryDate: '2026-12-01' })).toThrow(BadRequestException);
   });
 
+  it('keeps the total commission and the checklist tick, and needs neither for closing', () => {
+    expect(parseNewPolicy({ ...full, totalCommission: '150', checklistCompleted: true })).toMatchObject({ totalCommission: 150, checklistCompleted: true });
+    expect(missingNewPolicy(parseNewPolicy(full))).toEqual([]);
+    expect(() => parseNewPolicy({ ...full, totalCommission: -1 })).toThrow('Total commission is not valid.');
+  });
+
   it('needs the customer policy copy', () => {
     expect(missingNewPolicy(parseNewPolicy(full), [])).toEqual(['Customer policy copy']);
   });

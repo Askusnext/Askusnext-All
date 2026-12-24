@@ -1,4 +1,5 @@
 import React, { useContext, useEffect, useState } from 'react';
+import { policyExpiry } from '../lib/policyExpiry';
 import { createPortal } from 'react-dom';
 import { Card, Row, Col, Table, Button, Alert, Skeleton, Tag, Tooltip, Select } from 'antd';
 import {
@@ -141,11 +142,11 @@ export default function DashboardPage() {
     },
     {
       title: 'Expiry',
-      dataIndex: ['policy', 'expiryDate'],
-      render: (d: string) => (
+      key: 'expiry',
+      render: (_: unknown, r: Ticket) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
           <CalendarOutlined style={{ fontSize: 13, color: '#d46b08' }} />
-          <ExpiryTag date={d} />
+          <ExpiryTag date={policyExpiry(r)} />
         </div>
       ),
     },
@@ -229,7 +230,7 @@ export default function DashboardPage() {
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <CalendarOutlined style={{ fontSize: 14, color: '#d46b08', width: 14 }} />
-              <ExpiryTag date={r.policy?.expiryDate} />
+              <ExpiryTag date={policyExpiry(r)} />
             </div>
           </div>
 

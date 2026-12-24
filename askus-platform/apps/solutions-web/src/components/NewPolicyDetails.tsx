@@ -11,7 +11,6 @@ import { QUOTE_GST_PERCENT } from '../lib/quotes';
 import PartnerSelect from './PartnerSelect';
 import type { WorkItemFileKind } from '../api/workItemFiles';
 import DocBox from './DocBox';
-import PaymentCollected from './PaymentCollected';
 
 const full = { width: '100%' };
 const DATE = 'YYYY-MM-DD';
@@ -51,6 +50,8 @@ function initialValues(t: Ticket): FormValues {
     netPremium: pick('netPremium', t.policy?.netPremium || undefined),
     gst: pick('gst', t.policy?.gst || undefined),
     totalPremium: pick('totalPremium', t.policy?.totalPremium || undefined),
+    totalCommission: pick('totalCommission'),
+    checklistCompleted: pick('checklistCompleted', false),
     internalNotes: pick('internalNotes'),
     customerPayMode: pick('customerPayMode', t.payment?.paymentMode),
     hasCashback: pick('hasCashback', false),
@@ -117,11 +118,14 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
   const cashbackMode = Form.useWatch('cashbackMode', form);
   const isReferral = Form.useWatch('isReferral', form);
   const referralMode = Form.useWatch('referralMode', form);
-  // Everything typed so far, so the payment box below reacts at once instead of after Save changes.
+  // Everything typed so far, so the checklist box below reacts at once instead of after Save changes.
   const typed = Form.useWatch([], form) as FormValues | undefined;
   const req = [{ required: true, message: 'Required' }];
   const insurers = [...new Set([ticket.payment?.insurer, ...GENERAL_INSURERS].filter(Boolean) as string[])];
   const missing = missingNewPolicy(withReferral(ticket.newPolicy, ticket.referredById), ticket.documents);
+  const unfilled = (v: FormValues) => missingNewPolicy(withReferral(toNewPolicy(v), ticket.referredById), ticket.documents);
+  const toFill = typed ? unfilled(typed) : missing;
+  const complete = !!typed?.checklistCompleted && !toFill.length;
 
   // GST is worked out from the net premium (it can still be corrected by hand); the total is always net + GST.
   const total = (changed: Partial<FormValues>) => {
@@ -136,15 +140,23 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
     if (netPremium != null && gst != null) form.setFieldValue('totalPremium', round2(netPremium + gst));
   };
 
-  const store = () => api.updateTicket(ticket.id, { newPolicy: toNewPolicy(form.getFieldsValue()) } as Partial<Ticket>);
-  const save = async () => {
+  const save = async (done = 'New policy details saved') => {
     try {
-      await store();
-      message.success('New policy details saved');
+      const v = form.getFieldsValue();
+      // A tick does not outlive a field that has been emptied since.
+      await api.updateTicket(ticket.id, { newPolicy: { ...toNewPolicy(v), checklistCompleted: !!v.checklistCompleted && !unfilled(v).length } } as Partial<Ticket>);
+      message.success(done);
       onSaved();
+      return true;
     } catch (e) {
       message.error(e instanceof Error ? e.message : 'Could not save the policy details');
+      return false;
     }
+  };
+  /** Ticking saves everything on the tab with it; if that fails, the box goes back to how it was. */
+  const tickChecklist = async (on: boolean) => {
+    form.setFieldValue('checklistCompleted', on);
+    if (!await save(on ? 'Checklist completed and details saved' : 'Checklist opened again')) form.setFieldValue('checklistCompleted', !on);
   };
 
   return (
@@ -177,6 +189,7 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
           <Form.Item name="totalPremium" label="Total Premium (INR)" rules={req} style={item}>
             <InputNumber style={{ ...full, fontWeight: 800, color: '#166534', background: '#f0fdf4' }} min={0} />
           </Form.Item>
+          <Form.Item name="totalCommission" label="Total Commission (INR)" style={item}><InputNumber style={full} min={0} /></Form.Item>
         </div>
       </Card>
 
@@ -186,7 +199,13 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
       </Card>
 
       <Card tone="purple" icon="📄" title="Customer policy copy and payment">
-        <PaymentCollected ticket={ticket} onSaved={onSaved} details={typed && toNewPolicy(typed)} saveDetails={store} />
+        <div className={`pay-confirm${complete ? ' is-done' : toFill.length ? '' : ' is-ready'}`} style={{ marginBottom: 16 }}>
+          <Form.Item name="checklistCompleted" hidden><Input /></Form.Item>
+          <Checkbox checked={complete} disabled={ticket.status === 'Closed' || toFill.length > 0} onChange={(e) => void tickChecklist(e.target.checked)}>
+            All checklist is completed
+          </Checkbox>
+          {!complete && <div className="pay-confirm-why">{toFill.length ? `Still to fill: ${toFill.join(', ')}.` : 'Everything is in. Tick to confirm; it saves these details too.'}</div>}
+        </div>
         <div style={grid}>
           <Form.Item label="Customer policy copy" required style={item}>
             <DocBox ticket={ticket} kind="PolicyCopy" onChanged={onSaved} short hint="" />

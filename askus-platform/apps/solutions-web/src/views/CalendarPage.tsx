@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { daysToExpiry, policyExpiry } from '../lib/policyExpiry';
 import { Badge, Button, Tooltip } from 'antd';
 import {
   LeftOutlined, RightOutlined, WarningOutlined,
@@ -301,11 +302,11 @@ export default function CalendarPage() {
   const ticketsByDate = useMemo<Record<string, Entry>>(() => {
     const map: Record<string, Entry> = {};
     (alerts ?? []).forEach((t: any) => {
-      const expiry = t.policy?.expiryDate;
+      const expiry = policyExpiry(t);
       if (!expiry) return;
       const d   = new Date(expiry);
       const key = d.toISOString().split('T')[0];
-      const daysLeft = Math.ceil((d.getTime() - new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()) / 86400000);
+      const daysLeft = daysToExpiry(expiry);
       if (!map[key]) map[key] = { tickets: [], daysLeft };
       map[key].tickets.push(t);
     });

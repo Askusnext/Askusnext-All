@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { policyExpiry } from '../lib/policyExpiry';
 import {
   Alert, Card, ConfigProvider, Tabs, Button, Select, Descriptions, Tag, Upload,
   Input, InputNumber, DatePicker, Form, message, Spin, Space,
@@ -8,7 +9,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import dayjs from 'dayjs';
 import { useTicket, useMutation } from '../hooks';
 import { api } from '../api/mockApi';
-import { STATUS_OPTIONS, statusLabel, WorkflowSteps, StatusBadge, PriorityTag, InsuranceStatusTag, PaymentStatusTag, DocStatus, AvatarInitials } from '../components/shared';
+import { STATUS_OPTIONS, statusLabel, WorkflowSteps, StatusBadge, PriorityTag, InsuranceStatusTag, ExpiryTag, PaymentStatusTag, DocStatus, AvatarInitials } from '../components/shared';
 import type { Ticket, TicketStatus } from '../types';
 import { askComment } from '../components/askComment';
 import { typeLabel } from '../components/workItemTypes';
@@ -82,7 +83,7 @@ export default function TicketDetailPage() {
     const closing = newStatus === 'Closed' && !['General', 'DailyActivity'].includes(ticket.ticketType);
     const closed = closing ? await askClose(`Close ${ticket.ticketNumber}`, ticket.ticketType === 'Insurance' ? ticket.newPolicy?.expiryDate ?? ticket.policy?.expiryDate ?? '' : undefined, ticket.referredByName, ticket.ticketType !== 'Insurance') : null;
     const resolving = newStatus === 'Resolved' && ticket.ticketType === 'Insurance';
-    const resolved = resolving ? await askExpiry(`Resolve ${ticket.ticketNumber}`, suggestExpiry(ticket.policy?.expiryDate ?? '', ticket.insuranceDetails?.planDurationYears ?? 1)) : null;
+    const resolved = resolving ? await askExpiry(`Resolve ${ticket.ticketNumber}`, ticket.newPolicy?.expiryDate || suggestExpiry(ticket.policy?.expiryDate ?? '', ticket.insuranceDetails?.planDurationYears ?? 1)) : null;
     const completingDaily = ticket.ticketType === 'DailyActivity' && (newStatus === 'Resolved' || newStatus === 'Closed');
     // A completed daily activity closes straight away: no comment box.
     const justComplete = completingDaily && newStatus === 'Closed';
@@ -410,7 +411,13 @@ export default function TicketDetailPage() {
   const premiumIntimationTab = {
     // Askus's own side-by-side of the insurers' quotes (commission, margin, offer): staff only.
     key: 'premium-intimation', label: 'Internal Quotes',
-    children: <QuotationComparisonEditor ticket={ticket} onSaved={refetch} />,
+    children: (
+      <>
+        <QuotationComparisonEditor ticket={ticket} onSaved={refetch} />
+        <SectionTitle>💳 Payment collected</SectionTitle>
+        <PaymentCollected ticket={ticket} onSaved={refetch} />
+      </>
+    ),
   };
   const premiumIntimationCustomerTab = {
     key: 'premium-intimation-customer', label: 'Quote to Customer',
@@ -512,6 +519,7 @@ export default function TicketDetailPage() {
               ['Priority',    <PriorityTag priority={ticket.priority} />],
               ['Assigned to', ticket.assignedToName ?? '—'],
               ...(ticket.ticketType === 'Insurance' ? [['Referred by', ticket.referredByName ?? 'Direct customer']] : []),
+              ...(isInsurance && ticket.newPolicy?.expiryDate ? [['Policy expiry', <span key="expiry">{new Date(policyExpiry(ticket)).toLocaleDateString('en-GB')} <ExpiryTag date={policyExpiry(ticket)} /></span>] as [string, React.ReactNode]] : []),
               ['Due date',    ticket.dueDate ? new Date(ticket.dueDate).toLocaleDateString('en-IN') : '—'],
               ['Updated',     new Date(ticket.updatedAt).toLocaleDateString('en-IN')],
             ].map(([k, v]) => (

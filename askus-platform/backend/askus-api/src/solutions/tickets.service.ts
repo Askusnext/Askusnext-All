@@ -622,7 +622,10 @@ export class TicketsService {
     let renewal: string | null = null;
     const finishing = moved && (changes.status === 'Resolved' || changes.status === 'Closed');
     const correcting = !moved && body.renewalDate !== undefined && ['Resolved', 'Closed'].includes(ticket.status);
-    if ((changes.ticketType ?? ticket.ticketType) === 'Insurance' && (finishing || correcting)) {
+    // The same goes for a new policy expiry saved in New Policy Details after the item was resolved or closed.
+    const issuedExpiry = changes.newPolicy?.expiryDate;
+    const issuedLater = !moved && ['Resolved', 'Closed'].includes(ticket.status) && !!issuedExpiry && issuedExpiry > todayIst() && issuedExpiry !== ticket.newPolicy?.expiryDate;
+    if ((changes.ticketType ?? ticket.ticketType) === 'Insurance' && (finishing || correcting || issuedLater)) {
       renewal = requireRenewalDate(body.renewalDate ?? (changes.newPolicy ?? ticket.newPolicy)?.expiryDate);
       const policy = { ...(ticket.policy ?? EMPTY_POLICY), ...(changes.policy ?? {}) };
       if (policy.expiryDate !== renewal) changes.policy = { ...policy, startDate: startOfTerm(renewal, (insurance ?? await this.insuranceDetailsOf(ticket.id))?.planDurationYears ?? 1), expiryDate: renewal };

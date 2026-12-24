@@ -10,7 +10,7 @@ import { TicketHistory } from './ticketing.entities';
 import { PAYMENT_COLLECTION_TYPES } from './payment-balance';
 import { StaffHierarchyService } from './staff-hierarchy.service';
 import { TicketAccessService } from './ticket-access.service';
-import { LIVE_POLICY } from './ticket-reports.service';
+import { EXPIRY, LIVE_POLICY } from './ticket-reports.service';
 import { toTmsRole } from './users.service';
 import { LoanDetails } from './loan-details.entities';
 import { type BusinessItem, computePerformance, loanSegment, monthOf, type PartnerCategory } from './partner-plan';
@@ -154,8 +154,8 @@ export class DashboardService {
       (await workItems()).getCount(),
       (await workItems()).andWhere('t.status IN (:...s)', { s: OPEN_STATES }).getCount(),
       (await workItems()).andWhere('t.createdAt >= :weekAgo', { weekAgo }).getCount(),
-      (await policies()).andWhere(`t.policy ->> 'expiryDate' >= :today AND t.policy ->> 'expiryDate' <= :in30`, { today, in30 }).getCount(),
-      (await policies()).andWhere(`t.policy ->> 'expiryDate' < :today`, { today }).getCount(),
+      (await policies()).andWhere(`${EXPIRY} >= :today AND ${EXPIRY} <= :in30`, { today, in30 }).getCount(),
+      (await policies()).andWhere(`${EXPIRY} < :today`, { today }).getCount(),
       // Every ticket of that type, open or closed — matches what the Work Items tab for that type shows.
       (await base()).select('t.ticketType', 'type').addSelect('COUNT(*)', 'count').groupBy('t.ticketType').getRawMany<{ type: string; count: string }>(),
       sumPayments(['Paid']),
@@ -189,8 +189,8 @@ export class DashboardService {
     const cutoff = plusDays(istDay(), days);
     const rows = await (await this.visible(user, ownerId))
       .andWhere(LIVE_POLICY)
-      .andWhere(`t.ticketType = 'Insurance' AND t.policy ->> 'expiryDate' <= :cutoff`, { cutoff })
-      .orderBy(`t.policy ->> 'expiryDate'`, 'ASC')
+      .andWhere(`t.ticketType = 'Insurance' AND ${EXPIRY} <= :cutoff`, { cutoff })
+      .addSelect(EXPIRY, 'policy_expiry').orderBy('policy_expiry', 'ASC')
       .limit(20)
       .getMany();
     if (!rows.length) return [];

@@ -29,32 +29,32 @@ describe('new policy details', () => {
     expect(api.updateTicket).not.toHaveBeenCalled();
   });
 
-  it('opens "Payment collected" as soon as the payouts are typed, and ticking saves the details before the confirmation', async () => {
-    const order: string[] = [];
-    vi.mocked(api.updateTicket).mockImplementation(async () => { order.push('details'); return {} as never; });
-    vi.mocked(api.updatePayment).mockImplementation(async () => { order.push('payment'); });
-    render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ referredById: 'p1', payment: { amount: 0, paymentStatus: 'Pending', collectedAmount: 799 },
-      // The mode and date are saved; the amounts are only typed below.
-      newPolicy: { netPremium: 714, gst: 128.52, totalPremium: 842.52, hasCashback: true, cashbackMode: 'Cash', cashbackPaidOn: '2026-12-24', referralMode: 'Cash', referralPaidOn: '2026-12-24' } })} />);
-    const box = () => screen.getByRole('checkbox', { name: 'Payment collected' }) as HTMLInputElement;
+  const full = { insurer: 'Acko', policyNumber: 'P1', coverType: 'Third Party', startDate: '2026-12-25', expiryDate: '2027-12-24', ncbPercent: 0,
+    netPremium: 714, gst: 128.52, totalPremium: 842.52, internalNotes: 'Checked', hasCashback: true, cashbackMode: 'Cash', cashbackPaidOn: '2026-12-24' };
+  const box = () => screen.getByRole('checkbox', { name: 'All checklist is completed' }) as HTMLInputElement;
+  const nearlyDone = () => ticket({ documents: [{ type: 'PolicyCopy' }], payment: { amount: 0, paymentStatus: 'Pending', paymentMode: 'Cash' }, newPolicy: { ...full, customerPayMode: 'Cash' } });
+
+  it('opens the checklist box once the last detail is typed; ticking saves everything, with the total commission', async () => {
+    vi.mocked(api.updateTicket).mockResolvedValue({} as never);
+    render(<NewPolicyDetails onSaved={vi.fn()} ticket={nearlyDone()} />);
+    expect(screen.queryByRole('checkbox', { name: 'Payment collected' })).toBeNull();
     expect(box().disabled).toBe(true);
+    expect(screen.getByText('Still to fill: Cashback amount.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Total Commission (INR)'), { target: { value: '150' } });
     fireEvent.change(screen.getByLabelText('Cashback (INR)'), { target: { value: '50' } });
-    await waitFor(() => expect(screen.getByText('₹792.52')).toBeTruthy());
-    expect(box().disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText('Commission (INR)'), { target: { value: '50' } });
     await waitFor(() => expect(box().disabled).toBe(false));
-    expect(api.updateTicket).not.toHaveBeenCalled();
     fireEvent.click(box());
-    await waitFor(() => expect(order).toEqual(['details', 'payment']));
-    expect(vi.mocked(api.updateTicket).mock.calls[0][1]).toMatchObject({ newPolicy: { cashbackAmount: 50, referralCommission: 50, cashbackPaidOn: '2026-12-24' } });
-    expect(api.updatePayment).toHaveBeenCalledWith('t1', { collected: true });
+    await waitFor(() => expect(box().checked).toBe(true));
+    expect(vi.mocked(api.updateTicket).mock.calls[0][1]).toMatchObject({ newPolicy: { checklistCompleted: true, totalCommission: 150, cashbackAmount: 50, expiryDate: '2027-12-24' } });
   });
 
-  it('does not confirm the payment when the details could not be saved', async () => {
+  it('leaves the checklist open when it could not be saved', async () => {
     vi.mocked(api.updateTicket).mockRejectedValue(new Error('No connection'));
-    render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ newPolicy: { totalPremium: 0 } })} />);
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Payment collected' }));
+    const t = nearlyDone(); t.newPolicy!.cashbackAmount = 50;
+    render(<NewPolicyDetails onSaved={vi.fn()} ticket={t} />);
+    await waitFor(() => expect(box().disabled).toBe(false));
+    fireEvent.click(box());
     await waitFor(() => expect(screen.getByText('No connection')).toBeTruthy());
-    expect(api.updatePayment).not.toHaveBeenCalled();
+    await waitFor(() => expect(box().checked).toBe(false));
   });
 });

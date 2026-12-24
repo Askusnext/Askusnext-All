@@ -10,6 +10,10 @@ export interface NewPolicy {
   netPremium?: number;
   gst?: number;
   totalPremium?: number;
+  /** What the insurer pays Askus on this policy. Not needed for closing. */
+  totalCommission?: number;
+  /** Staff ticked that everything on this tab has been checked. */
+  checklistCompleted?: boolean;
   internalNotes?: string;
   customerPayMode?: string;
   hasCashback?: boolean;
