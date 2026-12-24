@@ -5,7 +5,7 @@ import dayjs from 'dayjs';
 import { api } from '../api/mockApi';
 import { COVERS } from './InsuranceCoverFields';
 import { insurerOptions } from '../lib/insurers';
-import { addonProblem, BOOKED_VIA_OPTIONS, calcQuote, isAutoQuote, isPaymentLink, marginProblem } from '../lib/quotes';
+import { addonProblem, bookedViaPatch, BOOKED_VIA_OPTIONS, calcQuote, coverPatch, hidesField, isAutoQuote, isPaymentLink, marginProblem } from '../lib/quotes';
 import QuoteAddons from './QuoteAddons';
 import { useAppSelector } from '../store';
 import type { QuoteRow, QuotationComparisonData, Ticket } from '../types';
@@ -13,17 +13,20 @@ import type { QuoteRow, QuotationComparisonData, Ticket } from '../types';
 /** Blank rows a new comparison starts with, for convenience; any number of insurers (one or more) can be saved. */
 const STARTING_ROWS = 4;
 const MAX_QUOTES = 15;
+const DEFAULT_COVER = 'Zero Depreciation';
+/** The usual cover comes first in the list. */
+const QUOTE_COVERS = [...COVERS].sort((a, b) => Number(b.value === DEFAULT_COVER) - Number(a.value === DEFAULT_COVER));
 
 const companyKey = (r: QuoteRow) => r.insurer.trim().toLowerCase();
 
-type NumKey = 'idv' | 'basicOd' | 'odPremium' | 'odDiscount' | 'tpPremium' | 'policyAmount' | 'odCommissionPct' | 'tpCommissionPct' | 'tds' | 'commission' | 'margin' | 'offer' | 'payable';
+type NumKey = 'idv' | 'basicOd' | 'odPremium' | 'odDiscount' | 'tpPremium' | 'policyAmount' | 'odCommissionPct' | 'tpCommissionPct' | 'activityPoints' | 'tds' | 'commission' | 'margin' | 'offer' | 'payable';
 type TextKey = 'insurer' | 'gridPoints' | 'partner' | 'policyType';
 
 /** `auto` columns are worked out from the others (see calcQuote) and are not typed in. */
 const ALL_COLUMNS: { title: string; key: NumKey | TextKey; num?: boolean; pct?: boolean; auto?: boolean; width: number; placeholder?: string }[] = [
   { title: 'Insurer', key: 'insurer', width: 230, placeholder: 'Select insurer' },
   { title: 'Grid Points', key: 'gridPoints', width: 90 },
-  { title: 'Booked Via', key: 'partner', width: 120 },
+  { title: 'Booked Via', key: 'partner', width: 150 },
   { title: 'Cover Type', key: 'policyType', width: 140, placeholder: 'Comprehensive' },
   { title: 'IDV (₹)', key: 'idv', num: true, width: 130 },
   { title: 'Basic OD (₹)', key: 'basicOd', num: true, width: 105 },
@@ -33,6 +36,7 @@ const ALL_COLUMNS: { title: string; key: NumKey | TextKey; num?: boolean; pct?: 
   { title: 'Total Premium (₹)', key: 'policyAmount', num: true, auto: true, width: 115 },
   { title: 'OD Comm. (%)', key: 'odCommissionPct', num: true, pct: true, width: 80 },
   { title: 'TP Comm. (%)', key: 'tpCommissionPct', num: true, pct: true, width: 80 },
+  { title: 'Activity Points (1 = ₹10)', key: 'activityPoints', num: true, width: 110 },
   { title: 'TDS (₹)', key: 'tds', num: true, auto: true, width: 80 },
   { title: 'Total Commission (₹) after TDS', key: 'commission', num: true, auto: true, width: 120 },
   { title: 'Our Margin (₹)', key: 'margin', num: true, auto: true, width: 100 },
@@ -49,10 +53,8 @@ const inr = (n?: number) => (n == null ? '—' : `₹${Math.round(n).toLocaleStr
  */
 export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket: Ticket; onSaved: () => void }) {
   const superAdmin = useAppSelector((s) => s.auth.user?.role) === 'SuperAdmin';
-  const COLUMNS = columnsFor(superAdmin);
   const saved = ticket.quotationComparison;
-  // New rows start with the cover the customer asked for on New Policy Details.
-  const emptyRow = (): QuoteRow => ({ insurer: '', policyType: ticket.insuranceDetails?.newCoverType || undefined });
+  const emptyRow = (): QuoteRow => ({ insurer: '', policyType: DEFAULT_COVER });
   const [data, setData] = useState<QuotationComparisonData>(() => {
     const rows = saved?.rows?.length ? saved.rows : [];
     return {
@@ -61,6 +63,8 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
       rows: rows.length ? rows : Array.from({ length: STARTING_ROWS }, emptyRow),
     };
   });
+  // A column no row needs (own damage, when every quote is Third Party) is left out altogether.
+  const COLUMNS = columnsFor(superAdmin).filter((c) => !data.rows.every((r) => hidesField(r, c.key)));
   const [loading, setLoading] = useState(false);
   const save = async (...args: Parameters<typeof api.saveQuotationComparison>) => {
     setLoading(true);
@@ -140,25 +144,25 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
                 <td style={{ ...cell, padding: '9px 6px', fontSize: 14, color: '#111827' }}>{i + 1}</td>
                 {COLUMNS.map((c) => (
                   <td key={c.key} style={{ ...cell, background: c.auto || (c.key === 'odPremium' && r.basicOd != null) ? '#f1f5f9' : undefined }}>
-                    {c.auto || (c.key === 'odPremium' && r.basicOd != null) ? (
+                    {hidesField(r, c.key) ? null : c.auto || (c.key === 'odPremium' && r.basicOd != null) ? (
                       <div style={{ padding: '3px 6px', fontSize: 15, fontWeight: 600, color: c.key === 'payable' ? '#166534' : undefined }}>
                         {inr(calc[c.key as NumKey])}
                       </div>
                     ) : c.key === 'policyType' ? (
                       <Select size="small" style={{ width: '100%' }} allowClear placeholder="Select" popupMatchSelectWidth={false}
                         value={r.policyType || undefined}
-                        options={COVERS}
+                        options={QUOTE_COVERS}
                         optionLabelProp="value"
-                        onChange={(v) => setRow(i, { policyType: v ?? undefined })} />
+                        onChange={(v) => setRow(i, coverPatch(r, v ?? undefined))} />
                     ) : c.key === 'insurer' ? (
                       // The same insurer list the rest of the app uses; an older saved name outside it still shows as it is.
                       <Select size="small" showSearch allowClear style={{ width: '100%' }} placeholder={c.placeholder} popupMatchSelectWidth={false}
                         value={r.insurer || undefined} options={insurerOptions()}
                         onChange={(v) => setRow(i, { insurer: v ?? '' })} />
                     ) : c.key === 'partner' ? (
-                      <AutoComplete size="small" style={{ width: '100%' }} options={BOOKED_VIA_OPTIONS.map((value) => ({ value }))}
+                      <AutoComplete size="small" style={{ width: '100%' }} popupMatchSelectWidth={false} options={BOOKED_VIA_OPTIONS.map((value) => ({ value }))}
                         value={r.partner ?? ''} placeholder="Own Portal"
-                        onChange={(v) => setRow(i, { partner: v })} />
+                        onChange={(v) => setRow(i, bookedViaPatch(r, v ?? ''))} />
                     ) : c.num ? (
                       <InputNumber size="small" min={0} max={c.pct ? 100 : undefined} style={{ width: '100%' }}
                         status={c.key === 'margin' && badMargin ? 'error' : undefined}

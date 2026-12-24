@@ -155,6 +155,7 @@ class QuoteRowDto {
   @IsOptional() @IsNumber() @Min(0) @Max(10_000_000) basicOd?: number;
   @IsOptional() @IsNumber() @Min(0) @Max(100) odDiscount?: number;
   @IsOptional() @IsString() @MaxLength(40) gridPoints?: string;
+  @IsOptional() @IsNumber() @Min(0) @Max(1_000_000) activityPoints?: number;
 }
 
 class QuotationComparisonDto {

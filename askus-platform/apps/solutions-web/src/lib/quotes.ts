@@ -4,7 +4,7 @@ import type { QuoteRow } from '../types';
 export const QUOTE_GST_PERCENT = 18;
 
 /** Where a policy is booked. Older quotes may hold other text, which is still shown as it is. */
-export const BOOKED_VIA_OPTIONS = ['Own Portal', 'PB Partners', 'Other'];
+export const BOOKED_VIA_OPTIONS = ['Own Portal', 'PB Partners', 'PB Partners - Activity Points', 'Other'];
 
 /** Net (OD + TP), GST and total premium of one quote; null when neither OD nor TP is entered. */
 export function quotePremium(r: Pick<QuoteRow, 'odPremium' | 'tpPremium'>) {
@@ -15,7 +15,35 @@ export function quotePremium(r: Pick<QuoteRow, 'odPremium' | 'tpPremium'>) {
 }
 
 /** A quote filled in the current way (OD / TP / commission %). Older quotes had every figure typed by hand. */
-export const isAutoQuote = (r: QuoteRow) => [r.basicOd, r.odPremium, r.tpPremium, r.odCommissionPct, r.tpCommissionPct].some((v) => v != null);
+export const isAutoQuote = (r: QuoteRow) => [r.basicOd, r.odPremium, r.tpPremium, r.odCommissionPct, r.tpCommissionPct, r.activityPoints].some((v) => v != null);
+
+/** PB Partners can pay in activity points instead of a commission %: each point is worth this many rupees, before TDS. */
+export const POINT_VALUE = 10;
+
+export const isPointsBased = (r: Pick<QuoteRow, 'partner'>) => /pb partner.*activity points/i.test(r.partner ?? '');
+
+/** Own-damage figures: a Third Party policy has none of them, nor an IDV. */
+export const OD_FIELDS = ['idv', 'basicOd', 'odDiscount', 'odPremium', 'odCommissionPct'] as const;
+
+export const isThirdParty = (r: Pick<QuoteRow, 'policyType'>) => r.policyType === 'Third Party';
+
+/** Whether this row has no use for the field. An older Third Party quote that does hold an OD figure still shows it. */
+export const hidesField = (r: QuoteRow, key: string) =>
+  (isPointsBased(r) ? key === 'odCommissionPct' || key === 'tpCommissionPct' : key === 'activityPoints') ||
+  isThirdParty(r) && (OD_FIELDS as readonly string[]).includes(key) && !r[key as (typeof OD_FIELDS)[number]];
+
+/** Choosing Third Party also clears the own-damage figures and add-ons, so nothing hidden is left in the totals. */
+export function coverPatch(r: QuoteRow, policyType?: string): Partial<QuoteRow> {
+  if (!isThirdParty({ policyType })) return { policyType };
+  const addons = r.addons?.filter((a) => a.side === 'TP');
+  return { policyType, ...Object.fromEntries(OD_FIELDS.map((k) => [k, undefined])), addons: addons?.length ? addons : undefined };
+}
+
+/** Moving between a commission % and activity points clears the one no longer used. */
+export function bookedViaPatch(r: QuoteRow, partner: string): Partial<QuoteRow> {
+  if (isPointsBased({ partner }) === isPointsBased(r)) return { partner };
+  return isPointsBased({ partner }) ? { partner, odCommissionPct: undefined, tpCommissionPct: undefined } : { partner, activityPoints: undefined };
+}
 
 /**
  * TDS cut from the commission, in percent. Booked through PB Partners it is 2%. Booked on our own portal it depends on
@@ -54,6 +82,7 @@ export function ourMargin(commission: number): number {
  * - OD premium = basic OD less the OD discount %, when the basic OD is entered
  * - Total premium = OD + TP + GST, in whole rupees
  * - Commission before TDS = OD premium × OD commission % + TP premium × TP commission % (on premium before GST)
+ *   Booked through PB Partners on activity points, it is points × 10 rupees instead
  * - Total commission = that less TDS (see tdsPercent)
  * - Our margin = 50 plus 40% of the commission above 50, at most 2,000 (see ourMargin)
  * - Customer discount = total commission − our margin (never below 0)
@@ -66,7 +95,9 @@ export function calcQuote(input: QuoteRow): QuoteRow {
   // With the basic OD (before discount) entered, the OD premium follows from it and the discount %.
   const r = input.basicOd != null ? { ...input, odPremium: Math.round(input.basicOd * (1 - (input.odDiscount ?? 0) / 100)) } : input;
   const policyAmount = quotePremium(r)?.total;
-  const gross = r.odCommissionPct != null || r.tpCommissionPct != null
+  const gross = isPointsBased(r)
+    ? (r.activityPoints != null ? Math.round(r.activityPoints * POINT_VALUE) : undefined)
+    : r.odCommissionPct != null || r.tpCommissionPct != null
     ? Math.round(((r.odPremium ?? 0) * (r.odCommissionPct ?? 0) + (r.tpPremium ?? 0) * (r.tpCommissionPct ?? 0)) / 100)
     : undefined;
   // The total commission is what is left after TDS.

@@ -326,6 +326,8 @@ export interface QuoteRow {
   /** OD discount, in percent. */
   odDiscount?: number;
   gridPoints?: string;
+  /** PB Partners activity points, when the commission is paid in points instead of a percentage. */
+  activityPoints?: number;
 }
 
 export interface QuotationComparisonData {

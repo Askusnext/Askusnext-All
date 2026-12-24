@@ -56,6 +56,8 @@ export interface QuoteRow {
   basicOd?: number;
   odDiscount?: number;
   gridPoints?: string;
+  /** PB Partners activity points, when the commission is paid in points (see isPointsBased). */
+  activityPoints?: number;
 }
 
 export interface QuotationComparisonData {
@@ -87,7 +89,12 @@ export function quotePremium(r: Pick<QuoteRow, 'odPremium' | 'tpPremium'>) {
 }
 
 /** A quote filled in the current way (OD / TP / commission %). Older quotes had every figure typed by hand. */
-export const isAutoQuote = (r: QuoteRow) => [r.basicOd, r.odPremium, r.tpPremium, r.odCommissionPct, r.tpCommissionPct].some((v) => v != null);
+export const isAutoQuote = (r: QuoteRow) => [r.basicOd, r.odPremium, r.tpPremium, r.odCommissionPct, r.tpCommissionPct, r.activityPoints].some((v) => v != null);
+
+/** PB Partners can pay in activity points instead of a commission %: each point is worth this many rupees, before TDS. */
+export const POINT_VALUE = 10;
+
+export const isPointsBased = (r: Pick<QuoteRow, 'partner'>) => /pb partner.*activity points/i.test(r.partner ?? '');
 
 /**
  * TDS cut from the commission, in percent. Booked through PB Partners it is 2%. Booked on our own portal it depends on
@@ -126,6 +133,7 @@ export function ourMargin(commission: number): number {
  * - OD premium = basic OD less the OD discount %, when the basic OD is entered
  * - Total premium = OD + TP + GST, in whole rupees
  * - Commission before TDS = OD premium × OD commission % + TP premium × TP commission % (on premium before GST)
+ *   Booked through PB Partners on activity points, it is points × 10 rupees instead
  * - Total commission = that less TDS (see tdsPercent)
  * - Our margin = 50 plus 40% of the commission above 50, at most 2,000 (see ourMargin)
  * - Customer discount = total commission − our margin (never below 0)
@@ -138,7 +146,9 @@ export function calcQuote(input: QuoteRow): QuoteRow {
   // With the basic OD (before discount) entered, the OD premium follows from it and the discount %.
   const r = input.basicOd != null ? { ...input, odPremium: Math.round(input.basicOd * (1 - (input.odDiscount ?? 0) / 100)) } : input;
   const policyAmount = quotePremium(r)?.total;
-  const gross = r.odCommissionPct != null || r.tpCommissionPct != null
+  const gross = isPointsBased(r)
+    ? (r.activityPoints != null ? Math.round(r.activityPoints * POINT_VALUE) : undefined)
+    : r.odCommissionPct != null || r.tpCommissionPct != null
     ? Math.round(((r.odPremium ?? 0) * (r.odCommissionPct ?? 0) + (r.tpPremium ?? 0) * (r.tpCommissionPct ?? 0)) / 100)
     : undefined;
   // The total commission is what is left after TDS.
@@ -172,6 +182,7 @@ export function withQuoteCalculations(data: QuotationComparisonData): QuotationC
 type Col = { t: string; w: number; a: 'left' | 'right' | 'center'; v: (r: QuoteRow) => string };
 const odDisc = (r: QuoteRow) => (r.odDiscount != null ? `${r.odDiscount}%` : '—');
 const commPct = (r: QuoteRow) =>
+  isPointsBased(r) ? (r.activityPoints != null ? `${r.activityPoints} pts` : '—') :
   r.odCommissionPct != null || r.tpCommissionPct != null ? `${r.odCommissionPct ?? 0}% / ${r.tpCommissionPct ?? 0}%` : r.percentage || '—';
 
 // Widths are shares of the content width and add up to exactly 1, so the last column stays on the page.
