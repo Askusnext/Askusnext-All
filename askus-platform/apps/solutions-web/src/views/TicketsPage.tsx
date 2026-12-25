@@ -12,6 +12,7 @@ import { useAppSelector } from '../store';
 import { StatusBadge, PriorityTag, ExpiryTag, STATUS_OPTIONS, STATUS_COLOR } from '../components/shared';
 import type { TicketStatus, Priority } from '../types';
 import DeleteWorkItemButton from '../components/DeleteWorkItemButton';
+import MonthlyExcelButton from '../components/MonthlyExcelButton';
 import NewWorkItemButton from '../components/NewWorkItemButton';
 import { WORK_ITEM_TYPES, typeLabel } from '../components/workItemTypes';
 
@@ -54,7 +55,7 @@ export default function TicketsPage() {
         </div>
         <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
           <Button onClick={() => navigate('/tickets/drafts')}>Drafts</Button>
-          <Button>Export CSV</Button>
+          {isAdmin && <MonthlyExcelButton />}
           {isCcTab ? (
             <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate(`/tickets/new?type=${activeTab}`)}>
               New {typeLabel(activeTab)} work item

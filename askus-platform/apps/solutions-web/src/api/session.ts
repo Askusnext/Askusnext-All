@@ -1,3 +1,4 @@
+import { sendWithProgress, trackUpload } from '../lib/uploadProgress';
 import { notification } from 'antd';
 import { markSignedIn } from './sessionLife';
 
@@ -130,11 +131,12 @@ export async function authFetch<T>(
   path: string,
   init: { method?: string; body?: unknown; isFormData?: boolean } = {},
 ): Promise<T> {
-  const send = () => {
+  const send = (onProgress?: (pct: number) => void) => {
     const headers: Record<string, string> = {};
     const token = localStorage.getItem(keys.access);
     if (token) headers.Authorization = `Bearer ${token}`;
     if (!init.isFormData && init.body !== undefined) headers['Content-Type'] = 'application/json';
+    if (onProgress) return sendWithProgress(init.method ?? 'POST', `${BASE}${path}`, headers, init.body as FormData, onProgress);
     return fetch(`${BASE}${path}`, {
       method: init.method ?? 'GET',
       headers,
@@ -142,8 +144,13 @@ export async function authFetch<T>(
     });
   };
 
-  let res = await send();
-  if (res.status === 401 && (await refreshTokens(keys))) res = await send();
+  const run = async (onProgress?: (pct: number) => void) => {
+    const first = await send(onProgress);
+    return first.status === 401 && (await refreshTokens(keys)) ? send(onProgress) : first;
+  };
+  // A form that carries a file shows the upload alert until the server has answered.
+  const file = init.isFormData ? [...(init.body as FormData).values()].find((v): v is File => v instanceof File) : undefined;
+  const res = file ? await trackUpload(file.name, run) : await run();
   // Still holding a refresh token means the renewal could not be made just now, not that the session ended.
   if (res.status === 401 && !localStorage.getItem(keys.refresh)) {
     notification.warning({ message: 'Session expired', description: 'Please sign in again.', key: 'session-expired' });

@@ -1,5 +1,6 @@
-import { Controller, Get, HttpCode, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Controller, Get, HttpCode, ParseUUIDPipe, Post, Query, Res, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import type { Response } from 'express';
 import { AccessGuard, AuthUser, CurrentUser, JwtAuthGuard, Permissions, Roles } from '../common/access';
 import { Role } from '../common/roles';
 import { DashboardService } from './dashboard.service';
@@ -29,6 +30,22 @@ export class TicketReportsController {
   @Get('analytics/ticket-volume')
   volume(@CurrentUser() user: AuthUser, @Query('months') months?: string) {
     return this.reports.ticketVolume(user, int(months, 6));
+  }
+
+  /** One month's work items as an Excel file. Admins only: it carries customers' details and our commission. */
+  @Roles(Role.Admin)
+  @Permissions('reports')
+  @Get('reports/work-items.xlsx')
+  async workItems(@CurrentUser() user: AuthUser, @Res() res: Response, @Query('month') month?: string) {
+    if (!month || !/^20\d{2}-(0[1-9]|1[0-2])$/.test(month)) throw new BadRequestException('Choose a month.');
+    const buffer = await this.reports.monthlyWorkbook(user, month);
+    res.set({
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': `attachment; filename="work-items-${month}.xlsx"`,
+      'Content-Length': String(buffer.length),
+      'Cache-Control': 'private, no-store',
+    });
+    res.end(buffer);
   }
 
   /** Policies expiring within `days` (default 30) and those already expired. */

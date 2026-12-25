@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Provider } from 'react-redux';
+import UploadProgress from './components/UploadProgress';
 import { ConfigProvider, type ThemeConfig } from 'antd';
 import { store } from './store';
 import AppLayout from './components/AppLayout';
@@ -157,6 +158,7 @@ export default function App() {
   return (
     <Provider store={store}>
       <ConfigProvider theme={solutionsTheme}>
+        <UploadProgress />
         <BrowserRouter>
           <Routes>
             <Route path="/q/:token" element={<PublicQuotationPage />} />

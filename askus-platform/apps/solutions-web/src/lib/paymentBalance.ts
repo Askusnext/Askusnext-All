@@ -16,5 +16,19 @@ export function paymentBalance(ticketType: string, payment: Partial<TicketPaymen
   return { total, cashback, netPayable: net / 100, collected, remaining: Math.max(net - paise(collected), 0) / 100 };
 }
 
-export const balanceProblem = (remaining: number) =>
-  `Payment pending: ₹${remaining.toLocaleString('en-IN')} remaining. Collect the full amount before closing this work item.`;
+export const PAYMENT_COLLECTION_TYPES = ['Insurance', 'NewInsurance', 'CCSwipe', 'CCBillPayment'];
+
+/** Why a work item may not be resolved or closed yet: the whole amount has to be in, and confirmed with "Payment collected". Null when it is. */
+export function paymentProblem(ticketType: string, payment: Partial<TicketPayment> | null | undefined, newPolicy: NewPolicy | null | undefined, status: 'Resolved' | 'Closed'): string | null {
+  if (!PAYMENT_COLLECTION_TYPES.includes(ticketType)) return null;
+  const insurance = ticketType === 'Insurance';
+  const before = `before ${status === 'Closed' ? 'closing' : 'resolving'} this work item.`;
+  const { total, remaining } = paymentBalance(ticketType, payment, newPolicy);
+  if (remaining > 0) return `Payment pending: ₹${remaining.toLocaleString('en-IN')} remaining. Collect the full amount ${before}`;
+  if (payment?.collected !== true) return `Tick "Payment collected" in ${insurance ? 'New Policy Details' : 'the Payment tab'} ${before}`;
+  // Without the premium there is no telling whether everything was collected.
+  if (insurance && total <= 0) return `Enter the total premium in New Policy Details ${before}`;
+  // For insurance, "Payment collected" with nothing left to pay is itself the record of the payment.
+  if (!insurance && Number(payment.amount) > 0 && payment.paymentStatus !== 'Paid') return `Record the payment as Paid ${before}`;
+  return null;
+}

@@ -1,6 +1,7 @@
 /**
  * Staff API client for the central AskUs API (NestJS + PostgreSQL).
  */
+import { putFile, trackUpload } from '../lib/uploadProgress';
 import type { PolicySummary,
   Ticket, DashboardKPIs, PartnerPerformance, PaginatedResponse, AuthResponse, User, PremiumIntimationData, PremiumIntimationInput,
   QuotationComparisonData, CollectionReport,
@@ -33,12 +34,13 @@ async function bearerJson<T>(token: string, path: string, body: unknown): Promis
 export const accessRequestApi = {
   /** Optional Aadhaar image: signed upload straight to private storage, then its key goes with the request. */
   async uploadAadhaar(token: string, file: File): Promise<string> {
-    const { key, uploadUrl } = await bearerJson<{ key: string; uploadUrl: string }>(
-      token, '/users/access-request/aadhaar-upload-url', { contentType: file.type, size: file.size },
-    );
-    const put = await fetch(uploadUrl, { method: 'PUT', headers: { 'Content-Type': file.type }, body: file });
-    if (!put.ok) throw new Error('Aadhaar upload failed. Please try again.');
-    return key;
+    return trackUpload(file.name, async (onProgress) => {
+      const { key, uploadUrl } = await bearerJson<{ key: string; uploadUrl: string }>(
+        token, '/users/access-request/aadhaar-upload-url', { contentType: file.type, size: file.size },
+      );
+      await putFile(uploadUrl, file, file.type, onProgress, 'Aadhaar upload failed. Please try again.');
+      return key;
+    });
   },
   submit: (token: string, body: { firstName: string; lastName: string; email?: string; mobile?: string; aadhaarKey?: string }) =>
     bearerJson<User>(token, '/users/access-request', body),
@@ -187,7 +189,7 @@ export const apiClient = {
     put<{ message: string; data: PremiumIntimationData; documentId: string; customerDocumentId?: string }>(`/tickets/${ticketId}/premium-intimation`, data),
 
   saveQuotationComparison: (ticketId: string, data: QuotationComparisonData) =>
-    put<{ message: string; data: QuotationComparisonData; documentId: string; customerDocumentId?: string }>(`/tickets/${ticketId}/quotation-comparison`, data),
+    put<{ message: string; data: QuotationComparisonData; customerDocumentId?: string }>(`/tickets/${ticketId}/quotation-comparison`, data),
 
   sendReminder: (_ticketId: string): Promise<void> =>
     Promise.resolve(),

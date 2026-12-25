@@ -1,3 +1,4 @@
+import { putFile, sendWithProgress, trackUpload } from '../lib/uploadProgress';
 import { BASE, STAFF_KEYS, authFetch, authFileUrl } from './session';
 
 /** Staff Documents library: folders, PDF / Word files, videos and notes. Only staff can reach any of it. */
@@ -94,36 +95,16 @@ const q = (params: Record<string, string | undefined>) => {
   return s ? `?${s}` : '';
 };
 
-/** Sends a file straight to storage with progress. */
-function putToStorage(url: string, mime: string, file: File, onProgress?: (pct: number) => void) {
-  return new Promise<void>((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    const failed = () => reject(new Error('Upload failed. Check your connection and try again.'));
-    xhr.open('PUT', url);
-    xhr.setRequestHeader('Content-Type', mime);
-    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress?.(Math.round((e.loaded / e.total) * 100)); };
-    xhr.onload = () => (xhr.status < 300 ? resolve() : failed());
-    xhr.onerror = failed;
-    xhr.send(file);
-  });
-}
+/** The alert in the middle of the screen and the dialog's own bar follow the same upload. */
+const both = (shown: (pct: number) => void, own?: (pct: number) => void) => (pct: number) => { shown(pct); own?.(Math.round(pct)); };
 
 /** Multipart upload with progress (videos can be large). Retries once after a token refresh. */
 function sendFile(method: 'POST' | 'PUT', path: string, form: FormData, onProgress?: (pct: number) => void): Promise<DocItemDetail> {
-  const attempt = () => new Promise<{ status: number; body: any }>((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open(method, `${BASE}${path}`);
+  const attempt = async () => {
     const token = localStorage.getItem(STAFF_KEYS.access);
-    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
-    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress?.(Math.round((e.loaded / e.total) * 100)); };
-    xhr.onload = () => {
-      let body: any = null;
-      try { body = JSON.parse(xhr.responseText); } catch { body = null; }
-      resolve({ status: xhr.status, body });
-    };
-    xhr.onerror = () => reject(new Error('Upload failed. Check your connection and try again.'));
-    xhr.send(form);
-  });
+    const res = await sendWithProgress(method, `${BASE}${path}`, token ? { Authorization: `Bearer ${token}` } : {}, form, onProgress);
+    return { status: res.status, body: await res.json().catch(() => null) };
+  };
   return attempt().then(async (r) => {
     // An expired login: let the normal refresh run, then try once more.
     if (r.status === 401) {
@@ -148,19 +129,20 @@ export const documentsApi = {
     authFetch<DocFolder>(STAFF_KEYS, `/documents/folders/${id}`, { method: 'PATCH', body }),
   deleteFolder: (id: string) => authFetch(STAFF_KEYS, `/documents/folders/${id}`, { method: 'DELETE' }),
 
-  upload: (file: File, fields: { title?: string; description?: string; folderId?: string | null }, onProgress?: (pct: number) => void) => {
+  upload: (file: File, fields: { title?: string; description?: string; folderId?: string | null }, onProgress?: (pct: number) => void) => trackUpload(file.name, (shown) => {
+    const report = both(shown, onProgress);
     const form = new FormData();
     if (fields.title) form.append('title', fields.title);
     if (fields.description) form.append('description', fields.description);
     if (fields.folderId) form.append('folderId', fields.folderId);
     form.append('file', file);
-    const viaServer = () => sendFile('POST', '/documents/items/upload', form, onProgress);
+    const viaServer = () => sendFile('POST', '/documents/items/upload', form, report);
     if (!isVideo(file.name)) return viaServer();
     return authFetch<{ direct: boolean; url: string; mime: string; token: string }>(STAFF_KEYS, '/documents/items/upload-url', { method: 'POST', body: { fileName: file.name, sizeBytes: file.size } })
       .then(async (to) => {
         if (!to.direct) return viaServer();
         try {
-          await putToStorage(to.url, to.mime, file, onProgress);
+          await putFile(to.url, file, to.mime, report);
         } catch (e) {
           if (file.size > MAX_SERVER_VIDEO_MB * 1024 * 1024) throw e;
           return viaServer();
@@ -170,13 +152,13 @@ export const documentsApi = {
           body: { token: to.token, fileName: file.name, title: fields.title || undefined, description: fields.description || undefined, folderId: fields.folderId || undefined },
         });
       });
-  },
+  }),
   replaceFile: (id: string, file: File, changeNote?: string, onProgress?: (pct: number) => void) => {
     if (file.size > MAX_SERVER_VIDEO_MB * 1024 * 1024) return Promise.reject(new Error(`A replacement file can be up to ${MAX_SERVER_VIDEO_MB} MB. Upload this one as a new video.`));
     const form = new FormData();
     if (changeNote) form.append('changeNote', changeNote);
     form.append('file', file);
-    return sendFile('PUT', `/documents/items/${id}/file`, form, onProgress);
+    return trackUpload(file.name, (shown) => sendFile('PUT', `/documents/items/${id}/file`, form, both(shown, onProgress)));
   },
   createNote: (body: { title: string; body: string; description?: string; folderId?: string | null }) =>
     authFetch<DocItemDetail>(STAFF_KEYS, '/documents/items/note', { method: 'POST', body }),

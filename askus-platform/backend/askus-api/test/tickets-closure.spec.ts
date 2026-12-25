@@ -26,6 +26,7 @@ describe('ticket closure enforcement', () => {
     getRepository: (entity: unknown) => entity === Ticket ? repository : records,
     transaction: jest.fn(),
   };
+  const putObject = jest.fn();
   const counter = { nextTicketNumber: jest.fn() };
 
   beforeEach(async () => {
@@ -47,7 +48,7 @@ describe('ticket closure enforcement', () => {
         { provide: CounterService, useValue: counter },
         { provide: TicketAccessService, useValue: { scopeFor: jest.fn(), canAccess: () => true } },
         { provide: ActivityService, useValue: {} },
-        { provide: StorageService, useValue: {} },
+        { provide: StorageService, useValue: { putObject } },
       ],
     }).compile();
     service = module.get(TicketsService);
@@ -132,6 +133,32 @@ describe('ticket closure enforcement', () => {
     expect(ticket.policy.expiryDate).toBe('2099-01-01');
   });
 
+  it('records insurance as paid when the collection is ticked, and undoes it with the tick', async () => {
+    ticket.ticketType = 'Insurance';
+    ticket.payment = { amount: 0, paymentStatus: 'Pending', collectedAmount: 118 };
+    ticket.newPolicy = { totalPremium: 118, customerPayMode: 'UPI' };
+    await service.updatePayment(ticket.id, { collected: true }, user(Role.Employee));
+    expect(ticket.payment).toMatchObject({ collected: true, paymentStatus: 'Paid', paymentMode: 'UPI', paidAt: expect.any(String) });
+    await service.updatePayment(ticket.id, { collected: false }, user(Role.Employee));
+    expect(ticket.payment.paymentStatus).toBe('Pending');
+    // Money that came in online stays recorded.
+    ticket.payment = { amount: 118, paymentStatus: 'Paid', transactionId: 'pay_1', collected: true };
+    await service.updatePayment(ticket.id, { collected: false }, user(Role.Employee));
+    expect(ticket.payment.paymentStatus).toBe('Paid');
+  });
+
+  it('closes insurance ticked before this rule, without a separate Paid record', async () => {
+    ticket.ticketType = 'Insurance';
+    ticket.payment = { amount: 0, paymentStatus: 'Pending', collected: true, collectedAmount: 118 };
+    ticket.newPolicy = {
+      insurer: 'Test Insurer', policyNumber: 'P1', coverType: 'Third Party', startDate: '2098-01-01', expiryDate: '2099-01-01', ncbPercent: 0,
+      netPremium: 100, gst: 18, totalPremium: 118, internalNotes: 'Checked', customerPayMode: 'Cash',
+    };
+    ticket.documents = [{ id: 'doc-1', type: 'PolicyCopy', fileName: 'policy.pdf', fileUrl: '', fileSizeBytes: 100, uploadedAt: '2026-12-22' }];
+    await service.updateStatus(ticket.id, 'Closed', 'Checked', user(Role.SuperAdmin));
+    expect(ticket).toMatchObject({ status: 'Closed', payment: { paymentStatus: 'Paid', paymentMode: 'Cash' } });
+  });
+
   it('blocks closing until total less cashback has been collected', async () => {
     ticket.payment = { amount: 10000, paymentStatus: 'Paid', collected: true, cashbackAmount: 500, collectedAmount: 6000 };
     await expect(service.updateStatus(ticket.id, 'Closed', 'Checked', user(Role.Admin), cashback)).rejects.toThrow(/3,500 remaining/);
@@ -140,11 +167,35 @@ describe('ticket closure enforcement', () => {
     expect(ticket.status).toBe('Closed');
   });
 
+  it('blocks resolving until the whole amount has been collected', async () => {
+    ticket.ticketType = 'Insurance';
+    ticket.payment = { amount: 0, paymentStatus: 'Pending', collectedAmount: 6000 };
+    ticket.newPolicy = { totalPremium: 10000, hasCashback: true, cashbackAmount: 500, expiryDate: '2099-01-01' };
+    const resolve = () => service.updateStatus(ticket.id, 'Resolved', 'Done', user(Role.SuperAdmin));
+    await expect(resolve()).rejects.toThrow(/3,500 remaining.*before resolving/);
+    ticket.payment.collectedAmount = 9500;
+    await expect(resolve()).rejects.toThrow(/Payment collected/);
+    await expect(service.create({ ticketType: 'CCSwipe', status: 'Resolved', payment: { amount: 100 } }, user(Role.Admin))).rejects.toThrow();
+    expect(save).not.toHaveBeenCalled();
+    ticket.payment.collected = true;
+    await resolve();
+    expect(ticket.status).toBe('Resolved');
+  });
+
   it('takes the insurance total and cashback from the issued policy', async () => {
     ticket.ticketType = 'Insurance';
     ticket.payment = { amount: 0, paymentStatus: 'Paid', collected: true, collectedAmount: 9000 };
     ticket.newPolicy = { totalPremium: 10000, hasCashback: true, cashbackAmount: 500 };
     await expect(service.updateStatus(ticket.id, 'Closed', 'Checked', user(Role.Admin))).rejects.toThrow(/500 remaining/);
+  });
+
+  it('saves quotations with the customer copy only, not an internal PDF', async () => {
+    jest.useRealTimers();
+    ticket.ticketType = 'Insurance';
+    await service.saveQuotationComparison(ticket.id, { ccGvw: '149', rows: [{ insurer: 'Digit', policyType: 'Third Party', tpPremium: 714, tpCommissionPct: 12 }] }, user(Role.Employee));
+    expect(ticket.documents.map((d) => d.type)).toEqual(['QuotationCustomer']);
+    expect(putObject).toHaveBeenCalledTimes(1);
+    expect(ticket.quotationComparison).toMatchObject({ rows: [{ policyAmount: 843, commission: 86 }] });
   });
 
   it('rejects amounts that are not non-negative numbers', async () => {

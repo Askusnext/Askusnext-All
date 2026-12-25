@@ -5,8 +5,7 @@ import dayjs from 'dayjs';
 import { api } from '../api/mockApi';
 import { COVERS } from './InsuranceCoverFields';
 import { insurerOptions } from '../lib/insurers';
-import { addonProblem, bookedViaPatch, BOOKED_VIA_OPTIONS, calcQuote, changeCover, hidesField, isAutoQuote, isBlankQuote, isPaymentLink, isThirdParty, marginProblem, quoteKey } from '../lib/quotes';
-import QuoteAddons from './QuoteAddons';
+import { bookedViaPatch, BOOKED_VIA_OPTIONS, calcQuote, changeCover, hidesField, isAutoQuote, isBlankQuote, isPaymentLink, isThirdParty, marginProblem, quoteKey, toCurrentRow } from '../lib/quotes';
 import { useAppSelector } from '../store';
 import type { QuoteRow, QuotationComparisonData, Ticket } from '../types';
 
@@ -26,7 +25,7 @@ type TextKey = 'insurer' | 'gridPoints' | 'partner' | 'policyType';
 const ALL_COLUMNS: { title: string; key: NumKey | TextKey; num?: boolean; pct?: boolean; auto?: boolean; width: number; placeholder?: string }[] = [
   { title: 'Insurer', key: 'insurer', width: 230, placeholder: 'Select insurer' },
   { title: 'Grid Points', key: 'gridPoints', width: 90 },
-  { title: 'Booked Via', key: 'partner', width: 150 },
+  { title: 'Booked Via', key: 'partner', width: 190 },
   { title: 'Cover Type', key: 'policyType', width: 140, placeholder: 'Comprehensive' },
   { title: 'IDV (₹)', key: 'idv', num: true, width: 130 },
   { title: 'Basic OD (₹)', key: 'basicOd', num: true, width: 105 },
@@ -56,7 +55,7 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
   const saved = ticket.quotationComparison;
   const emptyRow = (): QuoteRow => ({ insurer: '', policyType: DEFAULT_COVER });
   const [data, setData] = useState<QuotationComparisonData>(() => {
-    const rows = saved?.rows?.length ? saved.rows : [];
+    const rows = (saved?.rows ?? []).map(toCurrentRow);
     return {
       quoteDate: saved?.quoteDate ?? dayjs().format('DD-MM-YYYY'),
       ccGvw: saved?.ccGvw ?? '',
@@ -105,10 +104,7 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
     if (duplicate) { message.error('Each row in a sheet must be a different insurance company.'); return; }
     if (companies < 1) { message.error('Add at least one insurance company.'); return; }
     if (marginIssue) { message.error(`${marginIssue.r.insurer}: ${marginIssue.problem}.`); return; }
-    // A line with no name or amount is not an add-on.
-    const rows = filled.map((row) => calcQuote({ ...row, insurer: row.insurer.trim(), paymentLink: row.paymentLink?.trim() || undefined, addons: row.addons?.filter((a) => a.label.trim() && a.amount > 0).map((a) => ({ ...a, label: a.label.trim() })) }));
-    const addonIssue = rows.map((row) => ({ row, problem: addonProblem(row) })).find((x) => x.problem);
-    if (addonIssue) { message.error(`${addonIssue.row.insurer}: ${addonIssue.problem}.`); return; }
+    const rows = filled.map((row) => calcQuote({ ...row, insurer: row.insurer.trim(), paymentLink: row.paymentLink?.trim() || undefined }));
     const badLink = rows.find((row) => row.paymentLink && !isPaymentLink(row.paymentLink));
     if (badLink) { message.error(`${badLink.insurer}: the payment link must start with https:// or upi://pay.`); return; }
     let r;
@@ -134,12 +130,11 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
       <div>
         {thirdParty && <div style={{ marginBottom: 8, fontSize: 15, fontWeight: 700 }}>{title}</div>}
         <div style={{ overflowX: 'auto', border: '1px solid #e5e7eb', borderRadius: 8 }}>
-          <table aria-label={title} style={{ borderCollapse: 'collapse', tableLayout: 'fixed', width: '100%', minWidth: COLUMNS.reduce((s, c) => s + c.width, 374) }}>
+          <table aria-label={title} style={{ borderCollapse: 'collapse', tableLayout: 'fixed', width: '100%', minWidth: COLUMNS.reduce((s, c) => s + c.width, 284) }}>
             <thead>
               <tr>
                 <th style={{ ...head, width: 28 }}>#</th>
                 {COLUMNS.map((c) => <th key={c.key} style={{ ...head, width: c.width }}>{c.title}</th>)}
-                <th style={{ ...head, width: 90 }}>Add-ons</th>
                 <th style={{ ...head, width: 220 }}>Payment Link</th>
                 <th style={{ ...head, width: 36 }} />
               </tr>
@@ -182,7 +177,6 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
                       )}
                     </td>
                   ))}
-                  <td style={cell}><QuoteAddons row={r} onChange={(addons) => setRow(i, { addons })} /></td>
                   <td style={{ ...cell, minWidth: 220 }}>
                     <Input size="small" maxLength={500} placeholder="https:// or upi://pay link" value={r.paymentLink ?? ''}
                       status={r.paymentLink && !isPaymentLink(r.paymentLink.trim()) ? 'error' : undefined}

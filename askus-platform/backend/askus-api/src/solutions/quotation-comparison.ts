@@ -1,5 +1,4 @@
-import { COLORS, factsGrid, letterheadPdf, rupee, titlePill } from './letterhead-pdf';
-import { renderCustomerQuotePdf } from './quotation-customer-pdf';
+import { renderQuotationSheetPdf, type SheetOptions } from './quotation-sheet';
 
 /** An add-on cover. Its amount is part of that side's premium (before GST), listed so the customer can see it. */
 export interface QuoteAddon {
@@ -75,7 +74,6 @@ export interface QuotationContext {
   fuelType?: string | null;
 }
 
-const money = (n?: number) => (n != null ? rupee(n) : '—');
 
 /** GST on a motor premium. Policy amount = OD + TP + GST. */
 export const QUOTE_GST_PERCENT = 18;
@@ -185,79 +183,7 @@ export function withQuoteCalculations(data: QuotationComparisonData): QuotationC
   return { ...data, rows: data.rows.map(calcQuote) };
 }
 
-type Col = { t: string; w: number; a: 'left' | 'right' | 'center'; v: (r: QuoteRow) => string };
-const odDisc = (r: QuoteRow) => (r.odDiscount != null ? `${r.odDiscount}%` : '—');
-const commPct = (r: QuoteRow) =>
-  isPointsBased(r) ? (r.activityPoints != null ? `${r.activityPoints} pts` : '—') :
-  r.odCommissionPct != null || r.tpCommissionPct != null ? `${r.odCommissionPct ?? 0}% / ${r.tpCommissionPct ?? 0}%` : r.percentage || '—';
-
-// Widths are shares of the content width and add up to exactly 1, so the last column stays on the page.
-const ASKUS_COLS: Col[] = [
-  { t: 'Insurer', w: 0.1, a: 'left', v: (r) => r.insurer || '—' },
-  { t: 'Grid', w: 0.05, a: 'left', v: (r) => r.gridPoints?.trim() || '—' },
-  { t: 'Booked Via', w: 0.08, a: 'left', v: (r) => r.partner || '—' },
-  { t: 'Cover Type', w: 0.08, a: 'left', v: (r) => r.policyType || '—' },
-  { t: 'IDV', w: 0.07, a: 'right', v: (r) => money(r.idv) },
-  { t: 'OD Premium', w: 0.07, a: 'right', v: (r) => money(r.odPremium) },
-  { t: 'OD Disc.', w: 0.05, a: 'right', v: odDisc },
-  { t: 'TP Premium', w: 0.07, a: 'right', v: (r) => money(r.tpPremium) },
-  { t: 'Total Premium', w: 0.08, a: 'right', v: (r) => money(r.policyAmount) },
-  { t: 'OD / TP Comm.', w: 0.08, a: 'center', v: commPct },
-  { t: 'Commission', w: 0.07, a: 'right', v: (r) => money(r.commission) },
-  { t: 'Our Margin', w: 0.06, a: 'right', v: (r) => money(r.margin) },
-  { t: 'Cust. Discount', w: 0.07, a: 'right', v: (r) => money(r.offer) },
-  { t: 'Customer Pays', w: 0.07, a: 'right', v: (r) => money(r.payable) },
-];
-
-
-const fmtDate = (d?: string | null) => (d ? new Date(d).toLocaleDateString('en-GB').replace(/\//g, '-') : '—');
-
-/** The quotation grid with everything behind each quote (commission, our margin, grid points): Askus only. */
-export function renderQuotationComparisonPdf(ctx: QuotationContext, data: QuotationComparisonData, opts: { customerCopy?: boolean; webUrl?: string | null; upi?: boolean; gateway?: boolean } = {}): Promise<Buffer> {
-  if (opts.customerCopy) return renderCustomerQuotePdf(ctx, data, opts.webUrl, opts.upi, opts.gateway);
-  const { teal, ink, muted, line, panel } = COLORS;
-  const { doc, pageW, top, margin: M, finish } = letterheadPdf(true);
-  const contentW = pageW - M * 2;
-  let y = titlePill(doc, 'MOTOR INSURANCE QUOTATION', top + 14) + 14;
-
-  const third = contentW / 3;
-  y = factsGrid(doc, M, y, [third * 0.38, third * 0.62, third * 0.38, third * 0.62, third * 0.38, third * 0.62], [
-    ['Customer', ctx.customerName || '—', 'Vehicle No.', ctx.vehicleRegNo || '—', 'Date', data.quoteDate || fmtDate(new Date().toISOString())],
-    ['Make / Model', ctx.makeModel || '—', 'Reg. Date', fmtDate(ctx.registrationDate), 'Expiry Date', fmtDate(ctx.expiryDate)],
-    ['SC/CC/GVW', data.ccGvw || '—', '', '', '', ''],
-  ], 20) + 14;
-
-  const cols = ASKUS_COLS.map((c) => ({ ...c, w: c.w * contentW }));
-  const headH = 28;
-  const rowH = 17;
-  const size = 7;
-
-  const drawRow = (cells: string[], ry: number, h: number, o: { font: string; size: number; color: string; wrap?: boolean }) => {
-    let x = M;
-    cols.forEach((c, i) => {
-      doc.font(o.font).fontSize(o.size).fillColor(o.color);
-      // Header titles may take two lines; they are centred vertically on however many lines they need.
-      const textH = o.wrap ? doc.heightOfString(cells[i], { width: c.w - 8 }) : o.size;
-      doc.text(cells[i], x + 4, ry + (h - textH) / 2, o.wrap
-        ? { width: c.w - 8, align: c.a, height: h - 4 }
-        : { width: c.w - 8, align: c.a, lineBreak: false, ellipsis: true });
-      x += c.w;
-    });
-  };
-
-  doc.rect(M, y, contentW, headH).fill(teal);
-  drawRow(cols.map((c) => c.t), y, headH, { font: 'Helvetica-Bold', size, color: '#fff', wrap: true });
-  y += headH;
-  data.rows.forEach((r, i) => {
-    doc.rect(M, y, contentW, rowH).fillAndStroke(i % 2 ? panel : '#fff', line);
-    drawRow(cols.map((c) => c.v(r)), y, rowH, { font: 'Helvetica', size, color: ink });
-    y += rowH;
-  });
-  y += 10;
-
-  doc.font('Helvetica').fontSize(7.5).fillColor(muted).text(
-    `Total Premium = OD + TP + GST @ ${QUOTE_GST_PERCENT}%. This is a quotation only, not a policy. Final premium and terms are as per the insurer at the time of issue.`,
-    M, y, { width: contentW, align: 'center' },
-  );
-  return finish();
+/** The customer's quotation PDF. The internal figures (commission, our margin) are only ever shown on screen, in Internal Quotes. */
+export function renderQuotationPdf(ctx: QuotationContext, data: QuotationComparisonData, opts: SheetOptions = {}): Promise<Buffer> {
+  return renderQuotationSheetPdf({ ...ctx, quoteDate: data.quoteDate, ccGvw: data.ccGvw, rows: data.rows }, opts);
 }

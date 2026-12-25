@@ -25,8 +25,7 @@ import { useAppSelector } from '../store';
 import type { Dayjs } from 'dayjs';
 import NewPolicyDetails from '../components/NewPolicyDetails';
 import { SectionTitle, VRow, sectionize } from '../components/DetailSections';
-import DocBox from '../components/DocBox';
-import { requiresPaymentCollection, ticketClosureProblem } from '../lib/ticketClosure';
+import { requiresPaymentCollection, ticketClosureProblem, ticketResolveProblem } from '../lib/ticketClosure';
 import PolicyLinks from '../components/PolicyLinks';
 import PaymentCollected from '../components/PaymentCollected';
 import { askClose, askExpiry, cashbackText, suggestExpiry } from '../components/askClose';
@@ -67,6 +66,8 @@ export default function TicketDetailPage() {
     : ticket.ticketType === 'Loans' ? ['SalarySlip', 'BankStatement', 'Aadhaar', 'PAN', 'ITR', 'IncomeProof', 'Other']
     : ticket.ticketType === 'NewInsurance' ? ['RC', 'Aadhaar', 'PAN', 'VehiclePhoto', 'Other']
     : ticket.ticketType === 'CCBillPayment' || ticket.ticketType === 'CCSwipe' ? ['Aadhaar', 'CardImage', 'Other'] : ['Other'];
+  // Quotations used to be saved as an internal PDF too; it is no longer made, and older ones are not listed.
+  const documents = ticket.documents.filter((d) => d.type !== 'QuotationComparison');
   const photoCount = ticket.documents.filter(d => d.type === 'VehiclePhoto').length;
   const quote = ticket.newInsuranceTicketData;
   const policyExpired = isPolicyExpired(isInsurance ? ticket.policy.expiryDate : quote?.previousExpiry);
@@ -76,8 +77,8 @@ export default function TicketDetailPage() {
 
   const handleStatusSave = async () => {
     if (!newStatus || newStatus === ticket.status) return;
-    if (newStatus === 'Closed') {
-      const problem = ticketClosureProblem(ticket, canAssign);
+    if (newStatus === 'Closed' || newStatus === 'Resolved') {
+      const problem = newStatus === 'Closed' ? ticketClosureProblem(ticket, canAssign) : ticketResolveProblem(ticket);
       if (problem) { message.error(problem); return; }
     }
     const closing = newStatus === 'Closed' && !['General', 'DailyActivity'].includes(ticket.ticketType);
@@ -141,11 +142,6 @@ export default function TicketDetailPage() {
   };
 
   const handleMarkPaid = async () => {
-    // Same rule as the server: an insurance premium paid other than by cash or cheque needs the transaction ID and a screenshot.
-    if (isInsurance && !['Cash', 'Cheque'].includes(payMode)) {
-      if (!payRef.trim() && !ticket.payment.transactionId) { message.error('Enter the transaction ID.'); return; }
-      if (!ticket.documents.some((d) => d.type === 'PaymentProof')) { message.error("Attach the screenshot of the customer's payment."); return; }
-    }
     try {
       await api.updatePayment(ticket.id, { paymentStatus: 'Paid', paymentMode: payMode, transactionId: payRef.trim() || ticket.payment.transactionId });
       message.success('Payment marked as paid');
@@ -250,14 +246,11 @@ export default function TicketDetailPage() {
           <SectionTitle>💳 Payment Details</SectionTitle>
           {requiresPaymentCollection(ticket.ticketType) && <PaymentCollected ticket={ticket} onSaved={refetch} />}
           <VRow label="Amount" value={`₹${ticket.payment.amount.toLocaleString('en-IN')}`} />
-          {!isInsurance && <VRow label="Status" value={<PaymentStatusTag status={ticket.payment.paymentStatus} />} />}
+          <VRow label="Status" value={<PaymentStatusTag status={ticket.payment.paymentStatus} />} />
           <VRow label="Chosen insurer" value={ticket.payment.insurer} />
           <VRow label="Mode" value={ticket.payment.paymentMode} />
           <VRow label="Transaction ID" value={ticket.payment.transactionId} />
           <VRow label="Paid On" value={ticket.payment.paidAt ? new Date(ticket.payment.paidAt).toLocaleDateString('en-IN') : undefined} />
-          {isInsurance && ticket.payment.paymentStatus === 'Paid' && ticket.documents.some((d) => d.type === 'PaymentProof') && (
-            <VRow label="Payment screenshot" value={<DocBox ticket={ticket} kind="PaymentProof" onChanged={refetch} short hint="" />} />
-          )}
 
           {ticket.payment.paymentStatus !== 'Paid' && <SectionTitle>🔗 Payment link</SectionTitle>}
           {ticket.payment.paymentStatus !== 'Paid' && <PaymentLinkPanel ticket={ticket} onSaved={refetch} bare />}
@@ -276,14 +269,6 @@ export default function TicketDetailPage() {
                   <div style={{ fontSize:13.5, color:'#475569', marginBottom:4 }}>Transaction ID</div>
                   <Input placeholder="UTR / ref number" value={payRef} onChange={e => setPayRef(e.target.value)} />
                 </div>
-                {isInsurance && (
-                  <div style={{ marginBottom: 10 }}>
-                    <div style={{ fontSize:13.5, color:'#475569', marginBottom:4 }}>
-                      Payment screenshot{!['Cash', 'Cheque'].includes(payMode) && <span style={{ color:'#dc2626' }}> *</span>}
-                    </div>
-                    <DocBox ticket={ticket} kind="PaymentProof" onChanged={refetch} short hint="" />
-                  </div>
-                )}
               </div>
               <Space>
                 <Button type="primary" onClick={handleMarkPaid}>Mark as paid</Button>
@@ -301,7 +286,7 @@ export default function TicketDetailPage() {
       children: (
         <div>
           <SectionTitle>📎 Documents</SectionTitle>
-          {ticket.documents.length === 0 && (
+          {documents.length === 0 && (
             <div style={{ background:'#fff7e6', border:'1px solid #ffd591', borderRadius:8, padding:'10px 14px', fontSize:14, color:'#92400e', marginBottom:14 }}>
               No documents attached yet.
             </div>
@@ -312,7 +297,7 @@ export default function TicketDetailPage() {
             </div>
           )}
           <div className="td-docs">
-            {ticket.documents.map(doc => (
+            {documents.map(doc => (
               <div key={doc.id} className="td-docrow">
                 <Tag bordered={false} color="processing" style={{ margin: 0 }}>{FILE_KIND_LABEL[doc.type] ?? doc.type}</Tag>
                 <span className="td-docname" title={doc.fileName}>{doc.fileName}</span>
@@ -450,9 +435,10 @@ export default function TicketDetailPage() {
     ) },
   ] : null;
 
-  // General and Daily Activity work is never paid for, so there is nothing for a Payment tab to track.
+  // General and Daily Activity work is never paid for, so there is nothing for a Payment tab to track. Insurance has its
+  // payment in New Policy Details ("Payment collected").
   const noPayment = ticket.ticketType === 'General' || ticket.ticketType === 'DailyActivity';
-  const tabs = loanTabs ? [...loanTabs, ...viewTabs.filter((t) => t.key !== 'vehicle' && t.key !== 'insurance')] : isInsurance ? [viewTabs[0], { ...viewTabs[1], children: (<div>{viewTabs[1].children}{coverTab.children}</div>) }, premiumIntimationTab, premiumIntimationCustomerTab, ...viewTabs.slice(2, -1), newPolicyTab, ...viewTabs.slice(-1)] : [detailsTab, ...viewTabs.filter((t) => t.key !== 'vehicle' && t.key !== 'insurance' && !(noPayment && t.key === 'payment'))];
+  const tabs = loanTabs ? [...loanTabs, ...viewTabs.filter((t) => t.key !== 'vehicle' && t.key !== 'insurance')] : isInsurance ? [viewTabs[0], { ...viewTabs[1], children: (<div>{viewTabs[1].children}{coverTab.children}</div>) }, premiumIntimationTab, premiumIntimationCustomerTab, ...viewTabs.slice(2, -1).filter((t) => t.key !== 'payment'), newPolicyTab, ...viewTabs.slice(-1)] : [detailsTab, ...viewTabs.filter((t) => t.key !== 'vehicle' && t.key !== 'insurance' && !(noPayment && t.key === 'payment'))];
 
   /* ═══════════════════════════════════════════════════════════════════ */
   return (

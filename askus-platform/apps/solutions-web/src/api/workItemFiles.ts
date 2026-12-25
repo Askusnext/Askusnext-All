@@ -1,4 +1,5 @@
 import { STAFF_KEYS, authFetch, authFileUrl } from './session';
+import { putFile, trackUpload } from '../lib/uploadProgress';
 
 /** Documents and photos of a work item. They go to private storage and are opened through short-lived links. */
 export type WorkItemFileKind = 'Insurance' | 'RC' | 'Aadhaar' | 'PAN' | 'VehiclePhoto' | 'SalarySlip' | 'BankStatement' | 'ITR' | 'IncomeProof' | 'CardImage' | 'PremiumIntimation' | 'PremiumIntimationCustomer' | 'QuotationComparison' | 'QuotationCustomer' | 'PolicyCopy' | 'PaymentProof' | 'CashbackProof' | 'CommissionProof' | 'Other';
@@ -15,11 +16,12 @@ export const MIN_EXPIRED_PHOTOS = 12;
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 export async function uploadWorkItemFile(ticketId: string, file: File, kind: WorkItemFileKind) {
-  const { key, uploadUrl } = await authFetch<{ key: string; uploadUrl: string }>(STAFF_KEYS, `/tickets/${ticketId}/files/upload-url`,
-    { method: 'POST', body: { kind, contentType: file.type, size: file.size } });
-  const put = await fetch(uploadUrl, { method: 'PUT', headers: { 'Content-Type': file.type }, body: file });
-  if (!put.ok) throw new Error(`Could not upload ${file.name}`);
-  await authFetch(STAFF_KEYS, `/tickets/${ticketId}/files`, { method: 'POST', body: { kind, key, fileName: file.name, size: file.size } });
+  await trackUpload(file.name, async (onProgress) => {
+    const { key, uploadUrl } = await authFetch<{ key: string; uploadUrl: string }>(STAFF_KEYS, `/tickets/${ticketId}/files/upload-url`,
+      { method: 'POST', body: { kind, contentType: file.type, size: file.size } });
+    await putFile(uploadUrl, file, file.type, onProgress, `Could not upload ${file.name}`);
+    await authFetch(STAFF_KEYS, `/tickets/${ticketId}/files`, { method: 'POST', body: { kind, key, fileName: file.name, size: file.size } });
+  });
 }
 
 export async function openWorkItemFile(ticketId: string, docId: string) {

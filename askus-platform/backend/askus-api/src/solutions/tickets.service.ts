@@ -7,7 +7,7 @@ import { Brackets, EntityManager, Repository, In, LessThan } from 'typeorm';
 import { AuthUser } from '../common/access';
 import { User } from '../identity/identity.entities';
 import { CounterService } from './counter.service';
-import { IActivityLog, SolutionsCustomer, SolutionsVehicle, TICKET_STATUSES, Ticket, TicketStatus, ITicketDocument } from './solutions.entities';
+import { IActivityLog, SolutionsCustomer, SolutionsVehicle, TICKET_STATUSES, Ticket, TicketStatus, ITicketDocument, ITicketPayment } from './solutions.entities';
 import { InsuranceDetails, InsuranceNominee } from './insurance-details.entities';
 import { parseInsuranceDetails, type InsuranceDetailsDto } from './insurance-details.dto';
 import { LoanDetails } from './loan-details.entities';
@@ -18,16 +18,16 @@ import { StorageService } from '../storage/storage.service';
 import { TicketAccessService, isAdminOrSuper, type TicketScope } from './ticket-access.service';
 import { TicketComment, TicketHistory } from './ticketing.entities';
 import { computePremiumIntimationTotals, renderPremiumIntimationPdf, type PremiumIntimationData } from './premium-intimation';
-import { balanceProblem, PAYMENT_COLLECTION_TYPES, paymentBalance } from './payment-balance';
-import { addonProblem, hasDuplicateQuote, isPaymentLink, renderQuotationComparisonPdf, marginProblem, withQuoteCalculations, type QuotationComparisonData } from './quotation-comparison';
+import { paymentProblem } from './payment-balance';
+import { addonProblem, hasDuplicateQuote, isPaymentLink, renderQuotationPdf, marginProblem, withQuoteCalculations, type QuotationComparisonData } from './quotation-comparison';
 import { customerQuotation, gatewayConfigured, makeQuoteToken, readQuoteToken, upiPayee, webOrigin } from './quotation-link';
 import { Cashback, CashbackDto, cashbackText, requireCashback } from './cashback';
 import { addRenewalStartToCalendar, addRenewalToCalendar, requireRenewalDate, todayIst } from './renewal-calendar';
-import { cashbackFromNewPolicy, missingNewPolicy, parseNewPolicy, withReferral } from './new-policy';
+import { cashbackFromNewPolicy, missingNewPolicy, parseNewPolicy, withReferral, type NewPolicy } from './new-policy';
 import { lockInsuranceVehicles, plainVehicleNo, type VehicleIdentity } from './insurance-duplicates';
 import { policiesOfVehicle, policySummary, requestsOfPolicy, resolvePolicyLink } from './policy-links';
 import { completedCutoff, hidesOldCompleted } from './daily-activity';
-import { renderQuotationSheet } from './quotation-sheet-image';
+import { renderQuotationSheet } from './quotation-sheet';
 import { Role } from '../common/roles';
 
 // Fields a client may set; id, ticketNumber, documents, history and timestamps are server-owned.
@@ -78,6 +78,20 @@ function validatePaymentCollection(payment: unknown) {
       throw new BadRequestException(`${label} is not valid.`);
     }
   }
+}
+
+/**
+ * For insurance the "Payment collected" tick is the record of the payment: it marks it Paid, by the method in the New
+ * Policy Details. Taking the tick away undoes that, except for money that came in with a transaction ID.
+ */
+function followCollected(payment: ITicketPayment, newPolicy: NewPolicy | null | undefined): ITicketPayment {
+  if (payment.collected && payment.paymentStatus !== 'Paid') {
+    return { ...payment, paymentStatus: 'Paid', paymentMode: newPolicy?.customerPayMode ?? payment.paymentMode, paidAt: new Date().toISOString() };
+  }
+  if (payment.collected === false && payment.paymentStatus === 'Paid' && !payment.transactionId) {
+    return { ...payment, paymentStatus: 'Pending', paidAt: undefined };
+  }
+  return payment;
 }
 
 function assertCanClose(status: unknown, user: AuthUser) {
@@ -479,6 +493,8 @@ export class TicketsService {
     delete fields.creditCardTicketData;
     if (card) fields.creditCardTicketData = card;
     if (fields.status && !TICKET_STATUSES.includes(fields.status)) throw new BadRequestException('Unknown status');
+    const unpaid = fields.status === 'Resolved' ? paymentProblem(fields.ticketType, fields.payment, fields.newPolicy, 'Resolved') : null;
+    if (unpaid) throw new BadRequestException(unpaid);
     if (fields.status === 'Closed' && !NO_CASHBACK_TYPES.includes(fields.ticketType)) throw new BadRequestException('Create the work item first, then close it with its cashback details.');
     // Only an Admin may hand a ticket to someone else while creating it, except General and Support work.
     if (!isAdminOrSuper(user)) {
@@ -597,19 +613,18 @@ export class TicketsService {
       changes.referredById !== undefined ? changes.referredById : ticket.referredById,
       changes.referredById !== undefined ? changes.referredByName : ticket.referredByName,
     );
+    // All the money has to be in before the work counts as resolved, and is checked again on closing.
+    if ((changes.status === 'Resolved' || changes.status === 'Closed') && changes.status !== ticket.status) {
+      const problem = paymentProblem(changes.ticketType ?? ticket.ticketType, changes.payment ?? ticket.payment, changes.newPolicy ?? ticket.newPolicy, changes.status);
+      if (problem) throw new BadRequestException(problem);
+    }
     if (changes.status === 'Closed' && ticket.status !== 'Closed' && !NO_CASHBACK_TYPES.includes(changes.ticketType ?? ticket.ticketType)) {
       const ticketType = changes.ticketType ?? ticket.ticketType;
       const payment = changes.payment ?? ticket.payment;
-      if (PAYMENT_COLLECTION_TYPES.includes(ticketType) && payment?.collected !== true) {
-        throw new BadRequestException('Tick "Payment collected" in the Payment tab before closing this work item.');
-      }
-      if (PAYMENT_COLLECTION_TYPES.includes(ticketType)) {
-        const { remaining } = paymentBalance(ticketType, payment, changes.newPolicy ?? ticket.newPolicy);
-        if (remaining > 0) throw new BadRequestException(balanceProblem(remaining));
-      }
-      // Money that is owed has to be in before the work item is closed.
-      const owes = ticketType === 'Insurance' || Number(payment?.amount) > 0;
-      if (owes && payment?.paymentStatus !== 'Paid') throw new BadRequestException('Record the payment as Paid before closing this work item.');
+      // Money that is owed has to be in before the work item is closed; for insurance, "Payment collected" (checked above) is the record of it.
+      if (ticketType === 'Insurance') {
+        if (payment.paymentStatus !== 'Paid') changes.payment = followCollected(payment, issuedPolicy);
+      } else if (Number(payment?.amount) > 0 && payment?.paymentStatus !== 'Paid') throw new BadRequestException('Record the payment as Paid before closing this work item.');
       if ((changes.ticketType ?? ticket.ticketType) === 'Insurance') {
         const missing = missingNewPolicy(issuedPolicy, ticket.documents ?? []);
         if (missing.length) throw new BadRequestException(`Fill in the New Policy Details before closing: ${missing.join(', ')}.`);
@@ -682,7 +697,9 @@ export class TicketsService {
         if (!(ticket.documents ?? []).some((d) => d.type === 'PaymentProof')) throw new BadRequestException('Attach the screenshot of the customer\'s payment before marking this as paid.');
       }
     }
-    await this.update(id, { payment: { ...ticket.payment, ...body } }, user);
+    const payment = { ...ticket.payment, ...body };
+    const ticked = ticket.ticketType === 'Insurance' && typeof body.collected === 'boolean' && body.paymentStatus === undefined;
+    await this.update(id, { payment: ticked ? followCollected(payment, ticket.newPolicy) : payment }, user);
     return { message: 'Payment updated' };
   }
 
@@ -814,16 +831,13 @@ export class TicketsService {
       registrationDate: details?.registrationDate ?? null,
       fuelType: details?.fuelType ?? null,
     };
-    // One save makes both: Askus's copy (commission, margin, grid) and the customer's (OD / TP / GST per insurer).
-    const pdf = await renderQuotationComparisonPdf(ctx, data);
     // A PDF is kept and reopened, so the link inside it lasts longer than a sent one.
     const origin = webOrigin(process.env);
     const webUrl = origin && process.env.JWT_SECRET ? `${origin}/q/${makeQuoteToken(process.env.JWT_SECRET, ticket.id, Date.now() + PDF_LINK_DAYS * 24 * 60 * 60_000)}` : null;
-    const customerPdf = await renderQuotationComparisonPdf(ctx, data, { customerCopy: true, webUrl, upi: !!upiPayee(process.env), gateway: gatewayConfigured(process.env) });
+    const customerPdf = await renderQuotationPdf(ctx, data, { webUrl, upi: upiPayee(process.env), gateway: gatewayConfigured(process.env), paid: ticket.payment?.paymentStatus === 'Paid' });
     ticket.quotationComparison = data as unknown as Record<string, unknown>;
-    const documentId = await this.storeGeneratedPdf(ticket, 'QuotationComparison', 'quotation-comparison', 'Insurance Quotation (Askus)', pdf, user);
     const customerDocumentId = await this.storeGeneratedPdf(ticket, 'QuotationCustomer', 'quotation-customer', 'Insurance Quotation', customerPdf, user);
-    return { message: 'Quotations saved', data: ticket.quotationComparison, documentId, customerDocumentId };
+    return { message: 'Quotations saved', data: ticket.quotationComparison, customerDocumentId };
   }
 
   /**
@@ -934,7 +948,7 @@ export class TicketsService {
     return { token: makeQuoteToken(this.linkSecret, id, expiresAt), expiresAt: new Date(expiresAt).toISOString() };
   }
 
-  /** The quotation picture for staff to view or attach: the same A4 sheet as the customer's PDF and web page. */
+  /** The quotation picture for staff to view or attach: the same sheet as the customer's PDF and web page. */
   async quotationPreviewPng(id: string, user: AuthUser) {
     const { ticket } = await this.load(id, user);
     const data = ticket.quotationComparison as unknown as QuotationComparisonData | null | undefined;
@@ -943,8 +957,8 @@ export class TicketsService {
     return renderQuotationSheet({
       customerName: ticket.customerName, vehicleRegNo: ticket.vehicleRegNo ?? '', makeModel: ticket.vehicleName ?? '',
       fuelType: details?.fuelType ?? null, expiryDate: ticket.policy?.expiryDate || null, quoteDate: data.quoteDate ?? null, ccGvw: data.ccGvw ?? null,
-      rows: data.rows.map((r) => ({ insurer: r.insurer, policyType: r.policyType, idv: r.idv, policyAmount: r.policyAmount, offer: r.offer, payable: r.payable })),
-    });
+      rows: data.rows.map((r) => ({ insurer: r.insurer, policyType: r.policyType, idv: r.idv, policyAmount: r.policyAmount, offer: r.offer, payable: r.payable, paymentLink: r.paymentLink })),
+    }, { upi: upiPayee(process.env), gateway: gatewayConfigured(process.env), paid: ticket.payment?.paymentStatus === 'Paid' });
   }
 
   /** The page behind that link. It shows the quotations as saved now, so a correction reaches the customer. */

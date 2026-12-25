@@ -21,8 +21,6 @@ export interface NewPolicy {
   totalPremium?: number;
   /** What the insurer pays Askus on this policy. Not needed for closing. */
   totalCommission?: number;
-  /** Staff ticked that everything on this tab has been checked. */
-  checklistCompleted?: boolean;
   internalNotes?: string;
   /** Cashback given to the customer. */
   hasCashback?: boolean;
@@ -78,7 +76,6 @@ export function parseNewPolicy(input: unknown): NewPolicy | null {
   }
   if (typeof src.hasCashback === 'boolean') out.hasCashback = src.hasCashback;
   if (typeof src.isReferral === 'boolean') out.isReferral = src.isReferral;
-  if (typeof src.checklistCompleted === 'boolean') out.checklistCompleted = src.checklistCompleted;
   for (const [k, max] of [['cashbackAmount', 10_000_000], ['referralCommission', 10_000_000], ['totalCommission', 10_000_000]] as const) {
     const raw = src[k];
     if (raw === '' || raw == null) continue;

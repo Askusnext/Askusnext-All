@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, SelectQueryBuilder } from 'typeorm';
+import { In, Repository, SelectQueryBuilder } from 'typeorm';
 import { AuthUser } from '../common/access';
 import { CounterService } from './counter.service';
 import { lockInsuranceVehicles, plainVehicleNo } from './insurance-duplicates';
@@ -8,6 +8,8 @@ import { Priority, Ticket, TicketType } from './solutions.entities';
 import { TicketAccessService } from './ticket-access.service';
 import { TicketHistory } from './ticketing.entities';
 import { policyExpiry, policyExpirySql } from './policy-expiry';
+import { User } from '../identity/identity.entities';
+import { workItemsXlsx } from './work-items-export';
 
 const DAY_MS = 86_400_000;
 const istDay = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(d);
@@ -131,6 +133,18 @@ export class TicketReportsService implements OnModuleInit {
   }
 
   // ───────────────────────── renewals ─────────────────────────
+
+  /** The work items created in a month (India time), as an Excel workbook. */
+  async monthlyWorkbook(user: AuthUser, month: string): Promise<Buffer> {
+    const from = new Date(`${month}-01T00:00:00+05:30`);
+    const [y, m] = month.split('-').map(Number);
+    const to = new Date(`${m === 12 ? y + 1 : y}-${String(m === 12 ? 1 : m + 1).padStart(2, '0')}-01T00:00:00+05:30`);
+    const tickets = await (await this.visible(user))
+      .andWhere('t.createdAt >= :from AND t.createdAt < :to', { from, to }).orderBy('t.createdAt', 'ASC').getMany();
+    const ids = [...new Set(tickets.map((t) => t.createdById).filter((id): id is string => !!id))];
+    const people = ids.length ? await this.tickets.manager.getRepository(User).find({ where: { id: In(ids) }, select: { id: true, fullName: true } }) : [];
+    return workItemsXlsx(month, tickets, new Map(people.map((p) => [p.id, p.fullName ?? ''])));
+  }
 
   /** Policies expiring within `days` (default 30) and those already expired, each with its renewal ticket if one exists. */
   async upcomingRenewals(user: AuthUser, days = 30) {

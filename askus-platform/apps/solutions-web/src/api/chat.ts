@@ -1,3 +1,4 @@
+import { putFile, trackUpload } from '../lib/uploadProgress';
 import { BASE, STAFF_KEYS, authFetch } from './session';
 
 /** Team chat for staff (Super Admin, Admin, Employee). Shapes mirror backend/askus-api/src/chat/chat.service.ts. */
@@ -74,19 +75,6 @@ const qs = (p: Record<string, string | number | undefined>) => {
 
 export interface SentAttachment { key: string; fileName: string; size: number; contentType: string }
 
-/** PUT the file straight to its signed link, with progress. */
-function putFile(url: string, file: File, contentType: string, onProgress?: (pct: number) => void): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('PUT', url);
-    xhr.setRequestHeader('Content-Type', contentType);
-    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress?.(Math.round((e.loaded / e.total) * 100)); };
-    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error('Upload failed. Please try again.')));
-    xhr.onerror = () => reject(new Error('Upload failed. Check your connection and try again.'));
-    xhr.send(file);
-  });
-}
-
 export const chatApi = {
   people: (q?: string) => authFetch<Person[]>(STAFF_KEYS, `/chat/people${qs({ q })}`),
   iceServers: () => authFetch<{ iceServers: IceServer[] }>(STAFF_KEYS, '/chat/ice-servers').then((r) => r.iceServers),
@@ -112,8 +100,11 @@ export async function uploadAttachment(conversationId: string, file: File, onPro
   const problem = checkAttachment(file);
   if (problem) throw new Error(problem);
   const contentType = attachmentMime(file)!;
-  const { key, uploadUrl } = await authFetch<{ key: string; uploadUrl: string }>(STAFF_KEYS, `/chat/conversations/${conversationId}/attachments/upload-url`, { method: 'POST', body: { contentType, size: file.size } });
-  await putFile(uploadUrl, file, contentType, onProgress);
+  const key = await trackUpload(file.name, async (shown) => {
+    const to = await authFetch<{ key: string; uploadUrl: string }>(STAFF_KEYS, `/chat/conversations/${conversationId}/attachments/upload-url`, { method: 'POST', body: { contentType, size: file.size } });
+    await putFile(to.uploadUrl, file, contentType, (pct) => { shown(pct); onProgress?.(Math.round(pct)); });
+    return to.key;
+  });
   return { key, fileName: file.name, size: file.size, contentType };
 }
 

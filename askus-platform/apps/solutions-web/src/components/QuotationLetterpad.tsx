@@ -76,7 +76,10 @@ function Breakdown({ r, pay, label, paying, onPay }: { r: QuoteRow; pay?: PayAct
   );
 }
 
-/** The Askus letterhead with every insurer's quotation; each one opens and closes. Customer figures only. */
+/**
+ * The Askus letterhead with every insurer's quotation; each one opens and closes. Customer figures only.
+ * The PDF and the picture copy this design (quotation-sheet.ts in askus-api): change both together.
+ */
 export default function QuotationLetterpad({ data, initialOpen, onPay }: { data: LetterpadData; initialOpen?: number; onPay?: (row: number) => Promise<void> }) {
   const [paying, setPaying] = useState<number | null>(null);
   const [open, setOpen] = useState<Set<number>>(() => new Set(initialOpen != null && data.rows[initialOpen] ? [initialOpen] : []));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bookedViaPatch, calcQuote, changeCover, coverPatch, hidesField } from '../src/lib/quotes';
+import { bookedViaPatch, calcQuote, changeCover, coverPatch, hidesField, toCurrentRow } from '../src/lib/quotes';
 import type { QuoteRow } from '../src/types';
 
 const row: QuoteRow = {
@@ -45,11 +45,11 @@ describe('PB Partners activity points', () => {
   it('asks for points or percentages, never both', () => {
     const r = { ...row, partner: via };
     expect([hidesField(r, 'activityPoints'), hidesField(r, 'odCommissionPct'), hidesField(r, 'tpCommissionPct')]).toEqual([false, true, true]);
-    const plain = { ...row, partner: 'PB Partners' };
+    const plain = { ...row, partner: 'PB Partners Offline' };
     expect([hidesField(plain, 'activityPoints'), hidesField(plain, 'tpCommissionPct')]).toEqual([true, false]);
   });
   it('drops the points when another way of booking is chosen', () => {
-    expect(bookedViaPatch({ ...row, partner: via, activityPoints: 100 }, 'PB Partners')).toEqual({ partner: 'PB Partners', activityPoints: undefined });
+    expect(bookedViaPatch({ ...row, partner: via, activityPoints: 100 }, 'PB Partners Offline')).toEqual({ partner: 'PB Partners Offline', activityPoints: undefined });
   });
 });
 
@@ -62,5 +62,16 @@ describe('changing the cover of one row', () => {
     expect(changeCover([blank, row, blank], 0, 'Third Party').map((r) => r.policyType)).toEqual(['Third Party', 'Zero Depreciation', 'Zero Depreciation']);
     const tp = { ...blank, policyType: 'Third Party' };
     expect(changeCover([tp, blank, blank], 1, 'Third Party').map((r) => r.policyType)).toEqual(['Third Party', 'Third Party', 'Zero Depreciation']);
+  });
+});
+
+describe('rows saved earlier', () => {
+  it('takes the new name for PB Partners and drops add-ons, leaving every figure alone', () => {
+    const old = { ...row, partner: 'PB Partners', odPremium: 1000, tpPremium: 714, odCommissionPct: 10 };
+    const now = toCurrentRow(old);
+    expect(now.partner).toBe('PB Partners Offline');
+    expect(now).not.toHaveProperty('addons');
+    expect(calcQuote(now)).toMatchObject((({ policyAmount, tds, commission, payable }) => ({ policyAmount, tds, commission, payable }))(calcQuote(old)));
+    expect(toCurrentRow({ ...row, partner: 'PB Partners - Activity Points' }).partner).toBe('PB Partners - Activity Points');
   });
 });

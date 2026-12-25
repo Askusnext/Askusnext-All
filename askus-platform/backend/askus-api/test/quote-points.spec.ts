@@ -10,7 +10,7 @@ it('ignores a percentage left on a points quote', () => {
   expect(calcQuote({ ...row, odCommissionPct: 50 }).commission).toBe(980);
 });
 it('keeps ordinary PB Partners quotes on the percentage', () => {
-  expect(calcQuote({ ...row, partner: 'PB Partners', activityPoints: undefined, odCommissionPct: 10 })).toMatchObject({ tds: 2, commission: 98 });
+  expect(calcQuote({ ...row, partner: 'PB Partners Offline', activityPoints: undefined, odCommissionPct: 10 })).toMatchObject({ tds: 2, commission: 98 });
 });
 
 describe('one quote per company for each kind of cover', () => {

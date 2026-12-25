@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ticketClosureProblem } from '../src/lib/ticketClosure';
+import { ticketClosureProblem, ticketResolveProblem } from '../src/lib/ticketClosure';
 import type { TicketType } from '../src/types';
 
 const ticket = (ticketType: TicketType, collected?: boolean, amount = 0) => ({
@@ -13,7 +13,7 @@ describe('work item closure', () => {
 
   it.each<TicketType>(['Insurance', 'NewInsurance', 'CCSwipe', 'CCBillPayment'])('requires explicit collection confirmation for %s, even at zero', (type) => {
     expect(ticketClosureProblem(ticket(type), true)).toMatch(/Payment collected/);
-    expect(ticketClosureProblem(ticket(type, false, 100), true)).toMatch(/Payment collected/);
+    expect(ticketClosureProblem(ticket(type, false, 100), true)).toMatch(/100 remaining/);
   });
 
   it('allows confirmed card payments, but preserves paid-status checks', () => {
@@ -23,11 +23,26 @@ describe('work item closure', () => {
     expect(ticketClosureProblem({ ...card, payment: { ...card.payment, paymentStatus: 'Pending' } }, true)).toMatch(/Paid/);
   });
 
+  it('needs no separate Paid record for insurance once the payment is collected', () => {
+    const t = ticket('Insurance', true);
+    expect(ticketClosureProblem({ ...t, payment: { ...t.payment, paymentStatus: 'Pending' } }, true)).toMatch(/New Policy Details before closing/);
+  });
+
   it('blocks closing while total less cashback is not fully collected', () => {
     const base = ticket('CCSwipe', true, 10000);
     const paying = (collectedAmount: number) => ({ ...base, payment: { ...base.payment, cashbackAmount: 500, collectedAmount } });
     expect(ticketClosureProblem(paying(6000), true)).toMatch(/3,500 remaining/);
     expect(ticketClosureProblem(paying(9500), true)).toBeNull();
+  });
+
+  it('blocks resolving until the whole amount is collected', () => {
+    const t = ticket('Insurance');
+    const paid = (collectedAmount: number, collected?: boolean) => ({ ...t, newPolicy: { totalPremium: 10000, hasCashback: true, cashbackAmount: 500 }, payment: { ...t.payment, collectedAmount, collected } });
+    expect(ticketResolveProblem(paid(6000))).toMatch(/3,500 remaining.*before resolving/);
+    expect(ticketResolveProblem(paid(9500))).toMatch(/Payment collected/);
+    expect(ticketResolveProblem(paid(9500, true))).toBeNull();
+    expect(ticketResolveProblem(ticket('Insurance', true))).toMatch(/total premium/);
+    expect(ticketResolveProblem(ticket('Support'))).toBeNull();
   });
 
   it('keeps policy requirements and allows office work without collection', () => {

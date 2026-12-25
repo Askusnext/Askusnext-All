@@ -1,4 +1,5 @@
 import { calcQuote } from '../lib/quotes';
+import { putFile, trackUpload } from '../lib/uploadProgress';
 import { policyExpiry } from '../lib/policyExpiry';
 import type { PolicySummary, Ticket, DashboardKPIs, PaginatedResponse, User, UserRole, OTPResponse, AuthResponse, TicketStatus, Priority, PolicyType, InsuranceStatus, PaymentStatus, PremiumIntimationData, PremiumIntimationInput, QuotationComparisonData } from '../types';
 import { apiClient } from './api';
@@ -82,10 +83,11 @@ function saveManagedUsers(list: ManagedUser[]): void {
 const stripPassword = (u: ManagedUser): ManagedUser => ({ ...u, password: undefined });
 
 async function uploadToStorage(file: File, getUrl: (type: string, size: number) => Promise<{ key: string; uploadUrl: string }>, label: string) {
-  const { key, uploadUrl } = await getUrl(file.type, file.size);
-  const put = await fetch(uploadUrl, { method: 'PUT', headers: { 'Content-Type': file.type }, body: file });
-  if (!put.ok) throw new Error(`${label} upload failed`);
-  return key;
+  return trackUpload(file.name, async (onProgress) => {
+    const { key, uploadUrl } = await getUrl(file.type, file.size);
+    await putFile(uploadUrl, file, file.type, onProgress, `${label} upload failed`);
+    return key;
+  });
 }
 
 const maskPan = (n: string) => `${n.slice(0, 2)}******${n.slice(-2)}`;
@@ -649,19 +651,15 @@ const mockImpl = {
     return { message: 'Premium Intimation saved', data, documentId: customerDocumentId, customerDocumentId };
   },
 
-  saveQuotationComparison: async (ticketId: string, input: QuotationComparisonData): Promise<{ message: string; data: QuotationComparisonData; documentId: string; customerDocumentId?: string }> => {
+  saveQuotationComparison: async (ticketId: string, input: QuotationComparisonData): Promise<{ message: string; data: QuotationComparisonData; customerDocumentId?: string }> => {
     const data: QuotationComparisonData = { ...input, rows: input.rows.map(calcQuote) };
     await delay(500);
     const t = tickets.find(t => t.id === ticketId);
     if (!t) throw new Error('Work item not found');
     t.quotationComparison = data;
-    const existing = t.documents.find(d => d.type === 'QuotationComparison');
-    const fileName = `Insurance Quotation - ${t.vehicleRegNo || t.ticketNumber}.pdf`;
-    if (existing) { existing.uploadedAt = new Date().toISOString(); }
-    else t.documents.push({ id: 'doc-' + Date.now(), type: 'QuotationComparison', fileName, fileUrl: '', fileSizeBytes: 0, uploadedAt: new Date().toISOString() });
     if (!t.documents.some(d => d.type === 'QuotationCustomer')) t.documents.push({ id: 'doc-qc-' + Date.now(), type: 'QuotationCustomer', fileName: `Insurance Quotation (Customer) - ${t.vehicleRegNo || t.ticketNumber}.pdf`, fileUrl: '', fileSizeBytes: 0, uploadedAt: new Date().toISOString() });
     t.activityLog.push({ id: 'log-' + Date.now(), action: `generated ${data.rows.length} insurance quotations`, performedByName: 'You', createdAt: new Date().toISOString() });
-    return { message: 'Quotations saved', data, documentId: t.documents.find(d => d.type === 'QuotationComparison')!.id, customerDocumentId: t.documents.find(d => d.type === 'QuotationCustomer')!.id };
+    return { message: 'Quotations saved', data, customerDocumentId: t.documents.find(d => d.type === 'QuotationCustomer')!.id };
   },
 
   sendReminder: async (_ticketId: string): Promise<void> => { await delay(500); },

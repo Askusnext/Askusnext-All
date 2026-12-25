@@ -5,9 +5,9 @@ import dayjs, { type Dayjs } from 'dayjs';
 import type { Ticket } from '../types';
 import { api } from '../api/mockApi';
 import { GENERAL_INSURERS } from '../lib/insurers';
-import { CUSTOMER_PAY_MODES, PAY_MODES, missingNewPolicy, needsProof, withReferral, type NewPolicy } from '../lib/newPolicy';
+import { CUSTOMER_PAY_MODES, PAY_MODES, fromQuote, missingNewPolicy, needsProof, quotedInsurers, quoteFor, withReferral, type NewPolicy } from '../lib/newPolicy';
 import { COVERS } from './InsuranceCoverFields';
-import { QUOTE_GST_PERCENT } from '../lib/quotes';
+import { isThirdParty, QUOTE_GST_PERCENT } from '../lib/quotes';
 import PartnerSelect from './PartnerSelect';
 import type { WorkItemFileKind } from '../api/workItemFiles';
 import DocBox from './DocBox';
@@ -40,8 +40,11 @@ function initialValues(t: Ticket): FormValues {
   const d = t.insuranceDetails;
   const pick = <K extends keyof NewPolicy>(k: K, fallback?: NewPolicy[K]) => (saved && saved[k] != null ? saved[k] : fallback);
   const day = (v?: string) => (v ? dayjs(v) : undefined);
-  return {
-    insurer: pick('insurer', t.payment?.insurer),
+  const quotes = t.quotationComparison?.rows ?? [];
+  // With quotes in hand, the insurer chosen earlier only counts if it is one of them.
+  const chosen = quotes.length ? quoteFor(quotes, t.payment?.insurer, d?.newCoverType) : undefined;
+  const start: FormValues = {
+    insurer: pick('insurer', quotes.length ? chosen?.insurer.trim() : t.payment?.insurer),
     policyNumber: pick('policyNumber'),
     coverType: pick('coverType', d?.newCoverType),
     startDate: day(saved?.startDate),
@@ -52,7 +55,6 @@ function initialValues(t: Ticket): FormValues {
     gst: pick('gst', t.policy?.gst || undefined),
     totalPremium: pick('totalPremium', t.policy?.totalPremium || undefined),
     totalCommission: pick('totalCommission'),
-    checklistCompleted: pick('checklistCompleted', false),
     internalNotes: pick('internalNotes'),
     customerPayMode: pick('customerPayMode', t.payment?.paymentMode),
     hasCashback: pick('hasCashback', false),
@@ -68,6 +70,7 @@ function initialValues(t: Ticket): FormValues {
     referralReference: pick('referralReference'),
     referralPaidOn: day(saved?.referralPaidOn),
   };
+  return !saved && chosen ? { ...start, ...fromQuote(chosen, { idv: start.idv }) } : start;
 }
 
 /** The form's values the way they are stored. */
@@ -119,14 +122,14 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
   const cashbackMode = Form.useWatch('cashbackMode', form);
   const isReferral = Form.useWatch('isReferral', form);
   const referralMode = Form.useWatch('referralMode', form);
-  // Everything typed so far, so the checklist and payment boxes below react at once instead of after Save changes.
+  // Everything typed so far, so the payment box below reacts at once instead of after Save changes.
   const typed = Form.useWatch([], form) as FormValues | undefined;
   const req = [{ required: true, message: 'Required' }];
-  const insurers = [...new Set([ticket.payment?.insurer, ...GENERAL_INSURERS].filter(Boolean) as string[])];
+  // Only the companies in Internal Quotes (and one already saved here); every insurer while there are no quotes.
+  const quotes = ticket.quotationComparison?.rows ?? [];
+  const quoted = quotedInsurers(quotes);
+  const insurers = [...new Set((quoted.length ? [...quoted, ticket.newPolicy?.insurer] : [ticket.payment?.insurer, ...GENERAL_INSURERS]).filter(Boolean) as string[])];
   const missing = missingNewPolicy(withReferral(ticket.newPolicy, ticket.referredById), ticket.documents);
-  const unfilled = (v: FormValues) => missingNewPolicy(withReferral(toNewPolicy(v), ticket.referredById), ticket.documents);
-  const toFill = typed ? unfilled(typed) : missing;
-  const complete = !!typed?.checklistCompleted && !toFill.length;
 
   // GST is worked out from the net premium (it can still be corrected by hand); the total is always net + GST.
   const total = (changed: Partial<FormValues>) => {
@@ -141,30 +144,36 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
     if (netPremium != null && gst != null) form.setFieldValue('totalPremium', round2(netPremium + gst));
   };
 
-  const store = () => {
+  /** Fills in what the insurer's quote says; `keepCover` leaves the cover just chosen as it is. */
+  const fill = (insurer?: string, coverType?: string, keepCover = false) => {
+    const quote = quoteFor(quotes, insurer, coverType);
+    if (!quote) return;
     const v = form.getFieldsValue();
-    // A tick does not outlive a field that has been emptied since.
-    return api.updateTicket(ticket.id, { newPolicy: { ...toNewPolicy(v), checklistCompleted: !!v.checklistCompleted && !unfilled(v).length } } as Partial<Ticket>);
+    const values = fromQuote(quote, { cashbackPaid: !!(v.cashbackPaidOn || v.cashbackReference), idv: ticket.insuranceDetails?.newIdv ?? undefined });
+    form.setFieldsValue(keepCover ? { ...values, coverType } : values);
+    message.success({ key: 'from-quote', content: `Filled in from the ${quote.insurer.trim()} quote. Check the details, then save.` });
   };
-  const save = async (done = 'New policy details saved') => {
-    try {
-      await store();
-      message.success(done);
-      onSaved();
-      return true;
-    } catch (e) {
-      message.error(e instanceof Error ? e.message : 'Could not save the policy details');
-      return false;
-    }
-  };
-  /** Ticking saves everything on the tab with it; if that fails, the box goes back to how it was. */
-  const tickChecklist = async (on: boolean) => {
-    form.setFieldValue('checklistCompleted', on);
-    if (!await save(on ? 'Checklist completed and details saved' : 'Checklist opened again')) form.setFieldValue('checklistCompleted', !on);
+  /** A company that quoted both kinds of cover has two sets of figures: changing the kind brings in the other one. */
+  const changed = (c: Partial<FormValues>) => {
+    total(c);
+    if (!c.coverType || isThirdParty({ policyType: c.coverType }) === isThirdParty({ policyType: cover })) return;
+    const insurer = form.getFieldValue('insurer') as string | undefined;
+    const quote = quoteFor(quotes, insurer, c.coverType);
+    if (quote && isThirdParty(quote) === isThirdParty({ policyType: c.coverType })) fill(insurer, c.coverType, true);
   };
 
+  const store = () => api.updateTicket(ticket.id, { newPolicy: toNewPolicy(form.getFieldsValue()) } as Partial<Ticket>);
+  const save = async () => {
+    try {
+      await store();
+      message.success('New policy details saved');
+      onSaved();
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : 'Could not save the policy details');
+    }
+  };
   return (
-    <Form form={form} layout="vertical" className="tf-form td-cards np-form" initialValues={initialValues(ticket)} onValuesChange={total} onFinish={() => void save()}>
+    <Form form={form} layout="vertical" className="tf-form td-cards np-form" initialValues={initialValues(ticket)} onValuesChange={changed} onFinish={() => void save()}>
       {/* Where this stands: what is still empty, or that it can be closed */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '10px 14px', borderRadius: 12,
         background: missing.length ? '#fffbeb' : '#f0fdf4', border: `1px solid ${missing.length ? '#fde68a' : '#bbf7d0'}` }}>
@@ -176,7 +185,10 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
 
       <Card tone="blue" icon="🛡️" title="Policy details">
         <div style={grid}>
-          <Form.Item name="insurer" label="Insurer" rules={req} style={item}><Select showSearch options={insurers.map((i) => ({ value: i, label: i }))} placeholder="Select insurer" /></Form.Item>
+          <Form.Item name="insurer" label="Insurer" rules={req} style={item}
+            tooltip={quoted.length ? 'The insurers in Internal Quotes. Choosing one fills in its cover, IDV, premium, commission and cashback.' : 'No Internal Quotes saved yet, so every insurer is listed.'}>
+            <Select showSearch options={insurers.map((i) => ({ value: i, label: i }))} placeholder="Select insurer" onSelect={(v: string) => fill(v, form.getFieldValue('coverType'))} />
+          </Form.Item>
           <Form.Item name="policyNumber" label="Policy Number" rules={req} style={item}><Input maxLength={80} /></Form.Item>
           <Form.Item name="coverType" label="Cover Type" rules={req} style={item}><Select options={COVERS} placeholder="Select cover" /></Form.Item>
           <Form.Item name="startDate" label="Policy Start Date" rules={req} style={item}><DatePicker style={full} format="DD/MM/YYYY" /></Form.Item>
@@ -203,13 +215,6 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
       </Card>
 
       <Card tone="purple" icon="📄" title="Customer policy copy and payment">
-        <div className={`pay-confirm${complete ? ' is-done' : toFill.length ? '' : ' is-ready'}`} style={{ marginBottom: 16 }}>
-          <Form.Item name="checklistCompleted" hidden><Input /></Form.Item>
-          <Checkbox checked={complete} disabled={ticket.status === 'Closed' || toFill.length > 0} onChange={(e) => void tickChecklist(e.target.checked)}>
-            All checklist is completed
-          </Checkbox>
-          {!complete && <div className="pay-confirm-why">{toFill.length ? `Still to fill: ${toFill.join(', ')}.` : 'Everything is in. Tick to confirm; it saves these details too.'}</div>}
-        </div>
         <div style={grid}>
           <Form.Item label="Customer policy copy" required style={item}>
             <DocBox ticket={ticket} kind="PolicyCopy" onChanged={onSaved} short hint="" />

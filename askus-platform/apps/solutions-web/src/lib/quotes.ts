@@ -4,7 +4,12 @@ import type { QuoteRow } from '../types';
 export const QUOTE_GST_PERCENT = 18;
 
 /** Where a policy is booked. Older quotes may hold other text, which is still shown as it is. */
-export const BOOKED_VIA_OPTIONS = ['Own Portal', 'PB Partners', 'PB Partners - Activity Points', 'Other'];
+export const BOOKED_VIA_OPTIONS = ['Own Portal', 'PB Partners Offline', 'PB Partners - Activity Points', 'Other'];
+
+/** A saved row as the Internal Quotes sheet now edits it: "PB Partners" goes by its new name, and there are no add-ons. */
+export function toCurrentRow({ addons: _addons, ...r }: QuoteRow): QuoteRow {
+  return r.partner?.trim().toLowerCase() === 'pb partners' ? { ...r, partner: 'PB Partners Offline' } : r;
+}
 
 /** Net (OD + TP), GST and total premium of one quote; null when neither OD nor TP is entered. */
 export function quotePremium(r: Pick<QuoteRow, 'odPremium' | 'tpPremium'>) {
@@ -147,13 +152,6 @@ export function splitAddons(r: Pick<QuoteRow, 'odPremium' | 'tpPremium' | 'addon
   const addons = (r.addons ?? []).filter((a) => a.side === side);
   const total = (side === 'OD' ? r.odPremium : r.tpPremium) ?? 0;
   return { addons, total, basic: total - addons.reduce((s, a) => s + a.amount, 0) };
-}
-
-export function addonProblem(r: Pick<QuoteRow, 'odPremium' | 'tpPremium' | 'addons'>): string | null {
-  for (const side of ['OD', 'TP'] as const) {
-    if (splitAddons(r, side).basic < 0) return `the ${side} add-ons are more than the ${side} premium`;
-  }
-  return null;
 }
 
 export interface UpiPayee { id: string; name: string }

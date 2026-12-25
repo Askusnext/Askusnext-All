@@ -11,7 +11,7 @@ import { isAdminRole } from '../access';
 import { useAppSelector } from '../store';
 import type { TicketStatus, TicketType } from '../types';
 import { askClose, askExpiry, suggestExpiry } from '../components/askClose';
-import { ticketClosureProblem } from '../lib/ticketClosure';
+import { ticketClosureProblem, ticketResolveProblem } from '../lib/ticketClosure';
 
 const COLS: { key: TicketStatus; label: string; dot: string }[] = [
   { key: 'Open',             label: 'Open',              dot: '#2563eb' }, // blue
@@ -67,8 +67,8 @@ export default function BoardPage() {
     setDragging(null); setOverCol(null);
     const t = tickets.find(x => x.id === id);
     if (!id || !t || t.status === status) return;
-    if (status === 'Closed') {
-      const problem = ticketClosureProblem(t, isAdmin);
+    if (status === 'Closed' || status === 'Resolved') {
+      const problem = status === 'Closed' ? ticketClosureProblem(t, isAdmin) : ticketResolveProblem(t);
       if (problem) { message.error(problem); return; }
     }
     const closing = status === 'Closed' && !['General', 'DailyActivity'].includes(t.ticketType);

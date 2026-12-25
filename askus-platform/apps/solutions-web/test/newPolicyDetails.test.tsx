@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import NewPolicyDetails from '../src/components/NewPolicyDetails';
 import { api } from '../src/api/mockApi';
+import { quoteFor } from '../src/lib/newPolicy';
 import type { Ticket } from '../src/types';
 
 vi.mock('../src/api/mockApi', () => ({ api: { updateTicket: vi.fn(), updatePayment: vi.fn() } }));
@@ -32,30 +33,16 @@ describe('new policy details', () => {
 
   const full = { insurer: 'Acko', policyNumber: 'P1', coverType: 'Third Party', startDate: '2026-12-25', expiryDate: '2027-12-24', ncbPercent: 0,
     netPremium: 714, gst: 128.52, totalPremium: 842.52, internalNotes: 'Checked', hasCashback: true, cashbackMode: 'Cash', cashbackPaidOn: '2026-12-24' };
-  const box = () => screen.getByRole('checkbox', { name: 'All checklist is completed' }) as HTMLInputElement;
-  const nearlyDone = () => ticket({ documents: [{ type: 'PolicyCopy' }], payment: { amount: 0, paymentStatus: 'Pending', paymentMode: 'Cash' }, newPolicy: { ...full, customerPayMode: 'Cash' } });
-
-  it('opens the checklist box once the last detail is typed; ticking saves everything, with the total commission', async () => {
+  it('has no checklist box, and saves the total commission with the rest', async () => {
     vi.mocked(api.updateTicket).mockResolvedValue({} as never);
-    render(<NewPolicyDetails onSaved={vi.fn()} ticket={nearlyDone()} />);
-    expect(box().disabled).toBe(true);
-    expect(screen.getByText('Still to fill: Cashback amount.')).toBeTruthy();
+    render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ documents: [{ type: 'PolicyCopy' }], newPolicy: { ...full, cashbackAmount: 50, customerPayMode: 'Cash', checklistCompleted: true } })} />);
+    expect(screen.queryByText(/checklist/i)).toBeNull();
     fireEvent.change(screen.getByLabelText('Total Commission (INR)'), { target: { value: '150' } });
-    fireEvent.change(screen.getByLabelText('Cashback (INR)'), { target: { value: '50' } });
-    await waitFor(() => expect(box().disabled).toBe(false));
-    fireEvent.click(box());
-    await waitFor(() => expect(box().checked).toBe(true));
-    expect(vi.mocked(api.updateTicket).mock.calls[0][1]).toMatchObject({ newPolicy: { checklistCompleted: true, totalCommission: 150, cashbackAmount: 50, expiryDate: '2027-12-24' } });
-  });
-
-  it('leaves the checklist open when it could not be saved', async () => {
-    vi.mocked(api.updateTicket).mockRejectedValue(new Error('No connection'));
-    const t = nearlyDone(); t.newPolicy!.cashbackAmount = 50;
-    render(<NewPolicyDetails onSaved={vi.fn()} ticket={t} />);
-    await waitFor(() => expect(box().disabled).toBe(false));
-    fireEvent.click(box());
-    await waitFor(() => expect(screen.getByText('No connection')).toBeTruthy());
-    await waitFor(() => expect(box().checked).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: /Save changes/ }));
+    await waitFor(() => expect(api.updateTicket).toHaveBeenCalled());
+    const saved = (vi.mocked(api.updateTicket).mock.calls[0][1] as { newPolicy: object }).newPolicy;
+    expect(saved).toMatchObject({ totalCommission: 150, cashbackAmount: 50, expiryDate: '2027-12-24' });
+    expect(saved).not.toHaveProperty('checklistCompleted');
   });
 
   it('opens "Payment collected" as soon as the payouts are typed, and ticking saves the details before the confirmation', async () => {
@@ -85,5 +72,44 @@ describe('new policy details', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Payment collected' }));
     await waitFor(() => expect(screen.getByText('No connection')).toBeTruthy());
     expect(api.updatePayment).not.toHaveBeenCalled();
+  });
+
+  const quotes = { rows: [
+    { insurer: 'National Insurance', policyType: 'Third Party', tpPremium: 714, policyAmount: 843, commission: 150, offer: 60 },
+    { insurer: 'National Insurance', policyType: 'Zero Depreciation', idv: 50000, odPremium: 1000, tpPremium: 714, policyAmount: 2023, commission: 300, offer: 150 },
+    { insurer: 'Digit', policyType: 'Comprehensive', idv: 48000, odPremium: 500, tpPremium: 714, policyAmount: 1433 },
+  ] };
+  const value = (label: string) => (screen.queryByLabelText(label) as HTMLInputElement | null)?.value;
+  const choose = (name: string) => {
+    fireEvent.mouseDown(document.querySelector('#insurer')!);
+    fireEvent.click(document.querySelector(`.ant-select-item-option[title="${name}"]`)!);
+  };
+
+  it('lists only the quoted insurers, and choosing one fills in its figures', async () => {
+    render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ quotationComparison: quotes, insuranceDetails: { newCoverType: 'Third Party' }, payment: { amount: 0, paymentStatus: 'Pending', insurer: 'Acko' } })} />);
+    fireEvent.mouseDown(document.querySelector('#insurer')!);
+    expect([...document.querySelectorAll('.ant-select-item-option')].map((e) => e.getAttribute('title'))).toEqual(['National Insurance', 'Digit']);
+    choose('National Insurance');
+    await waitFor(() => expect(value('Total Premium (INR)')).toBe('843'));
+    expect([value('Net Premium (INR)'), value('GST 18% (INR)'), value('Total Commission (INR)')]).toEqual(['714', '129', '150']);
+    await waitFor(() => expect(value('Cashback (INR)')).toBe('60'));
+    // Digit has neither a commission nor a discount: National's must not stay behind.
+    choose('Digit');
+    await waitFor(() => expect(value('IDV (INR)')).toBe('48000'));
+    expect([value('Total Premium (INR)'), value('Total Commission (INR)'), value('Cashback (INR)')]).toEqual(['1433', '', undefined]);
+  });
+
+  it('leaves saved details and a cashback already paid as they are', async () => {
+    render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ quotationComparison: quotes, newPolicy: { ...full, cashbackAmount: 50 } })} />);
+    expect([value('Total Premium (INR)'), value('Cashback (INR)')]).toEqual(['842.52', '50']);
+    choose('National Insurance');
+    await waitFor(() => expect(value('Total Premium (INR)')).toBe('843'));
+    expect(value('Cashback (INR)')).toBe('50');
+  });
+
+  it('tells a company\'s Third Party and package quotes apart by the cover', () => {
+    expect(quoteFor(quotes.rows, 'national insurance', 'Comprehensive')?.idv).toBe(50000);
+    expect(quoteFor(quotes.rows, 'National Insurance', 'Third Party')?.policyAmount).toBe(843);
+    expect(quoteFor(quotes.rows, 'Acko')).toBeUndefined();
   });
 });

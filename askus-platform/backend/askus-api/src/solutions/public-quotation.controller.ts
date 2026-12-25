@@ -38,7 +38,7 @@ export class PublicQuotationController {
   @Get(':token/preview.png')
   async preview(@Param('token') token: string, @Res() res: Response) {
     const q = await this.tickets.publicQuotation(token);
-    res.end(renderQuotationPreview({ customerName: q.customerName, vehicleRegNo: q.vehicleRegNo, makeModel: q.makeModel, quoteDate: q.quoteDate, rows: q.rows }));
+    res.end(await renderQuotationPreview({ customerName: q.customerName, vehicleRegNo: q.vehicleRegNo, makeModel: q.makeModel, quoteDate: q.quoteDate, rows: q.rows }));
   }
 
   @Throttle({ default: { limit: 10, ttl: 60_000 } })

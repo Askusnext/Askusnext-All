@@ -1,3 +1,6 @@
+import type { QuoteRow } from '../types';
+import { isThirdParty, quotePremium } from './quotes';
+
 /** The policy the insurer issued. Every field has to be filled before an insurance work item can be closed. */
 export interface NewPolicy {
   insurer?: string;
@@ -12,8 +15,6 @@ export interface NewPolicy {
   totalPremium?: number;
   /** What the insurer pays Askus on this policy. Not needed for closing. */
   totalCommission?: number;
-  /** Staff ticked that everything on this tab has been checked. */
-  checklistCompleted?: boolean;
   internalNotes?: string;
   customerPayMode?: string;
   hasCashback?: boolean;
@@ -81,4 +82,34 @@ export function missingNewPolicy(p?: NewPolicy | null, docs: { type: string }[] 
   if (!v.customerPayMode) miss.push('Customer payment method');
   miss.push(...missingPayouts(v, docs));
   return miss;
+}
+
+const sameName = (a?: string, b?: string) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** The companies in Internal Quotes, each once. */
+export const quotedInsurers = (rows: QuoteRow[] = []): string[] =>
+  rows.map((r) => r.insurer.trim()).filter((n, i, all) => n && all.findIndex((x) => sameName(x, n)) === i);
+
+/** The quote behind a chosen insurer. A company quoting both Third Party and a package policy is told apart by the cover; otherwise its first quote. */
+export function quoteFor(rows: QuoteRow[] = [], insurer?: string, cover?: string): QuoteRow | undefined {
+  const own = rows.filter((r) => sameName(r.insurer, insurer));
+  return (cover ? own.find((r) => isThirdParty(r) === isThirdParty({ policyType: cover })) : undefined) ?? own[0];
+}
+
+/**
+ * What a quote says about the policy. A figure the quote does not have comes back undefined, so one left over from another
+ * insurer is cleared. The customer discount is the cashback, so the net payable is what the customer was quoted; one
+ * already paid out is not touched. Policy number, dates and NCB are not in a quote.
+ */
+export function fromQuote(r: QuoteRow, now: { cashbackPaid?: boolean; idv?: number } = {}) {
+  const premium = quotePremium(r);
+  return {
+    ...(r.policyType ? { coverType: r.policyType } : {}),
+    idv: isThirdParty(r) ? undefined : r.idv ?? now.idv,
+    netPremium: premium?.net,
+    gst: premium?.gst,
+    totalPremium: r.policyAmount ?? premium?.total,
+    totalCommission: r.commission,
+    ...(now.cashbackPaid ? {} : { hasCashback: (r.offer ?? 0) > 0, cashbackAmount: r.offer || undefined }),
+  } satisfies NewPolicy;
 }

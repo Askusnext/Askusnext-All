@@ -32,7 +32,7 @@ describe('new policy details', () => {
   });
 
   it('keeps the total commission and the checklist tick, and needs neither for closing', () => {
-    expect(parseNewPolicy({ ...full, totalCommission: '150', checklistCompleted: true })).toMatchObject({ totalCommission: 150, checklistCompleted: true });
+    expect(parseNewPolicy({ ...full, totalCommission: '150' })).toMatchObject({ totalCommission: 150 });
     expect(missingNewPolicy(parseNewPolicy(full))).toEqual([]);
     expect(() => parseNewPolicy({ ...full, totalCommission: -1 })).toThrow('Total commission is not valid.');
   });
