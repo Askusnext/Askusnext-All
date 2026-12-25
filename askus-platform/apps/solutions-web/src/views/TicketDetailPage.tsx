@@ -411,13 +411,7 @@ export default function TicketDetailPage() {
   const premiumIntimationTab = {
     // Askus's own side-by-side of the insurers' quotes (commission, margin, offer): staff only.
     key: 'premium-intimation', label: 'Internal Quotes',
-    children: (
-      <>
-        <QuotationComparisonEditor ticket={ticket} onSaved={refetch} />
-        <SectionTitle>💳 Payment collected</SectionTitle>
-        <PaymentCollected ticket={ticket} onSaved={refetch} />
-      </>
-    ),
+    children: <QuotationComparisonEditor ticket={ticket} onSaved={refetch} />,
   };
   const premiumIntimationCustomerTab = {
     key: 'premium-intimation-customer', label: 'Quote to Customer',

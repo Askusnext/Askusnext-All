@@ -3,20 +3,24 @@ import { Button, Checkbox, InputNumber, message } from 'antd';
 import { api } from '../api/mockApi';
 import type { Ticket } from '../types';
 import { paymentBalance } from '../lib/paymentBalance';
-import { missingPayouts, withReferral } from '../lib/newPolicy';
+import { missingPayouts, withReferral, type NewPolicy } from '../lib/newPolicy';
 
 const rupees = (n: number) => `₹${n.toLocaleString('en-IN')}`;
 
-/** The money received on a work item. Figures come from what is saved, so New Policy Details have to be saved first. */
-export default function PaymentCollected({ ticket, onSaved }: {
+/**
+ * `details` are the New Policy Details as they stand in the form this sits in, saved or not: the figures and the tick box
+ * follow them at once. Ticking saves them first (`saveDetails`), so what was confirmed is always what is recorded.
+ */
+export default function PaymentCollected({ ticket, onSaved, details, saveDetails }: {
   ticket: Pick<Ticket, 'id' | 'status' | 'payment' | 'ticketType' | 'newPolicy' | 'documents' | 'referredById'>; onSaved: () => void;
+  details?: NewPolicy; saveDetails?: () => Promise<unknown>;
 }) {
   const [saving, setSaving] = useState(false);
   const insurance = ticket.ticketType === 'Insurance' || ticket.ticketType === 'NewInsurance';
   const saved = { amount: ticket.payment?.amount, cashbackAmount: ticket.payment?.cashbackAmount, collectedAmount: ticket.payment?.collectedAmount };
   const [draft, setDraft] = useState(saved);
   useEffect(() => { setDraft(saved); }, [ticket.id, saved.amount, saved.cashbackAmount, saved.collectedAmount]); // eslint-disable-line react-hooks/exhaustive-deps
-  const policy = ticket.newPolicy;
+  const policy = details ?? ticket.newPolicy;
   // The summary follows what is typed; closing only counts what has been saved.
   const balance = paymentBalance(ticket.ticketType, { ...ticket.payment, ...draft }, policy);
   const dirty = draft.amount !== saved.amount || draft.cashbackAmount !== saved.cashbackAmount || draft.collectedAmount !== saved.collectedAmount;
@@ -51,6 +55,14 @@ export default function PaymentCollected({ ticket, onSaved }: {
     : { amount: draft.amount ?? 0, cashbackAmount: draft.cashbackAmount ?? 0, collectedAmount: draft.collectedAmount ?? 0 };
 
   const confirm = async (collected: boolean) => {
+    if (collected && saveDetails) {
+      setSaving(true);
+      try { await saveDetails(); } catch (e) {
+        setSaving(false);
+        message.error(e instanceof Error ? e.message : 'Could not save the policy details');
+        return;
+      }
+    }
     await update({ ...(collected && dirty ? amounts : {}), collected },
       collected ? 'Payment collection confirmed' : 'Payment collection confirmation removed',
       'Could not save payment collection confirmation');
@@ -95,7 +107,7 @@ export default function PaymentCollected({ ticket, onSaved }: {
             Payment collected
           </Checkbox>
           {!confirmed && confirmReason && <div className="pay-confirm-why">{confirmReason}</div>}
-          {!confirmed && canConfirm && !locked && <div className="pay-confirm-why">Everything is in. Tick to confirm.</div>}
+          {!confirmed && canConfirm && !locked && <div className="pay-confirm-why">Everything is in. Tick to confirm{saveDetails ? '; it saves these details too' : ''}.</div>}
         </div>
       </div>
     </div>

@@ -11,6 +11,7 @@ import { QUOTE_GST_PERCENT } from '../lib/quotes';
 import PartnerSelect from './PartnerSelect';
 import type { WorkItemFileKind } from '../api/workItemFiles';
 import DocBox from './DocBox';
+import PaymentCollected from './PaymentCollected';
 
 const full = { width: '100%' };
 const DATE = 'YYYY-MM-DD';
@@ -118,7 +119,7 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
   const cashbackMode = Form.useWatch('cashbackMode', form);
   const isReferral = Form.useWatch('isReferral', form);
   const referralMode = Form.useWatch('referralMode', form);
-  // Everything typed so far, so the checklist box below reacts at once instead of after Save changes.
+  // Everything typed so far, so the checklist and payment boxes below react at once instead of after Save changes.
   const typed = Form.useWatch([], form) as FormValues | undefined;
   const req = [{ required: true, message: 'Required' }];
   const insurers = [...new Set([ticket.payment?.insurer, ...GENERAL_INSURERS].filter(Boolean) as string[])];
@@ -140,11 +141,14 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
     if (netPremium != null && gst != null) form.setFieldValue('totalPremium', round2(netPremium + gst));
   };
 
+  const store = () => {
+    const v = form.getFieldsValue();
+    // A tick does not outlive a field that has been emptied since.
+    return api.updateTicket(ticket.id, { newPolicy: { ...toNewPolicy(v), checklistCompleted: !!v.checklistCompleted && !unfilled(v).length } } as Partial<Ticket>);
+  };
   const save = async (done = 'New policy details saved') => {
     try {
-      const v = form.getFieldsValue();
-      // A tick does not outlive a field that has been emptied since.
-      await api.updateTicket(ticket.id, { newPolicy: { ...toNewPolicy(v), checklistCompleted: !!v.checklistCompleted && !unfilled(v).length } } as Partial<Ticket>);
+      await store();
       message.success(done);
       onSaved();
       return true;
@@ -233,6 +237,10 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
         <Form.Item name="internalNotes" rules={[{ required: true, whitespace: true, message: 'Required' }]} style={item}>
           <Input.TextArea rows={2} maxLength={1000} showCount placeholder="Notes for the team about this policy (not shown to the customer)" />
         </Form.Item>
+      </Card>
+
+      <Card tone="green" icon="💳" title="Payment collected">
+        <PaymentCollected ticket={ticket} onSaved={onSaved} details={typed && toNewPolicy(typed)} saveDetails={store} />
       </Card>
 
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>

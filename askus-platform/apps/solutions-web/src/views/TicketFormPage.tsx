@@ -81,7 +81,7 @@ export default function TicketFormPage() {
   const isCreditCardPick = !isEdit && rawType === 'CreditCard';
   const requested = isCreditCardPick ? 'CCBillPayment' : (WORK_ITEM_TYPES.find((t) => t.value === rawType)?.value ?? 'Insurance');
   const [ticketType, setTicketType] = useState<TicketType>(requested);
-  // "Endorsement" and "Claim" open the Support form with that chosen; from an insurance work item its vehicle comes along.
+  // The Endorsement and Claim buttons on an insurance work item open the Support form with that chosen and its vehicle filled in.
   const about = ['Endorsement', 'Claim'].find((v) => v === params.get('about'));
   const from = useLocation().state as { vehicleRegNo?: string; linkedTicketId?: string } | null;
   const isInsurance = ticketType === 'Insurance';

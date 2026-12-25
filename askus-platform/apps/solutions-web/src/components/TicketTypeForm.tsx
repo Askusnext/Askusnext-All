@@ -280,15 +280,6 @@ function SupportFields({ isEdit, linksPolicy }: { isEdit: boolean; linksPolicy: 
     <div style={card}>
       <div style={cardTitle}>Support Details</div>
       <div style={grid2}>
-        {linksPolicy && <PolicyLinkField required={category === 'Endorsement' || category === 'Claim'} inputStyle={inputStyle} />}
-        <Form.Item name="supportChannel" label="Channel" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 11 }}>
-          <Select placeholder="Select channel" style={fullWidth}>
-            {['Call', 'WhatsApp', 'Email', 'InPerson', 'Portal'].map((c) => (
-              <Select.Option key={c} value={c}>{c}</Select.Option>
-            ))}
-          </Select>
-        </Form.Item>
-
         <Form.Item name="supportIssueCategory" label="Issue Category" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 11 }}>
           <Select placeholder="Select category" style={fullWidth}>
             {[
@@ -304,6 +295,15 @@ function SupportFields({ isEdit, linksPolicy }: { isEdit: boolean; linksPolicy: 
           </Select>
         </Form.Item>
 
+        <Form.Item name="supportChannel" label="Channel" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 11 }}>
+          <Select placeholder="Select channel" style={fullWidth}>
+            {['Call', 'WhatsApp', 'Email', 'InPerson', 'Portal'].map((c) => (
+              <Select.Option key={c} value={c}>{c}</Select.Option>
+            ))}
+          </Select>
+        </Form.Item>
+
+        {linksPolicy && <PolicyLinkField required={category === 'Endorsement' || category === 'Claim'} inputStyle={inputStyle} />}
         <Form.Item name="supportIssueSummary" label="Issue Summary" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 11, gridColumn: '1 / -1' }}>
           <Input.TextArea rows={3} style={{ ...inputStyle, resize: 'none' }} placeholder={SUMMARY_HINT[category ?? ''] ?? 'Describe the issue'} />
         </Form.Item>

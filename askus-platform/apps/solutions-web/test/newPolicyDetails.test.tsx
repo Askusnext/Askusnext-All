@@ -17,6 +17,7 @@ describe('new policy details', () => {
     const { container } = render(<NewPolicyDetails ticket={ticket({})} onSaved={vi.fn()} />);
     const titles = [...container.querySelectorAll('.td-card-head > span:nth-child(2)')].map((e) => e.textContent);
     expect(titles.slice(2, 5)).toEqual(['Cashback to the customer', 'Customer policy copy and payment', 'Referral commission']);
+    expect(titles.slice(-2)).toEqual(['Internal notes', 'Payment collected']);
   });
 
   it('will not save a referred work item without the commission, even if the saved details said no referral', async () => {
@@ -37,7 +38,6 @@ describe('new policy details', () => {
   it('opens the checklist box once the last detail is typed; ticking saves everything, with the total commission', async () => {
     vi.mocked(api.updateTicket).mockResolvedValue({} as never);
     render(<NewPolicyDetails onSaved={vi.fn()} ticket={nearlyDone()} />);
-    expect(screen.queryByRole('checkbox', { name: 'Payment collected' })).toBeNull();
     expect(box().disabled).toBe(true);
     expect(screen.getByText('Still to fill: Cashback amount.')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Total Commission (INR)'), { target: { value: '150' } });
@@ -56,5 +56,34 @@ describe('new policy details', () => {
     fireEvent.click(box());
     await waitFor(() => expect(screen.getByText('No connection')).toBeTruthy());
     await waitFor(() => expect(box().checked).toBe(false));
+  });
+
+  it('opens "Payment collected" as soon as the payouts are typed, and ticking saves the details before the confirmation', async () => {
+    const order: string[] = [];
+    vi.mocked(api.updateTicket).mockImplementation(async () => { order.push('details'); return {} as never; });
+    vi.mocked(api.updatePayment).mockImplementation(async () => { order.push('payment'); });
+    render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ referredById: 'p1', payment: { amount: 0, paymentStatus: 'Pending', collectedAmount: 799 },
+      // The mode and date are saved; the amounts are only typed below.
+      newPolicy: { netPremium: 714, gst: 128.52, totalPremium: 842.52, hasCashback: true, cashbackMode: 'Cash', cashbackPaidOn: '2026-12-24', referralMode: 'Cash', referralPaidOn: '2026-12-24' } })} />);
+    const paid = () => screen.getByRole('checkbox', { name: 'Payment collected' }) as HTMLInputElement;
+    expect(paid().disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Cashback (INR)'), { target: { value: '50' } });
+    await waitFor(() => expect(screen.getByText('₹792.52')).toBeTruthy());
+    expect(paid().disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Commission (INR)'), { target: { value: '50' } });
+    await waitFor(() => expect(paid().disabled).toBe(false));
+    expect(api.updateTicket).not.toHaveBeenCalled();
+    fireEvent.click(paid());
+    await waitFor(() => expect(order).toEqual(['details', 'payment']));
+    expect(vi.mocked(api.updateTicket).mock.calls[0][1]).toMatchObject({ newPolicy: { cashbackAmount: 50, referralCommission: 50, cashbackPaidOn: '2026-12-24' } });
+    expect(api.updatePayment).toHaveBeenCalledWith('t1', { collected: true });
+  });
+
+  it('does not confirm the payment when the details could not be saved', async () => {
+    vi.mocked(api.updateTicket).mockRejectedValue(new Error('No connection'));
+    render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ newPolicy: { totalPremium: 0 } })} />);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Payment collected' }));
+    await waitFor(() => expect(screen.getByText('No connection')).toBeTruthy());
+    expect(api.updatePayment).not.toHaveBeenCalled();
   });
 });
