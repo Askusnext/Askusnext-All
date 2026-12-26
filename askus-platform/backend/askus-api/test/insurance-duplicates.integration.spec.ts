@@ -70,24 +70,73 @@ it('lets only one through when the same vehicle is saved several times at once',
   expect(await active()).toBe(1);
 });
 
-it('allows a new one once the earlier one is closed', async () => {
+const madeMonthsAgo = (id: string, months: number, days = 0) =>
+  db.query(`UPDATE solutions.tickets SET created_at = now() - make_interval(months => $2, days => $3) WHERE id = $1`, [id, months, days]);
+
+it('refuses another within nine months, open or closed, and allows one after that', async () => {
   const { id } = await insurance('TN01AA0002');
   await db.getRepository(Ticket).update(id, { status: 'Closed' });
+  await madeMonthsAgo(id, 8, 25);
+  await expect(insurance('TN01AA0002')).rejects.toThrow(/last 9 months/);
+  await db.getRepository(Ticket).update(id, { status: 'Open' });
+  await madeMonthsAgo(id, 9, 1);
   await insurance('TN01AA0002');
+  await expect(insurance('TN01AA0002')).rejects.toThrow(ConflictException);
   expect(await active()).toBe(2);
+});
+
+it('keeps last year\'s work item editable beside this year\'s, but not moved onto its vehicle', async () => {
+  const { id } = await insurance('TN01AA0002');
+  const { id: other } = await insurance('TN01AA0009');
+  await madeMonthsAgo(id, 10);
+  await insurance('TN01AA0002');
+  await service.update(id, { vehicleRegNo: 'TN 01 AA 0002', priority: 'Low' }, user);
+  await expect(service.update(other, { vehicleRegNo: 'TN01AA0002' }, user)).rejects.toThrow(ConflictException);
 });
 
 describe('findVehicleTicket', () => {
   it('finds the open work item for a vehicle, however the number is typed, and nothing for one that has none', async () => {
     const { id, ticketNumber } = await insurance('TN38CL6129') as { id: string; ticketNumber: string };
-    expect(await service.findVehicleTicket('tn 38-cl 6129')).toEqual({ ticketId: id, ticketNumber });
-    expect(await service.findVehicleTicket('TN01AA9999')).toBeNull();
+    expect(await service.findVehicleTicket('tn 38-cl 6129', user)).toMatchObject({ ticketId: id, ticketNumber });
+    expect(await service.findVehicleTicket('TN01AA9999', user)).toBeNull();
   });
 
-  it('ignores a closed work item, so the vehicle is free again', async () => {
+  it('gives the newest one and says whether it is recent, open or closed', async () => {
     const { id } = await insurance('TN01AA0003');
     await db.getRepository(Ticket).update(id, { status: 'Closed' });
-    expect(await service.findVehicleTicket('TN01AA0003')).toBeNull();
+    expect(await service.findVehicleTicket('TN01AA0003', user)).toMatchObject({ ticketId: id, recent: true });
+    await madeMonthsAgo(id, 10);
+    expect(await service.findVehicleTicket('TN01AA0003', user)).toMatchObject({ ticketId: id, recent: false });
+    const { id: next } = await insurance('TN01AA0003');
+    expect(await service.findVehicleTicket('TN01AA0003', user)).toMatchObject({ ticketId: next, recent: true });
+  });
+});
+
+describe('who may see the details of the work item on a vehicle', () => {
+  const as = (n: number, role: Role) => ({ id: `00000000-0000-4000-8000-00000000000${n}`, name: `P${n}`, roles: [role], permissions: ['tickets'] }) as unknown as AuthUser;
+  const partner = as(7, Role.Agent);
+  const make = (by: AuthUser) => service.create({ ticketType: 'Insurance', title: 'Car', customerName: 'Mani', customerMobile: '9000000001', vehicleRegNo: 'TN38CL6129', vehicleName: 'Honda City' }, by) as Promise<{ id: string }>;
+
+  it('tells an employee about someone else\'s, with details, and lets them open it', async () => {
+    const { id } = await make(as(5, Role.Employee));
+    expect(await service.findVehicleTicket('TN38CL6129', as(6, Role.Employee))).toMatchObject({ exists: true, ticketId: id, customerName: 'Mani', vehicleName: 'Honda City', status: 'Open', recent: true, canOpen: true });
+    expect(await service.findVehicleTicket('TN38CL6129', as(5, Role.Employee))).toMatchObject({ canOpen: true });
+    expect(await service.findVehicleTicket('TN38CL6129', user)).toMatchObject({ canOpen: true });
+  });
+
+  it('tells a partner only that there is one, unless they created it', async () => {
+    const { id } = await make(as(5, Role.Employee));
+    expect(await service.findVehicleTicket('TN38CL6129', partner)).toEqual({ exists: true, recent: true });
+    await expect(service.findOne(id, partner)).rejects.toThrow('Not found');
+    await madeMonthsAgo(id, 10);
+    expect(await service.findVehicleTicket('TN38CL6129', partner)).toBeNull();
+    await madeMonthsAgo(id, 1);
+    const { ticketNumber } = (await db.getRepository(Ticket).findOneByOrFail({ id }));
+    const refusal = await make(partner).catch((e) => e as Error);
+    expect(refusal).toBeInstanceOf(ConflictException);
+    expect((refusal as Error).message).not.toContain(ticketNumber);
+    await db.getRepository(Ticket).update(id, { createdById: partner.id });
+    expect(await service.findVehicleTicket('TN38CL6129', partner)).toMatchObject({ ticketId: id, customerName: 'Mani', canOpen: true });
   });
 });
 
@@ -96,6 +145,7 @@ describe('the automatic renewal job', () => {
   const finished = async (reg: string) => {
     const { id } = await insurance(reg, { policy });
     await db.getRepository(Ticket).update(id, { status: 'Closed' });
+    await madeMonthsAgo(id, 11);
   };
 
   it('opens one renewal, and only once', async () => {

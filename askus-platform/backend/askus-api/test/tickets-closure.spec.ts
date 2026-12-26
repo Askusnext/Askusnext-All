@@ -21,7 +21,7 @@ describe('ticket closure enforcement', () => {
   const save = jest.fn(async (row) => row);
   const historySave = jest.fn(async (row) => row);
   const repository = { findOne: jest.fn(), save };
-  const records = { create: jest.fn((row) => row), save: historySave, findOne: jest.fn(async () => null), delete: jest.fn() };
+  const records = { create: jest.fn((row) => row), save: historySave, findOne: jest.fn(async () => null), find: jest.fn(async () => []), delete: jest.fn() };
   const manager = {
     getRepository: (entity: unknown) => entity === Ticket ? repository : records,
     transaction: jest.fn(),

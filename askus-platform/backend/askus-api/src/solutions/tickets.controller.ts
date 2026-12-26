@@ -216,8 +216,8 @@ export class TicketsController {
   }
 
   @Get('vehicle-check')
-  vehicleCheck(@Query('regNo') regNo = '') {
-    return this.tickets.findVehicleTicket(regNo);
+  vehicleCheck(@CurrentUser() user: AuthUser, @Query('regNo') regNo = '') {
+    return this.tickets.findVehicleTicket(regNo, user);
   }
 
   /** For a new endorsement, claim or support item: the policies we hold for this vehicle, the one in force first. */

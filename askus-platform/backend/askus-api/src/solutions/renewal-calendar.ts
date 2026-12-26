@@ -1,6 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
-import { Between, EntityManager, Like } from 'typeorm';
-import { Meeting } from './calendar.entities';
+import { Between, EntityManager, In, Like } from 'typeorm';
+import { Role } from '../common/roles';
+import { User } from '../identity/identity.entities';
+import { Meeting, MeetingAttendee } from './calendar.entities';
 
 /** How long before a renewal date the reminder starts showing. */
 export const RENEWAL_NOTICE_DAYS = 30;
@@ -55,6 +57,43 @@ export async function addRenewalStartToCalendar(m: EntityManager, entry: { refId
     title: entry.title.slice(0, 300), startTime: start, endTime: new Date(start.getTime() + 30 * 60_000),
     source: 'manual', visibilityScope: 'team', provider: null, externalId, createdBy: entry.actorId, meetingLink: null, recurrenceId: null,
   }));
+}
+
+/** The follow-up starts this many months after an insurance work item was resolved, and runs every day for one month. */
+export const FOLLOW_UP_AFTER_MONTHS = 11;
+export const RENEWAL_PARTNER_PREFIX = 'renewal-partner:';
+
+/** The same day of the month, `months` later; the last day when that month is shorter. */
+export function addMonths(day: string, months: number): string {
+  const [y, m, d] = day.split('-').map(Number);
+  const last = new Date(Date.UTC(y, m - 1 + months + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 + months, Math.min(d, last))).toISOString().slice(0, 10);
+}
+export const istDate = (d: Date) => new Date(d.getTime() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+
+/**
+ * Once an insurance work item is resolved: an entry eleven months later on the calendar of every Employee and of whoever looks
+ * after it, and a separate one for the Askus Partner who referred the customer, so neither sees the other's name.
+ * It takes the place of the "Start renewal" entry made while the work was still open.
+ */
+export async function addFollowUpToCalendar(m: EntityManager, entry: { refId: string; ownerId: string | null | undefined; actorId: string; partnerId: string | null | undefined; resolvedAt: Date; title: string }) {
+  const meetings = m.getRepository(Meeting);
+  const old = await meetings.find({ where: { externalId: In([`${RENEWAL_START_PREFIX}${entry.refId}`, `${RENEWAL_PARTNER_PREFIX}${entry.refId}`]) } });
+  if (old.length) {
+    await m.getRepository(MeetingAttendee).delete({ meetingId: In(old.map((x) => x.id)) });
+    await meetings.remove(old);
+  }
+  const start = new Date(`${addMonths(istDate(entry.resolvedAt), FOLLOW_UP_AFTER_MONTHS)}T10:00:00+05:30`);
+  const make = (userId: string, prefix: string) => meetings.save(meetings.create({
+    userId, title: entry.title.slice(0, 300), startTime: start, endTime: new Date(start.getTime() + 30 * 60_000),
+    source: 'manual', visibilityScope: 'team', provider: null, externalId: `${prefix}${entry.refId}`, createdBy: entry.actorId, meetingLink: null, recurrenceId: null,
+  }));
+  const owner = entry.ownerId && UUID.test(entry.ownerId) ? entry.ownerId : entry.actorId;
+  const staff = (await m.getRepository(User).find({ where: { isActive: true, roles: Like(`%${Role.Employee}%`) as never } })).filter((u) => u.roles.includes(Role.Employee) && u.id !== owner);
+  const shared = await make(owner, RENEWAL_START_PREFIX);
+  const attendees = m.getRepository(MeetingAttendee);
+  await attendees.save(staff.map((u) => attendees.create({ meetingId: shared.id, employeeId: u.id, email: null, name: u.fullName ?? 'Employee' })));
+  if (entry.partnerId) await make(entry.partnerId, RENEWAL_PARTNER_PREFIX);
 }
 
 /** This person's renewals falling due within the notice period, soonest first. */

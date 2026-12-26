@@ -580,7 +580,8 @@ export class CalendarService implements OnModuleInit {
       rows: people.map((p) => {
         const mine = cells.get(p.id) ?? new Map<string, Cell>();
         const todayCell = mine.get(today);
-        const inMeeting = nowMeetings.some((x) => x.people.includes(p.id));
+        // A renewal entry is a reminder shared by everyone, not a meeting they are sitting in.
+        const inMeeting = nowMeetings.some((x) => x.people.includes(p.id) && !x.meeting.externalId?.startsWith('renewal'));
         const onLeave = todayCell?.leave?.state === 'approved' || todayCell?.status?.status === 'OnLeave';
         const state = inMeeting ? 'in_meeting' : onLeave ? 'on_leave' : liveBy.get(p.id) ?? 'offline';
         return {

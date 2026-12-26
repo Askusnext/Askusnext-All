@@ -53,6 +53,21 @@ export class LeadsNotifyService {
     return delivered;
   }
 
+  /** One message to a person on every channel, each with its own wording: a full email, and a short text for the phone. */
+  async sendList(to: Contact, subject: string, full: string, short: { sms: string; whatsapp: string }) {
+    const out: Record<Channel, 'sent' | 'failed' | 'not set up' | 'no contact'> = { email: 'no contact', sms: 'no contact', whatsapp: 'no contact' };
+    const attempt = async (channel: Channel, contact: unknown, ready: boolean, run: () => Promise<void>) => {
+      if (!contact) return;
+      if (!ready) { out[channel] = 'not set up'; return; }
+      try { await run(); out[channel] = 'sent'; }
+      catch (e) { out[channel] = 'failed'; this.logger.warn(`${channel} list failed: ${(e as Error).message}`); }
+    };
+    await attempt('email', to.email, !!env('RESEND_API_KEY'), () => this.email(to.email as string, subject, full));
+    await attempt('sms', to.phone, !!(env('MSG91_AUTH_KEY') && env('MSG91_FLOW_ID')), () => this.sms(to.phone as string, short.sms));
+    await attempt('whatsapp', to.phone, !!(env('WHATSAPP_TOKEN') && env('WHATSAPP_PHONE_ID') && env('WHATSAPP_TEMPLATE')), () => this.whatsapp(to.phone as string, short.whatsapp));
+    return out;
+  }
+
   /** Whether a notification of this kind and audience was already recorded (renewal reminders must go out once). */
   already(leadId: string, kind: string, audience: LeadNotification['audience']) {
     return this.log.exists({ where: { leadId, kind, audience } });

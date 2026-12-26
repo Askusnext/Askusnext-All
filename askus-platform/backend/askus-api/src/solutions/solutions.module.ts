@@ -20,6 +20,8 @@ import { PublicEnquiryController } from './public-enquiry.controller';
 import { PublicEnquiryService } from './public-enquiry.service';
 import { CommissionRule, Lead, LeadDocument, LeadEvent, LeadNotification } from './leads.entities';
 import { RenewalReminderService } from './renewal-reminder.service';
+import { RenewalListService } from './renewal-list.service';
+import { RenewalListSend } from './calendar.entities';
 import { RecurringTicketsService } from './recurring-tickets.service';
 import { LeadsNotifyService } from './leads-notify.service';
 import { LeadsService } from './leads.service';
@@ -62,7 +64,7 @@ import { UsersService } from './users.service';
   imports: [TypeOrmModule.forFeature([Ticket, SolutionsCustomer, SolutionsVehicle, Counter, Timesheet, KBArticle, TrackingConsent, WorkSession, LocationPing,
     LeaveType, LeaveBalance, LeaveRequest, Holiday, AttendanceRecord, AttendanceConfig, WeekOffRule, User,
     ActivityHeartbeat, ActivitySession, DailySummary, DeviceToken, AgentPairingCode, MonitoringConsent, MonitoringSetting,
-    CalendarConnection, Meeting, MeetingAttendee, ActivityFeedItem, TeamMember, TicketHistory, TicketComment, InsuranceDetails, InsuranceNominee, LoanDetails,
+    CalendarConnection, Meeting, MeetingAttendee, ActivityFeedItem, RenewalListSend, TeamMember, TicketHistory, TicketComment, InsuranceDetails, InsuranceNominee, LoanDetails,
     Lead, LeadEvent, LeadDocument, LeadNotification, CommissionRule,
     StaffAssignmentAudit, PresenceConsent, PresenceSession, PresenceCurrent, PresenceTransition, ProductOrder])],
   controllers: [
@@ -101,6 +103,7 @@ import { UsersService } from './users.service';
     LeadsService,
     LeadsNotifyService,
     RenewalReminderService,
+    RenewalListService,
     RecurringTicketsService,
     PublicEnquiryService,
     CustomerTicketsService,

@@ -54,7 +54,7 @@ const REG = 'TN38CL6129';
 /** An insurance work item, optionally with the policy that was issued on it (days from today). */
 async function policy(vehicleRegNo: string, term?: [number, number], status = term ? 'Closed' : 'Open') {
   const { id } = await service.create({ ticketType: 'Insurance', title: 'Bike', customerName: 'Mani', customerMobile: '9000000001', vehicleRegNo, vehicleName: 'Honda Shine' }, user) as Any;
-  await db.getRepository(Ticket).update(id, { status, ...(term && { newPolicy: { insurer: 'Acko', policyNumber: `P${term[0]}`, startDate: day(term[0]), expiryDate: day(term[1]) } }) } as Any);
+  await db.getRepository(Ticket).update(id, { status, ...(term && { createdAt: new Date(Date.now() - Math.max(300, -term[0]) * 86_400_000), newPolicy: { insurer: 'Acko', policyNumber: `P${term[0]}`, startDate: day(term[0]), expiryDate: day(term[1]) } }) } as Any);
   return id as string;
 }
 const support = (category: string, vehicleRegNo?: string, more: object = {}, by = user) =>
@@ -110,9 +110,11 @@ it('links a draft when it is finished', async () => {
   expect(await read(draft.id)).toMatchObject({ isDraft: false, linkedTicketId: p, customerName: 'Mani' });
 });
 
-it('shows an employee the policy but opens only their own work items', async () => {
+it('lets an employee open the policy to read it, not to change it, and keeps it from a partner', async () => {
   const p = await policy(REG, [-10, 354]);
   const mine = await support('Claim', REG, {}, employee);
-  expect((await read(mine.id, employee)).linkedPolicy).toMatchObject({ ticketId: p, canOpen: false });
-  await expect(read(p, employee)).rejects.toThrow('Not found');
+  expect((await read(mine.id, employee)).linkedPolicy).toMatchObject({ ticketId: p, canOpen: true });
+  expect(await read(p, employee)).toMatchObject({ canEdit: false });
+  await expect(service.update(p, { priority: 'Low' }, employee)).rejects.toThrow('view it but not change it');
+  await expect(read(p, { ...employee, roles: [Role.Agent] } as never)).rejects.toThrow('Not found');
 });

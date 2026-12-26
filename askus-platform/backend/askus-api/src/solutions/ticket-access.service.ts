@@ -26,6 +26,8 @@ export interface TicketScope {
   all: boolean;
   /** Admin and Super Admin: may look at every ticket, whichever team it belongs to. Changing one still needs canAccess. */
   viewAll: boolean;
+  /** Employee: may open any insurance work item to read it (never an Askus Partner). Lists still show only their own. */
+  viewInsurance?: boolean;
   userId: string;
   /** Admin: the categories they may work on (their teams' plus the shared ones). Empty for Employee/Agent. */
   categories: TicketType[];
@@ -33,7 +35,8 @@ export interface TicketScope {
 
 /**
  * The one place that decides who may see or change a ticket (so a guessed ticket id gives nothing):
- *  - Employee / Agent: tickets they created or are assigned to
+ *  - Employee / Agent: tickets they created or are assigned to. An Employee may also open any insurance work item to read it,
+ *    because the New Work Item form sends them to the one a vehicle already has
  *  - Admin: those, plus every ticket in their teams' categories; every other ticket is view only (list, detail, files)
  *  - Super Admin: everything
  */
@@ -43,7 +46,7 @@ export class TicketAccessService {
 
   async scopeFor(user: AuthUser): Promise<TicketScope> {
     if (isSuperAdmin(user)) return { all: true, viewAll: true, userId: user.id, categories: [] };
-    if (!isAdminOrSuper(user)) return { all: false, viewAll: false, userId: user.id, categories: [] };
+    if (!isAdminOrSuper(user)) return { all: false, viewAll: false, viewInsurance: user.roles.includes(Role.Employee), userId: user.id, categories: [] };
     const teams = (await this.members.find({ where: { userId: user.id } })).map((m) => m.team);
     const cats = new Set<TicketType>(SHARED_CATEGORIES);
     for (const t of teams) for (const c of TEAM_CATEGORIES[t] ?? []) cats.add(c);
@@ -74,7 +77,7 @@ export class TicketAccessService {
 
   /** May open it to read. Someone else's draft is not a work item yet, so viewAll does not reach it. */
   canView(t: Pick<Ticket, 'createdById' | 'assignedToId' | 'ticketType' | 'isDraft'> & { linkedTicketId?: string | null }, scope: TicketScope): boolean {
-    return this.canAccess(t, scope) || (scope.viewAll && !t.isDraft);
+    return this.canAccess(t, scope) || ((scope.viewAll || (!!scope.viewInsurance && t.ticketType === 'Insurance')) && !t.isDraft);
   }
 
   /** May work on it: change, comment, upload or delete. */

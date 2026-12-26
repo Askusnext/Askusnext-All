@@ -4,6 +4,8 @@ import { Between, IsNull, Like, Not, Repository } from 'typeorm';
 import { User } from '../identity/identity.entities';
 import { Meeting } from './calendar.entities';
 import { LeadsNotifyService } from './leads-notify.service';
+import { RenewalListService } from './renewal-list.service';
+import { Role } from '../common/roles';
 import { RENEWAL_NOTICE_DAYS, RENEWAL_PREFIX } from './renewal-calendar';
 
 const DAY_MS = 86_400_000;
@@ -37,6 +39,7 @@ export class RenewalReminderService implements OnModuleInit {
     @InjectRepository(Meeting) private readonly meetings: Repository<Meeting>,
     @InjectRepository(User) private readonly users: Repository<User>,
     private readonly notify: LeadsNotifyService,
+    private readonly lists: RenewalListService,
   ) {}
 
   onModuleInit() {
@@ -50,6 +53,8 @@ export class RenewalReminderService implements OnModuleInit {
     const from = new Date(`${today}T00:00:00+05:30`);
     const to = new Date(from.getTime() + (RENEWAL_NOTICE_DAYS + 1) * DAY_MS - 1);
     const due = await this.meetings.find({ where: { externalId: Like(`${RENEWAL_PREFIX}%`), startTime: Between(from, to) } });
+    // An Employee already gets these every day in the follow-up list.
+    const listed = new Set(due.length ? (await this.lists.dueOn(today)).map((r) => `${RENEWAL_PREFIX}${r.ticketId}`) : []);
     let sent = 0;
     for (const m of due) {
       const date = istDay(m.startTime);
@@ -58,6 +63,7 @@ export class RenewalReminderService implements OnModuleInit {
       if (!key || m.lastReminder === key) continue;
       const owner = await this.users.findOneBy({ id: m.userId });
       if (!owner) continue;
+      if (owner.roles.includes(Role.Employee) && listed.has(m.externalId!)) continue;
       // Marked before sending, in one conditional update, so two servers never both send it.
       const claimed = await this.meetings.update(
         [{ id: m.id, lastReminder: IsNull() }, { id: m.id, lastReminder: Not(key) }] as never,

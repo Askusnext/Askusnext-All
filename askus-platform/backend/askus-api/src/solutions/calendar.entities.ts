@@ -146,6 +146,32 @@ export class ActivityFeedItem {
   date: string;
 }
 
+/** One row per person per day that the renewal follow-up list went out to, so it goes out once, whichever server sends it. */
+@Entity({ schema: SCHEMA, name: 'renewal_list_sends' })
+@Index(['userId', 'day'], { unique: true })
+export class RenewalListSend {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ type: 'uuid' })
+  userId: string;
+
+  /** India date, YYYY-MM-DD. */
+  @Column({ type: 'varchar', length: 10 })
+  day: string;
+
+  /** How many renewals the list had. */
+  @Column({ type: 'int' })
+  items: number;
+
+  /** What happened on each channel, for example `email: sent, sms: not set up`. */
+  @Column({ type: 'varchar', length: 300, nullable: true })
+  result: string | null;
+
+  @CreateDateColumn({ type: 'timestamptz' })
+  createdAt: Date;
+}
+
 /** Which people belong to which team (venture). An Admin's team is every team they belong to. */
 @Entity({ schema: SCHEMA, name: 'team_members' })
 @Index(['team', 'userId'], { unique: true })

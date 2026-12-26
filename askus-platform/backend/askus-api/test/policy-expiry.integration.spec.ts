@@ -85,7 +85,7 @@ it('counts by the old expiry until the new one is saved, then by the new one', a
 });
 
 it("drops last year's finished item once the renewal has its new expiry, without opening another renewal", async () => {
-  await item('TN01AA0003', 5, { status: 'Closed' });
+  await item('TN01AA0003', 5, { status: 'Closed', createdAt: new Date(Date.now() - 300 * 86_400_000) });
   await item('TN01AA0003', 5, { newPolicy: { expiryDate: day(370) } });
   expect(await due()).toEqual([]);
   expect((await reports.generateRenewals()).created).toBe(0);

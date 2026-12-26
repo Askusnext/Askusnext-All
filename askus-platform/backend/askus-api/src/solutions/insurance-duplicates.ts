@@ -9,6 +9,10 @@ export interface VehicleIdentity {
   exceptTicketId?: string;
 }
 
+/** A vehicle gets one insurance work item in this many months. After that it is next year's renewal, and a new one may be created. */
+export const REPEAT_AFTER_MONTHS = 9;
+export const repeatCutoff = (now = new Date()) => { const d = new Date(now); d.setMonth(d.getMonth() - REPEAT_AFTER_MONTHS); return d; };
+
 /** SQL for a vehicle, chassis or engine number without spaces, dashes and case: "TN 01 AB 1234" is "tn01ab1234". */
 export const plainVehicleNo = (col: string) => `regexp_replace(upper(coalesce(${col}, '')), '[^A-Z0-9]', '', 'g')`;
 

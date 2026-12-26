@@ -22,9 +22,9 @@ import { paymentProblem } from './payment-balance';
 import { addonProblem, hasDuplicateQuote, isPaymentLink, renderQuotationPdf, marginProblem, withQuoteCalculations, type QuotationComparisonData } from './quotation-comparison';
 import { customerQuotation, gatewayConfigured, makeQuoteToken, readQuoteToken, upiPayee, webOrigin } from './quotation-link';
 import { Cashback, CashbackDto, cashbackText, requireCashback } from './cashback';
-import { addRenewalStartToCalendar, addRenewalToCalendar, requireRenewalDate, todayIst } from './renewal-calendar';
+import { addFollowUpToCalendar, addRenewalStartToCalendar, addRenewalToCalendar, requireRenewalDate, todayIst } from './renewal-calendar';
 import { cashbackFromNewPolicy, missingNewPolicy, parseNewPolicy, withReferral, type NewPolicy } from './new-policy';
-import { lockInsuranceVehicles, plainVehicleNo, type VehicleIdentity } from './insurance-duplicates';
+import { lockInsuranceVehicles, plainVehicleNo, repeatCutoff, REPEAT_AFTER_MONTHS, type VehicleIdentity } from './insurance-duplicates';
 import { policiesOfVehicle, policySummary, requestsOfPolicy, resolvePolicyLink } from './policy-links';
 import { completedCutoff, hidesOldCompleted } from './daily-activity';
 import { renderQuotationSheet } from './quotation-sheet';
@@ -135,6 +135,8 @@ const asText = (v: unknown): string | null => {
   const s = typeof v === 'object' ? JSON.stringify(v) : String(v);
   return s.length > 2000 ? `${s.slice(0, 1997)}...` : s;
 };
+/** An Askus Partner with no staff role: they see only their own work, never someone else's. */
+const isPartnerOnly = (u: AuthUser) => u.roles.includes(Role.Agent) && !u.roles.includes(Role.Employee) && !isAdminOrSuper(u);
 /** History rows of an amount are named this way, then by what the amount is. */
 const AMOUNT_ROW = 'amount:';
 const amountRow = (c: AmountChange) => ({ fieldChanged: `${AMOUNT_ROW}${c.field}`, oldValue: c.from, newValue: c.to });
@@ -433,8 +435,8 @@ export class TicketsService {
   }
 
 /**
-   * The open (non-draft, non-closed) insurance work item already on this vehicle, chassis or engine number,
-   * if any. Spaces, dashes and case are ignored, so "TN 01 AB 1234" and "tn01ab1234" are the same vehicle.
+   * The newest insurance work item (not a draft, whatever its status) on this vehicle, chassis or engine number, if any;
+   * `recent` when it is too new for another one. Spaces, dashes and case are ignored, so "TN 01 AB 1234" and "tn01ab1234" are the same vehicle.
    */
   private async findVehicleConflict({ regNo, chassis, engine, exceptTicketId }: VehicleIdentity, m: EntityManager = this.tickets.manager) {
     const norm = (v: unknown) => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -445,43 +447,57 @@ export class TicketsService {
       .leftJoin(InsuranceDetails, 'd', 'd.ticket_id = t.id')
       .select('t.id', 'id')
       .addSelect('t.ticket_number', 'ticketNumber')
+      .addSelect('t.created_by_id', 'createdById')
+      .addSelect('t.created_at', 'createdAt')
       .addSelect(clean('t.vehicle_reg_no'), 'reg')
       .addSelect(clean('d.chassis_number'), 'chassis')
       .addSelect(clean('d.engine_number'), 'engine')
       .where('t.ticket_type = :type', { type: 'Insurance' })
       .andWhere('t.is_draft = false')
-      .andWhere('t.status <> :closed', { closed: 'Closed' })
       .andWhere(new Brackets((w) => {
         if (reg) w.orWhere(`${clean('t.vehicle_reg_no')} = :reg`, { reg });
         if (ch) w.orWhere(`${clean('d.chassis_number')} = :ch`, { ch });
         if (en) w.orWhere(`${clean('d.engine_number')} = :en`, { en });
       }));
     if (exceptTicketId) qb.andWhere('t.id <> :exceptTicketId', { exceptTicketId });
-    const hit = await qb.limit(1).getRawOne<{ id: string; ticketNumber: string; reg: string; chassis: string; engine: string }>();
+    const hit = await qb.orderBy('t.created_at', 'DESC').limit(1).getRawOne<{ id: string; ticketNumber: string; createdById: string | null; createdAt: Date; reg: string; chassis: string; engine: string }>();
     if (!hit) return null;
     const same = [
       reg && hit.reg === reg ? 'vehicle number' : null,
       ch && hit.chassis === ch ? 'chassis number' : null,
       en && hit.engine === en ? 'engine number' : null,
     ].filter(Boolean).join(', ');
-    return { ticketId: hit.id, ticketNumber: hit.ticketNumber, same };
+    return { ticketId: hit.id, ticketNumber: hit.ticketNumber, createdById: hit.createdById, recent: new Date(hit.createdAt) > repeatCutoff(), same };
   }
 
   /**
-   * One vehicle gets one insurance work item: creating (or editing into) a second one with the same vehicle number,
-   * chassis number or engine number is refused. Closed, draft and deleted work items do not count (a closed one
-   * can be followed by a new one, for example next year's renewal).
+   * One vehicle gets one insurance work item in nine months: creating (or editing into) a second one with the same vehicle
+   * number, chassis number or engine number is refused, open or closed. Drafts and deleted work items do not count, and an
+   * older one can be followed by a new one (next year's renewal).
    */
-  private async assertVehicleNotTaken(identity: VehicleIdentity, m: EntityManager = this.tickets.manager) {
+  private async assertVehicleNotTaken(identity: VehicleIdentity, user: AuthUser, m: EntityManager = this.tickets.manager) {
     const hit = await this.findVehicleConflict(identity, m);
-    if (!hit) return;
-    throw new ConflictException(`An insurance work item already exists for this vehicle (${hit.ticketNumber}, same ${hit.same}). Open that work item instead of creating a new one.`);
+    if (!hit?.recent) return;
+    if (hit.createdById !== user.id && isPartnerOnly(user)) throw new ConflictException('An insurance work item already exists for this vehicle. Please contact the Askus team.');
+    throw new ConflictException(`An insurance work item already exists for this vehicle from the last ${REPEAT_AFTER_MONTHS} months (${hit.ticketNumber}, same ${hit.same}). Open that work item instead of creating a new one.`);
   }
 
-  /** For the New Work Item form: the open insurance work item already on this vehicle number, so it can be opened instead of duplicated. */
-  async findVehicleTicket(regNo: string) {
+  /**
+   * For the New Work Item form: the newest insurance work item on this vehicle number, whoever created it. A recent one is
+   * opened instead of creating another; an older one fills in the new form. Staff get its main details. An Askus Partner gets
+   * them only for one they created, otherwise just that there is a recent one.
+   */
+  async findVehicleTicket(regNo: string, user: AuthUser) {
     const hit = await this.findVehicleConflict({ regNo });
-    return hit ? { ticketId: hit.ticketId, ticketNumber: hit.ticketNumber } : null;
+    const ticket = hit && await this.tickets.findOneBy({ id: hit.ticketId });
+    if (!ticket) return null;
+    if (ticket.createdById !== user.id && isPartnerOnly(user)) return hit!.recent ? { exists: true, recent: true } : null;
+    const [t] = await this.withCreatedByName([ticket]);
+    return {
+      exists: true, recent: hit!.recent, ticketId: t.id, ticketNumber: t.ticketNumber, status: t.status, customerName: t.customerName, vehicleName: t.vehicleName,
+      createdByName: t.createdByName, assignedToName: t.assignedToName, createdAt: t.createdAt,
+      canOpen: this.access.canView(ticket, await this.access.scopeFor(user)),
+    };
   }
 
   async create(body: Record<string, any>, user: AuthUser) {
@@ -494,7 +510,7 @@ export class TicketsService {
     const card = CREDIT_CARD_TYPES.includes(body.ticketType) ? parseCreditCardDetails(body.creditCardTicketData) : null;
     const identity: VehicleIdentity | null = body.ticketType === 'Insurance'
       ? { regNo: body.vehicleRegNo, chassis: insurance?.chassisNumber, engine: insurance?.engineNumber } : null;
-    if (identity) await this.assertVehicleNotTaken(identity);
+    if (identity) await this.assertVehicleNotTaken(identity, user);
     const link = body.ticketType === 'Support'
       ? await resolvePolicyLink(this.tickets.manager, { regNo: body.vehicleRegNo, linkedTicketId: body.linkedTicketId, category: body.supportTicketData?.issueCategory }) : null;
     const ticketNumber = await this.counter.nextTicketNumber();
@@ -533,7 +549,7 @@ export class TicketsService {
     ];
     const created = await this.tickets.manager.transaction(async (m) => {
       // Checked again with others held back: a double click, or two people saving at once, both pass the check above.
-      if (identity) { await lockInsuranceVehicles(m); await this.assertVehicleNotTaken(identity, m); }
+      if (identity) { await lockInsuranceVehicles(m); await this.assertVehicleNotTaken(identity, user, m); }
       const saved = await m.getRepository(Ticket).save(
         m.getRepository(Ticket).create({ customerName: '', customerMobile: '', ...fields, ticketNumber, customerId: customer?.id ?? null, vehicleId: vehicle?.id ?? null, createdById: user.id }),
       );
@@ -573,14 +589,20 @@ export class TicketsService {
     // Finishing a draft or changing the vehicle on an insurance work item must not produce a duplicate either.
     let identity: VehicleIdentity | null = null;
     if ((changes.ticketType ?? ticket.ticketType) === 'Insurance' && (finalizingDraft || insurance || changes.vehicleRegNo !== undefined)) {
-      const current = insurance ? null : await this.insuranceDetailsOf(ticket.id);
-      identity = {
+      const current = await this.insuranceDetailsOf(ticket.id);
+      const wanted = {
         regNo: changes.vehicleRegNo ?? ticket.vehicleRegNo,
         chassis: insurance ? insurance.chassisNumber : current?.chassisNumber,
         engine: insurance ? insurance.engineNumber : current?.engineNumber,
         exceptTicketId: ticket.id,
       };
-      await this.assertVehicleNotTaken(identity);
+      // Last year's work item stays editable beside this year's: only a changed vehicle is checked.
+      const plain = (v: unknown) => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const moved = plain(wanted.regNo) !== plain(ticket.vehicleRegNo) || plain(wanted.chassis) !== plain(current?.chassisNumber) || plain(wanted.engine) !== plain(current?.engineNumber);
+      if (finalizingDraft || moved || ticket.ticketType !== 'Insurance') {
+        identity = wanted;
+        await this.assertVehicleNotTaken(identity, user);
+      }
     }
     const type = changes.ticketType ?? ticket.ticketType;
     if (type === 'Support' && (finalizingDraft || changes.supportTicketData !== undefined || changes.vehicleRegNo !== undefined || rest.linkedTicketId !== undefined)) {
@@ -669,7 +691,7 @@ export class TicketsService {
       ...(loan ? diffNamedAmounts(await this.tickets.manager.getRepository(LoanDetails).findOne({ where: { ticketId: ticket.id } }), loan, 'Loan: ') : []),
     ];
     const updated = await this.tickets.manager.transaction(async (m) => {
-      if (identity) { await lockInsuranceVehicles(m); await this.assertVehicleNotTaken(identity, m); }
+      if (identity) { await lockInsuranceVehicles(m); await this.assertVehicleNotTaken(identity, user, m); }
       await this.saveAmountRows(m, ticket.id, money, user);
       money.push(...await this.applyChanges(m, ticket, changes, user));
       // Saving the new policy puts its renewal on the calendar: on the expiry date, and again one month before it.
@@ -681,8 +703,8 @@ export class TicketsService {
         await addRenewalStartToCalendar(m, { ...who, expiry: issued.expiryDate, title: `Start renewal (policy expires ${issued.expiryDate.split('-').reverse().join('/')}): ${what}` });
       }
       if (renewal) {
-        await addRenewalStartToCalendar(m, { refId: ticket.id, ownerId: ticket.assignedToId, actorId: user.id, expiry: renewal,
-          title: `Start renewal (policy expires ${renewal.split('-').reverse().join('/')}): ${ticket.vehicleRegNo ?? ticket.ticketNumber} — ${ticket.customerName}` });
+        await addFollowUpToCalendar(m, { refId: ticket.id, ownerId: ticket.assignedToId, actorId: user.id, partnerId: ticket.referredById, resolvedAt: ticket.resolvedAt ?? new Date(),
+          title: `Renewal follow-up (policy expires ${renewal.split('-').reverse().join('/')}): ${ticket.vehicleRegNo ?? ticket.ticketNumber} — ${ticket.customerName}` });
         await addRenewalToCalendar(m, {
           refId: ticket.id, ownerId: ticket.assignedToId, actorId: user.id, date: renewal,
           title: `Renewal due: ${ticket.vehicleRegNo ?? ticket.ticketNumber} — ${ticket.customerName}`,
