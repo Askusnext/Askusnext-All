@@ -7,7 +7,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
-  ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, Max, MaxLength, Min, ValidateNested,
+  ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, Max, MaxLength, Min, ValidateNested,
 } from 'class-validator';
 import { randomUUID } from 'crypto';
 import { existsSync, mkdirSync } from 'fs';
@@ -151,6 +151,8 @@ class QuoteRowDto {
   @IsOptional() @IsNumber() @Min(0) @Max(100) tdsPct?: number;
   @IsOptional() @IsNumber() @Min(0) @Max(10_000_000) tds?: number;
   @IsOptional() @IsNumber() @Min(0) @Max(10_000_000) offer?: number;
+  @IsOptional() @IsBoolean() noOffer?: boolean;
+  @IsOptional() @IsNumber() @Min(0) @Max(10_000_000) customOffer?: number;
   @IsOptional() @IsNumber() @Min(0) @Max(10_000_000) payable?: number;
   @IsOptional() @IsNumber() @Min(0) @Max(10_000_000) basicOd?: number;
   @IsOptional() @IsNumber() @Min(0) @Max(100) odDiscount?: number;
