@@ -1,11 +1,14 @@
 import { STAFF_KEYS, authFileUrl } from './session';
 
-/** Downloads a month's work items as an Excel file. Admins only. */
-export async function downloadWorkItemsExcel(month: string) {
-  const url = await authFileUrl(STAFF_KEYS, `/reports/work-items.xlsx?month=${month}`);
+const FILES = { 'work-items': 'work-items', 'staff-work': 'work-report' } as const;
+export type MonthlyReport = keyof typeof FILES;
+
+/** Downloads a period's Excel file (see lib/period): its work items (Admins only), or what each person did (Admins get everyone, others themselves). */
+export async function downloadMonthlyExcel(report: MonthlyReport, period: string) {
+  const url = await authFileUrl(STAFF_KEYS, `/reports/${report}.xlsx?month=${period}`);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `work-items-${month}.xlsx`;
+  a.download = `${FILES[report]}-${period}.xlsx`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

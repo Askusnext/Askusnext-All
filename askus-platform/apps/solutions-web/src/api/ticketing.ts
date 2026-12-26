@@ -48,7 +48,8 @@ const call = <T,>(path: string, method = 'GET') => authFetch<T>(STAFF_KEYS, path
 
 export const ticketingApi = {
   counters: (userId?: string) => call<Counters>(`/dashboard/counters${userId ? `?userId=${userId}` : ''}`),
-  volume: (months = 6) => call<TicketVolume>(`/analytics/ticket-volume?months=${months}`),
+  /** `period` is YYYY-MM or two dates (see lib/period). */
+  volume: (period: string) => call<TicketVolume>(`/analytics/ticket-volume?month=${period}`),
   renewals: (days = 30) => call<Renewals>(`/renewals/upcoming?days=${days}`),
   generateRenewals: () => call<{ created: number; tickets: string[] }>('/renewals/generate', 'POST'),
 };

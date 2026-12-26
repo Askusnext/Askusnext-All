@@ -24,6 +24,10 @@ import CustomerTicketFormPage from './views/CustomerTicketFormPage';
 import CustomerTicketDetailPage from './views/CustomerTicketDetailPage';
 import DashboardPage from './views/DashboardPage';
 import CollectionsPage from './views/CollectionsPage';
+import CompanyPerformancePage from './views/CompanyPerformancePage';
+import StaffPerformancePage from './views/StaffPerformancePage';
+import EarningSlabPage from './views/EarningSlabPage';
+import ReferralCommissionsPage from './views/ReferralCommissionsPage';
 import BoardPage from './views/BoardPage';
 import TicketsPage from './views/TicketsPage';
 import TicketDetailPage from './views/TicketDetailPage';
@@ -69,9 +73,9 @@ function storedUser() {
 }
 
 // Admin-only routes use adminOnly; everything else is gated by the permission an Admin granted.
-function RoleRoute({ permission, adminOnly, staffOnly, superAdminOnly, children }: { permission?: Permission; adminOnly?: boolean; staffOnly?: boolean; superAdminOnly?: boolean; children: React.ReactNode }) {
+function RoleRoute({ permission, adminOnly, staffOnly, superAdminOnly, partnerOrAdmin, children }: { permission?: Permission; adminOnly?: boolean; staffOnly?: boolean; superAdminOnly?: boolean; partnerOrAdmin?: boolean; children: React.ReactNode }) {
   const user = storedUser();
-  const allowed = superAdminOnly ? isSuperAdminRole(user?.role) : staffOnly ? canUseDocuments(user?.role) : adminOnly ? isAdminRole(user?.role) : hasPermission(user, permission);
+  const allowed = partnerOrAdmin && !isAdminRole(user?.role) && user?.role !== 'Agent' ? false : superAdminOnly ? isSuperAdminRole(user?.role) : staffOnly ? canUseDocuments(user?.role) : adminOnly ? isAdminRole(user?.role) : hasPermission(user, permission);
   if (!allowed) {
     const home = homePath(user);
     return home ? <Navigate to={home} replace /> : <NoAccess />;
@@ -209,6 +213,12 @@ export default function App() {
                   <CollectionsPage />
                 </RoleRoute></ProtectedRoute>
               } />
+              <Route path="earning-slab" element={<ProtectedRoute><EarningSlabPage /></ProtectedRoute>} />
+              <Route path="referral-commissions" element={
+                <ProtectedRoute><RoleRoute permission="tickets" partnerOrAdmin>
+                  <ReferralCommissionsPage />
+                </RoleRoute></ProtectedRoute>
+              } />
               <Route path="board" element={
                 <ProtectedRoute><RoleRoute permission="tickets">
                   <BoardPage />
@@ -325,6 +335,16 @@ export default function App() {
               <Route path="grid-details" element={
                 <ProtectedRoute><RoleRoute staffOnly>
                   <GridDetailsPage />
+                </RoleRoute></ProtectedRoute>
+              } />
+              <Route path="performance" element={
+                <ProtectedRoute><RoleRoute adminOnly>
+                  <StaffPerformancePage />
+                </RoleRoute></ProtectedRoute>
+              } />
+              <Route path="company-performance" element={
+                <ProtectedRoute><RoleRoute superAdminOnly>
+                  <CompanyPerformancePage />
                 </RoleRoute></ProtectedRoute>
               } />
               <Route path="commission-slab" element={

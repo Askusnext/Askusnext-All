@@ -20,7 +20,7 @@ import { useKPIs, useExpiryAlerts, useMonthlyData } from '../hooks';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
 import { apiClient } from '../api/api';
 import { useAppSelector } from '../store';
-import { isAdminRole, roleLabel } from '../access';
+import { isAdminRole, isSuperAdminRole, roleLabel } from '../access';
 import { ExpiryTag, StatusBadge, PriorityTag, AvatarInitials } from '../components/shared';
 import CollectionsTile from '../components/CollectionsTile';
 import CountersPanel from '../components/CountersPanel';
@@ -70,7 +70,7 @@ export default function DashboardPage() {
   // No userId asks the server for every work item the caller is allowed to see.
   const selected = picked ?? (isAdmin ? ALL_WORK_ITEMS : me?.id);
   const userId = selected === ALL_WORK_ITEMS ? undefined : selected;
-  const [people, setPeople] = useState<{ id: string; name: string; role: string }[]>([]);
+  const [people, setPeople] = useState<{ id: string; name: string; role: string; partnerCategory?: string | null }[]>([]);
   useEffect(() => {
     if (isAdmin) apiClient.getDashboardUsers().then(setPeople).catch(() => setPeople([]));
   }, [isAdmin]);
@@ -259,7 +259,7 @@ export default function DashboardPage() {
           showSearch optionFilterProp="label" aria-label="Show the dashboard of" style={{ minWidth: 260 }} value={selected} onChange={setPicked}
           options={[
             { value: ALL_WORK_ITEMS, label: 'All work items' },
-            ...people.map((p) => ({ value: p.id, label: p.id === me?.id ? `${p.name} (me)` : `${p.name} (${roleLabel(p.role)})` })),
+            ...people.map((p) => ({ value: p.id, label: p.id === me?.id ? `${p.name} (me)` : `${p.name} (${roleLabel(p.role, p.partnerCategory)})` })),
           ]}
         />,
         headerSlots.left
@@ -267,6 +267,12 @@ export default function DashboardPage() {
       {partnerId && <PartnerPerformance userId={partnerId === me?.id ? undefined : partnerId} />}
       <CountersPanel userId={userId} />
       <CollectionsTile userId={userId} />
+      {isSuperAdminRole(me?.role) && (
+        <Card hoverable title="📊 Company performance — this month" style={{ borderRadius: 12, marginBottom: 16 }} styles={{ body: { padding: '12px 16px' } }} extra={<span style={{ color: '#1d4ed8' }}>View report →</span>}
+          role="link" tabIndex={0} aria-label="Company performance. Open the report" onClick={() => navigate('/company-performance')} onKeyDown={(e) => { if (e.key === 'Enter') navigate('/company-performance'); }}>
+          Income, cashback, referral commission, expenses and net profit, with the top employees and referral partners.
+        </Card>
+      )}
       {/* KPI cards */}
       <Row gutter={[14, 14]} style={{ marginBottom: 22 }}>
         {[

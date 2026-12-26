@@ -14,6 +14,11 @@ export const tierFor = (years?: number | null) => {
 
 export const inr = (n: number) => `₹${n.toLocaleString('en-IN')}`;
 
-/** A short label for a partner in a list: "Freelancer" or "Experienced · 3 yrs". */
-export const partnerLabel = (category?: string | null, years?: number | null) =>
-  category === 'EXPERIENCED' ? `Experienced · ${years ?? 0} yr${years === 1 ? '' : 's'}` : category === 'FREELANCER' ? 'Freelancer' : '';
+/** The roles a manager chooses from. Both partner choices are saved as 'Agent', told apart by the partner type. */
+export type RoleChoice = 'Admin' | 'Employee' | 'Agent' | 'Freelancer';
+export const roleChoice = (role: string, category?: string | null) => (role === 'Agent' && category !== 'EXPERIENCED' ? 'Freelancer' : role);
+/** What is saved for a chosen role: a freelancer has no target; an Askus Partner's years of experience set theirs. */
+export const savedRole = (choice: RoleChoice, years?: number | null): { role: 'Admin' | 'Employee' | 'Agent'; partnerCategory?: PartnerCategory; experienceYears?: number } =>
+  choice === 'Freelancer' ? { role: 'Agent', partnerCategory: 'FREELANCER' }
+    : choice === 'Agent' ? { role: 'Agent', partnerCategory: 'EXPERIENCED', experienceYears: years ?? 0 }
+    : { role: choice };

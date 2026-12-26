@@ -44,9 +44,10 @@ export default function PartnerPerformance({ userId }: { userId?: string }) {
           <div className="pp-eyebrow">{monthName(perf.month)} · {perf.daysLeft} day{perf.daysLeft === 1 ? '' : 's'} left</div>
           <h2>{experienced ? 'Your monthly targets' : 'Your business this month'}</h2>
           <div className="pp-chips">
-            <span className="pp-chip">{experienced ? perf.tier?.label : 'Freelance partner'}</span>
+            <span className="pp-chip">{experienced ? perf.tier?.label : 'Askus Partner - Freelancer'}</span>
             {perf.partner.code && <span className="pp-chip">{perf.partner.code}</span>}
-            {!experienced && <span className="pp-chip">No fixed target</span>}
+            <span className="pp-chip">{!experienced ? 'No target' : left > 0 ? 'Targets must be achieved this month' : 'All tracked targets achieved'}</span>
+            <span className="pp-chip">{perf.openItems} work item{perf.openItems === 1 ? '' : 's'} in progress</span>
           </div>
           <div className="pp-figures">
             {experienced ? (
@@ -110,8 +111,8 @@ export default function PartnerPerformance({ userId }: { userId?: string }) {
       </div>
       <div className="pp-foot">
         {experienced
-          ? 'Business is counted from work items you created or referred that are closed this month. Incentive is paid on business above the target.'
-          : 'Business is counted from work items you created or referred that are closed this month. Commission is what Askus recorded for your referrals.'}
+          ? 'Business is counted from work items you created or referred that are closed this month; those in progress count once closed. Incentive is paid on business above the target.'
+          : 'Business is counted from work items you created or referred that are closed this month; those in progress count once closed. Commission is what Askus recorded for your referrals.'}
       </div>
     </section>
   );

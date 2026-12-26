@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { Modal } from 'antd';
 import {
 	AppstoreOutlined, BankOutlined, BarChartOutlined, CalendarOutlined, CheckSquareOutlined, ClockCircleOutlined, CloseOutlined, DownOutlined, FieldTimeOutlined, FolderOpenOutlined, FunnelPlotOutlined, HistoryOutlined, LayoutOutlined,
-	LogoutOutlined, MenuOutlined, MessageOutlined, PercentageOutlined, ProfileOutlined, RightOutlined, SafetyOutlined, SyncOutlined, TableOutlined, TeamOutlined, UserOutlined, WalletOutlined,
+	LogoutOutlined, MenuOutlined, MessageOutlined, PercentageOutlined, FundOutlined, RiseOutlined, GiftOutlined, TrophyOutlined, ProfileOutlined, RightOutlined, SafetyOutlined, SyncOutlined, TableOutlined, TeamOutlined, UserOutlined, WalletOutlined,
 	AppstoreAddOutlined,
 } from '@ant-design/icons';
 import { logout, useAppDispatch, useAppSelector } from '../store';
@@ -37,12 +37,16 @@ const NAV_ICONS: Record<string, ReactNode> = {
 	'/loans': <BankOutlined />,
 	'/activity': <HistoryOutlined />,
 	'/renewals': <SyncOutlined />,
+	'/referral-commissions': <GiftOutlined />,
+	'/earning-slab': <TrophyOutlined />,
 	'/chat': <MessageOutlined />,
 	'/documents': <FolderOpenOutlined />,
 	'/petty-cash': <WalletOutlined />,
 	'/product-orders': <WalletOutlined />,
 	'/users': <UserOutlined />,
 	'/commission-slab': <PercentageOutlined />,
+	'/company-performance': <FundOutlined />,
+	'/performance': <RiseOutlined />,
 	'/grid-details': <TableOutlined />,
 };
 
@@ -207,7 +211,7 @@ export default function AppLayout() {
 							<span className="workspace-avatar" aria-hidden>{initials(user?.name)}</span>
 							<span className="workspace-user-text">
 								<strong>{user?.name ?? 'Signed in user'}</strong>
-								<span>{roleLabel(user?.role) || 'Askus Partner'}</span>
+								<span>{roleLabel(user?.role, user?.partnerCategory) || 'Askus Partner'}</span>
 							</span>
 						</div>
 						<button type="button" className="workspace-logout" onClick={handleLogout}><LogoutOutlined aria-hidden /> Logout</button>

@@ -1,5 +1,5 @@
 import type { QuoteRow } from '../types';
-import { bookedVia, isThirdParty, quotePremium } from './quotes';
+import { bookedVia, isThirdParty, quotePremium, referralCommission } from './quotes';
 
 /** The policy the insurer issued. Every field has to be filled before an insurance work item can be closed. */
 export interface NewPolicy {
@@ -45,6 +45,10 @@ export const PAY_MODES = ['UPI', 'Bank Transfer', 'Cheque', 'Cash', 'Online paym
 export const CUSTOMER_PAY_MODES = ['UPI', 'NEFT', 'Card', 'Cheque', 'Cash', 'Online payment link'];
 export const needsProof = (mode?: string) => !!mode && mode !== 'Cash' && mode !== 'Cheque';
 
+/** A commission too small to share: the partner is owed nothing, unless staff entered an amount all the same. */
+export const noReferralDue = (p: Pick<NewPolicy, 'totalCommission' | 'referralCommission'>) =>
+  p.totalCommission != null && referralCommission(p.totalCommission) === 0 && !p.referralCommission;
+
 /** The work item's own referral counts too: one chosen after these details were saved still needs its commission. */
 export const withReferral = (p?: NewPolicy | null, partnerId?: string | null): NewPolicy | null | undefined =>
   partnerId ? { ...p, isReferral: true, referralPartnerId: partnerId } : p;
@@ -66,7 +70,7 @@ export function missingPayouts(p?: NewPolicy | null, docs: { type: string }[] = 
   if (v.hasCashback) paid('Cashback', v.cashbackAmount, v.cashbackMode, v.cashbackReference, v.cashbackPaidOn, 'CashbackProof');
   if (v.isReferral) {
     if (!v.referralPartnerId) miss.push('Referral partner');
-    paid('Commission', v.referralCommission, v.referralMode, v.referralReference, v.referralPaidOn, 'CommissionProof');
+    if (!noReferralDue(v)) paid('Commission', v.referralCommission, v.referralMode, v.referralReference, v.referralPaidOn, 'CommissionProof');
   }
   return miss;
 }

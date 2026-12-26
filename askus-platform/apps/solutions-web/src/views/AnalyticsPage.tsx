@@ -1,13 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { Card, Row, Col, Select, Empty } from 'antd';
+import { Card, Row, Col, Empty } from 'antd';
+import PeriodPicker from '../components/PeriodPicker';
+import { PRESETS, periodText } from '../lib/period';
 import { useKPIs } from '../hooks';
 import { CATEGORY_LABEL, ticketingApi, type TicketVolume } from '../api/ticketing';
 
 export default function AnalyticsPage() {
   const { data: kpis } = useKPIs();
   const [volume, setVolume] = useState<TicketVolume | null>(null);
-  const [months, setMonths] = useState(6);
-  useEffect(() => { ticketingApi.volume(months).then(setVolume).catch(() => setVolume(null)); }, [months]);
+  const [period, setPeriod] = useState(() => PRESETS.find((p) => p.key === '6')!.period());
+  useEffect(() => { let current = true; ticketingApi.volume(period).then((v) => { if (current) setVolume(v); }).catch(() => { if (current) setVolume(null); }); return () => { current = false; }; }, [period]);
   const monthly = volume?.months.map(m => ({ month: m.label, tickets: m.total }));
   const maxT = Math.max(1, ...(monthly?.map(m => m.tickets) ?? [1]));
   const resolved = volume?.resolution.resolvedCount ?? 0;
@@ -18,9 +20,6 @@ export default function AnalyticsPage() {
   const expiredCount   = kpis?.expiredPolicies ?? 0;
   const premiumL       = ((kpis?.premiumCollected ?? 0) / 100000).toFixed(1);
   const pendingL       = ((kpis?.pendingPayments  ?? 0) / 100000).toFixed(1);
-
-  const now = new Date();
-  const monthLabel = now.toLocaleString('default', { month: 'long', year: 'numeric' });
 
   const barRow = (label: string, count: number, pct: number, color: string, labelW = 90) => (
     <div key={label} style={{ display:'flex', alignItems:'center', gap:10, marginBottom:10 }}>
@@ -34,13 +33,12 @@ export default function AnalyticsPage() {
 
   return (
     <div>
-      <div style={{ display:'flex', justifyContent:'space-between', marginBottom:20 }}>
+      <div style={{ display:'flex', justifyContent:'space-between', flexWrap:'wrap', gap:12, marginBottom:20 }}>
         <div>
           <h2 style={{ margin:0 }}>Analytics</h2>
-          <p style={{ margin:0, color:'#111827', fontSize:15 }}>{monthLabel} · All agents</p>
+          <p style={{ margin:0, color:'#111827', fontSize:15 }}>{periodText(period)}. Work item totals, policies and payments are up to today.</p>
         </div>
-        <Select value={months} onChange={setMonths} style={{ width:150 }}
-          options={[{ value: 3, label: 'Last 3 months' }, { value: 6, label: 'Last 6 months' }, { value: 12, label: 'Last 12 months' }]} />
+        <PeriodPicker value={period} onChange={setPeriod} />
       </div>
 
       <Row gutter={12} style={{ marginBottom:16 }}>

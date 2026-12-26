@@ -5,6 +5,7 @@ import type { ColumnsType } from 'antd/es/table';
 import dayjs, { type Dayjs } from 'dayjs';
 import { useAppSelector } from '../store';
 import { isAdminRole, roleLabel } from '../access';
+import MonthlyExcelButton from '../components/MonthlyExcelButton';
 import {
   ACTIVITY_LIVE, AREA_LABEL, activityApi, ago, timeOnly, whenFull,
   type ActivityArea, type ActivityItem, type StaffMember, type SummaryRow, type WorkloadRow,
@@ -130,6 +131,7 @@ export default function ActivityPage() {
         </div>
         <Space wrap>
           <RangePicker value={range} onChange={(r) => r && r[0] && r[1] && setRange([r[0] as unknown as Dayjs, r[1] as unknown as Dayjs])} allowClear={false} disabledDate={(d) => d.isAfter(dayjs(), 'day')} />
+          <MonthlyExcelButton report="staff-work" title={isAdmin ? 'Everyone\'s work in' : 'My work in'} label="Work report" />
           <Button icon={<ReloadOutlined />} onClick={() => { void loadTeam(); void loadFeed(false); }} loading={teamLoading || feedLoading}>Refresh</Button>
         </Space>
       </div>

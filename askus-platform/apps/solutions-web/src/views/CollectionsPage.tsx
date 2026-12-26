@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Alert, Card, DatePicker, Table } from 'antd';
-import dayjs, { type Dayjs } from 'dayjs';
+import { Alert, Card, Table } from 'antd';
+import dayjs from 'dayjs';
+import PeriodPicker from '../components/PeriodPicker';
+import { monthPeriod, periodText } from '../lib/period';
 import { apiClient } from '../api/api';
 import type { CollectionReport, PersonCollections } from '../types';
 
@@ -22,7 +24,7 @@ function Details({ person }: { person: PersonCollections }) {
         ]} />
       </div>
       <div>
-        <b>Collected this month ({person.receipts.length})</b>
+        <b>Collected in the period ({person.receipts.length})</b>
         <Table size="small" pagination={false} rowKey={(r) => `${r.ticketId}-${r.at}`} dataSource={person.receipts} scroll={{ x: true }} columns={[
           { title: 'Date', dataIndex: 'at', render: (v: string) => dayjs(v).format('DD/MM/YYYY') },
           { title: 'Work item', render: (_, r) => item(r) },
@@ -37,10 +39,9 @@ function Details({ person }: { person: PersonCollections }) {
 export default function CollectionsPage() {
   const [params] = useSearchParams();
   const userId = params.get('userId') ?? undefined;
-  const [month, setMonth] = useState<Dayjs>(dayjs());
+  const [key, setKey] = useState(() => params.get('period') ?? monthPeriod(dayjs()));
   const [report, setReport] = useState<CollectionReport | null>(null);
   const [error, setError] = useState('');
-  const key = month.format('YYYY-MM');
 
   useEffect(() => {
     let current = true;
@@ -53,19 +54,19 @@ export default function CollectionsPage() {
   }, [key, userId]);
 
   return (
-    <Card title="Payment collections" style={{ borderRadius: 12 }}
-      extra={<DatePicker picker="month" allowClear={false} value={month} onChange={(d) => d && setMonth(d)} format="MMM YYYY" />}>
+    <Card title="Payment collections" style={{ borderRadius: 12 }}>
+      <div style={{ marginBottom: 14 }}><PeriodPicker value={key} onChange={setKey} /></div>
       {error ? <Alert type="error" message={error} /> : (
         <>
           <div style={{ marginBottom: 12, fontSize: 15 }}>
-            {month.startOf('month').format('D MMM')} – {month.endOf('month').format('D MMM YYYY')}: collected <b style={{ color: '#059669' }}>{rupees(report?.achieved ?? 0)}</b>
+            {periodText(key)}: collected <b style={{ color: '#059669' }}>{rupees(report?.achieved ?? 0)}</b>
             {' · '}still to collect (as of today) <b style={{ color: '#b45309' }}>{rupees(report?.pending ?? 0)}</b>
           </div>
           <Table loading={!report} pagination={false} rowKey={(p) => p.id ?? 'unassigned'} dataSource={report?.people ?? []} scroll={{ x: true }}
             expandable={{ expandedRowRender: (p) => <Details person={p} />, expandRowByClick: true }}
             columns={[
               { title: 'Employee', dataIndex: 'name' },
-              { title: 'Collected in month', dataIndex: 'achieved', render: rupees, sorter: (a, b) => a.achieved - b.achieved },
+              { title: 'Collected', dataIndex: 'achieved', render: rupees, sorter: (a, b) => a.achieved - b.achieved },
               { title: 'Pending', dataIndex: 'pending', render: rupees, sorter: (a, b) => a.pending - b.pending },
               { title: 'Pending items', render: (_, p) => p.dues.length },
             ]} />

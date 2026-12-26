@@ -4,7 +4,7 @@
 import { putFile, trackUpload } from '../lib/uploadProgress';
 import type { PolicySummary, VehicleTicket,
   Ticket, DashboardKPIs, PartnerPerformance, PaginatedResponse, AuthResponse, User, PremiumIntimationData, PremiumIntimationInput,
-  QuotationComparisonData, CollectionReport,
+  QuotationComparisonData, CollectionReport, ReferralReport, PartnerEarnings, StaffPerformance, CompanyPerformance, CompanyEntry, CompanyEntryInput,
 } from '../types';
 import { BASE, STAFF_KEYS, authFetch, requestOtp, signInWithOtp, type OtherContact } from './session';
 import type { Me } from './session';
@@ -100,18 +100,33 @@ export const apiClient = {
   getMonthlyData: (userId?: string) =>
     get<{ month: string; tickets: number; premium: number }[]>(`/dashboard/monthly${userId ? `?userId=${userId}` : ''}`),
 
-  /** Payments collected and pending by person; `month` is YYYY-MM, this month when left out. */
-  getCollections: (month?: string, userId?: string) => {
-    const q = new URLSearchParams({ ...(month ? { month } : {}), ...(userId ? { userId } : {}) }).toString();
+  /** The reports' `period` is YYYY-MM or two dates (see lib/period). Payments collected and pending by person: this month when left out. */
+  getCollections: (period?: string, userId?: string) => {
+    const q = new URLSearchParams({ ...(period ? { month: period } : {}), ...(userId ? { userId } : {}) }).toString();
     return get<CollectionReport>(`/dashboard/collections${q ? `?${q}` : ''}`);
   },
+
+  /** What each employee and partner did in a period: an Admin's team, or everyone. */
+  getStaffPerformance: (period: string) => get<StaffPerformance>(`/dashboard/staff-performance?month=${period}`),
+
+  /** What the company earned and spent in a period. Super Admin only. */
+  getCompanyPerformance: (period: string) => get<CompanyPerformance>(`/company-performance?month=${period}`),
+  addCompanyEntry: (entry: CompanyEntryInput) => post<CompanyEntry>('/company-performance/entries', entry),
+  updateCompanyEntry: (id: string, entry: CompanyEntryInput) => put<CompanyEntry>(`/company-performance/entries/${id}`, entry),
+  deleteCompanyEntry: (id: string) => del<{ ok: boolean }>(`/company-performance/entries/${id}`),
+
+  /** The referral bonus by vehicle, as shared with partners. */
+  getPartnerEarnings: () => get<PartnerEarnings>('/partner-earnings'),
+
+  /** Referral commissions by partner. With a period, only what was paid in it counts as paid. */
+  getReferralCommissions: (period?: string) => get<ReferralReport>(`/dashboard/referral-commissions${period ? `?month=${period}` : ''}`),
 
   /** An Askus Partner's targets, achievement and earnings this month. */
   getPartnerPerformance: (userId?: string) =>
     get<PartnerPerformance>(`/dashboard/partner${userId ? `?userId=${userId}` : ''}`),
 
   /** The people an Admin may choose on the dashboard. */
-  getDashboardUsers: () => get<{ id: string; name: string; role: string }[]>('/dashboard/users'),
+  getDashboardUsers: () => get<{ id: string; name: string; role: string; partnerCategory?: string | null }[]>('/dashboard/users'),
 
   // ── Tickets ────────────────────────────────────────────────────────────────
   getTickets: (params: {

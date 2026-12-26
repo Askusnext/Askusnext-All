@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Table, Button, Modal, Form, Input, InputNumber, Select, Tag, message,
-  Space, Switch, Typography, Tooltip, Upload, Checkbox, Alert, Popconfirm, Radio,
+  Space, Switch, Typography, Tooltip, Upload, Checkbox, Alert, Popconfirm,
 } from 'antd';
 import {
   PlusOutlined, EditOutlined, ReloadOutlined, UploadOutlined, FileSearchOutlined, CheckOutlined, CloseOutlined, DeleteOutlined, IdcardOutlined,
@@ -14,7 +14,7 @@ import { PERMISSION_OPTIONS, type UserRole } from '../types';
 import { useAppSelector } from '../store';
 import { presenceApi } from '../api/presence';
 import { roleLabel } from '../access';
-import { PARTNER_TIERS, inr, partnerLabel, tierFor } from '../lib/partnerPlan';
+import { inr, roleChoice, savedRole, tierFor, type RoleChoice } from '../lib/partnerPlan';
 
 const { Title, Text } = Typography;
 
@@ -26,11 +26,40 @@ const ROLE_COLORS: Record<UserRole | 'Customer', string> = {
   Agent: 'green',
 };
 
-const ROLE_OPTIONS: { label: string; value: UserRole }[] = [
+const ROLE_OPTIONS: { label: string; value: RoleChoice }[] = [
   { label: 'Admin', value: 'Admin' },
   { label: 'Employee', value: 'Employee' },
   { label: 'Askus Partner', value: 'Agent' },
+  { label: 'Askus Partner - Freelancer', value: 'Freelancer' },
 ];
+
+/** Under the Role: what the chosen kind of partner is expected to bring in. An Askus Partner must achieve targets; a freelancer has none. */
+function PartnerPlan() {
+  return (
+    <Form.Item noStyle shouldUpdate={(a, b) => a.role !== b.role || a.experienceYears !== b.experienceYears}>
+      {({ getFieldValue }) => {
+        const role = getFieldValue('role');
+        if (role !== 'Agent' && role !== 'Freelancer') return null;
+        const t = tierFor(getFieldValue('experienceYears'));
+        return (
+          <div style={{ border: '1px solid #e8ecf2', borderRadius: 12, padding: '12px 14px 4px', marginBottom: 16, background: '#fafbfd' }}>
+            {role === 'Agent' && (
+              <Form.Item name="experienceYears" label="Years of experience" initialValue={0} style={{ marginBottom: 10 }}
+                rules={[{ required: true, type: 'integer', min: 0, max: 60, message: 'Enter whole years, 0 to 60' }]}>
+                <InputNumber min={0} max={60} style={{ width: 160 }} addonAfter="years" />
+              </Form.Item>
+            )}
+            <div style={{ fontSize: 13.5, color: '#475569', marginBottom: 10 }}>
+              {role === 'Agent'
+                ? <><b>Must achieve the monthly targets.</b> {t.label}: Motor target {inr(t.motorTarget)} and basic pay {inr(t.basicPay)} a month. The other products&apos; targets and the incentive rates are the same for everyone.</>
+                : <><b>No commitment:</b> no monthly target and no basic pay. Earns the commission recorded on the business referred.</>}
+            </div>
+          </div>
+        );
+      }}
+    </Form.Item>
+  );
+}
 const AADHAAR_TYPES = ['image/jpeg', 'image/png', 'application/pdf'];
 const AADHAAR_MAX_BYTES = 5 * 1024 * 1024;
 const PAN_PATTERN = /^[A-Za-z]{5}\d{4}[A-Za-z]$/;
@@ -55,8 +84,8 @@ export default function UserManagementPage() {
   const [form] = Form.useForm();
   const [approving, setApproving] = useState<ManagedUser | null>(null);
   const [approveForm] = Form.useForm();
-  const approveRole = Form.useWatch('role', approveForm) as UserRole | undefined;
-  const selectedRole = Form.useWatch('role', form) as UserRole | undefined;
+  const approveRole = Form.useWatch('role', approveForm) as RoleChoice | undefined;
+  const selectedRole = Form.useWatch('role', form) as RoleChoice | undefined;
 
   // Only Super Admin can create Admins; an Admin manages Employees and Agents.
   const isSuperAdmin = useAppSelector((s) => s.auth.user?.role) === 'SuperAdmin';
@@ -114,14 +143,14 @@ export default function UserManagementPage() {
       (u.email ?? '').toLowerCase().includes(q) ||
       u.mobile.toLowerCase().includes(q) ||
       (u.userCode ?? '').toLowerCase().includes(q) ||
-      u.role.toLowerCase().includes(q),
+      roleLabel(u.role, u.partnerCategory ?? 'FREELANCER').toLowerCase().includes(q),
     );
   }, [users, search]);
 
   const openCreate = () => {
     setEditing(null);
     form.resetFields();
-    form.setFieldsValue({ role: 'Agent', permissions: [], partnerCategory: 'FREELANCER', experienceYears: 0 });
+    form.setFieldsValue({ role: 'Agent', permissions: [], experienceYears: 0 });
     setModalOpen(true);
   };
 
@@ -138,8 +167,7 @@ export default function UserManagementPage() {
       aadhaarBack: [],
       email: user.email,
       mobile: user.mobile.replace(/^\+91/, ''),
-      role: user.role,
-      partnerCategory: user.partnerCategory ?? 'FREELANCER',
+      role: roleChoice(user.role, user.partnerCategory),
       experienceYears: user.experienceYears ?? 0,
       permissions: user.permissions ?? [],
       panNumber: '',
@@ -164,8 +192,7 @@ export default function UserManagementPage() {
           age: values.age ?? null,
           email: values.email.trim(),
           mobile: values.mobile,
-          role: values.role,
-          ...(values.role === 'Agent' ? { partnerCategory: values.partnerCategory, experienceYears: values.partnerCategory === 'EXPERIENCED' ? values.experienceYears ?? 0 : undefined } : {}),
+          ...savedRole(values.role, values.experienceYears),
           aadhaar: values.aadhaarFront?.[0]?.originFileObj as File | undefined,
           aadhaarBack: values.aadhaarBack?.[0]?.originFileObj as File | undefined,
         });
@@ -187,8 +214,7 @@ export default function UserManagementPage() {
           name: values.name,
           email: values.email,
           mobile: values.mobile,
-          role: values.role,
-          ...(values.role === 'Agent' ? { partnerCategory: values.partnerCategory, experienceYears: values.partnerCategory === 'EXPERIENCED' ? values.experienceYears ?? 0 : undefined } : {}),
+          ...savedRole(values.role, values.experienceYears),
           aadhaar: values.aadhaarFront?.[0]?.originFileObj as File | undefined,
           aadhaarBack: values.aadhaarBack?.[0]?.originFileObj as File | undefined,
           panNumber: values.panNumber,
@@ -275,8 +301,8 @@ export default function UserManagementPage() {
     const v = await approveForm.validateFields();
     setSaving(true);
     try {
-      await userApi.review(approving.id, true, { role: v.role, permissions: v.role === 'Admin' ? [] : v.permissions ?? [] });
-      message.success(`${approving.name} approved as ${roleLabel(v.role)}`);
+      await userApi.review(approving.id, true, { ...savedRole(v.role, v.experienceYears), permissions: v.role === 'Admin' ? [] : v.permissions ?? [] });
+      message.success(`${approving.name} approved as ${ROLE_OPTIONS.find((r) => r.value === v.role)?.label}`);
       setApproving(null);
       await loadUsers();
     } catch (err) {
@@ -327,13 +353,13 @@ export default function UserManagementPage() {
       title: 'Role',
       dataIndex: 'role',
       key: 'role',
-      width: 140,
+      width: 200,
       filters: ROLE_OPTIONS.map(r => ({ text: r.label, value: r.value })),
-      onFilter: (value, record) => record.role === value,
+      onFilter: (value, record) => roleChoice(record.role, record.partnerCategory) === value,
       render: (role: UserRole, u) => (
         <Space direction="vertical" size={2}>
-          <Tag color={ROLE_COLORS[role]} style={{ margin: 0 }}>{roleLabel(role)}</Tag>
-          {role === 'Agent' && <Text type="secondary" style={{ fontSize: 12.5 }}>{partnerLabel(u.partnerCategory ?? 'FREELANCER', u.experienceYears)}</Text>}
+          <Tag color={ROLE_COLORS[role]} style={{ margin: 0 }}>{roleLabel(role, u.partnerCategory ?? 'FREELANCER')}</Tag>
+          {role === 'Agent' && <Text type="secondary" style={{ fontSize: 12.5 }}>{u.partnerCategory === 'EXPERIENCED' ? `Monthly target · ${u.experienceYears ?? 0} yr${u.experienceYears === 1 ? '' : 's'} experience` : 'No target'}</Text>}
         </Space>
       ),
     },
@@ -486,6 +512,7 @@ export default function UserManagementPage() {
           <Form.Item name="role" label="Role" rules={[{ required: true, message: 'Select a role' }]}>
             <Select options={roleOptions} />
           </Form.Item>
+          <PartnerPlan />
           {approveRole !== 'Admin' && (
             <Form.Item name="permissions" label="Permissions">
               <Checkbox.Group options={PERMISSION_OPTIONS.map((p) => ({ label: p.label, value: p.value }))} />
@@ -565,29 +592,7 @@ export default function UserManagementPage() {
             />
           </Form.Item>
 
-          {/* An Askus Partner is a freelancer (no target) or an experienced partner whose years set the monthly target and basic pay. */}
-          <Form.Item noStyle shouldUpdate={(a, b) => a.role !== b.role || a.partnerCategory !== b.partnerCategory || a.experienceYears !== b.experienceYears}>
-            {({ getFieldValue }) => getFieldValue('role') === 'Agent' && (
-              <div style={{ border: '1px solid #e8ecf2', borderRadius: 12, padding: '12px 14px 4px', marginBottom: 16, background: '#fafbfd' }}>
-                <Form.Item name="partnerCategory" label="Partner type" style={{ marginBottom: 10 }}>
-                  <Radio.Group optionType="button" buttonStyle="solid"
-                    options={[{ value: 'FREELANCER', label: 'Freelancer' }, { value: 'EXPERIENCED', label: 'Experienced' }]} />
-                </Form.Item>
-                {getFieldValue('partnerCategory') === 'EXPERIENCED' && (
-                  <Form.Item name="experienceYears" label="Years of experience" style={{ marginBottom: 10 }}
-                    rules={[{ required: true, type: 'integer', min: 0, max: 60, message: 'Enter whole years, 0 to 60' }]}>
-                    <InputNumber min={0} max={60} style={{ width: 160 }} addonAfter="years" />
-                  </Form.Item>
-                )}
-                <div style={{ fontSize: 13.5, color: '#475569', marginBottom: 10 }}>
-                  {getFieldValue('partnerCategory') === 'EXPERIENCED' ? (() => {
-                    const t = tierFor(getFieldValue('experienceYears'));
-                    return <><b>{t.label}</b>: basic pay {inr(t.basicPay)} a month, Motor target {inr(t.motorTarget)} a month. The other products' targets and the incentive rates are the same for everyone.</>;
-                  })() : 'Freelancer: no monthly target and no basic pay. Earns the commission recorded on the business referred.'}
-                </div>
-              </div>
-            )}
-          </Form.Item>
+          <PartnerPlan />
 
           <>
               <Form.Item

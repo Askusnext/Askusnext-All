@@ -146,4 +146,36 @@ describe('new policy details', () => {
     fireEvent.click(screen.getAllByText('PB Partners - Activity Points · Comprehensive · ₹1,000').at(-1)!);
     await waitFor(() => expect([value('Total Premium (INR)'), value('Total Commission (INR)')]).toEqual(['1000', '90']));
   });
+
+  it('fills the partner commission from the slab, but never over an amount typed in or already paid', async () => {
+    const commission = () => value('Commission (INR)');
+    const total = (v: string) => fireEvent.change(screen.getByLabelText('Total Commission (INR)'), { target: { value: v } });
+    render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ newPolicy: { totalCommission: 1000 } })} />);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Came through an Askus Partner' }));
+    await waitFor(() => expect(commission()).toBe('300'));
+    total('1200');
+    await waitFor(() => expect(commission()).toBe('400'));
+    fireEvent.change(screen.getByLabelText('Commission (INR)'), { target: { value: '450' } });
+    total('3000');
+    await waitFor(() => expect(value('Total Commission (INR)')).toBe('3000'));
+    expect(commission()).toBe('450');
+    cleanup();
+
+    render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ referredById: 'p1', newPolicy: { totalCommission: 1000, referralCommission: 300, referralPaidOn: '2026-12-20' } })} />);
+    await waitFor(() => expect(commission()).toBe('300'));
+    total('3000');
+    await waitFor(() => expect(value('Total Commission (INR)')).toBe('3000'));
+    expect(commission()).toBe('300');
+  });
+
+  it('asks for no referral payment when the total commission is 50 or less', async () => {
+    render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ referredById: 'p1', payment: { amount: 0, paymentStatus: 'Pending', collectedAmount: 100 }, newPolicy: { totalPremium: 100, totalCommission: 50 } })} />);
+    await waitFor(() => expect(screen.getByText(/No referral commission up to ₹50/)).toBeTruthy());
+    expect(value('Commission (INR)')).toBe('0');
+    expect(screen.queryByText('Mode of payment')).toBeNull();
+    await waitFor(() => expect((screen.getByRole('checkbox', { name: 'Payment collected' }) as HTMLInputElement).disabled).toBe(false));
+    fireEvent.change(screen.getByLabelText('Total Commission (INR)'), { target: { value: '400' } });
+    await waitFor(() => expect(value('Commission (INR)')).toBe('100'));
+    expect(screen.getByText('Mode of payment')).toBeTruthy();
+  });
 });

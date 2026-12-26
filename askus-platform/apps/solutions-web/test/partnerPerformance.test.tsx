@@ -27,14 +27,15 @@ describe('partner dashboard', () => {
     expect(screen.getByText('Motor Insurance')).toBeTruthy();
     expect(screen.getByText('Target met')).toBeTruthy();
     expect(screen.getByText('Tracking soon')).toBeTruthy();
+    expect(screen.getByText('All tracked targets achieved')).toBeTruthy();
   });
   it('shows a freelancer their business and commission, with no target', async () => {
     next = perf({ category: 'FREELANCER', tier: null, basicPay: 0, totalTarget: null, commission: 1300, incentive: 0, earned: 1300,
       segments: [{ key: 'motor', label: 'Motor Insurance', target: null, achieved: 100000, remaining: null, percent: null, incentive: 0, incentiveRule: null, tracked: true }] });
     render(<PartnerPerformance />);
     await waitFor(() => expect(screen.getByText('Your business this month')).toBeTruthy());
-    expect(screen.getByText('Freelance partner')).toBeTruthy();
+    expect(screen.getByText('Askus Partner - Freelancer')).toBeTruthy();
     expect(screen.getByText('₹1,300')).toBeTruthy();
-    expect(screen.getByText('No fixed target')).toBeTruthy();
+    expect(screen.getByText('No target')).toBeTruthy();
   });
 });

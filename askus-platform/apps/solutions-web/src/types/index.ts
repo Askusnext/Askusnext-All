@@ -458,7 +458,7 @@ export interface CreditCardTicketData {
 /** An Askus Partner's month: targets, what has been brought in, and what has been earned. */
 export interface PartnerPerformance {
   partner: { id: string; name: string; code: string | null; experienceYears: number | null };
-  month: string; daysLeft: number; daysInMonth: number; closedItems: number;
+  month: string; daysLeft: number; daysInMonth: number; closedItems: number; openItems: number;
   category: 'FREELANCER' | 'EXPERIENCED';
   tier: { key: string; label: string } | null;
   basicPay: number; totalTarget: number | null; totalAchieved: number; commission: number; incentive: number; earned: number;
@@ -525,6 +525,45 @@ export interface PersonCollections {
   receipts: (CollectionItem & { amount: number; at: string })[];
   dues: (CollectionItem & { netPayable: number; collected: number; remaining: number })[];
 }
+/* ── What each employee and partner did in a period (Admin, Super Admin) ── */
+export interface StaffPerformancePerson {
+  id: string; name: string; code: string | null; group: 'Employee' | 'Partner' | 'Freelancer'; experienceYears: number | null;
+  created: number; closed: number; open: number; business: number; collected: number; earned: number;
+  targets: { months: number; percent: number; met: number; count: number; products: { label: string; target: number; achieved: number; percent: number }[] } | null;
+  items: { ticketId: string; ticketNumber: string; customerName: string; type: string; closedAt: string; business: number }[];
+}
+export interface StaffPerformance { month: string; people: StaffPerformancePerson[] }
+
+/* ── Company performance (Super Admin) ────────────────────────────────── */
+export interface CompanyItem {
+  ticketId: string; ticketNumber: string; customerName: string; type: string; closedAt: string;
+  turnover: number; income: number | null; cashback: number; referral: number; net: number;
+}
+export interface CompanyPerson { id: string | null; name: string; count: number; turnover: number; income: number; cashback: number; referral: number; net: number; items: CompanyItem[] }
+export interface CompanyTotals {
+  month: string; closed: number; turnover: number; workIncome: number; productSales: number; otherIncome: number; income: number;
+  cashback: number; referral: number; expenses: number; spent: number; net: number;
+}
+export interface CompanyEntryInput { kind: 'IN' | 'OUT'; entryDate: string; category: string; amount: number; party?: string; notes?: string }
+export interface CompanyEntry { id: string; kind: 'IN' | 'OUT'; entryDate: string; category: string; amount: number; party: string | null; notes: string | null; createdByName: string; updatedByName: string | null }
+export interface CompanyPerformance extends CompanyTotals {
+  trend: CompanyTotals[];
+  types: { type: string; count: number; turnover: number; income: number }[];
+  expenseGroups: { category: string; amount: number }[];
+  employees: CompanyPerson[]; partners: CompanyPerson[]; noCommission: CompanyItem[];
+  collected: number; pending: number;
+  entries: CompanyEntry[]; categories: { IN: string[]; OUT: string[] };
+}
+/** What an Askus Partner can earn for a referral, by vehicle. */
+export interface PartnerEarnings {
+  title: string; intro: string; vehicles: { name: string; detail: string; upTo: number }[]; examples: number[]; steps: string[]; notes: string[];
+}
+export interface ReferralItem {
+  ticketId: string; ticketNumber: string; ticketType: string; status: string; customerName: string; vehicleRegNo: string | null; createdAt: string;
+  amount: number | null; estimated: boolean; paid: boolean; paidOn: string | null; mode: string | null; reference: string | null;
+}
+export interface ReferralPartner { id: string | null; name: string; total: number; paid: number; pending: number; items: ReferralItem[] }
+export interface ReferralReport { total: number; paid: number; pending: number; partners: ReferralPartner[] }
 export interface CollectionReport { month: string; achieved: number; pending: number; people: PersonCollections[] }
 
 /** The newest insurance work item on a vehicle number. An Askus Partner gets only `exists` for one they did not create. */

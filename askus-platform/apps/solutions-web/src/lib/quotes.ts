@@ -90,27 +90,32 @@ export function tdsPercent(r: Pick<QuoteRow, 'insurer' | 'partner'>): number {
 }
 
 /**
- * Our margin out of the total commission (after TDS): we keep 70% and the customer gets 30%.
- * Our margin stops at 2,000 (reached at a commission of about 2,857); everything above is the customer's.
+ * Our margin out of the total commission (after TDS). Up to 150 it is all ours: no customer discount.
+ * Above that we keep 70% and the customer gets 30%.
+ * Our margin stops at 4,000 (reached at a commission of about 5,714); everything above is the customer's.
  * A referral commission is paid out of our margin, never out of the customer's share.
- * Examples: 100 -> 70 / 30, 500 -> 350 / 150, 1,000 -> 700 / 300, 5,000 -> 2,000 / 3,000.
+ * Examples: 150 -> 150 / 0, 500 -> 350 / 150, 1,000 -> 700 / 300, 5,000 -> 3,500 / 1,500, 8,000 -> 4,000 / 4,000.
  */
+export const NO_DISCOUNT_UP_TO = 150;
+/** Up to this total commission no referral commission is due. */
+export const NO_REFERRAL_UP_TO = 50;
 export const MARGIN_SHARE = 0.7;
-export const MARGIN_MAX = 2000;
+export const MARGIN_MAX = 4000;
 
 export function ourMargin(commission: number): number {
   if (commission <= 0) return 0;
+  if (commission <= NO_DISCOUNT_UP_TO) return commission;
   return Math.round(Math.min(MARGIN_MAX, MARGIN_SHARE * commission));
 }
 
-/** What an Askus Partner gets for a referral, by total commission (each band includes its upper figure). Above 1,000 it is 100 more for every 500, at most 2,000. */
+/** What an Askus Partner gets for a referral, by total commission (each band includes its upper figure). Nothing up to 50. Above 1,000 it is 100 more for every 500, at most 2,000. */
 export const REFERRAL_SLAB = [[300, 50], [500, 100], [750, 200], [1000, 300]] as const;
 export const REFERRAL_MAX = 2000;
 /** The total commission from whose band on the referral commission no longer grows. */
 export const REFERRAL_CAP_AT = 1000 + ((REFERRAL_MAX - 300) / 100) * 500;
 
 export function referralCommission(commission: number): number {
-  if (commission <= 0) return 0;
+  if (commission <= NO_REFERRAL_UP_TO) return 0;
   const band = REFERRAL_SLAB.find(([upTo]) => commission <= upTo);
   return band ? band[1] : Math.min(REFERRAL_MAX, 300 + Math.ceil((commission - 1000) / 500) * 100);
 }
@@ -122,7 +127,7 @@ export function referralCommission(commission: number): number {
  * - Commission before TDS = OD premium × OD commission % + TP premium × TP commission % (on premium before GST)
  *   Booked through PB Partners on activity points, it is points × 10 rupees instead
  * - Total commission = that less TDS (see tdsPercent)
- * - Our margin = 70% of the commission, at most 2,000 (see ourMargin)
+ * - Our margin = all of the commission up to 150, else 70% of it, at most 4,000 (see ourMargin)
  * - Customer discount = total commission − our margin (never below 0)
  *   unless staff chose no discount or typed their own amount (see applyOfferChoice)
  * - Customer pays = total premium − customer discount (the total premium when there is no commission)

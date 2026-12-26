@@ -32,3 +32,23 @@ describe('who gets the Documents library', () => {
     expect(canOpen(null, item)).toBe(false);
   });
 });
+
+it('gives Referral Commission to Admins and partners who work on tickets, never to Employees', () => {
+  for (const role of ['SuperAdmin', 'Admin', 'Agent']) expect(open(role)).toContain('/referral-commissions');
+  for (const role of ['Employee', 'Customer']) expect(open(role)).not.toContain('/referral-commissions');
+  expect(canOpen({ role: 'Agent', permissions: [] }, NAV_ITEMS.find((i) => i.to === '/referral-commissions')!)).toBe(false);
+});
+
+it('shows the partner earning slab to partners and all staff', () => {
+  for (const role of ['SuperAdmin', 'Admin', 'Employee', 'Agent']) expect(open(role)).toContain('/earning-slab');
+});
+
+it('keeps the company performance for the Super Admin', () => {
+  expect(open('SuperAdmin')).toContain('/company-performance');
+  for (const role of ['Admin', 'Employee', 'Agent']) expect(open(role)).not.toContain('/company-performance');
+});
+
+it('shows the performance of each person to an Admin and a Super Admin', () => {
+  for (const role of ['SuperAdmin', 'Admin']) expect(open(role)).toContain('/performance');
+  for (const role of ['Employee', 'Agent']) expect(open(role)).not.toContain('/performance');
+});

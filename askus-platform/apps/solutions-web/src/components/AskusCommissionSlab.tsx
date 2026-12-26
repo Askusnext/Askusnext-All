@@ -1,4 +1,4 @@
-import { calcQuote, MARGIN_MAX, MARGIN_SHARE, ourMargin, REFERRAL_CAP_AT, REFERRAL_MAX, REFERRAL_SLAB, referralCommission } from '../lib/quotes';
+import { calcQuote, MARGIN_MAX, MARGIN_SHARE, NO_DISCOUNT_UP_TO, NO_REFERRAL_UP_TO, ourMargin, REFERRAL_CAP_AT, REFERRAL_MAX, REFERRAL_SLAB, referralCommission } from '../lib/quotes';
 import type { QuoteRow } from '../types';
 
 const th = { padding: '6px 10px', background: '#0f766e', color: '#fff', fontSize: 13, textAlign: 'left' as const };
@@ -25,17 +25,19 @@ export function SlabTable({ full = false }: { full?: boolean }) {
                 <th style={{ ...th, ...(full ? { padding: '10px 16px', fontSize: 15 } : {}), position: 'sticky', top: 0 }}>Askus commission</th>
                 <th style={{ ...th, ...(full ? { padding: '10px 16px', fontSize: 15 } : {}), position: 'sticky', top: 0 }}>Customer discount</th>
                 <th style={{ ...th, ...(full ? { padding: '10px 16px', fontSize: 15 } : {}), position: 'sticky', top: 0 }}>Referral commission</th>
+                <th style={{ ...th, ...(full ? { padding: '10px 16px', fontSize: 15 } : {}), position: 'sticky', top: 0 }}>Askus final (no referral)</th>
+                <th style={{ ...th, ...(full ? { padding: '10px 16px', fontSize: 15 } : {}), position: 'sticky', top: 0 }}>Askus final (after referral)</th>
               </tr>
             </thead>
             <tbody>
               {SLAB.map((c) => (
-                <tr key={c}><td style={td}>{inr(c)}</td><td style={{ ...td, fontWeight: 600 }}>{inr(ourMargin(c))}</td><td style={td}>{inr(c - ourMargin(c))}</td><td style={{ ...td, fontWeight: 600 }}>{inr(referralCommission(c))}</td></tr>
+                <tr key={c}><td style={td}>{inr(c)}</td><td style={{ ...td, fontWeight: 600 }}>{inr(ourMargin(c))}</td><td style={td}>{inr(c - ourMargin(c))}</td><td style={{ ...td, fontWeight: 600 }}>{inr(referralCommission(c))}</td><td style={{ ...td, fontWeight: 700, color: '#0f766e' }}>{inr(ourMargin(c))}</td><td style={{ ...td, fontWeight: 700, color: '#0f766e' }}>{inr(ourMargin(c) - referralCommission(c))}</td></tr>
               ))}
-              <tr><td style={td}>Above {inr(LAST)}</td><td style={{ ...td, fontWeight: 600 }}>{inr(MARGIN_MAX)} (capped)</td><td style={td}>The rest</td><td style={{ ...td, fontWeight: 600 }}>{inr(REFERRAL_MAX)} (capped)</td></tr>
+              <tr><td style={td}>Above {inr(LAST)}</td><td style={{ ...td, fontWeight: 600 }}>{inr(MARGIN_MAX)} (capped)</td><td style={td}>The rest</td><td style={{ ...td, fontWeight: 600 }}>{inr(REFERRAL_MAX)} (capped)</td><td style={{ ...td, fontWeight: 700, color: '#0f766e' }}>{inr(MARGIN_MAX)} (capped)</td><td style={{ ...td, fontWeight: 700, color: '#0f766e' }}>{inr(MARGIN_MAX - REFERRAL_MAX)}</td></tr>
             </tbody>
           </table>
-          <div style={{ padding: '6px 10px', fontSize: 12, color: '#475569' }}>Askus keeps {Math.round(MARGIN_SHARE * 100)}% of the commission, at most {inr(MARGIN_MAX)} (reached at {inr(CAP_AT)}); the customer gets the rest.<br />
-            Referral commission, paid out of the Askus commission: {REFERRAL_SLAB.map(([upTo, amount]) => `up to ${inr(upTo)}: ${inr(amount)}`).join(', ')}; then ₹100 more for every ₹500, at most {inr(REFERRAL_MAX)}.</div>
+          <div style={{ padding: '6px 10px', fontSize: 12, color: '#475569' }}>Up to {inr(NO_DISCOUNT_UP_TO)} there is no customer discount. Above that Askus keeps {Math.round(MARGIN_SHARE * 100)}% of the commission, at most {inr(MARGIN_MAX)} (reached at {inr(CAP_AT)}); the customer gets the rest.<br />
+            With no referral, that amount stays with Askus. Referral commission, paid out of the Askus commission: none up to {inr(NO_REFERRAL_UP_TO)}, {REFERRAL_SLAB.map(([upTo, amount]) => `up to ${inr(upTo)}: ${inr(amount)}`).join(', ')}; then ₹100 more for every ₹500, at most {inr(REFERRAL_MAX)}.</div>
         </div>
     </>
   );
