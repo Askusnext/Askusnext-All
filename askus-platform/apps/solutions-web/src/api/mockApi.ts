@@ -1,7 +1,8 @@
+import dayjs from 'dayjs';
 import { calcQuote } from '../lib/quotes';
 import { putFile, trackUpload } from '../lib/uploadProgress';
 import { policyExpiry } from '../lib/policyExpiry';
-import type { PolicySummary, Ticket, DashboardKPIs, PaginatedResponse, User, UserRole, OTPResponse, AuthResponse, TicketStatus, Priority, PolicyType, InsuranceStatus, PaymentStatus, PremiumIntimationData, PremiumIntimationInput, QuotationComparisonData } from '../types';
+import type { PolicySummary, VehicleTicket, Ticket, DashboardKPIs, PaginatedResponse, User, UserRole, OTPResponse, AuthResponse, TicketStatus, Priority, PolicyType, InsuranceStatus, PaymentStatus, PremiumIntimationData, PremiumIntimationInput, QuotationComparisonData } from '../types';
 import { apiClient } from './api';
 import type { OtherContact } from './session';
 import { computePremiumIntimationTotals } from '../lib/premiumIntimation';
@@ -526,14 +527,14 @@ const mockImpl = {
     return tickets.find(t => t.id === id) ?? null;
   },
 
-  /** The open insurance work item already on this vehicle number, if any. Spaces, dashes and case are ignored. */
-  vehicleCheck: async (regNo: string): Promise<{ ticketId: string; ticketNumber: string } | null> => {
+  /** The newest insurance work item on this vehicle number, if any. Spaces, dashes and case are ignored. */
+  vehicleCheck: async (regNo: string): Promise<VehicleTicket | null> => {
     await delay(250);
     const plain = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, '');
     const reg = plain(regNo);
     if (!reg) return null;
-    const hit = tickets.find(t => !t.isDraft && t.ticketType === 'Insurance' && t.status !== 'Closed' && plain(t.vehicleRegNo || '') === reg);
-    return hit ? { ticketId: hit.id, ticketNumber: hit.ticketNumber } : null;
+    const hit = tickets.filter(t => !t.isDraft && t.ticketType === 'Insurance' && plain(t.vehicleRegNo || '') === reg).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+    return hit ? { exists: true, recent: dayjs(hit.createdAt).isAfter(dayjs().subtract(9, 'month')), ticketId: hit.id, ticketNumber: hit.ticketNumber, status: hit.status, customerName: hit.customerName, vehicleName: hit.vehicleName, assignedToName: hit.assignedToName, createdAt: hit.createdAt, canOpen: true } : null;
   },
 
   policyLookup: async (regNo: string): Promise<PolicySummary[]> => {

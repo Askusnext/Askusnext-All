@@ -2,7 +2,7 @@
  * Staff API client for the central AskUs API (NestJS + PostgreSQL).
  */
 import { putFile, trackUpload } from '../lib/uploadProgress';
-import type { PolicySummary,
+import type { PolicySummary, VehicleTicket,
   Ticket, DashboardKPIs, PartnerPerformance, PaginatedResponse, AuthResponse, User, PremiumIntimationData, PremiumIntimationInput,
   QuotationComparisonData, CollectionReport,
 } from '../types';
@@ -134,9 +134,9 @@ export const apiClient = {
     return get<PaginatedResponse<Ticket>>(`/tickets?${q.toString()}`);
   },
 
-  /** The open insurance work item already on this vehicle number, if any, so it can be opened instead of duplicated. */
+  /** The newest insurance work item on this vehicle number, if any: opened when recent, otherwise used to fill in a new one. */
   vehicleCheck: (regNo: string) =>
-    get<{ ticketId: string; ticketNumber: string } | null>(`/tickets/vehicle-check?regNo=${encodeURIComponent(regNo)}`),
+    get<VehicleTicket | null>(`/tickets/vehicle-check?regNo=${encodeURIComponent(regNo)}`),
 
   /** Every insurance work item of a vehicle, the one with the policy in force first. */
   policyLookup: (regNo: string) =>

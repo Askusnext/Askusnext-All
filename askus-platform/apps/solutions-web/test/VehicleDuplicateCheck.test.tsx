@@ -24,13 +24,27 @@ describe('vehicle duplicate check', () => {
   });
 
   it('offers to open the existing work item once a match comes back, ignoring spaces and case', async () => {
-    vi.mocked(api.vehicleCheck).mockResolvedValue({ ticketId: 't-9', ticketNumber: 'TKT-0009' });
+    vi.mocked(api.vehicleCheck).mockResolvedValue({ exists: true, recent: true, ticketId: 't-9', ticketNumber: 'TKT-0009', customerName: 'Mani', createdByName: 'Eve', canOpen: true });
     render(<MemoryRouter><VehicleDuplicateCheck regNo="tn 38-cl 6129" /></MemoryRouter>);
     await flush();
     expect(api.vehicleCheck).toHaveBeenCalledWith('TN38CL6129');
-    expect(screen.getByText(/already has an open work item \(TKT-0009\)/)).toBeTruthy();
+    expect(screen.getByText(/already has a work item from the last 9 months \(TKT-0009\)/)).toBeTruthy();
+    expect(screen.getByText('Mani')).toBeTruthy();
+    expect(screen.getByText('Eve')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Open TKT-0009' }));
     expect(navigate).toHaveBeenCalledWith('/tickets/t-9');
+  });
+
+  it('has no Open button for a work item this person may not open, and no details when the server gives none', async () => {
+    vi.mocked(api.vehicleCheck).mockResolvedValueOnce({ exists: true, recent: true, ticketId: 't-9', ticketNumber: 'TKT-0009', customerName: 'Mani', canOpen: false });
+    const { rerender } = render(<MemoryRouter><VehicleDuplicateCheck regNo="TN38CL6129" /></MemoryRouter>);
+    await flush();
+    expect(screen.getByText('Mani')).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
+    vi.mocked(api.vehicleCheck).mockResolvedValueOnce({ exists: true, recent: true });
+    rerender(<MemoryRouter><VehicleDuplicateCheck regNo="TN38CL6130" /></MemoryRouter>);
+    await flush();
+    expect(screen.getByRole('alert').textContent).toBe('This vehicle already has a work item. Please contact the Askus team.');
   });
 
   it('only checks once typing settles, and drops a stale answer that arrives after a newer one', async () => {

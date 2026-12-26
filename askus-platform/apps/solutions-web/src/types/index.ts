@@ -526,3 +526,20 @@ export interface PersonCollections {
   dues: (CollectionItem & { netPayable: number; collected: number; remaining: number })[];
 }
 export interface CollectionReport { month: string; achieved: number; pending: number; people: PersonCollections[] }
+
+/** The newest insurance work item on a vehicle number. An Askus Partner gets only `exists` for one they did not create. */
+export interface VehicleTicket {
+  exists: true;
+  /** Created in the last nine months: it is opened instead of creating another. An older one fills in the new form. */
+  recent: boolean;
+  ticketId?: string;
+  ticketNumber?: string;
+  status?: TicketStatus;
+  customerName?: string;
+  vehicleName?: string;
+  createdByName?: string | null;
+  assignedToName?: string | null;
+  createdAt?: string;
+  /** False when this person may know about it but not open it. */
+  canOpen?: boolean;
+}

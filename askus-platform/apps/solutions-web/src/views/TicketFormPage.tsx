@@ -9,6 +9,7 @@ import { collectsDocumentsInline, renderTicketTypeFields } from '../components/T
 import { WORK_ITEM_TYPES, typeLabel } from '../components/workItemTypes';
 import InsuranceCoverFields, { VEHICLE_TYPES, coversFor, fuelsFor, usagesFor, fromInsuranceDetails, toInsuranceDetails } from '../components/InsuranceCoverFields';
 import VehicleDuplicateCheck from '../components/VehicleDuplicateCheck';
+import { fromPreviousTicket, isBlank } from '../lib/previousTicket';
 import { uploadWorkItemFile, type WorkItemFileKind } from '../api/workItemFiles';
 import LoanDetailsFields, { fromLoan, toLoanDetails } from '../components/LoanDetailsFields';
 import PartnerSelect from '../components/PartnerSelect';
@@ -22,6 +23,7 @@ import type {
   SupportTicketData,
   Ticket,
   TicketType,
+  VehicleTicket,
 } from '../types';
 import type { Dayjs } from 'dayjs';
 
@@ -29,6 +31,9 @@ const isCreditCard = (type: TicketType) => type === 'CCBillPayment' || type === 
 
 // Insurance and loan work is time-bound; everyday work starts at Medium so that High keeps its meaning.
 const defaultPriority = (type: TicketType) => (type === 'Insurance' || type === 'Loans' ? 'High' : 'Medium');
+
+/** What a new insurance form starts with before anyone chooses. */
+const FORM_DEFAULTS: Record<string, unknown> = { ncb: 0, insuranceStatus: 'Active', ownerType: 'Individual', planDurationYears: 1 };
 
 const isDayjsLike = (v: unknown): v is Dayjs =>
   !!v && typeof v === 'object' && typeof (v as Dayjs).isValid === 'function' && typeof (v as Dayjs).format === 'function';
@@ -102,6 +107,29 @@ export default function TicketFormPage() {
     if (requested === 'Support' && about) form.setFieldsValue({ supportIssueCategory: about, vehicleRegNo: from?.vehicleRegNo, linkedTicketId: from?.linkedTicketId });
     setTicketType(requested);
   }, [requested, about, from?.vehicleRegNo, from?.linkedTicketId, isEdit, form]);
+
+  // What an earlier work item of this vehicle filled in, so another number takes it out again. Nothing typed is ever replaced.
+  const filled = useRef<Record<string, unknown>>({});
+  const lookup = useRef(0);
+  const fillFrom = async (hit: VehicleTicket | null) => {
+    const mine = ++lookup.current;
+    const stale = Object.keys(filled.current).filter((k) => form.getFieldValue(k) === filled.current[k]);
+    filled.current = {};
+    if (stale.length) form.setFieldsValue(Object.fromEntries(stale.map((k) => [k, FORM_DEFAULTS[k]])));
+    if (!hit || hit.recent || !hit.ticketId || !hit.canOpen) return;
+    try {
+      const previous = await api.getTicketById(hit.ticketId);
+      if (!previous || lookup.current !== mine) return;
+      const values = Object.fromEntries(Object.entries(fromPreviousTicket(previous)).filter(([k]) => {
+        const now = form.getFieldValue(k);
+        return isBlank(now) || (now === FORM_DEFAULTS[k] && !form.isFieldTouched(k));
+      }));
+      filled.current = values;
+      form.setFieldsValue(values);
+    } catch {
+      if (lookup.current === mine) message.error('The earlier details could not be loaded. Enter them yourself.');
+    }
+  };
 
   const [loadingTicket, setLoadingTicket] = useState(isEdit);
   const { mutate: create, loading: creating, error: createError } = useMutation(api.createTicket);
@@ -674,6 +702,11 @@ export default function TicketFormPage() {
             <div className="tf-card tone-blue" style={card}>
               <SectionTitle icon="🚗">Vehicle Details</SectionTitle>
               <div className="tf-fields tf-fields-3">
+                <Form.Item name="vehicleRegNo" label="Registration No." rules={[{ required:true, message:'Required' }]}
+                  style={{ marginBottom: 11 }}>
+                  <Input autoFocus={!isEdit} placeholder="TN40AE6775" style={{ ...inp }} />
+                </Form.Item>
+                {!formIsEdit && <VehicleDuplicateCheck regNo={vehicleRegNo} onFound={fillFrom} />}
                 <Form.Item name="vehicleType" label="Vehicle Type" rules={newRequired} style={{ marginBottom: 11 }}>
                   <Select style={fw} placeholder="Car, Bike, Auto or Commercial vehicle" options={VEHICLE_TYPES}
                     onChange={(vt: string) => {
@@ -693,11 +726,6 @@ export default function TicketFormPage() {
                 <Form.Item name="manufactureMonth" label="Manufacturing Month" rules={newRequired} style={{ marginBottom: 11 }}>
                   <DatePicker style={fw} picker="month" format="MM/YYYY" />
                 </Form.Item>
-                <Form.Item name="vehicleRegNo" label="Registration No." rules={[{ required:true, message:'Required' }]}
-                  style={{ marginBottom: 11 }}>
-                  <Input placeholder="TN40AE6775" style={{ ...inp }} />
-                </Form.Item>
-                {!formIsEdit && <VehicleDuplicateCheck regNo={vehicleRegNo} />}
                 <Form.Item name="make" label="Make" rules={[{ required:true, message:'Required' }]} style={{ marginBottom: 11 }}>
                   <Input placeholder="Mahindra" style={inp} />
                 </Form.Item>
