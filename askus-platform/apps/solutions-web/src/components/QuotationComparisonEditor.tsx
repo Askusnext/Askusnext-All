@@ -16,6 +16,8 @@ const DEFAULT_COVER = 'Zero Depreciation';
 /** The usual cover comes first in the list. */
 const QUOTE_COVERS = [...COVERS].sort((a, b) => Number(b.value === DEFAULT_COVER) - Number(a.value === DEFAULT_COVER));
 
+const blankRow = (noOffer: boolean): QuoteRow => ({ insurer: '', policyType: DEFAULT_COVER, ...(noOffer ? { noOffer } : {}) });
+
 const companyKey = (r: QuoteRow) => r.insurer.trim().toLowerCase();
 
 type NumKey = 'idv' | 'basicOd' | 'odPremium' | 'odDiscount' | 'tpPremium' | 'policyAmount' | 'odCommissionPct' | 'tpCommissionPct' | 'activityPoints' | 'tds' | 'commission' | 'margin' | 'offer' | 'payable';
@@ -53,15 +55,26 @@ const inr = (n?: number) => (n == null ? '—' : `₹${Math.round(n).toLocaleStr
 export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket: Ticket; onSaved: () => void }) {
   const superAdmin = useAppSelector((s) => s.auth.user?.role) === 'SuperAdmin';
   const saved = ticket.quotationComparison;
-  const emptyRow = (): QuoteRow => ({ insurer: '', policyType: DEFAULT_COVER });
   const [data, setData] = useState<QuotationComparisonData>(() => {
     const rows = (saved?.rows ?? []).map(toCurrentRow);
     return {
       quoteDate: saved?.quoteDate ?? dayjs().format('DD-MM-YYYY'),
       ccGvw: saved?.ccGvw ?? '',
-      rows: rows.length ? rows : Array.from({ length: STARTING_ROWS }, emptyRow),
+      rows: rows.length ? rows : Array.from({ length: STARTING_ROWS }, () => blankRow(false)),
     };
   });
+  // One choice for the whole quotation, kept on every row; rows added later follow it.
+  const [giveOffer, setGiveOffer] = useState(() => !(saved?.rows.length && saved.rows.every((r) => r.noOffer)));
+  const emptyRow = (): QuoteRow => blankRow(!giveOffer);
+  const toggleOffer = (on: boolean) => {
+    setGiveOffer(on);
+    setData((d) => ({ ...d, rows: d.rows.map((r) => ({
+      ...r,
+      noOffer: on ? undefined : true,
+      // An older, hand-typed quote cannot work its discount out again, so keep it for when the offer is switched back on.
+      customOffer: r.customOffer ?? (isAutoQuote(r) ? undefined : r.offer || undefined),
+    })) }));
+  };
   // Third Party quotes have a sheet of their own, without the own-damage columns; every other cover is a package policy.
   const thirdParty = data.rows.some(isThirdParty);
   const packagePolicy = data.rows.some((r) => !isThirdParty(r));
@@ -145,7 +158,18 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
                   <td style={{ ...cell, padding: '9px 6px', fontSize: 14, color: '#111827' }}>{n + 1}</td>
                   {COLUMNS.map((c) => (
                     <td key={c.key} style={{ ...cell, background: c.auto || (c.key === 'odPremium' && r.basicOd != null) ? '#f1f5f9' : undefined }}>
-                      {hidesField(r, c.key) ? null : c.auto || (c.key === 'odPremium' && r.basicOd != null) ? (
+                      {hidesField(r, c.key) ? null : c.key === 'offer' && giveOffer ? (
+                        <>
+                          <InputNumber size="small" min={0} precision={0} style={{ width: '100%' }} aria-label={`Customer discount ${r.insurer || n + 1}`}
+                            status={badMargin ? 'error' : undefined} title={badMargin ? marginProblem(r) ?? undefined : undefined}
+                            placeholder={calc.offer != null ? String(calc.offer) : undefined}
+                            value={r.customOffer ?? null}
+                            onChange={(v) => setRow(i, { customOffer: v ?? undefined })} />
+                          <div style={{ fontSize: 12, color: badMargin ? '#b91c1c' : '#475569' }}>
+                            {badMargin ? 'Too high' : r.customOffer != null ? 'Edited. Clear for auto.' : calc.offer != null ? `Auto ${inr(calc.offer)}` : null}
+                          </div>
+                        </>
+                      ) : c.auto || (c.key === 'odPremium' && r.basicOd != null) ? (
                         <div style={{ padding: '3px 6px', fontSize: 15, fontWeight: 600, color: c.key === 'payable' ? '#166534' : undefined }}>
                           {inr(calc[c.key as NumKey])}
                         </div>
@@ -210,6 +234,15 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
         <label style={{ fontSize: 14 }}>Date <Input size="small" style={{ width: 110 }} value={data.quoteDate} onChange={(e) => setData({ ...data, quoteDate: e.target.value })} /></label>
         <label style={{ fontSize: 14 }}><span style={{ color: '#dc2626' }}>* </span>SC/CC/GVW <Input size="small" style={{ width: 100 }} status={showMissing && !data.ccGvw?.trim() ? 'error' : undefined} value={data.ccGvw} onChange={(e) => setData({ ...data, ccGvw: e.target.value })} /></label>
         <Button type="primary" icon={<SaveOutlined />} loading={loading} onClick={handleSave}>Save quotations</Button>
+      </div>
+
+      <div style={{ marginBottom: 12 }}>
+        <Checkbox style={{ fontWeight: 600 }} checked={giveOffer} onChange={(e) => toggleOffer(e.target.checked)}>
+          Give cashback offer to customer
+        </Checkbox>
+        <div style={{ fontSize: 13, color: '#475569', marginLeft: 24 }}>
+          {giveOffer ? 'To change an amount, type it under Customer Discount.' : 'No discount is shown to the customer; they pay the total premium.'}
+        </div>
       </div>
 
       {thirdParty && sheet(true)}

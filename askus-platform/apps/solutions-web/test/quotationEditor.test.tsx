@@ -59,4 +59,34 @@ describe('internal quotes table', () => {
     fireEvent.click(screen.getByRole('button', { name: /Save quotations/ }));
     await waitFor(() => expect(api.saveQuotationComparison).toHaveBeenCalledOnce());
   });
+
+  it('lets staff type the cashback, or switch it off for the whole quotation', async () => {
+    const saveMock = vi.mocked(api.saveQuotationComparison);
+    saveMock.mockClear();
+    const quote = { insurer: 'Digit', policyType: 'Zero Depreciation', odPremium: 1000, tpPremium: 1000, odCommissionPct: 50, tpCommissionPct: 50 };
+    render(<QuotationComparisonEditor ticket={{ id: 't1', quotationComparison: { ccGvw: '110', rows: [quote] } } as unknown as Ticket} onSaved={vi.fn()} />);
+    const saveNow = () => fireEvent.click(screen.getByRole('button', { name: /Save quotations/ }));
+    const amount = () => screen.getByLabelText('Customer discount Digit');
+    const type = (v: string) => { fireEvent.change(amount(), { target: { value: v } }); fireEvent.blur(amount()); };
+    expect(screen.getByText('Auto ₹570')).toBeTruthy();
+
+    type('5000');
+    saveNow();
+    expect(saveMock).not.toHaveBeenCalled();
+
+    type('300');
+    saveNow();
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(1));
+    expect(saveMock.mock.calls[0][1].rows[0]).toMatchObject({ offer: 300, margin: 700, payable: 2060 });
+
+    const tick = screen.getByRole('checkbox', { name: /Give cashback offer/ });
+    fireEvent.click(tick);
+    expect(screen.queryByLabelText('Customer discount Digit')).toBeNull();
+    saveNow();
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(2));
+    expect(saveMock.mock.calls[1][1].rows[0]).toMatchObject({ offer: 0, noOffer: true, payable: 2360 });
+
+    fireEvent.click(tick);
+    expect((amount() as HTMLInputElement).value).toBe('300');
+  });
 });

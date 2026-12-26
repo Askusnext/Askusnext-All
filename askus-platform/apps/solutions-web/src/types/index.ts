@@ -338,6 +338,10 @@ export interface QuoteRow {
   commission?: number;
   margin?: number;
   offer?: number;
+  /** Staff chose to give the customer no discount on this quote. */
+  noOffer?: boolean;
+  /** Discount typed in by staff, used instead of the worked-out one. */
+  customOffer?: number;
   payable?: number;
   /** Own Damage premium before the discount; when given, the OD premium is worked out from it and the discount. */
   basicOd?: number;

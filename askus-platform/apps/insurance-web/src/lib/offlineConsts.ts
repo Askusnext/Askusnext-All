@@ -19,7 +19,7 @@ export const OFFLINE_VEHICLE: Record<OfflineType, { noun: string; vehicle: strin
 }
 
 export const INSURERS = [
-  'Bajaj Allianz', 'Cholamandalam MS', 'Digit', 'Future Generali', 'HDFC ERGO', 'ICICI Lombard', 'IFFCO Tokio',
+  'Bajaj Allianz', 'Cholamandalam MS', 'Digit', 'Future Generali', 'HDFC ERGO', 'ICICI Lombard', 'IFFCO Tokio', 'IndusInd General Insurance',
   'Kiwi General', 'Kotak General', 'Kshema General', 'Liberty General', 'Magma General', 'National Insurance',
   'Navi General', 'New India Assurance', 'Oriental Insurance', 'Raheja QBE', 'Reliance General',
   'Royal Sundaram', 'SBI General', 'Shriram General', 'Tata AIG', 'United India', 'Universal Sompo',

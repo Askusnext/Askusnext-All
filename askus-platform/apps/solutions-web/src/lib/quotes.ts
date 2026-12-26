@@ -37,7 +37,7 @@ export const quoteKey = (r: Pick<QuoteRow, 'insurer' | 'policyType'>) => `${r.in
 
 /** A row nobody has typed anything into yet; its cover alone does not count. */
 export const isBlankQuote = (r: QuoteRow) =>
-  Object.entries(r).every(([k, v]) => k === 'policyType' || v == null || v === '' || (Array.isArray(v) && !v.length));
+  Object.entries(r).every(([k, v]) => k === 'policyType' || k === 'noOffer' || v == null || v === '' || (Array.isArray(v) && !v.length));
 
 /**
  * Changes one row's cover. While that is the only thing being decided (no other row is filled, and all are of the same
@@ -109,11 +109,31 @@ export function ourMargin(commission: number): number {
  * - Total commission = that less TDS (see tdsPercent)
  * - Our margin = 50 plus 40% of the commission above 50, at most 2,000 (see ourMargin)
  * - Customer discount = total commission − our margin (never below 0)
+ *   unless staff chose no discount or typed their own amount (see applyOfferChoice)
  * - Customer pays = total premium − customer discount (the total premium when there is no commission)
  * Each is worked out afresh, so a figure whose inputs were cleared is cleared too. Older quotes, typed by hand,
  * are left exactly as they were.
  */
 export function calcQuote(input: QuoteRow): QuoteRow {
+  return applyOfferChoice(calcFigures(input));
+}
+
+/**
+ * Staff's own say on the customer discount: none at all (`noOffer`), or an amount typed in (`customOffer`) instead of
+ * the worked-out one. What the customer does not get stays with us, so our margin is the rest of the commission.
+ */
+function applyOfferChoice(r: QuoteRow): QuoteRow {
+  if (!r.noOffer && r.customOffer == null) return r;
+  const offer = r.noOffer ? 0 : r.customOffer ?? 0;
+  return {
+    ...r,
+    offer,
+    margin: r.commission != null ? r.commission - offer : r.margin,
+    payable: r.policyAmount != null ? Math.max(0, r.policyAmount - offer) : r.payable,
+  };
+}
+
+function calcFigures(input: QuoteRow): QuoteRow {
   if (!isAutoQuote(input)) return { ...input };
   // With the basic OD (before discount) entered, the OD premium follows from it and the discount %.
   const r = input.basicOd != null ? { ...input, odPremium: Math.round(input.basicOd * (1 - (input.odDiscount ?? 0) / 100)) } : input;
@@ -140,7 +160,11 @@ export function calcQuote(input: QuoteRow): QuoteRow {
  */
 export function marginProblem(r: QuoteRow): string | null {
   // Judged on the worked-out row: the margin is calculated, so a newly typed row does not carry one yet.
-  const { commission: c, margin } = calcQuote(r);
+  const { commission: c, margin, offer, policyAmount } = calcQuote(r);
+  if (!r.noOffer && r.customOffer != null) {
+    if (c != null && (offer ?? 0) > c) return 'the customer discount is more than the total commission';
+    if (policyAmount != null && (offer ?? 0) > policyAmount) return 'the customer discount is more than the total premium';
+  }
   if (c == null) return null;
   if (margin == null) return 'enter Our Margin (0 to pass the whole commission on)';
   if (margin > c) return 'our margin is more than the total commission';

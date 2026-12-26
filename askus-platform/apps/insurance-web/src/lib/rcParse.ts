@@ -198,7 +198,7 @@ const INSURER_ALIASES: [RegExp, string][] = [
   [/icici\s*lombard/i, 'ICICI Lombard'], [/iffco[\s-]*tokio/i, 'IFFCO Tokio'], [/kotak\s*(?:mahindra\s*)?general/i, 'Kotak General'],
   [/liberty\s*(?:videocon\s*)?general/i, 'Liberty General'], [/national\s*insurance/i, 'National Insurance'],
   [/new\s*india\s*assurance/i, 'New India Assurance'], [/oriental\s*insurance/i, 'Oriental Insurance'], [/raheja\s*qbe/i, 'Raheja QBE'],
-  [/reliance\s*general|indusind\s*general/i, 'Reliance General'], [/royal\s*sundaram/i, 'Royal Sundaram'], [/sbi\s*general/i, 'SBI General'],
+  [/indusind\s*general/i, 'IndusInd General Insurance'], [/reliance\s*general/i, 'Reliance General'], [/royal\s*sundaram/i, 'Royal Sundaram'], [/sbi\s*general/i, 'SBI General'],
   [/shriram\s*general/i, 'Shriram General'], [/tata\s*aig/i, 'Tata AIG'], [/united\s*india/i, 'United India'],
   [/universal\s*sompo/i, 'Universal Sompo'], [/zuno|edelweiss\s*general/i, 'Zuno General'],
   [/kiwi\s*general/i, 'Kiwi General'], [/kshema\s*general/i, 'Kshema General'], [/magma\s*(?:hdi|general)/i, 'Magma General'],
