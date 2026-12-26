@@ -31,6 +31,7 @@ describe('vehicle duplicate check', () => {
     expect(screen.getByText(/already has a work item from the last 9 months \(TKT-0009\)/)).toBeTruthy();
     expect(screen.getByText('Mani')).toBeTruthy();
     expect(screen.getByText('Eve')).toBeTruthy();
+    expect(screen.getByRole('alert').className).toContain('ant-alert-success'); // green
     fireEvent.click(screen.getByRole('button', { name: 'Open TKT-0009' }));
     expect(navigate).toHaveBeenCalledWith('/tickets/t-9');
   });
@@ -60,5 +61,17 @@ describe('vehicle duplicate check', () => {
     resolveFirst({ ticketId: 'stale', ticketNumber: 'TKT-0001' });
     await flush();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says when the check failed instead of looking like there is no work item, and checks again on request', async () => {
+    vi.mocked(api.vehicleCheck).mockRejectedValueOnce(new Error('offline'));
+    render(<MemoryRouter><VehicleDuplicateCheck regNo="TN38CL6129" /></MemoryRouter>);
+    await flush();
+    expect(screen.getByText(/Could not check whether this vehicle/)).toBeTruthy();
+    vi.mocked(api.vehicleCheck).mockResolvedValueOnce({ exists: true, recent: true, ticketId: 't-9', ticketNumber: 'TKT-0009', canOpen: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    await flush();
+    expect(screen.getByText(/TKT-0009\)/)).toBeTruthy();
+    expect(screen.queryByText(/Could not check/)).toBeNull();
   });
 });

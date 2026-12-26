@@ -11,5 +11,8 @@ export const WORK_ITEM_TYPES: { value: TicketType; label: string }[] = [
   { value: 'Support', label: 'Support' },
 ];
 
+/** What an Askus Partner may raise (the server allows the same): business for a customer. */
+export const PARTNER_TYPES: TicketType[] = ['Insurance', 'Loans', 'CCBillPayment', 'CCSwipe'];
+
 export const typeLabel = (type?: string) =>
   WORK_ITEM_TYPES.find((t) => t.value === type)?.label ?? (type === 'O2Taxi' ? 'O2 Taxi' : type === 'NewInsurance' ? 'New Insurance (old form)' : type ?? '');

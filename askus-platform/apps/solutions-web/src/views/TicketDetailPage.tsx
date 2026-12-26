@@ -37,7 +37,7 @@ export default function TicketDetailPage() {
   const { ticket, loading, refetch } = useTicket(id!);
   const navigate = useNavigate();
   const canAssign = isAdminRole(useAppSelector((s) => s.auth.user?.role));
-  // Askus Partners cannot create support work (the API refuses it).
+  // Askus Partners follow what they raised: they comment and add files, and staff do the rest (the API enforces it).
   const isPartner = useAppSelector((s) => s.auth.user?.role) === 'Agent';
 
   /* status-only quick update */
@@ -304,8 +304,8 @@ export default function TicketDetailPage() {
                 <span className="td-docname" title={doc.fileName}>{doc.fileName}</span>
                 <span className="td-docsize">{doc.fileSizeBytes < 1048576 ? `${Math.max(1, Math.round(doc.fileSizeBytes / 1024))} KB` : `${(doc.fileSizeBytes / 1048576).toFixed(1)} MB`}</span>
                 <Button size="small" disabled={false} onClick={() => viewDocument(doc)}>View</Button>
-                <Button size="small" type="text" danger icon={<DeleteOutlined />} aria-label="Delete"
-                  onClick={async () => { await api.deleteDocument(ticket.id, doc.id); refetch(); }} />
+                {!isPartner && <Button size="small" type="text" danger icon={<DeleteOutlined />} aria-label="Delete"
+                  onClick={async () => { await api.deleteDocument(ticket.id, doc.id); refetch(); }} />}
               </div>
             ))}
           </div>
@@ -445,7 +445,11 @@ export default function TicketDetailPage() {
   // General and Daily Activity work is never paid for, so there is nothing for a Payment tab to track. Insurance has its
   // payment in New Policy Details ("Payment collected").
   const noPayment = ticket.ticketType === 'General' || ticket.ticketType === 'DailyActivity';
-  const tabs = loanTabs ? [...loanTabs, ...viewTabs.filter((t) => t.key !== 'vehicle' && t.key !== 'insurance')] : isInsurance ? [viewTabs[0], { ...viewTabs[1], children: (<div>{viewTabs[1].children}{coverTab.children}</div>) }, premiumIntimationTab, premiumIntimationCustomerTab, ...viewTabs.slice(2, -1).filter((t) => t.key !== 'payment'), newPolicyTab, ...viewTabs.slice(-1)] : [detailsTab, ...viewTabs.filter((t) => t.key !== 'vehicle' && t.key !== 'insurance' && !(noPayment && t.key === 'payment'))];
+  const allTabs = loanTabs ? [...loanTabs, ...viewTabs.filter((t) => t.key !== 'vehicle' && t.key !== 'insurance')] : isInsurance ? [viewTabs[0], { ...viewTabs[1], children: (<div>{viewTabs[1].children}{coverTab.children}</div>) }, premiumIntimationTab, premiumIntimationCustomerTab, ...viewTabs.slice(2, -1).filter((t) => t.key !== 'payment'), newPolicyTab, ...viewTabs.slice(-1)] : [detailsTab, ...viewTabs.filter((t) => t.key !== 'vehicle' && t.key !== 'insurance' && !(noPayment && t.key === 'payment'))];
+
+  // What Askus earns, and the issued policy's staff form, are not for a partner.
+  const tabs = isPartner ? allTabs.filter((t) => t.key !== premiumIntimationTab.key && t.key !== newPolicyTab.key) : allTabs;
+  const partnerCanUse = (key: string) => isPartner && (key === 'documents' || key === 'activity');
 
   /* ═══════════════════════════════════════════════════════════════════ */
   return (
@@ -481,7 +485,8 @@ export default function TicketDetailPage() {
 
       {readOnly && (
         <Alert type="info" showIcon style={{ marginBottom:14 }}
-          message={`View only: this work item belongs to another team. Assigned to ${ticket.assignedToName ?? 'nobody yet'}.`} />
+          message={isPartner ? 'The Askus team is working on this. You can add documents and comments here.'
+            : `View only: this work item belongs to another team. Assigned to ${ticket.assignedToName ?? 'nobody yet'}.`} />
       )}
 
       {/* ── Workflow ─────────────────────────────────────────────────── */}
@@ -494,7 +499,7 @@ export default function TicketDetailPage() {
 
         {/* LEFT — view tabs OR edit form */}
         <Card style={{ borderRadius:10 }}>
-          <Tabs items={tabs.map((t) => ({ ...t, children: <ConfigProvider componentDisabled={readOnly || undefined}>{sectionize(t.children)}</ConfigProvider> }))} />
+          <Tabs items={tabs.map((t) => ({ ...t, children: <ConfigProvider componentDisabled={(readOnly && !partnerCanUse(t.key)) || undefined}>{sectionize(t.children)}</ConfigProvider> }))} />
         </Card>
 
         {/* RIGHT — sidebar (always visible) */}

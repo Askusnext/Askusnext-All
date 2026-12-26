@@ -6,7 +6,7 @@ import dayjs from 'dayjs';
 import { api } from '../api/mockApi';
 import { useMutation } from '../hooks';
 import { collectsDocumentsInline, renderTicketTypeFields } from '../components/TicketTypeForm';
-import { WORK_ITEM_TYPES, typeLabel } from '../components/workItemTypes';
+import { PARTNER_TYPES, WORK_ITEM_TYPES, typeLabel } from '../components/workItemTypes';
 import InsuranceCoverFields, { VEHICLE_TYPES, coversFor, fuelsFor, usagesFor, fromInsuranceDetails, toInsuranceDetails } from '../components/InsuranceCoverFields';
 import VehicleDuplicateCheck from '../components/VehicleDuplicateCheck';
 import { fromPreviousTicket, isBlank } from '../lib/previousTicket';
@@ -82,9 +82,10 @@ export default function TicketFormPage() {
   const statusMoved = formIsEdit && Boolean(saved && watchedStatus && watchedStatus !== saved.status);
   // The global menu's "Credit Card" entry opens straight into the form, letting the Bill Payment / Swipe
   // choice happen there instead of as two separate menu entries.
+  const types = isPartnerUser ? WORK_ITEM_TYPES.filter((t) => PARTNER_TYPES.includes(t.value)) : WORK_ITEM_TYPES;
   const rawType = params.get('type');
   const isCreditCardPick = !isEdit && rawType === 'CreditCard';
-  const requested = isCreditCardPick ? 'CCBillPayment' : (WORK_ITEM_TYPES.find((t) => t.value === rawType)?.value ?? 'Insurance');
+  const requested = isCreditCardPick ? 'CCBillPayment' : (types.find((t) => t.value === rawType)?.value ?? 'Insurance');
   const [ticketType, setTicketType] = useState<TicketType>(requested);
   // The Endorsement and Claim buttons on an insurance work item open the Support form with that chosen and its vehicle filled in.
   const about = ['Endorsement', 'Claim'].find((v) => v === params.get('about'));
@@ -440,7 +441,7 @@ export default function TicketFormPage() {
       const amount = isCreditCard(selectedType)
         ? Math.round((vals.ccAmount as number) * (vals.ccChargePercent as number)) / 100
         : (vals.generalBudgetAmount as number) ?? 0;
-      const paymentStatus = isCreditCard(selectedType) ? (vals.ccPaymentStatus as Ticket['payment']['paymentStatus']) : 'Pending';
+      const paymentStatus = isCreditCard(selectedType) ? ((vals.ccPaymentStatus as Ticket['payment']['paymentStatus']) ?? 'Pending') : 'Pending';
       // General and Daily Activity work is never paid for, so it gets no payment tracking at all.
       if (!formIsEdit && selectedType !== 'General' && selectedType !== 'DailyActivity') basePayload.payment = { amount, paymentStatus };
     }
@@ -790,7 +791,7 @@ export default function TicketFormPage() {
               <SectionTitle icon="🗂️">Work Item Category</SectionTitle>
               <Form.Item name="ticketType" label="Work Item Type" rules={[{ required:true, message:'Required' }]} style={{ marginBottom: 11 }}>
                 <Select style={fw} onChange={(v: TicketType) => setTicketType(v)}
-                  options={[...WORK_ITEM_TYPES, ...(WORK_ITEM_TYPES.some((t) => t.value === ticketType) ? [] : [{ value: ticketType, label: typeLabel(ticketType) }])]} />
+                  options={[...types, ...(types.some((t) => t.value === ticketType) ? [] : [{ value: ticketType, label: typeLabel(ticketType) }])]} />
               </Form.Item>
             </div>
 
@@ -831,7 +832,8 @@ export default function TicketFormPage() {
               </Form.Item>
               )}
               </>)}
-              <Form.Item name="status" label="Initial Status" rules={insuranceRequired} style={{ marginBottom: 11 }}>
+              {/* Staff move a partner's work item along; it starts as Open. */}
+              <Form.Item name="status" label="Initial Status" hidden={isPartnerUser} rules={insuranceRequired} style={{ marginBottom: 11 }}>
                 <Select style={fw}>
                   {['Open','InProgress'].map(s =>
                     <Select.Option key={s} value={s}>{s === 'InProgress' ? 'In Progress' : s}</Select.Option>)}
@@ -843,7 +845,7 @@ export default function TicketFormPage() {
                 <Input.TextArea rows={2} maxLength={2000} />
               </Form.Item>
               )}
-              {!isEdit && isCreditCard(ticketType) && (
+              {!isEdit && !isPartnerUser && isCreditCard(ticketType) && (
               <Form.Item name="ccPaymentStatus" label="Charge Payment Status" initialValue="Pending" style={{ marginBottom: 11 }}>
                 <Select style={fw} options={['Pending', 'Partial', 'Paid'].map((v) => ({ value: v, label: v }))} />
               </Form.Item>
