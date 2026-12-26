@@ -5,6 +5,7 @@ import dayjs from 'dayjs';
 import ShareLink from './ShareLink';
 import ShareFile from './ShareFile';
 import { customerFile, customerShareLink } from '../api/workItemFiles';
+import { noteSent, type SentWhat } from '../api/sent';
 import type { Ticket } from '../types';
 
 interface Props {
@@ -12,6 +13,8 @@ interface Props {
   /** The customer copy to send; the button is disabled until it exists. */
   docId?: string | null;
   label?: string;
+  /** What is being sent, for the work item's log. */
+  what?: SentWhat;
   subject: string;
   /** The message, given the link to the PDF. */
   text: (url: string, validTill: string) => string;
@@ -26,7 +29,7 @@ interface Props {
  * Sends a customer copy (quotation or Premium Intimation PDF) on WhatsApp, SMS or email. It makes a 7-day link to the
  * PDF, then opens the chosen app with the customer's number and the message filled in; staff press send there.
  */
-export default function SendToCustomer({ ticket, docId, label = 'Send to customer', subject, text, makeLink, linkNote = 'The link opens the PDF', fileName }: Props) {
+export default function SendToCustomer({ ticket, docId, what = 'quotation', label = 'Send to customer', subject, text, makeLink, linkNote = 'The link opens the PDF', fileName }: Props) {
   const [link, setLink] = useState<{ url: string; expiresAt: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [file, setFile] = useState<File | null>(null);
@@ -43,6 +46,7 @@ export default function SendToCustomer({ ticket, docId, label = 'Send to custome
     finally { setBusy(false); }
   };
 
+  const onSent = noteSent(ticket.id, what);
   const validTill = link ? dayjs(link.expiresAt).format('DD MMM YYYY') : '';
   return (
     <>
@@ -64,13 +68,13 @@ export default function SendToCustomer({ ticket, docId, label = 'Send to custome
               <div style={{ marginBottom: 10 }}>
                 <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 6 }}>Send the PDF file</div>
                 {file
-                  ? <ShareFile file={file} text={text(link.url, validTill)} />
+                  ? <ShareFile file={file} text={text(link.url, validTill)} onSent={onSent} />
                   : <span style={{ fontSize: 14 }}>Preparing the PDF…</span>}
                 <div style={{ fontSize: 13 }}>To attach it on WhatsApp yourself: Download PDF, open the chat below, then attach the downloaded file.</div>
               </div>
             )}
             <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 6 }}>Or send the message with the link</div>
-            <ShareLink url={link.url} subject={subject} mobile={ticket.customerMobile} text={text(link.url, validTill)} />
+            <ShareLink url={link.url} subject={subject} mobile={ticket.customerMobile} text={text(link.url, validTill)} onSent={onSent} />
           </>
         )}
       </Modal>

@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { policyExpiry } from '../lib/policyExpiry';
 import {
   Alert, Card, ConfigProvider, Tabs, Button, Select, Descriptions, Tag, Upload,
-  Input, InputNumber, DatePicker, Form, message, Spin, Space,
+  Input, InputNumber, DatePicker, Form, message, Spin, Space, Checkbox,
 } from 'antd';
 import { UploadOutlined, DeleteOutlined, EditOutlined, EyeOutlined, SaveOutlined, CloseOutlined } from '@ant-design/icons';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -50,6 +50,7 @@ export default function TicketDetailPage() {
 
   /* comment */
   const [comment, setComment] = useState('');
+  const [amountsOnly, setAmountsOnly] = useState(false);
   const { mutate: addCommentFn, loading: commenting } = useMutation(api.addComment);
 
   /* ── guards ─────────────────────────────────────────────────────── */
@@ -329,7 +330,13 @@ export default function TicketDetailPage() {
       key: 'activity', label: canAssign ? 'Activity log' : 'Comments',
       children: (
         <div>
-          {[...ticket.activityLog].reverse().map(log => (
+          {canAssign && (
+            <Checkbox checked={amountsOnly} onChange={(e) => setAmountsOnly(e.target.checked)} style={{ marginBottom: 14 }}>
+              Amounts only (entered, changed, removed, sent)
+            </Checkbox>
+          )}
+          {amountsOnly && !ticket.activityLog.some((l) => l.amount) && <div style={{ fontSize: 14, marginBottom: 12 }}>No amount changes recorded yet.</div>}
+          {[...ticket.activityLog].reverse().filter((l) => !amountsOnly || l.amount).map(log => (
             <div key={log.id} style={{ display:'flex', gap:10, paddingBottom:12, borderBottom:'1px solid #f5f5f5', marginBottom:12 }}>
               <AvatarInitials name={log.performedByName} size={28} />
               <div>

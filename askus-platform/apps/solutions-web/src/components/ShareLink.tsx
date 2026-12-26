@@ -3,6 +3,8 @@ import {
   CopyOutlined, GoogleOutlined, MailOutlined, MessageOutlined, QrcodeOutlined, SendOutlined, ShareAltOutlined, WhatsAppOutlined,
 } from '@ant-design/icons';
 
+import type { SentVia } from '../api/sent';
+
 interface Props {
   url: string;
   /** The ready-to-send message; it must contain the link. */
@@ -10,6 +12,8 @@ interface Props {
   subject: string;
   mobile?: string | null;
   email?: string | null;
+  /** Told which way was used, so it can be recorded. */
+  onSent?: (via: SentVia) => void;
 }
 
 /** Digits with the India country code, as wa.me expects. Empty if it is not a usable number. */
@@ -41,8 +45,10 @@ const copy = async (value: string, what: string) => {
   try {
     await navigator.clipboard.writeText(value);
     message.success(`${what} copied`);
+    return true;
   } catch {
     message.error('Could not copy. Select the text and copy it yourself.');
+    return false;
   }
 };
 
@@ -50,22 +56,23 @@ const open = (href: string) => window.open(href, '_blank', 'noopener,noreferrer'
 
 export default function ShareLink(props: Props) {
   const links = shareUrls(props);
+  const sent = (via: SentVia) => props.onSent?.(via);
   const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
   return (
     <Space wrap>
-      <Button icon={<WhatsAppOutlined />} onClick={() => open(links.whatsapp)}>WhatsApp</Button>
-      <Button icon={<MessageOutlined />} href={links.sms}>SMS</Button>
-      <Button icon={<MailOutlined />} href={links.email}>Email app</Button>
-      <Button icon={<GoogleOutlined />} onClick={() => open(links.gmail)}>Gmail</Button>
-      <Button icon={<SendOutlined />} onClick={() => open(links.telegram)}>Telegram</Button>
-      <Button icon={<CopyOutlined />} onClick={() => copy(props.url, 'Link')}>Copy link</Button>
-      <Button icon={<CopyOutlined />} onClick={() => copy(props.text, 'Message')}>Copy message</Button>
-      <Popover trigger="click" content={<div style={{ textAlign: 'center' }}><QRCode value={props.url} size={200} bordered={false} /><div style={{ fontSize: 14 }}>Customer scans to open the link</div></div>}>
+      <Button icon={<WhatsAppOutlined />} onClick={() => { open(links.whatsapp); sent('whatsapp'); }}>WhatsApp</Button>
+      <Button icon={<MessageOutlined />} href={links.sms} onClick={() => sent('sms')}>SMS</Button>
+      <Button icon={<MailOutlined />} href={links.email} onClick={() => sent('email')}>Email app</Button>
+      <Button icon={<GoogleOutlined />} onClick={() => { open(links.gmail); sent('gmail'); }}>Gmail</Button>
+      <Button icon={<SendOutlined />} onClick={() => { open(links.telegram); sent('telegram'); }}>Telegram</Button>
+      <Button icon={<CopyOutlined />} onClick={() => void copy(props.url, 'Link').then((ok) => ok && sent('copy_link'))}>Copy link</Button>
+      <Button icon={<CopyOutlined />} onClick={() => void copy(props.text, 'Message').then((ok) => ok && sent('copy_message'))}>Copy message</Button>
+      <Popover trigger="click" onOpenChange={(on) => { if (on) sent('qr'); }} content={<div style={{ textAlign: 'center' }}><QRCode value={props.url} size={200} bordered={false} /><div style={{ fontSize: 14 }}>Customer scans to open the link</div></div>}>
         <Button icon={<QrcodeOutlined />}>QR code</Button>
       </Popover>
       {canNativeShare && (
         // The phone's or computer's own share sheet: any other installed app.
-        <Button icon={<ShareAltOutlined />} onClick={() => { navigator.share({ title: props.subject, text: props.text }).catch(() => undefined); }}>More apps</Button>
+        <Button icon={<ShareAltOutlined />} onClick={() => { navigator.share({ title: props.subject, text: props.text }).then(() => sent('share')).catch(() => undefined); }}>More apps</Button>
       )}
     </Space>
   );

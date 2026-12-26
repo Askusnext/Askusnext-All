@@ -373,6 +373,8 @@ export interface ActivityLog {
   note?: string;
   performedByName: string;
   createdAt: string;
+  /** About money: entered, changed, removed or sent. */
+  amount?: boolean;
 }
 
 export interface Ticket {

@@ -3,7 +3,7 @@ import { STAFF_KEYS, authFetch } from './session';
 /** Everything staff do, recorded centrally by the AskUs API (PostgreSQL). */
 export const ACTIVITY_LIVE = Boolean(process.env.NEXT_PUBLIC_API_BASE_URL);
 
-export type ActivityArea = 'loans' | 'insurance' | 'tickets' | 'timesheet' | 'attendance' | 'calendar' | 'leads' | 'tracking' | 'auth' | 'documents' | 'system';
+export type ActivityArea = 'loans' | 'insurance' | 'tickets' | 'timesheet' | 'attendance' | 'calendar' | 'leads' | 'tracking' | 'auth' | 'documents' | 'petty_cash' | 'business' | 'system';
 
 export const AREA_LABEL: Record<ActivityArea, { label: string; color: string }> = {
   loans: { label: 'Loans', color: 'blue' },
@@ -16,6 +16,8 @@ export const AREA_LABEL: Record<ActivityArea, { label: string; color: string }> 
   tracking: { label: 'Work tracking', color: 'green' },
   auth: { label: 'Sign-in', color: 'default' },
   documents: { label: 'Documents', color: 'geekblue' },
+  petty_cash: { label: 'Petty cash', color: 'orange' },
+  business: { label: 'Business records', color: 'lime' },
   system: { label: 'System', color: 'default' },
 };
 
@@ -38,6 +40,8 @@ export interface ActivityFilter {
   userId?: string;
   module?: string;
   entityId?: string;
+  /** Only entries where money was entered, changed, removed or sent. */
+  amounts?: true;
   q?: string;
   from?: string;
   to?: string;
@@ -60,7 +64,7 @@ export interface SummaryRow {
 
 export interface WorkloadRow { userId: string | null; loans: number; insurance: number; tickets: number; total: number }
 
-const qs = (o: Record<string, string | number | undefined>) => {
+const qs = (o: Record<string, string | number | boolean | undefined>) => {
   const p = new URLSearchParams();
   for (const [k, v] of Object.entries(o)) if (v !== undefined && v !== '') p.set(k, String(v));
   const s = p.toString();

@@ -8,6 +8,7 @@ import { openWorkItemFile } from '../api/workItemFiles';
 import SendToCustomer from './SendToCustomer';
 import QuotationLetterpad from './QuotationLetterpad';
 import { quotationImageUrl, quotationWebLink } from '../api/quotationLink';
+import { noteSent } from '../api/sent';
 import { quotePremium } from '../lib/quotes';
 import type { QuoteRow, Ticket } from '../types';
 
@@ -44,6 +45,7 @@ export default function QuotationCustomerView({ ticket }: { ticket: Ticket }) {
   // What goes with the picture when it is sent: the picture as a file, and the customer's link with its message.
   const [share, setShare] = useState<{ file: File; text: string; url: string } | null>(null);
   const [loadingImage, setLoadingImage] = useState(false);
+  const onSent = noteSent(ticket.id, 'quotation');
   const showImage = async () => {
     setLoadingImage(true);
     try {
@@ -59,7 +61,7 @@ export default function QuotationCustomerView({ ticket }: { ticket: Ticket }) {
   };
   const shareImage = () => {
     if (!share) return;
-    navigator.share({ files: [share.file], text: share.text }).catch((e) => {
+    navigator.share({ files: [share.file], text: share.text }).then(() => onSent('share')).catch((e) => {
       if ((e as Error).name !== 'AbortError') message.error('Could not share the picture. Copy or download it and attach it instead.');
     });
   };
@@ -67,6 +69,7 @@ export default function QuotationCustomerView({ ticket }: { ticket: Ticket }) {
     if (!share) return;
     try {
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': share.file })]);
+      onSent('copy_image');
       message.success('Picture copied. Paste it into the WhatsApp or email message.');
     } catch { message.error('This browser could not copy the picture. Download it instead.'); }
   };
@@ -111,10 +114,10 @@ export default function QuotationCustomerView({ ticket }: { ticket: Ticket }) {
             <Space wrap>
               {canShareFile(share.file) && <Button type="primary" icon={<ShareAltOutlined />} onClick={shareImage}>Send image (WhatsApp, Mail…)</Button>}
               <Button icon={<CopyOutlined />} onClick={() => void copyImage()}>Copy image</Button>
-              <Button icon={<DownloadOutlined />} onClick={() => downloadFile(share.file)}>Download</Button>
+              <Button icon={<DownloadOutlined />} onClick={() => { downloadFile(share.file); onSent('download'); }}>Download</Button>
             </Space>
             <div style={{ margin: '12px 0 6px', fontWeight: 700 }}>Or send the message with the customer's link</div>
-            <ShareLink url={share.url} subject={`Motor insurance quotations for ${ticket.vehicleRegNo || ticket.ticketNumber}`} mobile={ticket.customerMobile} text={share.text} />
+            <ShareLink url={share.url} subject={`Motor insurance quotations for ${ticket.vehicleRegNo || ticket.ticketNumber}`} mobile={ticket.customerMobile} text={share.text} onSent={onSent} />
             <div style={{ marginTop: 8, fontSize: 13, color: '#475569' }}>
               The link opens the page where each company has its own Pay button. To send the picture in WhatsApp from a computer, copy it and paste it into the chat, then send the link too.
             </div>

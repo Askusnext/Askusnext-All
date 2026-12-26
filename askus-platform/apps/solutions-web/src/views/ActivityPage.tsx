@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Card, DatePicker, Empty, Input, Select, Space, Table, Tabs, Tag, Tooltip, Typography, message } from 'antd';
+import { Alert, Button, Card, Checkbox, DatePicker, Empty, Input, Select, Space, Table, Tabs, Tag, Tooltip, Typography, message } from 'antd';
 import { DownloadOutlined, ReloadOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs, { type Dayjs } from 'dayjs';
@@ -36,6 +36,7 @@ export default function ActivityPage() {
   const [tab, setTab] = useState('team');
   const [person, setPerson] = useState<string | undefined>();
   const [area, setArea] = useState<string | undefined>();
+  const [amounts, setAmounts] = useState(false);
   const [search, setSearch] = useState('');
   const [items, setItems] = useState<ActivityItem[]>([]);
   const [next, setNext] = useState<string | null>(null);
@@ -56,16 +57,16 @@ export default function ActivityPage() {
     setFeedLoading(true);
     try {
       const { from, to } = rangeIso(range);
-      const res = await activityApi.list({ userId: person, module: area, q: search.trim() || undefined, from, to, limit: 50, before: more && next ? next : undefined });
+      const res = await activityApi.list({ userId: person, module: area, amounts: amounts || undefined, q: search.trim() || undefined, from, to, limit: 50, before: more && next ? next : undefined });
       setItems((cur) => (more ? [...cur, ...res.items] : res.items));
       setNext(res.nextBefore);
       setError('');
     } catch (e) { setError(errText(e)); } finally { setFeedLoading(false); }
-  }, [range, person, area, search, next]);
+  }, [range, person, area, amounts, search, next]);
 
   useEffect(() => { void loadTeam(); }, [loadTeam]);
   // reload the feed whenever a filter changes (not when paging)
-  useEffect(() => { void loadFeed(false); }, [range, person, area, search]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void loadFeed(false); }, [range, person, area, amounts, search]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // a person row combines who they are, what they did, and what they hold
   const team = useMemo(() => {
@@ -168,6 +169,7 @@ export default function ActivityPage() {
                       options={staff.map((s) => ({ value: s.id, label: `${s.name} (${roleLabel(s.role)})` }))} showSearch optionFilterProp="label" />
                   )}
                   <Select allowClear placeholder="All areas" value={area} onChange={setArea} style={{ width: 160 }} options={areaOptions} />
+                  <Checkbox checked={amounts} onChange={(e) => setAmounts(e.target.checked)}>Amounts only</Checkbox>
                   <Input.Search allowClear placeholder="Search reference, name, text" style={{ width: 260 }} onSearch={setSearch} />
                   <Button icon={<DownloadOutlined />} disabled={items.length === 0} onClick={exportCsv}>Export CSV</Button>
                 </Space>

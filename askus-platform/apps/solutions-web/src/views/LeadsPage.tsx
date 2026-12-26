@@ -13,6 +13,7 @@ import {
   type DocKind, type Lead, type LeadDetail, type LeadStatus, type LeadVertical, type NewLead, type Rule,
 } from '../api/leads';
 import { askComment } from '../components/askComment';
+import { noteLeadSent } from '../api/sent';
 import { insurerOptions } from '../lib/insurers';
 import { askClose, cashbackText } from '../components/askClose';
 
@@ -229,7 +230,7 @@ function LeadDrawer({ id, onClose, onChanged }: { id: string | null; onClose: ()
             <Descriptions.Item label="Payment"><Tag color={lead.paymentStatus === 'collected' ? 'green' : 'orange'}>{lead.paymentStatus === 'collected' ? `collected ${inr(lead.paidAmount)}` : 'pending'}</Tag></Descriptions.Item>
             {lead.paymentLinkUrl && <Descriptions.Item label="Payment link" span={2}><a href={lead.paymentLinkUrl} target="_blank" rel="noreferrer">{lead.paymentLinkUrl}</a>
               <div style={{ marginTop: 8 }}>
-                <ShareLink url={lead.paymentLinkUrl} subject={`Payment link for ${lead.ticketNumber}`} mobile={lead.customerPhone} email={lead.customerEmail}
+                <ShareLink url={lead.paymentLinkUrl} subject={`Payment link for ${lead.ticketNumber}`} mobile={lead.customerPhone} email={lead.customerEmail} onSent={noteLeadSent(lead.id)}
                   text={lead.quoteAmount ? paymentMessage(lead.customerName, lead.quoteAmount, lead.paymentLinkUrl, lead.ticketNumber) : `Hello ${lead.customerName}, please complete your payment using this link: ${lead.paymentLinkUrl} (ref ${lead.ticketNumber}). — AskUs`} />
               </div></Descriptions.Item>}
             {lead.cashback && <Descriptions.Item label="Cashback" span={2}>{cashbackText(lead.cashback)}</Descriptions.Item>}

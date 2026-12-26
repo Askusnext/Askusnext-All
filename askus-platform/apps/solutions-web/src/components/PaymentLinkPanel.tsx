@@ -4,6 +4,7 @@ import { LinkOutlined } from '@ant-design/icons';
 import { STAFF_KEYS, authFetch } from '../api/session';
 import { hasPermission } from '../access';
 import { useAppSelector } from '../store';
+import { noteSent } from '../api/sent';
 import ShareLink from './ShareLink';
 import type { Ticket } from '../types';
 
@@ -54,7 +55,7 @@ export default function PaymentLinkPanel({ ticket, onSaved, bare }: { ticket: Ti
             <strong>₹{linkAmount.toLocaleString('en-IN')}</strong> · <a href={linkUrl} target="_blank" rel="noreferrer" style={{ color: '#1e40af' }}>{linkUrl}</a>
           </div>
           <ShareLink url={linkUrl} subject={`Payment link for ${ticket.ticketNumber}`} mobile={ticket.customerMobile}
-            text={paymentMessage(ticket.customerName, linkAmount, linkUrl, ticket.ticketNumber)} />
+            text={paymentMessage(ticket.customerName, linkAmount, linkUrl, ticket.ticketNumber)} onSent={noteSent(ticket.id, 'payment_link')} />
         </>
       ) : !canEdit && <div style={{ fontSize: 14, color: '#111827' }}>No payment link yet. It needs the Payments permission to create one.</div>}
     </div>
