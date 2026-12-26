@@ -31,6 +31,13 @@ export interface NewPolicy {
   cashbackPaidOn?: string;
   /** How the customer paid for the policy. */
   customerPayMode?: string;
+  /** An Askus employee paid the insurer online for the customer: who, and whether the customer has given them the money. */
+  paidByStaff?: boolean;
+  staffPayerId?: string;
+  staffPayerName?: string;
+  staffRepaid?: boolean;
+  /** How the customer paid that money. */
+  staffRepaidMode?: string;
   /** The customer came through an Askus Partner, who is owed a commission. */
   isReferral?: boolean;
   referralPartnerId?: string;
@@ -87,6 +94,15 @@ export function parseNewPolicy(input: unknown): NewPolicy | null {
     if (!(CUSTOMER_PAY_MODES as readonly string[]).includes(src.customerPayMode)) throw new BadRequestException('Choose the customer\'s payment method from the list.');
     out.customerPayMode = src.customerPayMode;
   }
+  if (typeof src.paidByStaff === 'boolean') out.paidByStaff = src.paidByStaff;
+  if (out.paidByStaff) {
+    if (typeof src.staffPayerId === 'string' && /^[0-9a-f-]{36}$/i.test(src.staffPayerId)) out.staffPayerId = src.staffPayerId;
+    if (typeof src.staffRepaid === 'boolean') out.staffRepaid = src.staffRepaid;
+    if (out.staffRepaid && src.staffRepaidMode) {
+      if (!(CUSTOMER_PAY_MODES as readonly unknown[]).includes(src.staffRepaidMode)) throw new BadRequestException('Choose how the customer paid the employee from the list.');
+      out.staffRepaidMode = src.staffRepaidMode as string;
+    }
+  }
   for (const k of ['cashbackMode', 'referralMode'] as const) {
     const v = typeof src[k] === 'string' ? (src[k] as string) : '';
     if (v) { if (!(PAY_MODES as readonly string[]).includes(v)) throw new BadRequestException('Choose a payment mode from the list.'); out[k] = v; }
@@ -109,6 +125,17 @@ export function parseNewPolicy(input: unknown): NewPolicy | null {
 export const withReferral = (p: NewPolicy | null | undefined, partnerId?: string | null, partnerName?: string | null): NewPolicy | null | undefined =>
   partnerId ? { ...p, isReferral: true, referralPartnerId: partnerId, referralPartnerName: partnerName ?? p?.referralPartnerName } : p;
 
+/** An employee paid for the customer: what is still open until the customer's money is in, with its proof (none for cash or cheque). */
+export function missingRepayment(p: NewPolicy | null | undefined, docs: { type: string }[] = []): string[] {
+  if (!p?.paidByStaff) return [];
+  const miss: string[] = [];
+  if (!p.staffPayerId) miss.push('Employee who paid');
+  if (!p.staffRepaid) return [...miss, 'Money received from the customer'];
+  if (!p.staffRepaidMode) miss.push('How the customer paid the employee');
+  if (needsProof(p.staffRepaidMode) && !docs.some((d) => d.type === 'PaymentProof')) miss.push('Customer payment screenshot');
+  return miss;
+}
+
 /** What is still empty. Third Party has no IDV, so it is not asked for. */
 export function missingNewPolicy(p: NewPolicy | null | undefined, docs: { type: string }[] = []): string[] {
   const v = p ?? {};
@@ -123,6 +150,7 @@ export function missingNewPolicy(p: NewPolicy | null | undefined, docs: { type: 
   const has = (type: string) => docs.some((d) => d.type === type);
   if (!has('PolicyCopy')) miss.push('Customer policy copy');
   if (!v.customerPayMode) miss.push('Customer payment method');
+  miss.push(...missingRepayment(v, docs));
 
   const paid = (amount: number | undefined, mode: string | undefined, ref: string | undefined, on: string | undefined, proof: string, who: string) => {
     if (amount == null || amount <= 0) miss.push(`${who} amount`);

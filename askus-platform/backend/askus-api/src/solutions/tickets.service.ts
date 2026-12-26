@@ -23,7 +23,7 @@ import { addonProblem, hasDuplicateQuote, isPaymentLink, renderQuotationPdf, mar
 import { customerQuotation, gatewayConfigured, makeQuoteToken, readQuoteToken, upiPayee, webOrigin } from './quotation-link';
 import { Cashback, CashbackDto, cashbackText, requireCashback } from './cashback';
 import { addFollowUpToCalendar, addRenewalStartToCalendar, addRenewalToCalendar, requireRenewalDate, todayIst } from './renewal-calendar';
-import { cashbackFromNewPolicy, missingNewPolicy, parseNewPolicy, withReferral, type NewPolicy } from './new-policy';
+import { cashbackFromNewPolicy, missingNewPolicy, missingRepayment, parseNewPolicy, withReferral, type NewPolicy } from './new-policy';
 import { lockInsuranceVehicles, plainVehicleNo, repeatCutoff, REPEAT_AFTER_MONTHS, type VehicleIdentity } from './insurance-duplicates';
 import { policiesOfVehicle, policySummary, requestsOfPolicy, resolvePolicyLink } from './policy-links';
 import { completedCutoff, hidesOldCompleted } from './daily-activity';
@@ -633,6 +633,16 @@ export class TicketsService {
           np.referralPartnerId = changes.referredById ?? undefined;
           np.referralPartnerName = changes.referredByName ?? undefined;
         }
+        // The payer's name comes from the staff account; one already saved is kept even if that person has since left.
+        if (np?.staffPayerId) {
+          const before = ticket.newPolicy;
+          if (before?.staffPayerId === np.staffPayerId && before.staffPayerName) np.staffPayerName = before.staffPayerName;
+          else {
+            const u = await this.users.findOneBy({ id: np.staffPayerId });
+            if (!u?.isActive || !u.roles.some((r) => [Role.Employee, Role.Admin, Role.SuperAdmin].includes(r))) throw new BadRequestException('Choose the Askus employee who paid.');
+            np.staffPayerName = u.fullName ?? u.email ?? u.mobile ?? u.id;
+          }
+        }
         changes.newPolicy = np;
       } else delete changes.newPolicy;
     }
@@ -754,6 +764,10 @@ export class TicketsService {
         if (!String(body.transactionId ?? ticket.payment?.transactionId ?? '').trim()) throw new BadRequestException('Enter the transaction ID before marking this as paid.');
         if (!(ticket.documents ?? []).some((d) => d.type === 'PaymentProof')) throw new BadRequestException('Attach the screenshot of the customer\'s payment before marking this as paid.');
       }
+    }
+    if (body.collected === true && ticket.payment?.collected !== true && ticket.ticketType === 'Insurance') {
+      const open = missingRepayment(ticket.newPolicy, ticket.documents ?? []);
+      if (open.length) throw new BadRequestException(`An Askus employee paid this for the customer. Still needed: ${open.join(', ')}.`);
     }
     const payment = { ...ticket.payment, ...body };
     const ticked = ticket.ticketType === 'Insurance' && typeof body.collected === 'boolean' && body.paymentStatus === undefined;
@@ -891,7 +905,7 @@ export class TicketsService {
     const data = withQuoteCalculations(input);
     const { ticket } = await this.load(id, user);
     if (ticket.ticketType !== 'Insurance') throw new BadRequestException('Quotations are only available on Insurance work items.');
-    if (hasDuplicateQuote(data.rows)) throw new BadRequestException('Each quotation must be from a different insurance company.');
+    if (hasDuplicateQuote(data.rows)) throw new BadRequestException('The same insurance company is entered twice with the same Booked Via. Choose a different Booked Via for one of them.');
     if (!data.rows.length) throw new BadRequestException('Add at least one insurance company.');
     for (const r of input.rows) {
       const problem = marginProblem(r);

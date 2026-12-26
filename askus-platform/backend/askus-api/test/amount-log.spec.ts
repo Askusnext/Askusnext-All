@@ -30,11 +30,11 @@ it('finds amounts in free-form data by name, and leaves other numbers alone', ()
 
 it('compares quotes insurer by insurer, never naming our margin', () => {
   const row = (insurer: string, more = {}) => calcQuote({ insurer, odPremium: 1000, tpPremium: 1000, odCommissionPct: 50, tpCommissionPct: 50, ...more });
-  const out = said(quoteAmounts({ rows: [row('Digit'), row('Acko')] }, { rows: [row('Digit', { customOffer: 300 }), row('Zuno')] }));
+  const out = said(quoteAmounts({ rows: [row('Digit'), row('Acko')] }, { rows: [row('Digit', { customOffer: 200 }), row('Zuno')] }));
   expect(out).toEqual([
-    'changed Digit quote: Customer discount from ₹570 to ₹300', 'changed Digit quote: Customer pays from ₹1,790 to ₹2,060',
-    'entered Zuno quote: total premium ₹2,360, commission ₹1,000, customer discount ₹570, customer pays ₹1,790',
-    'removed Acko quote (was total premium ₹2,360, commission ₹1,000, customer discount ₹570, customer pays ₹1,790)',
+    'changed Digit quote: Customer discount from ₹300 to ₹200', 'changed Digit quote: Customer pays from ₹2,060 to ₹2,160',
+    'entered Zuno quote: total premium ₹2,360, commission ₹1,000, customer discount ₹300, customer pays ₹2,060',
+    'removed Acko quote (was total premium ₹2,360, commission ₹1,000, customer discount ₹300, customer pays ₹2,060)',
   ]);
   expect(out.join()).not.toMatch(/margin/i);
 });
@@ -79,4 +79,12 @@ it('logs a business record, without tying a salary to the record others can open
   await new BusinessService(db as never, { logAmounts } as never).update('hr_employees', id, { salary: 25000 }, admin);
   expect(logAmounts.mock.calls[0][1]).toMatchObject({ module: 'business', entityId: undefined });
   expect(logAmounts.mock.calls[0][2]).toEqual([{ field: 'Salary', from: '₹20,000', to: '₹25,000' }]);
+});
+
+it('names the booking place when a company is quoted through several, and follows one that only moved', () => {
+  const row = (partner: string, policyAmount: number) => ({ insurer: 'ICICI Lombard', policyType: 'Comprehensive', partner, policyAmount });
+  const [pb, own] = [row('PB Partners Offline', 1000), row('Own Portal', 1200)];
+  expect(quoteAmounts({ rows: [pb] }, { rows: [own, pb] })).toEqual([{ field: 'ICICI Lombard via Own Portal quote', from: null, to: 'total premium ₹1,200' }]);
+  expect(quoteAmounts({ rows: [pb, own] }, { rows: [pb, row('Own Portal', 1300)] })).toEqual([{ field: 'ICICI Lombard via Own Portal quote: Total premium', from: '₹1,200', to: '₹1,300' }]);
+  expect(quoteAmounts({ rows: [pb] }, { rows: [row('Own Portal', 1100)] })).toEqual([{ field: 'ICICI Lombard quote: Total premium', from: '₹1,000', to: '₹1,100' }]);
 });

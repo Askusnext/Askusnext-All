@@ -75,4 +75,17 @@ describe('new policy details', () => {
     expect(missingNewPolicy(parseNewPolicy({ ...full, customerPayMode: 'UPI' }))).toEqual([]);
     expect(() => parseNewPolicy({ ...full, customerPayMode: 'Barter' })).toThrow(BadRequestException);
   });
+  it('an employee who paid for the customer: who, the money back, and its proof unless it was cash', () => {
+    const id = '00000000-0000-4000-8000-000000000002';
+    const by = (more: object) => parseNewPolicy({ ...full, paidByStaff: true, ...more });
+    expect(missingNewPolicy(by({}))).toEqual(['Employee who paid', 'Money received from the customer']);
+    expect(missingNewPolicy(by({ staffPayerId: id, staffRepaid: false }))).toEqual(['Money received from the customer']);
+    expect(missingNewPolicy(by({ staffPayerId: id, staffRepaid: true }))).toEqual(['How the customer paid the employee']);
+    const upi = by({ staffPayerId: id, staffRepaid: true, staffRepaidMode: 'UPI' });
+    expect(missingNewPolicy(upi)).toEqual(['Customer payment screenshot']);
+    expect(missingNewPolicy(upi, [...copy, { type: 'PaymentProof' }])).toEqual([]);
+    expect(missingNewPolicy(by({ staffPayerId: id, staffRepaid: true, staffRepaidMode: 'Cash' }))).toEqual([]);
+    expect(() => by({ staffRepaid: true, staffRepaidMode: 'Barter' })).toThrow(BadRequestException);
+    expect(parseNewPolicy({ ...full, paidByStaff: false, staffPayerId: id, staffRepaid: true, staffPayerName: 'x' })).toEqual({ ...parseNewPolicy(full), paidByStaff: false });
+  });
 });

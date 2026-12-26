@@ -62,15 +62,15 @@ it('keeps who changed the cashback, the discount and the payment, from what, to 
   await service.updatePayment(id, { collectedAmount: 1000 }, employee);
   const row = { insurer: 'Digit', policyType: 'Comprehensive', odPremium: 1000, tpPremium: 1000, odCommissionPct: 50, tpCommissionPct: 50 };
   await service.saveQuotationComparison(id, { ccGvw: '110', rows: [row] }, employee);
-  await service.saveQuotationComparison(id, { ccGvw: '110', rows: [{ ...row, customOffer: 300 }] }, employee);
-  await service.saveQuotationComparison(id, { ccGvw: '110', rows: [{ ...row, customOffer: 300 }] }, employee);
+  await service.saveQuotationComparison(id, { ccGvw: '110', rows: [{ ...row, customOffer: 200 }] }, employee);
+  await service.saveQuotationComparison(id, { ccGvw: '110', rows: [{ ...row, customOffer: 200 }] }, employee);
   await service.recordSent(id, 'quotation', 'whatsapp', employee);
 
   const lines = await said(id);
   for (const line of [
     'Eve entered Customer cashback: ₹500', 'Sam changed Customer cashback from ₹500 to ₹300', 'Sam removed Customer cashback (was ₹300)',
-    'Eve changed Collected amount from ₹0 to ₹1,000', 'Eve changed Digit quote: Customer discount from ₹570 to ₹300',
-    'Eve opened WhatsApp to send the quotation: Digit ₹2,060',
+    'Eve changed Collected amount from ₹0 to ₹1,000', 'Eve changed Digit quote: Customer discount from ₹300 to ₹200',
+    'Eve opened WhatsApp to send the quotation: Digit ₹2,160',
   ]) expect(lines.filter((l: string) => l === line)).toEqual([line]);
   // The collection reports add these rows up, so they stay plain numbers.
   expect(await db.getRepository(TicketHistory).findOneBy({ ticketId: id, fieldChanged: 'collected amount' })).toMatchObject({ oldValue: '0', newValue: '1000' });
@@ -87,4 +87,21 @@ it('keeps who changed the cashback, the discount and the payment, from what, to 
 it('records amounts entered while creating the work item', async () => {
   const { id } = await service.create({ ticketType: 'Office', title: 'Paper', officeTicketData: { totalAmount: 450, quantity: 3 } }, user) as Any;
   expect(await said(id)).toEqual(['Sam entered Total amount: ₹450']);
+});
+
+it('records which employee paid for the customer, and holds the payment open until the money is back', async () => {
+  const add = (fullName: string, role: Role) => db.getRepository(User).save({ fullName, email: `${fullName}@example.test`, roles: [role] } as never) as unknown as Promise<{ id: string }>;
+  const payer = await add('Payer', Role.Employee);
+  const partner = await add('Partner', Role.Agent);
+  const { id } = await service.create({ ticketType: 'Insurance', title: 'Bike', customerName: 'C', customerMobile: '9000000001', vehicleRegNo: 'TN01ZZ0001', vehicleName: 'Honda Shine' }, user) as { id: string };
+  const details = { insurer: 'Digit', totalPremium: 100, paidByStaff: true, staffRepaid: false };
+  await expect(service.update(id, { newPolicy: { ...details, staffPayerId: partner.id } }, user)).rejects.toThrow('Choose the Askus employee who paid.');
+  await service.update(id, { newPolicy: { ...details, staffPayerId: payer.id, staffPayerName: 'Someone else' } }, user);
+  expect(((await service.findOne(id, user)) as { newPolicy: object }).newPolicy).toMatchObject({ staffPayerName: 'Payer', staffRepaid: false });
+  await expect(service.updatePayment(id, { collectedAmount: 100, collected: true }, user)).rejects.toThrow(/Still needed: Money received from the customer/);
+  await db.getRepository(User).update(payer.id, { isActive: false });
+  await service.update(id, { newPolicy: { ...details, staffPayerId: payer.id, staffRepaid: true, staffRepaidMode: 'Cash' } }, user);
+  await service.updatePayment(id, { collectedAmount: 100, collected: true }, user);
+  const log = ((await service.findOne(id, user)) as unknown as { history: { fieldChanged: string; oldValue: string | null; newValue: string | null }[] }).history.map((h) => [h.fieldChanged, h.oldValue, h.newValue]);
+  expect(log).toEqual(expect.arrayContaining([['amount:Paid by Askus employee', null, 'Payer'], ["amount:Customer's money received by the employee", 'No', 'Yes'], ['amount:Customer paid the employee by', null, 'Cash']]));
 });

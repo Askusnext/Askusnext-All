@@ -114,20 +114,17 @@ export function tdsPercent(r: Pick<QuoteRow, 'insurer' | 'partner'>): number {
 }
 
 /**
- * Our margin out of the total commission (after TDS):
- *   - under 50 there is nothing to share: all of it is ours and there is no offer
- *   - the first 50 is ours; above that we keep 40% of every rupee (4 of each 10) and the customer gets 60%
- *   - our margin stops at 2,000 (reached at a commission of 4,925); everything above is the customer's
- * Examples: 100 -> 70 / 30, 500 -> 230 / 270, 1,958 -> 813 / 1,145, 5,000 -> 2,000 / 3,000, 9,000 -> 2,000 / 7,000.
+ * Our margin out of the total commission (after TDS): we keep 70% and the customer gets 30%.
+ * Our margin stops at 2,000 (reached at a commission of about 2,857); everything above is the customer's.
+ * A referral commission is paid out of our margin, never out of the customer's share.
+ * Examples: 100 -> 70 / 30, 500 -> 350 / 150, 1,000 -> 700 / 300, 5,000 -> 2,000 / 3,000.
  */
-export const MARGIN_BASE = 50;
-export const MARGIN_SHARE = 0.4;
+export const MARGIN_SHARE = 0.7;
 export const MARGIN_MAX = 2000;
 
 export function ourMargin(commission: number): number {
   if (commission <= 0) return 0;
-  if (commission < MARGIN_BASE) return commission;
-  return Math.round(Math.min(MARGIN_MAX, MARGIN_BASE + MARGIN_SHARE * (commission - MARGIN_BASE)));
+  return Math.round(Math.min(MARGIN_MAX, MARGIN_SHARE * commission));
 }
 
 /**
@@ -137,7 +134,7 @@ export function ourMargin(commission: number): number {
  * - Commission before TDS = OD premium × OD commission % + TP premium × TP commission % (on premium before GST)
  *   Booked through PB Partners on activity points, it is points × 10 rupees instead
  * - Total commission = that less TDS (see tdsPercent)
- * - Our margin = 50 plus 40% of the commission above 50, at most 2,000 (see ourMargin)
+ * - Our margin = 70% of the commission, at most 2,000 (see ourMargin)
  * - Customer discount = total commission − our margin (never below 0)
  *   unless staff chose no discount or typed their own amount (see applyOfferChoice)
  * - Customer pays = total premium − customer discount (the total premium when there is no commission)
@@ -201,9 +198,18 @@ export function marginProblem(r: QuoteRow): string | null {
   return null;
 }
 
-/** One quote per company for each kind of cover: the same company may quote both Third Party and a package policy. */
-export function hasDuplicateQuote(rows: Pick<QuoteRow, 'insurer' | 'policyType'>[]): boolean {
-  const keys = rows.map((r) => `${r.insurer.trim().toLowerCase()}|${r.policyType === 'Third Party' ? 'tp' : 'package'}`);
+/** Where a quote is booked, for telling quotes apart: blank is our own portal, and plain "PB Partners" is its old name for offline. */
+export function bookedVia(r: Pick<QuoteRow, 'partner'>): string {
+  const via = (r.partner ?? '').trim().replace(/\s+/g, ' ') || 'Own Portal';
+  return via.toLowerCase() === 'pb partners' ? 'PB Partners Offline' : via;
+}
+
+/** A company's quotes of one kind: it may quote both Third Party and a package policy. */
+export const companyKey = (r: Pick<QuoteRow, 'insurer' | 'policyType'>) => `${r.insurer.trim().toLowerCase()}|${r.policyType === 'Third Party' ? 'tp' : 'package'}`;
+/** One quote per company, kind of cover and place of booking: PB Partners and our own portal may quote the same company. */
+export const quoteKey = (r: Pick<QuoteRow, 'insurer' | 'policyType' | 'partner'>) => `${companyKey(r)}|${bookedVia(r).toLowerCase()}`;
+export function hasDuplicateQuote(rows: Pick<QuoteRow, 'insurer' | 'policyType' | 'partner'>[]): boolean {
+  const keys = rows.map(quoteKey);
   return new Set(keys).size !== keys.length;
 }
 

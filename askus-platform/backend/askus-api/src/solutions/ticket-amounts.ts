@@ -1,10 +1,11 @@
 import { diffAmounts, diffNamedAmounts, rupees, type AmountChange, type AmountSpec } from '../activity/amount-log';
 import type { NewPolicy } from './new-policy';
 import type { PremiumIntimationData, PremiumIntimationLine, PremiumIntimationTotals } from './premium-intimation';
-import type { QuotationComparisonData, QuoteRow } from './quotation-comparison';
+import { bookedVia, companyKey, quoteKey, type QuotationComparisonData, type QuoteRow } from './quotation-comparison';
 
 const NEW_POLICY: AmountSpec = {
   idv: ['IDV'], ncbPercent: ['NCB', 'percent'], netPremium: ['Net premium'], gst: ['GST'], totalPremium: ['Total premium'], totalCommission: ['Total commission'],
+  staffPayerName: ['Paid by Askus employee', 'text'], staffRepaid: ['Customer\'s money received by the employee', 'text'], staffRepaidMode: ['Customer paid the employee by', 'text'],
   cashbackAmount: ['Customer cashback'], cashbackMode: ['Customer cashback payment mode', 'text'],
   cashbackReference: ['Customer cashback reference', 'text'], cashbackPaidOn: ['Customer cashback paid on', 'text'],
   referralCommission: ['Referral commission'], referralPartnerName: ['Referral partner', 'text'], referralMode: ['Referral commission payment mode', 'text'],
@@ -13,6 +14,7 @@ const NEW_POLICY: AmountSpec = {
 /** Unticking "Cashback given" or the referral takes its amount away, even if the form still remembers it. */
 const inForce = (p: NewPolicy | null | undefined) => p && {
   ...p,
+  staffRepaid: p.paidByStaff && p.staffRepaid != null ? (p.staffRepaid ? 'Yes' : 'No') : undefined,
   ...(p.hasCashback ? {} : { cashbackAmount: undefined, cashbackMode: undefined, cashbackReference: undefined, cashbackPaidOn: undefined }),
   ...(p.isReferral ? {} : { referralCommission: undefined, referralPartnerName: undefined, referralMode: undefined, referralReference: undefined, referralPaidOn: undefined }),
 };
@@ -46,15 +48,23 @@ const quoteText = (r: QuoteRow) => [
 
 /** Our margin is the Super Admin's to see, so it is never written here. */
 export function quoteAmounts(prev: QuotationComparisonData | null | undefined, next: QuotationComparisonData): AmountChange[] {
-  const before = new Map((prev?.rows ?? []).map((r) => [quoteName(r).toLowerCase(), r]));
+  const olds = [...(prev?.rows ?? [])];
+  // A company quoted through more than one place is named with it.
+  const several = (r: QuoteRow) => [prev?.rows ?? [], next.rows].some((rows) => rows.filter((x) => companyKey(x) === companyKey(r)).length > 1);
+  const name = (r: QuoteRow) => `${quoteName(r)}${several(r) ? ` via ${bookedVia(r)}` : ''}`;
+  const take = (key: (r: QuoteRow) => string, r: QuoteRow) => {
+    const at = olds.findIndex((o) => key(o) === key(r));
+    return at < 0 ? undefined : olds.splice(at, 1)[0];
+  };
+  // The same quote first; then, for a company quoted once before and after, one whose booking place was changed.
+  const pairs = next.rows.map((r) => ({ r, old: take(quoteKey, r) }));
   const out: AmountChange[] = [];
-  for (const r of next.rows) {
-    const old = before.get(quoteName(r).toLowerCase());
-    before.delete(quoteName(r).toLowerCase());
-    if (old) out.push(...diffAmounts(old, r, QUOTE, `${quoteName(r)} quote: `));
-    else out.push({ field: `${quoteName(r)} quote`, from: null, to: quoteText(r) });
+  for (const { r, old: same } of pairs) {
+    const old = same ?? (several(r) ? undefined : take(companyKey, r));
+    if (old) out.push(...diffAmounts(old, r, QUOTE, `${name(r)} quote: `));
+    else out.push({ field: `${name(r)} quote`, from: null, to: quoteText(r) });
   }
-  for (const r of before.values()) out.push({ field: `${quoteName(r)} quote`, from: quoteText(r), to: null });
+  for (const r of olds) out.push({ field: `${name(r)} quote`, from: quoteText(r), to: null });
   return out;
 }
 
