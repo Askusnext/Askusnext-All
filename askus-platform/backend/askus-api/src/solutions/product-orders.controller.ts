@@ -76,6 +76,6 @@ export class ProductOrdersController {
 
   @Post(':id/refunded')
   refunded(@Param('id', ParseUUIDPipe) id: string, @Body() dto: RefundDto, @CurrentUser() user: AuthUser) {
-    return this.products.markRefunded(id, dto.note, user.name);
+    return this.products.markRefunded(id, dto.note, user);
   }
 }

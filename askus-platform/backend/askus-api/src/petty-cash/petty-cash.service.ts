@@ -3,6 +3,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { promises as fs } from 'fs';
 import { Repository } from 'typeorm';
 import { randomUUID } from 'crypto';
+import { ActivityService } from '../activity/activity.service';
+import { diffAmounts, type AmountSpec } from '../activity/amount-log';
 import { User } from '../identity/identity.entities';
 import type { AuthUser } from '../common/access';
 import { canEditPettyCashEntry, canManagePettyCash, canUsePettyCash } from './petty-cash.access';
@@ -26,6 +28,9 @@ export interface UploadedTemp {
   size: number;
 }
 
+const AMOUNTS: AmountSpec = { amount: ['Amount'], direction: ['Type', 'text'], entryDate: ['Date', 'text'], employeeName: ['Employee', 'text'] };
+const withDirection = (e: PettyCashEntry | null) => e && { ...e, direction: e.type === 'IN' ? 'Cash in' : 'Cash out' };
+
 const clean = (s: string | undefined | null, max: number) => {
   const v = (s ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
   return v || null;
@@ -37,7 +42,15 @@ export class PettyCashService {
     @InjectRepository(PettyCashEntry) private readonly entries: Repository<PettyCashEntry>,
     private readonly files: PettyCashStorage,
     @InjectRepository(User) private readonly users: Repository<User>,
+    private readonly activity: ActivityService,
   ) {}
+
+  /** Who added, changed or deleted cash, with the old and new figures. */
+  private async logMoney(user: AuthUser, before: PettyCashEntry | null, after: PettyCashEntry | null) {
+    const e = (after ?? before)!;
+    await this.activity.logAmounts(user, { module: 'petty_cash', entityType: 'petty_cash', entityId: e.id, entityLabel: `Petty cash: ${e.category}` },
+      diffAmounts(withDirection(before), withDirection(after), AMOUNTS));
+  }
 
   // ───────────────────────── guards ─────────────────────────
 
@@ -167,6 +180,7 @@ export class PettyCashService {
       createdByName: user.name,
     });
     const saved = await this.entries.save(entry);
+    await this.logMoney(user, null, saved);
     return this.view(saved, user);
   }
 
@@ -183,6 +197,7 @@ export class PettyCashService {
       remarks: input.remarks ?? entry.remarks ?? undefined,
     };
     this.validate(merged);
+    const before = { ...entry };
     // Looked up only when it changes, so an old entry stays editable after that person has left.
     if (merged.employeeId !== entry.employeeId) Object.assign(entry, await this.employeeOrFail(merged.employeeId));
     if (file) {
@@ -206,6 +221,7 @@ export class PettyCashService {
     entry.updatedById = user.id;
     entry.updatedByName = user.name;
     const saved = await this.entries.save(entry);
+    await this.logMoney(user, before, saved);
     return this.view(saved, user);
   }
 
@@ -214,6 +230,7 @@ export class PettyCashService {
     this.assertEditor(user, entry.createdById);
     await this.files.remove(entry.receiptKey);
     await this.entries.delete({ id });
+    await this.logMoney(user, entry, null);
     return { ok: true };
   }
 }

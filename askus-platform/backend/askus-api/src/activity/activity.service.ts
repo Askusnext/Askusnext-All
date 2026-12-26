@@ -5,6 +5,7 @@ import { AuthUser } from '../common/access';
 import { Role } from '../common/roles';
 import { User } from '../identity/identity.entities';
 import { ActivityLog, ActivityModuleName } from './activity.entities';
+import { describeAmount, type AmountChange } from './amount-log';
 
 export interface ActivityEntry {
   module: ActivityModuleName;
@@ -21,6 +22,8 @@ export interface ActivityFilter {
   module?: string;
   action?: string;
   entityId?: string;
+  /** Only entries where money was entered, changed, removed or sent. */
+  amounts?: boolean;
   q?: string;
   from?: string;
   to?: string;
@@ -81,6 +84,15 @@ export class ActivityService {
     }
   }
 
+  /** Records amounts that were entered, changed or removed: who, old and new. Nothing is written when nothing changed. */
+  async logAmounts(actor: Pick<AuthUser, 'id' | 'name' | 'roles'> | null, e: Omit<ActivityEntry, 'action' | 'summary'> & { entityLabel: string }, changes: AmountChange[]) {
+    if (!changes.length) return;
+    await this.log(actor, {
+      ...e, action: `${e.module}.amount_changed`, summary: `${e.entityLabel}: ${changes.map(describeAmount).join('; ')}`,
+      metadata: { ...e.metadata, amounts: changes },
+    });
+  }
+
   /** Records that a staff member opened a customer's record (once per 10 minutes per item). */
   async recordView(actor: AuthUser, e: { module: ActivityModuleName; entityType: string; entityId: string; entityLabel?: string }) {
     const since = new Date(Date.now() - VIEW_DEDUPE_MS);
@@ -112,6 +124,7 @@ export class ActivityService {
     if (f.module) qb.andWhere('a.module = :module', { module: f.module });
     if (f.action) qb.andWhere('a.action LIKE :action', { action: `${f.action}%` });
     if (f.entityId) qb.andWhere('a.entityId = :eid', { eid: f.entityId });
+    if (f.amounts) qb.andWhere(`jsonb_exists(a.metadata, 'amounts')`);
     if (f.from) qb.andWhere('a.createdAt >= :from', { from: f.from });
     if (f.to) qb.andWhere('a.createdAt < :to', { to: f.to });
     if (f.before) qb.andWhere('a.createdAt < :before', { before: f.before });

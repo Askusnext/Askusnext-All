@@ -48,10 +48,10 @@ describe('selling Askus products', () => {
     const { form } = await service.start(buyer, 'https://a');
     const txn = form.fields.txnid;
     (service as any).orders.findOne = async ({ where }: any) => rows.find((r) => (where.id ? r.id === where.id : r.txnId === where.txnId)) ?? null;
-    await expect(service.markRefunded(rows[0].id, 'PayU ref 1', 'Admin')).rejects.toThrow(/Only a paid order/);
+    await expect(service.markRefunded(rows[0].id, 'PayU ref 1', { id: 'a1', name: 'Admin', roles: [] })).rejects.toThrow(/Only a paid order/);
     known[txn] = { status: 'success', amt: '1060.82', udf1: rows[0].id };
     await service.status(txn);
-    await service.markRefunded(rows[0].id, 'PayU ref 1', 'Admin');
+    await service.markRefunded(rows[0].id, 'PayU ref 1', { id: 'a1', name: 'Admin', roles: [] });
     expect(rows[0]).toMatchObject({ status: 'Refunded', refundNote: 'PayU ref 1 (by Admin)' });
     expect(await service.status(txn)).toMatchObject({ paid: false });
     expect(rows[0].status).toBe('Refunded');

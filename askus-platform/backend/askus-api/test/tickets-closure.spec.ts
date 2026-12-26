@@ -47,7 +47,7 @@ describe('ticket closure enforcement', () => {
         })),
         { provide: CounterService, useValue: counter },
         { provide: TicketAccessService, useValue: { scopeFor: jest.fn(), canAccess: () => true } },
-        { provide: ActivityService, useValue: {} },
+        { provide: ActivityService, useValue: { logAmounts: jest.fn() } },
         { provide: StorageService, useValue: { putObject } },
       ],
     }).compile();

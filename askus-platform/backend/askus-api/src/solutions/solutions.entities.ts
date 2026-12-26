@@ -67,6 +67,8 @@ export interface IActivityLog {
   note?: string;
   performedByName: string;
   createdAt: string;
+  /** About money: entered, changed, removed or sent. */
+  amount?: boolean;
 }
 
 export interface IDayEntry {

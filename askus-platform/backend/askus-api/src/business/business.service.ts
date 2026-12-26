@@ -1,5 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import { ActivityService } from '../activity/activity.service';
+import { diffAmounts, labelOf, type AmountSpec } from '../activity/amount-log';
 import { Role } from '../common/roles';
 import { Access, Field, RESOURCE_BY_KEY, Resource, SETTINGS } from './registry';
 
@@ -43,7 +45,38 @@ const isEmpty = (v: unknown) => v === undefined || v === null || (typeof v === '
 
 @Injectable()
 export class BusinessService {
-  constructor(private readonly db: DataSource) {}
+  constructor(private readonly db: DataSource, private readonly activity: ActivityService) {}
+
+  // ───────────────────────── Amount log ─────────────────────────
+
+  /** The money and percentage fields of a list. */
+  private amountsOf(res: Resource): AmountSpec {
+    const spec: AmountSpec = {};
+    for (const f of res.fields) {
+      if (f.type === 'money') spec[f.api] = [labelOf(f.api)];
+      else if (f.type === 'number' && /pct|percent|rate/i.test(f.api)) spec[f.api] = [labelOf(f.api), 'percent'];
+    }
+    return spec;
+  }
+
+  /** The whole record, whatever this person may see of it, to compare its amounts. Null when the list has none. */
+  private async forAmounts(res: Resource, id: string, actor: Actor): Promise<Row | null> {
+    return actor.id && Object.keys(this.amountsOf(res)).length ? this.one(res, id, { ...actor, roles: [Role.SuperAdmin] }) : null;
+  }
+
+  private async logAmounts(res: Resource, actor: Actor, before: Row | null, after: Row | null) {
+    const row = after ?? before;
+    if (!actor.id || !row) return;
+    const spec = this.amountsOf(res);
+    const changes = diffAmounts(before, after, spec);
+    const name = ['number', 'code', 'name', 'customer', 'employee', 'party', 'vendor', 'title', 'month'].map((k) => row[k]).find((v) => v);
+    // Salaries and lists only some may read are not tied to the record, whose trail the whole team can open.
+    const open = res.read === 'staff' && !res.fields.some((f) => f.sensitive && f.api in spec);
+    await this.activity.logAmounts({ id: actor.id, name: actor.name ?? 'Staff', roles: actor.roles as Role[] }, {
+      module: 'business', entityType: res.key, entityId: open ? String(row.id) : undefined,
+      entityLabel: `${labelOf(res.key.replace(/^[a-z]+_/, ''))}${name ? ` ${String(name)}` : ''}`,
+    }, changes);
+  }
 
   resource(key: string): Resource {
     const res = RESOURCE_BY_KEY.get(key);
@@ -241,7 +274,12 @@ export class BusinessService {
       sql += ` ON CONFLICT (${res.upsertOn.join(', ')}) DO ${updates.length ? `UPDATE SET ${updates.join(', ')}` : 'NOTHING'}`;
     }
     try {
+      // An upsert may replace a row that already has amounts.
+      const [old] = res.upsertOn && res.upsertOn.every((c) => cols.has(c))
+        ? await this.db.query(`SELECT id FROM business.${res.table} WHERE ${res.upsertOn.map((c, i) => `${c} = $${i + 1}`).join(' AND ')}`, res.upsertOn.map((c) => cols.get(c))) : [];
+      const before = old ? await this.forAmounts(res, old.id, actor) : null;
       const [row] = await this.db.query(`${sql} RETURNING id`, params);
+      await this.logAmounts(res, actor, before, await this.forAmounts(res, row.id, actor));
       return this.one(res, row.id, actor);
     } catch (e) { this.dbError(e); }
   }
@@ -287,6 +325,7 @@ export class BusinessService {
       if (!rows[0]?.length && !rows.length) throw new NotFoundException('Record not found');
     } catch (e) { if (e instanceof NotFoundException) throw e; this.dbError(e); }
     const saved = await this.one(res, id, actor);
+    await this.logAmounts(res, actor, current, await this.forAmounts(res, id, actor));
     for (const f of moves) {
       await this.db.query(
         `INSERT INTO business.stage_comments (list, record_id, field, from_value, to_value, comment, by_id, by_name) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
@@ -305,9 +344,11 @@ export class BusinessService {
       if (current[res.approval.field] !== res.approval.pending) throw new ForbiddenException('A decided request cannot be deleted.');
     }
     const fixed = Object.entries(res.fixed ?? {});
+    const before = await this.forAmounts(res, id, actor).catch(() => null);
     try {
       await this.db.query(`DELETE FROM business.${res.table} WHERE id = $1${fixed.map(([c], i) => ` AND ${c} = $${i + 2}`).join('')}`, [id, ...fixed.map(([, v]) => v)]);
     } catch (e) { this.dbError(e); }
+    await this.logAmounts(res, actor, before, null);
   }
 
   // ───────────────────────── Rules documents ─────────────────────────

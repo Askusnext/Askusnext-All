@@ -9,6 +9,9 @@ import { TicketHistory } from './ticketing.entities';
 import { TicketAccessService } from './ticket-access.service';
 import { logEntry } from './tickets.service';
 import { cashfreeFrom } from './cashfree-config';
+import { ActivityService } from '../activity/activity.service';
+import { rupees } from '../activity/amount-log';
+import { ticketAmounts } from './ticket-amounts';
 
 const CF_API_VERSION = '2023-08-01';
 
@@ -18,7 +21,12 @@ export class PaymentsService {
     @InjectRepository(Ticket) private readonly tickets: Repository<Ticket>,
     private readonly config: ConfigService,
     private readonly access: TicketAccessService,
+    private readonly activity: ActivityService,
   ) {}
+
+  private about(ticket: Ticket) {
+    return { module: 'tickets' as const, entityType: 'ticket', entityId: ticket.id, entityLabel: ticket.ticketNumber };
+  }
 
   // Same rule as the ticket screens, so a guessed ticket id gives nothing.
   private async visibleTicket(ticketId: string, user: AuthUser) {
@@ -122,9 +130,15 @@ export class PaymentsService {
   }
 
   private async saveLink(ticket: Ticket, url: string, amount: number, user: AuthUser, what: string) {
+    const before = ticket.payment;
     ticket.payment = { ...ticket.payment, amount, linkUrl: url, linkAmount: amount, linkCreatedAt: new Date().toISOString(), paymentStatus: ticket.payment?.paymentStatus || 'Pending' };
     ticket.activityLog = [...(ticket.activityLog ?? []), logEntry(`${what} for ₹${amount}`, user.name)];
-    await this.tickets.save(ticket);
+    const money = ticketAmounts('payment', before, ticket.payment);
+    await this.tickets.manager.transaction(async (m) => {
+      await m.getRepository(Ticket).save(ticket);
+      if (money.length) await m.getRepository(TicketHistory).save(money.map((c) => ({ ticketId: ticket.id, changedById: user.id, changedByName: user.name, fieldChanged: `amount:${c.field}`, oldValue: c.from, newValue: c.to })));
+    });
+    await this.activity.logAmounts(user, this.about(ticket), money);
     return { linkUrl: url, linkAmount: amount };
   }
 
@@ -156,6 +170,7 @@ export class PaymentsService {
       ];
       await this.tickets.save(ticket);
       await this.tickets.manager.getRepository(TicketHistory).save({ ticketId: ticket.id, changedById: user.id, changedByName: user.name, fieldChanged: 'collected amount', oldValue: String(before), newValue: String(ticket.payment.collectedAmount) });
+      await this.activity.logAmounts(user, this.about(ticket), [{ field: 'Collected amount (online)', from: rupees(before), to: rupees(ticket.payment.collectedAmount ?? 0) }]);
     }
     return { orderStatus: data.order_status, paymentStatus: ticket.payment.paymentStatus };
   }

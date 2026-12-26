@@ -28,6 +28,8 @@ import { lockInsuranceVehicles, plainVehicleNo, type VehicleIdentity } from './i
 import { policiesOfVehicle, policySummary, requestsOfPolicy, resolvePolicyLink } from './policy-links';
 import { completedCutoff, hidesOldCompleted } from './daily-activity';
 import { renderQuotationSheet } from './quotation-sheet';
+import { describeAmount, diffNamedAmounts, rupees, type AmountChange } from '../activity/amount-log';
+import { intimationAmounts, quoteAmounts, SENT_VIA, SENT_WHAT, ticketAmounts, type SentVia, type SentWhat } from './ticket-amounts';
 import { Role } from '../common/roles';
 
 // Fields a client may set; id, ticketNumber, documents, history and timestamps are server-owned.
@@ -133,6 +135,11 @@ const asText = (v: unknown): string | null => {
   const s = typeof v === 'object' ? JSON.stringify(v) : String(v);
   return s.length > 2000 ? `${s.slice(0, 1997)}...` : s;
 };
+/** History rows of an amount are named this way, then by what the amount is. */
+const AMOUNT_ROW = 'amount:';
+const amountRow = (c: AmountChange) => ({ fieldChanged: `${AMOUNT_ROW}${c.field}`, oldValue: c.from, newValue: c.to });
+/** Kept to the work item's own (admin-only) history, not the wider activity feed. */
+const HISTORY_ONLY = /margin|income/i;
 const dateText = (v: unknown) => { const d = v ? new Date(v as string) : null; return d && !Number.isNaN(d.getTime()) ? d.toISOString() : null; };
 
 @Injectable()
@@ -268,9 +275,9 @@ export class TicketsService {
     ]);
     const timeline: IActivityLog[] = [
       ...(ticket.activityLog ?? []),
-      ...rows.map((h) => ({ id: h.id, action: this.describe(h), performedByName: h.changedByName, createdAt: h.changedAt.toISOString() })),
+      ...rows.map((h) => ({ id: h.id, action: this.describe(h), performedByName: h.changedByName, createdAt: h.changedAt.toISOString(), ...(h.fieldChanged.startsWith(AMOUNT_ROW) || h.fieldChanged === 'sent' ? { amount: true } : {}) })),
       ...notes.map((c) => ({ id: c.id, action: 'added a comment', note: c.body, performedByName: c.userName, createdAt: c.createdAt.toISOString() })),
-    ].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    ].map((e) => (e.action !== 'added a comment' && e.action?.includes('₹') ? { ...e, amount: true } : e)).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     // The full activity log (who changed what, and when) is for admins; everyone else sees only the comments.
     const admin = isAdminOrSuper(user);
     const links = await this.linksOf(ticket, scope);
@@ -357,6 +364,9 @@ export class TicketsService {
   }
 
   private describe(h: TicketHistory) {
+    if (h.fieldChanged.startsWith(AMOUNT_ROW)) return describeAmount({ field: h.fieldChanged.slice(AMOUNT_ROW.length), from: h.oldValue, to: h.newValue });
+    // Whole forms are kept as raw data; the amounts in them have their own lines.
+    if ([h.oldValue, h.newValue].some((x) => x && /^[{[]/.test(x))) return `updated ${h.fieldChanged}`;
     const v = (x: string | null) => (x === null ? 'empty' : `"${x.length > 80 ? `${x.slice(0, 77)}...` : x}"`);
     switch (h.fieldChanged) {
       case 'created': return 'created this ticket';
@@ -364,6 +374,8 @@ export class TicketsService {
       case 'status': return `changed status from ${h.oldValue ?? 'none'} to ${h.newValue}`;
       case 'assignedToName': return `reassigned from ${h.oldValue ?? 'nobody'} to ${h.newValue ?? 'nobody'}`;
       case 'document': return h.newValue ? `uploaded ${h.newValue}` : `removed ${h.oldValue}`;
+      case 'sent': return h.newValue ?? 'sent to the customer';
+      case 'collected amount': return `changed Collected amount from ${rupees(Number(h.oldValue ?? 0))} to ${rupees(Number(h.newValue ?? 0))}`;
       case 'payment': return `updated payment: ${h.newValue}`;
       default: return `changed ${h.fieldChanged} from ${v(h.oldValue)} to ${v(h.newValue)}`;
     }
@@ -515,7 +527,11 @@ export class TicketsService {
     if (fields.referredById === undefined && user.roles.includes(Role.Agent) && !isAdminOrSuper(user)) fields.referredById = user.id;
     await this.resolveReferral(fields);
 
-    return this.tickets.manager.transaction(async (m) => {
+    const money = [
+      ...Object.entries(fields).flatMap(([k, v]) => ticketAmounts(k, null, v)),
+      ...diffNamedAmounts(null, insurance), ...diffNamedAmounts(null, loan, 'Loan: '),
+    ];
+    const created = await this.tickets.manager.transaction(async (m) => {
       // Checked again with others held back: a double click, or two people saving at once, both pass the check above.
       if (identity) { await lockInsuranceVehicles(m); await this.assertVehicleNotTaken(identity, m); }
       const saved = await m.getRepository(Ticket).save(
@@ -524,10 +540,13 @@ export class TicketsService {
       await m.getRepository(TicketHistory).save(m.getRepository(TicketHistory).create({
         ticketId: saved.id, changedById: user.id, changedByName: user.name, fieldChanged: 'created', oldValue: null, newValue: ticketNumber,
       }));
+      await this.saveAmountRows(m, saved.id, money, user);
       if (insurance) await this.saveInsuranceDetails(m, saved.id, insurance);
       if (loan) await this.saveLoanDetails(m, saved.id, loan);
       return this.format(saved);
     });
+    await this.noteAmounts(created as unknown as Ticket, money, user);
+    return created;
   }
 
   /**
@@ -645,9 +664,14 @@ export class TicketsService {
       const policy = { ...(ticket.policy ?? EMPTY_POLICY), ...(changes.policy ?? {}) };
       if (policy.expiryDate !== renewal) changes.policy = { ...policy, startDate: startOfTerm(renewal, (insurance ?? await this.insuranceDetailsOf(ticket.id))?.planDurationYears ?? 1), expiryDate: renewal };
     }
-    return this.tickets.manager.transaction(async (m) => {
+    const money = [
+      ...(insurance ? diffNamedAmounts(await this.insuranceDetailsOf(ticket.id), insurance.newCoverType === 'Third Party' ? { ...insurance, newIdv: null } : insurance) : []),
+      ...(loan ? diffNamedAmounts(await this.tickets.manager.getRepository(LoanDetails).findOne({ where: { ticketId: ticket.id } }), loan, 'Loan: ') : []),
+    ];
+    const updated = await this.tickets.manager.transaction(async (m) => {
       if (identity) { await lockInsuranceVehicles(m); await this.assertVehicleNotTaken(identity, m); }
-      await this.applyChanges(m, ticket, changes, user);
+      await this.saveAmountRows(m, ticket.id, money, user);
+      money.push(...await this.applyChanges(m, ticket, changes, user));
       // Saving the new policy puts its renewal on the calendar: on the expiry date, and again one month before it.
       const issued = changes.newPolicy as { expiryDate?: string } | null | undefined;
       if (issued?.expiryDate && issued.expiryDate > todayIst() && !renewal && ticket.ticketType === 'Insurance') {
@@ -680,6 +704,8 @@ export class TicketsService {
       if (moved && comment) await this.insertComment(m, ticket.id, comment, user);
       return this.format(ticket);
     });
+    await this.noteAmounts(ticket, money, user);
+    return updated;
   }
 
   async updateStatus(id: string, status: TicketStatus, note: string | undefined, user: AuthUser, cashback?: CashbackDto, renewalDate?: string) {
@@ -703,7 +729,20 @@ export class TicketsService {
     return { message: 'Payment updated' };
   }
 
-  private async applyChanges(m: EntityManager, ticket: Ticket, changes: Record<string, any>, user: AuthUser) {
+  private async saveAmountRows(m: EntityManager, ticketId: string, changes: AmountChange[], user: AuthUser) {
+    if (!changes.length) return;
+    const repo = m.getRepository(TicketHistory);
+    await repo.save(changes.map((c) => repo.create({ ticketId, changedById: user.id, changedByName: user.name, ...amountRow(c) })));
+  }
+
+  /** The same changes in the staff activity feed, which outlives the work item. Written once they are safely saved. */
+  private async noteAmounts(ticket: Pick<Ticket, 'id' | 'ticketNumber'>, changes: AmountChange[], user: AuthUser) {
+    await this.activity.logAmounts(user, { module: 'tickets', entityType: 'ticket', entityId: ticket.id, entityLabel: ticket.ticketNumber }, changes.filter((c) => !HISTORY_ONLY.test(c.field)));
+  }
+
+  /** Returns the amounts that changed. */
+  private async applyChanges(m: EntityManager, ticket: Ticket, changes: Record<string, any>, user: AuthUser): Promise<AmountChange[]> {
+    const money: AmountChange[] = [];
     const rows: Partial<TicketHistory>[] = [];
     const log = (field: string, oldV: unknown, newV: unknown) => rows.push({
       ticketId: ticket.id, changedById: user.id, changedByName: user.name, fieldChanged: field, oldValue: asText(oldV), newValue: asText(newV),
@@ -733,12 +772,18 @@ export class TicketsService {
       } else {
         (ticket as unknown as Record<string, unknown>)[key] = key === 'dueDate' ? (next ? new Date(next) : null) : next;
       }
+      const amounts = ticketAmounts(key, prev, next);
+      money.push(...amounts);
+      for (const c of amounts) rows.push({ ticketId: ticket.id, changedById: user.id, changedByName: user.name, ...amountRow(c) });
       if (key === 'payment') {
         const p = next as Ticket['payment'];
         const previous = prev as Ticket['payment'] | undefined;
         log('payment', null, `${p?.paymentStatus ?? 'updated'}${p?.amount ? ` — ₹${p.amount}` : ''}`);
-        if (p?.collectedAmount !== previous?.collectedAmount) log('collected amount', previous?.collectedAmount ?? 0, p?.collectedAmount ?? 0);
-        if (p?.cashbackAmount !== previous?.cashbackAmount) log('payment cashback', previous?.cashbackAmount ?? 0, p?.cashbackAmount ?? 0);
+        if (p?.collectedAmount !== previous?.collectedAmount) {
+          // Kept as plain numbers: the dashboard and collection reports add these rows up.
+          log('collected amount', previous?.collectedAmount ?? 0, p?.collectedAmount ?? 0);
+          money.push({ field: 'Collected amount', from: rupees(previous?.collectedAmount ?? 0), to: rupees(p?.collectedAmount ?? 0) });
+        }
         if (p?.collected !== previous?.collected) log('payment collected', previous?.collected ?? false, p?.collected ?? false);
       } else if (key === 'linkedTicketId') {
         const ids = [prev, next].filter((x): x is string => !!x);
@@ -747,14 +792,15 @@ export class TicketsService {
       } else if (key === 'newPolicy') {
         log('new policy details', null, 'saved');
       } else if (key === 'cashback') {
-        log('cashback', null, cashbackText(next as Cashback));
+        log('cashback', prev ? cashbackText(prev as Cashback) : null, cashbackText(next as Cashback));
       } else if (!SILENT_FIELDS.has(key)) log(key, prev, next);
     }
     // A reassignment already reads clearly from the name; the raw id row would just be noise.
     if (rows.some((r) => r.fieldChanged === 'assignedToName')) rows.splice(0, rows.length, ...rows.filter((r) => r.fieldChanged !== 'assignedToId'));
-    if (!rows.length) return;
+    if (!rows.length) return money;
     await m.getRepository(Ticket).save(ticket);
     await m.getRepository(TicketHistory).save(rows.map((r) => m.getRepository(TicketHistory).create(r)));
+    return money;
   }
 
   private async insertComment(m: EntityManager, ticketId: string, body: string, user: AuthUser) {
@@ -801,9 +847,10 @@ export class TicketsService {
     };
     // This is what goes to the customer, so its PDF leaves out the OD/TP line items and shows only the totals.
     const customerPdf = await renderPremiumIntimationPdf(ctx, data, totals, { customerCopy: true });
+    const money = intimationAmounts(ticket.premiumIntimation as never, { ...data, ...totals });
     ticket.premiumIntimation = { ...data, ...totals } as unknown as Record<string, unknown>;
     const customerDocumentId = await this.storeGeneratedPdf(
-      ticket, 'PremiumIntimationCustomer', 'premium-intimation-customer', 'Premium Intimation (Customer)', customerPdf, user,
+      ticket, 'PremiumIntimationCustomer', 'premium-intimation-customer', 'Premium Intimation (Customer)', customerPdf, user, money,
     );
     return { message: 'Premium Intimation saved', data: ticket.premiumIntimation, documentId: customerDocumentId, customerDocumentId };
   }
@@ -835,8 +882,9 @@ export class TicketsService {
     const origin = webOrigin(process.env);
     const webUrl = origin && process.env.JWT_SECRET ? `${origin}/q/${makeQuoteToken(process.env.JWT_SECRET, ticket.id, Date.now() + PDF_LINK_DAYS * 24 * 60 * 60_000)}` : null;
     const customerPdf = await renderQuotationPdf(ctx, data, { webUrl, upi: upiPayee(process.env), gateway: gatewayConfigured(process.env), paid: ticket.payment?.paymentStatus === 'Paid' });
+    const money = quoteAmounts(ticket.quotationComparison as unknown as QuotationComparisonData | null, data);
     ticket.quotationComparison = data as unknown as Record<string, unknown>;
-    const customerDocumentId = await this.storeGeneratedPdf(ticket, 'QuotationCustomer', 'quotation-customer', 'Insurance Quotation', customerPdf, user);
+    const customerDocumentId = await this.storeGeneratedPdf(ticket, 'QuotationCustomer', 'quotation-customer', 'Insurance Quotation', customerPdf, user, money);
     return { message: 'Quotations saved', data: ticket.quotationComparison, customerDocumentId };
   }
 
@@ -844,7 +892,7 @@ export class TicketsService {
    * Stores a PDF the server generated under a fixed key per work item, so regenerating replaces it, and saves the
    * ticket (including any field the caller already set on it) with the document attached once.
    */
-  private async storeGeneratedPdf(ticket: Ticket, type: ITicketDocument['type'], slug: string, title: string, pdf: Buffer, user: AuthUser) {
+  private async storeGeneratedPdf(ticket: Ticket, type: ITicketDocument['type'], slug: string, title: string, pdf: Buffer, user: AuthUser, money: AmountChange[] = []) {
     const key = `ticket-docs/${ticket.id}/${slug}.pdf`;
     await this.storage.putObject(key, pdf, 'application/pdf');
     const existing = (ticket.documents ?? []).find((d) => d.type === type);
@@ -860,7 +908,9 @@ export class TicketsService {
       await m.getRepository(TicketHistory).save(m.getRepository(TicketHistory).create({
         ticketId: ticket.id, changedById: user.id, changedByName: user.name, fieldChanged: 'document', oldValue: null, newValue: `${title} generated`,
       }));
+      await this.saveAmountRows(m, ticket.id, money, user);
     });
+    await this.noteAmounts(ticket, money, user);
     return doc.id;
   }
 
@@ -926,6 +976,23 @@ export class TicketsService {
       summary: `${ticket.ticketNumber}: made a customer link for ${doc.type}`,
     });
     return { url, expiresAt: new Date(Date.now() + seconds * 1000).toISOString() };
+  }
+
+  /** Notes that staff sent (or copied, to send) a quotation, Premium Intimation or payment link, with the amounts it carried. */
+  async recordSent(id: string, what: SentWhat, via: SentVia, user: AuthUser) {
+    const { ticket } = await this.load(id, user);
+    const amounts: AmountChange[] = [];
+    const add = (field: string, n: unknown) => { if (n != null && Number(n) > 0) amounts.push({ field, from: null, to: rupees(Number(n)) }); };
+    if (what === 'quotation') for (const r of (ticket.quotationComparison as unknown as QuotationComparisonData | null)?.rows ?? []) add(r.insurer.trim(), r.payable ?? r.policyAmount);
+    if (what === 'premium_intimation') add('Total payable', ticket.premiumIntimation?.totalPayable);
+    if (what === 'payment_link') add('Amount', ticket.payment?.linkAmount);
+    const text = `${SENT_VIA[via]} ${SENT_WHAT[what]}${amounts.length ? `: ${amounts.map((a) => `${a.field} ${a.to}`).join(', ')}` : ''}`;
+    await this.history.save(this.history.create({ ticketId: id, changedById: user.id, changedByName: user.name, fieldChanged: 'sent', oldValue: null, newValue: text }));
+    await this.activity.log(user, {
+      module: 'tickets', action: 'ticket.sent_to_customer', entityType: 'ticket', entityId: id, entityLabel: ticket.ticketNumber,
+      summary: `${ticket.ticketNumber}: ${text}`, metadata: { what, via, amounts },
+    });
+    return { recorded: true };
   }
 
   private get linkSecret() {

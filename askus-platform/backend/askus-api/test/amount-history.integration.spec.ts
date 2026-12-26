@@ -1,0 +1,90 @@
+/** Every amount entered, changed, removed or sent is on record. Runs on its own Postgres database, dropped and recreated on every run. */
+import 'reflect-metadata';
+import { join } from 'path';
+import { Client } from 'pg';
+import { DataSource } from 'typeorm';
+import { ActivityLog } from '../src/activity/activity.entities';
+import { ActivityService } from '../src/activity/activity.service';
+import { AuthUser } from '../src/common/access';
+import { ensureSchemas } from '../src/common/ensure-schemas';
+import { Role } from '../src/common/roles';
+import { SnakeNamingStrategy } from '../src/common/snake-naming.strategy';
+import { User } from '../src/identity/identity.entities';
+import { CounterService } from '../src/solutions/counter.service';
+import { Counter, SolutionsCustomer, SolutionsVehicle, Ticket } from '../src/solutions/solutions.entities';
+import { TicketAccessService } from '../src/solutions/ticket-access.service';
+import { TicketComment, TicketHistory } from '../src/solutions/ticketing.entities';
+import { TicketsService } from '../src/solutions/tickets.service';
+
+require('dotenv').config({ path: join(__dirname, '..', '.env') });
+
+const TEST_DB = 'askus_amount_history_test';
+const at = (db: string) => { const u = new URL(process.env.DATABASE_URL!); u.pathname = `/${db}`; return u.toString(); };
+const user = { id: '00000000-0000-4000-8000-000000000001', name: 'Sam', roles: [Role.SuperAdmin], permissions: [] } as unknown as AuthUser;
+
+let db: DataSource;
+let service: TicketsService;
+let activity: ActivityService;
+
+beforeAll(async () => {
+  const admin = new Client({ connectionString: at('postgres') });
+  await admin.connect();
+  await admin.query(`DROP DATABASE IF EXISTS ${TEST_DB} WITH (FORCE)`);
+  await admin.query(`CREATE DATABASE ${TEST_DB}`);
+  await admin.end();
+  await ensureSchemas(at(TEST_DB), false);
+  db = await new DataSource({
+    type: 'postgres', url: at(TEST_DB), namingStrategy: new SnakeNamingStrategy(), uuidExtension: 'pgcrypto',
+    entities: [join(__dirname, '../src/**/*.entit*.ts')], synchronize: true,
+  }).initialize();
+  const repo = (e: never) => db.getRepository(e) as never;
+  const access = new TicketAccessService(null as never);
+  const counter = new CounterService(repo(Counter as never));
+  activity = new ActivityService(repo(ActivityLog as never), repo(User as never), db);
+  service = new TicketsService(
+    repo(Ticket as never), repo(TicketHistory as never), repo(TicketComment as never), repo(SolutionsCustomer as never), repo(SolutionsVehicle as never),
+    repo(User as never), counter, access, activity, { putObject: async () => undefined } as never,
+  );
+}, 120_000);
+
+afterAll(async () => { await db?.destroy(); });
+
+type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+const employee = { id: '00000000-0000-4000-8000-000000000002', name: 'Eve', roles: [Role.Employee], permissions: ['tickets'] } as unknown as AuthUser;
+const said = async (id: string) => ((await service.findOne(id, user)) as Any).activityLog.filter((e: Any) => e.amount).map((e: Any) => `${e.performedByName} ${e.action}`);
+
+it('keeps who changed the cashback, the discount and the payment, from what, to what', async () => {
+  const { id } = await service.create({ ticketType: 'Insurance', title: 'Bike', customerName: 'Mani', customerMobile: '9000000001', vehicleRegNo: 'TN38CL6129', vehicleName: 'Honda Shine' }, employee) as Any;
+  expect(await said(id)).toEqual([]);
+  await service.update(id, { newPolicy: { insurer: 'Digit', hasCashback: true, cashbackAmount: 500, totalPremium: 2000 } }, employee);
+  await service.update(id, { newPolicy: { insurer: 'Digit', hasCashback: true, cashbackAmount: 300, totalPremium: 2000 } }, user);
+  await service.update(id, { newPolicy: { insurer: 'Digit', hasCashback: false, cashbackAmount: 300, totalPremium: 2000 } }, user);
+  await service.updatePayment(id, { collectedAmount: 1000 }, employee);
+  const row = { insurer: 'Digit', policyType: 'Comprehensive', odPremium: 1000, tpPremium: 1000, odCommissionPct: 50, tpCommissionPct: 50 };
+  await service.saveQuotationComparison(id, { ccGvw: '110', rows: [row] }, employee);
+  await service.saveQuotationComparison(id, { ccGvw: '110', rows: [{ ...row, customOffer: 300 }] }, employee);
+  await service.saveQuotationComparison(id, { ccGvw: '110', rows: [{ ...row, customOffer: 300 }] }, employee);
+  await service.recordSent(id, 'quotation', 'whatsapp', employee);
+
+  const lines = await said(id);
+  for (const line of [
+    'Eve entered Customer cashback: ₹500', 'Sam changed Customer cashback from ₹500 to ₹300', 'Sam removed Customer cashback (was ₹300)',
+    'Eve changed Collected amount from ₹0 to ₹1,000', 'Eve changed Digit quote: Customer discount from ₹570 to ₹300',
+    'Eve opened WhatsApp to send the quotation: Digit ₹2,060',
+  ]) expect(lines.filter((l: string) => l === line)).toEqual([line]);
+  // The collection reports add these rows up, so they stay plain numbers.
+  expect(await db.getRepository(TicketHistory).findOneBy({ ticketId: id, fieldChanged: 'collected amount' })).toMatchObject({ oldValue: '0', newValue: '1000' });
+  // Staff see only comments here; the full log is for admins.
+  expect(((await service.findOne(id, employee)) as Any).activityLog).toEqual([]);
+
+  await activity.log(user, { module: 'auth', action: 'auth.login', summary: 'Signed in' });
+  await activity.log(user, { module: 'tickets', action: 'x', summary: 'No amounts', metadata: { a: 1 } });
+  const feed = (await activity.list(user, { amounts: true })).items;
+  expect(feed).toHaveLength(7);
+  expect(feed.some((i) => i.summary.includes('changed Customer cashback from ₹500 to ₹300') && i.actorName === 'Sam')).toBe(true);
+});
+
+it('records amounts entered while creating the work item', async () => {
+  const { id } = await service.create({ ticketType: 'Office', title: 'Paper', officeTicketData: { totalAmount: 450, quantity: 3 } }, user) as Any;
+  expect(await said(id)).toEqual(['Sam entered Total amount: ₹450']);
+});

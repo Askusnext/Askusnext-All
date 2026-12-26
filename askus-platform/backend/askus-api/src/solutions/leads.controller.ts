@@ -10,6 +10,7 @@ import { AccessGuard, AuthUser, CurrentUser, JwtAuthGuard, Roles } from '../comm
 import { Role } from '../common/roles';
 import { LEAD_STATUSES, LeadStatus, LeadVertical } from './leads.entities';
 import { LeadsService } from './leads.service';
+import { SENT_VIA, type SentVia } from './ticket-amounts';
 import { CashbackDto } from './cashback';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -46,6 +47,7 @@ class StatusDto {
   @IsOptional() @ValidateNested() @Type(() => CashbackDto) cashback?: CashbackDto;
 }
 class MoveDto { @IsString() @MinLength(1) @MaxLength(1000) note: string }
+class SentDto { @IsIn(Object.keys(SENT_VIA)) via: SentVia }
 class LinkDto { @IsUrl({ protocols: ['https'], require_protocol: true }) @MaxLength(500) url: string }
 class ReportQuery {
   @IsOptional() @Matches(DAY) from?: string;
@@ -119,6 +121,9 @@ export class LeadsController {
 
   @Roles(Role.Admin) @Put(':id/payment-link')
   setLink(@Param('id', ParseUUIDPipe) id: string, @Body() dto: LinkDto, @CurrentUser() user: AuthUser) { return this.leads.setPaymentLink(user, id, dto.url); }
+
+  @Post(':id/sent')
+  sent(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SentDto, @CurrentUser() user: AuthUser) { return this.leads.recordSent(user, id, dto.via); }
 
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @Post(':id/documents') @HttpCode(200) @UseInterceptors(upload)

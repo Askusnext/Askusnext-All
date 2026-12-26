@@ -6,6 +6,8 @@ import { Repository } from 'typeorm';
 import { isPayuTxn, newTxnId, payuAction, payuConfig, payuText, requestHash, responseIsGenuine, verifyPayment, type PayuFields } from './payu';
 import type { QuotationComparisonData } from './quotation-comparison';
 import { readQuoteToken } from './quotation-link';
+import { ActivityService } from '../activity/activity.service';
+import { rupees } from '../activity/amount-log';
 import { cashfreeFrom } from './cashfree-config';
 import { User } from '../identity/identity.entities';
 import { addCollected } from './payment-balance';
@@ -53,6 +55,7 @@ export class QuotationPaymentService {
     // Optional so the payment itself never depends on the messaging being set up.
     @Optional() private readonly notify?: LeadsNotifyService,
     @Optional() @InjectRepository(User) private readonly users?: Repository<User>,
+    @Optional() private readonly activity?: ActivityService,
   ) {}
 
   private async cashfree(path: string, body?: unknown) {
@@ -220,8 +223,14 @@ export class QuotationPaymentService {
         await m.getRepository(TicketHistory).save({ ticketId: ticket.id, changedById: null, changedByName: 'System (payment)', fieldChanged: 'status', oldValue: from, newValue: next });
       }
       await m.getRepository(Ticket).save(ticket);
-      return { duplicate: already, ticket: { ticketNumber: ticket.ticketNumber, customerName: ticket.customerName, customerMobile: ticket.customerMobile, ownerId: ticket.assignedToId ?? ticket.createdById } };
+      return { duplicate: already, before, after: ticket.payment.collectedAmount ?? 0, ticket: { ticketNumber: ticket.ticketNumber, customerName: ticket.customerName, customerMobile: ticket.customerMobile, ownerId: ticket.assignedToId ?? ticket.createdById } };
     });
+    if (outcome) {
+      await this.activity?.logAmounts(null, {
+        module: 'tickets', entityType: 'ticket', entityId: ticketId, entityLabel: outcome.ticket.ticketNumber,
+        metadata: { gateway, transactionId: payment.id, insurer: payment.insurer },
+      }, [{ field: `Collected amount (customer paid by ${gateway})`, from: rupees(outcome.before), to: rupees(outcome.after) }]);
+    }
     // Told after the payment is safely saved; a message that fails never undoes it.
     if (outcome) await this.tell(outcome.ticket, outcome.duplicate, payment).catch((e) => this.logger.warn(`Payment messages for ${outcome.ticket.ticketNumber} failed: ${e instanceof Error ? e.message : e}`));
   }

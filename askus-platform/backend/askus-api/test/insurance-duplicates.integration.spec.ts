@@ -46,7 +46,7 @@ beforeAll(async () => {
   const counter = new CounterService(repo(Counter as never));
   service = new TicketsService(
     repo(Ticket as never), repo(TicketHistory as never), repo(TicketComment as never), repo(SolutionsCustomer as never), repo(SolutionsVehicle as never),
-    repo(User as never), counter, access, {} as never, {} as never,
+    repo(User as never), counter, access, { log: async () => undefined, logAmounts: async () => undefined } as never, {} as never,
   );
   reports = new TicketReportsService(repo(Ticket as never), access, counter);
 }, 120_000);

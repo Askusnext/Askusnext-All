@@ -18,12 +18,19 @@ import {
   CommissionRule, Lead, LeadDocKind, LeadDocument, LeadEvent, LeadNotification, LeadStatus, LeadVertical, LEAD_DOC_KINDS, LEAD_VERTICALS,
 } from './leads.entities';
 import { cashbackText, requireCashback } from './cashback';
+import { diffAmounts, rupees, type AmountChange, type AmountSpec } from '../activity/amount-log';
+import { SENT_VIA, type SentVia } from './ticket-amounts';
 import { addRenewalToCalendar } from './renewal-calendar';
 
 const SECURE_DIR = join(__dirname, '..', '..', 'secure-uploads');
 if (!existsSync(SECURE_DIR)) mkdirSync(SECURE_DIR, { recursive: true });
 
 const MAX_FILE = 10 * 1024 * 1024;
+const LEAD_AMOUNTS: AmountSpec = {
+  loanAmount: ['Loan amount'], quoteAmount: ['Quoted amount'], paidAmount: ['Paid amount'], issuedAmount: ['Issued amount'],
+  commissionAmount: ['Commission'], customerCashback: ['Customer cashback'], partnerCashback: ['Partner cashback'],
+};
+const leadMoney = (l: Partial<Lead>) => ({ ...l, customerCashback: l.cashback?.customerAmount, partnerCashback: l.cashback?.partnerAmount });
 const HOUR = 3_600_000;
 const DAY_MS = 86_400_000;
 const envNum = (k: string, d: number) => { const n = Number(process.env[k]); return Number.isFinite(n) && n > 0 ? n : d; };
@@ -146,6 +153,31 @@ export class LeadsService implements OnModuleInit {
     await this.activity.log(user, { module: 'leads', action, entityType: 'lead', entityId: lead.id, entityLabel: lead.ticketNumber, summary });
   }
 
+  /** Amounts that changed on a lead: in its own trail and in the staff activity feed. */
+  private async logAmounts(user: AuthUser, before: Partial<Lead> | null, after: Lead) {
+    const changes = diffAmounts(before && leadMoney(before), leadMoney(after), LEAD_AMOUNTS);
+    if (!changes.length) return;
+    await this.event(after.id, user, 'amount_changed', { note: changes.map((c) => `${c.field}: ${c.from ?? 'none'} → ${c.to ?? 'removed'}`).join(' · ') });
+    await this.activity.logAmounts(user, { module: 'leads', entityType: 'lead', entityId: after.id, entityLabel: after.ticketNumber }, changes);
+  }
+
+  private async logSent(user: AuthUser, lead: Lead, text: string, amount: number | null) {
+    const amounts: AmountChange[] = amount ? [{ field: 'Amount', from: null, to: rupees(amount) }] : [];
+    await this.activity.log(user, {
+      module: 'leads', action: 'lead.sent_to_customer', entityType: 'lead', entityId: lead.id, entityLabel: lead.ticketNumber,
+      summary: `${lead.ticketNumber}: ${text}${amount ? ` for ${rupees(amount)}` : ''}`, metadata: { amounts },
+    });
+  }
+
+  /** Staff opened their own app to send (or copied) the payment link. */
+  async recordSent(user: AuthUser, id: string, via: SentVia) {
+    const { lead } = await this.load(id, user);
+    const text = `${SENT_VIA[via]} the payment link`;
+    await this.event(id, user, 'sent_to_customer', { note: `${text}${lead.quoteAmount ? ` for ${rupees(lead.quoteAmount)}` : ''}` });
+    await this.logSent(user, lead, text, lead.quoteAmount);
+    return { recorded: true };
+  }
+
   // ───────────────────────── creating ─────────────────────────
 
   private async nextNumber(vertical: LeadVertical) {
@@ -176,6 +208,7 @@ export class LeadsService implements OnModuleInit {
     }));
     await this.event(lead.id, user, 'created', { to: 'New', note: urgent ? 'Urgent (renewal): short SLA applies' : undefined });
     await this.logActivity(user, lead, 'lead.created', `Created ${lead.vertical} lead ${lead.ticketNumber}`);
+    await this.logAmounts(user, null, lead);
     return this.view(lead);
   }
 
@@ -333,6 +366,7 @@ export class LeadsService implements OnModuleInit {
     await this.event(id, user, 'status_changed', { from: lead.status, to, note: patch.cashback ? `${comment} · Cashback: ${cashbackText(patch.cashback)}` : comment });
     await this.logActivity(user, lead, 'lead.status', `${lead.ticketNumber}: ${STAGE_LABEL[lead.status]} → ${STAGE_LABEL[to]}`);
     const fresh = (await this.leads.findOne({ where: { id } }))!;
+    await this.logAmounts(user, lead, fresh);
     await this.tellMarketing(fresh, `status_${to}`, `Lead ${fresh.ticketNumber} (${fresh.customerName}) is now: ${STAGE_LABEL[to]}.${to === 'Rejected' ? ` Reason: ${fresh.rejectedReason}` : ''}`);
     return this.detail(user, id);
   }
@@ -371,6 +405,7 @@ export class LeadsService implements OnModuleInit {
     await this.event(lead.id, user, 'payment_link', { note: how });
     await this.notify.deliver(lead.id, 'payment_link', 'customer', { email: lead.customerEmail, phone: lead.customerPhone }, `Payment link for ${lead.ticketNumber}`,
       `Hello ${lead.customerName}, please complete your payment of ₹${lead.quoteAmount ?? ''} using this secure link: ${url} (ref ${lead.ticketNumber}). — AskUs`);
+    await this.logSent(user, lead, 'sent the payment link to the customer', lead.quoteAmount);
     return this.detail(user, lead.id);
   }
 
@@ -403,6 +438,7 @@ export class LeadsService implements OnModuleInit {
       const amount = extra.paidAmount ?? lead.quoteAmount;
       await this.leads.update({ id }, { paymentStatus: 'collected', paidAmount: amount ?? null, paidAt: new Date() });
       await this.event(id, user, 'payment_recorded', { note: amount ? `₹${amount}` : undefined });
+      await this.logAmounts(user, lead, { ...lead, paidAmount: amount ?? null } as Lead);
       await this.tellMarketing(lead, 'payment_uploaded', `Payment for ${lead.ticketNumber} (${lead.customerName}) has been uploaded${amount ? `: ₹${amount}` : ''}.`);
     }
     if (k === 'issued_copy') {
@@ -466,19 +502,31 @@ export class LeadsService implements OnModuleInit {
 
   listRules() { return this.rules.find({ order: { vertical: 'ASC', partner: 'ASC' } }); }
 
+  private ruleText(r: Pick<CommissionRule, 'kind' | 'value'>) { return r.kind === 'percent' ? `${r.value}%` : `${rupees(r.value)} flat`; }
+
+  private async logRule(user: AuthUser, r: CommissionRule, from: string | null, to: string | null) {
+    if (from === to) return;
+    await this.activity.logAmounts(user, { module: 'leads', entityType: 'commission_rule', entityLabel: 'Commission rule' },
+      [{ field: `${r.partner === '*' ? 'Default' : r.partner} ${r.vertical} commission`, from, to }]);
+  }
+
   async saveRule(user: AuthUser, dto: { vertical: LeadVertical; partner: string; kind: 'percent' | 'flat'; value: number }) {
     if (!isSuper(user)) throw new ForbiddenException('Only the Super Admin can change commission rules.');
     if (dto.kind === 'percent' && dto.value > 100) throw new BadRequestException('A percentage cannot be more than 100.');
     const partner = dto.partner.trim() || '*';
     const row = (await this.rules.findOneBy({ vertical: dto.vertical, partner })) ?? this.rules.create({ vertical: dto.vertical, partner });
+    const before = row.id ? this.ruleText(row) : null;
     Object.assign(row, { kind: dto.kind, value: dto.value });
     await this.rules.save(row);
+    await this.logRule(user, row, before, this.ruleText(row));
     return this.listRules();
   }
 
   async deleteRule(user: AuthUser, id: string) {
     if (!isSuper(user)) throw new ForbiddenException('Only the Super Admin can change commission rules.');
+    const row = await this.rules.findOneBy({ id });
     await this.rules.delete({ id });
+    if (row) await this.logRule(user, row, this.ruleText(row), null);
     return this.listRules();
   }
 

@@ -1,8 +1,11 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { isPayuTxn, newTxnId, payuAction, payuConfig, payuText, requestHash, responseIsGenuine, verifyPayment, type PayuFields } from './payu';
+import { ActivityService } from '../activity/activity.service';
+import { rupees } from '../activity/amount-log';
+import type { AuthUser } from '../common/access';
 import { ProductOrder } from './product-order.entity';
 import { findPlan, PRODUCT_PLANS, PRODUCT_GST_PERCENT, priceOf } from './product-plans';
 
@@ -14,7 +17,12 @@ export class ProductOrdersService {
   constructor(
     @InjectRepository(ProductOrder) private readonly orders: Repository<ProductOrder>,
     private readonly config: ConfigService,
+    @Optional() private readonly activity?: ActivityService,
   ) {}
+
+  private async logMoney(actor: Pick<AuthUser, 'id' | 'name' | 'roles'> | null, order: ProductOrder, field: string) {
+    await this.activity?.logAmounts(actor, { module: 'business', entityType: 'product_order', entityLabel: `Order ${order.txnId}` }, [{ field: `${field} (${order.planName})`, from: null, to: rupees(Number(order.amount)) }]);
+  }
 
   private payu() {
     const get = (k: string) => this.config.get<string>(k);
@@ -65,6 +73,7 @@ export class ProductOrdersService {
         order.status = 'Paid';
         order.paidAt = new Date();
         await this.orders.save(order);
+        await this.logMoney(null, order, 'Payment received');
       }
     }
     // Nothing about the buyer: anyone holding the transaction id sees only whether it is paid.
@@ -75,14 +84,16 @@ export class ProductOrdersService {
    * Records that a paid order was refunded. It moves no money: the refund itself is made in the PayU dashboard, and its
    * reference is noted here.
    */
-  async markRefunded(id: string, note: string, byName: string) {
+  async markRefunded(id: string, note: string, by: Pick<AuthUser, 'id' | 'name' | 'roles'>) {
     const order = await this.orders.findOne({ where: { id } });
     if (!order) throw new NotFoundException('Order not found.');
     if (order.status !== 'Paid') throw new BadRequestException('Only a paid order can be marked as refunded.');
     order.status = 'Refunded';
     order.refundedAt = new Date();
-    order.refundNote = `${payuText(note, 220)} (by ${payuText(byName, 60)})`;
-    return this.orders.save(order);
+    order.refundNote = `${payuText(note, 220)} (by ${payuText(by.name, 60)})`;
+    const saved = await this.orders.save(order);
+    await this.logMoney(by, order, 'Refund noted');
+    return saved;
   }
 
   list() {

@@ -19,6 +19,7 @@ import { Role } from '../common/roles';
 import { TICKET_STATUSES, TicketStatus } from './solutions.entities';
 import { TicketsService } from './tickets.service';
 import { CashbackDto } from './cashback';
+import { SENT_VIA, SENT_WHAT, type SentVia, type SentWhat } from './ticket-amounts';
 
 const UPLOADS_DIR = join(__dirname, '..', '..', 'uploads');
 if (!existsSync(UPLOADS_DIR)) mkdirSync(UPLOADS_DIR, { recursive: true });
@@ -127,6 +128,11 @@ class PremiumIntimationDto {
   gstPercent: number;
 }
 
+class SentDto {
+  @IsIn(Object.keys(SENT_WHAT)) what: SentWhat;
+  @IsIn(Object.keys(SENT_VIA)) via: SentVia;
+}
+
 class QuoteAddonDto {
   @IsString() @IsNotEmpty() @MaxLength(40) label: string;
   @IsNumber() @Min(0) @Max(10_000_000) amount: number;
@@ -191,6 +197,12 @@ export class TicketsController {
       try { label = ((await this.tickets.findOne(id, user)) as { ticketNumber?: string }).ticketNumber ?? id; } catch { /* keep the id */ }
     }
     await this.activity.log(user, { module: 'tickets', action, entityType: 'ticket', entityId: id, entityLabel: label, summary: summary(label), metadata });
+  }
+
+  /** Staff sent something with amounts to the customer from their own app. */
+  @Post(':id/sent')
+  sent(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SentDto, @CurrentUser() user: AuthUser) {
+    return this.tickets.recordSent(id, dto.what, dto.via, user);
   }
 
   @Post(':id/quotation-link')
