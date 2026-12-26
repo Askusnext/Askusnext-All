@@ -27,6 +27,7 @@ import { cashbackFromNewPolicy, missingNewPolicy, parseNewPolicy, withReferral, 
 import { lockInsuranceVehicles, plainVehicleNo, repeatCutoff, REPEAT_AFTER_MONTHS, type VehicleIdentity } from './insurance-duplicates';
 import { policiesOfVehicle, policySummary, requestsOfPolicy, resolvePolicyLink } from './policy-links';
 import { completedCutoff, hidesOldCompleted } from './daily-activity';
+import { forPartner, isPartnerOnly, partnerBody, partnerMayAttach, partnerMaySee } from './partner-tickets';
 import { renderQuotationSheet } from './quotation-sheet';
 import { describeAmount, diffNamedAmounts, rupees, type AmountChange } from '../activity/amount-log';
 import { intimationAmounts, quoteAmounts, SENT_VIA, SENT_WHAT, ticketAmounts, type SentVia, type SentWhat } from './ticket-amounts';
@@ -135,8 +136,6 @@ const asText = (v: unknown): string | null => {
   const s = typeof v === 'object' ? JSON.stringify(v) : String(v);
   return s.length > 2000 ? `${s.slice(0, 1997)}...` : s;
 };
-/** An Askus Partner with no staff role: they see only their own work, never someone else's. */
-const isPartnerOnly = (u: AuthUser) => u.roles.includes(Role.Agent) && !u.roles.includes(Role.Employee) && !isAdminOrSuper(u);
 /** History rows of an amount are named this way, then by what the amount is. */
 const AMOUNT_ROW = 'amount:';
 const amountRow = (c: AmountChange) => ({ fieldChanged: `${AMOUNT_ROW}${c.field}`, oldValue: c.from, newValue: c.to });
@@ -243,7 +242,7 @@ export class TicketsService {
     qb.orderBy('t.createdAt', 'DESC').skip((page - 1) * pageSize).take(pageSize);
 
     const [data, total] = await qb.getManyAndCount();
-    const withNames = await this.withCreatedByName(data.map((t) => ({ ...this.format(t), canEdit: this.access.canAccess(t, scope) })));
+    const withNames = await this.withCreatedByName(data.map((t) => ({ ...forPartner(this.format(t), user), canEdit: this.canEdit(t, scope, user) })));
     return { data: await this.withVehicleType(withNames), total, page, pageSize };
   }
 
@@ -284,11 +283,16 @@ export class TicketsService {
     const admin = isAdminOrSuper(user);
     const links = await this.linksOf(ticket, scope);
     return {
-      ...this.format(ticket), canEdit: this.access.canAccess(ticket, scope), insuranceDetails, loanDetails, ...links,
+      ...forPartner(this.format(ticket), user), canEdit: this.canEdit(ticket, scope, user), insuranceDetails, loanDetails, ...links,
       activityLog: admin ? timeline : timeline.filter((e) => e.action === 'added a comment'),
       history: admin ? rows : [],
       comments: notes,
     };
+  }
+
+  /** Once created, a partner's work item is worked on by staff: the partner follows it, comments and adds files. */
+  private canEdit(t: Ticket, scope: TicketScope, user: AuthUser) {
+    return this.access.canAccess(t, scope) && (!isPartnerOnly(user) || t.isDraft);
   }
 
   /** Both ends of the link: the policy a support item is about, or everything raised on an insurance item's vehicle. */
@@ -502,6 +506,7 @@ export class TicketsService {
 
   async create(body: Record<string, any>, user: AuthUser) {
     assertCanClose(body.status, user);
+    if (isPartnerOnly(user)) body = partnerBody(body, user);
     if (body.isDraft) return this.createDraft(body, user);
     validatePaymentCollection(body.payment);
     const loan = body.loanDetails && body.ticketType === 'Loans' ? parseLoanDetails(body.loanDetails) : null;
@@ -571,6 +576,11 @@ export class TicketsService {
    */
   async update(id: string, body: Record<string, any>, user: AuthUser) {
     const { ticket } = await this.load(id, user);
+    if (isPartnerOnly(user)) {
+      if (!ticket.isDraft) throw new ForbiddenException('The Askus team is working on this. Add a comment to ask for a change.');
+      body = partnerBody(body, user, ticket.ticketType);
+      body.isDraft = body.isDraft === true;
+    }
     if (ticket.status !== 'Closed') assertCanClose(body.status, user);
 
     // Still a draft being saved as a draft: keep the raw form, nothing else is touched or validated.
@@ -951,6 +961,7 @@ export class TicketsService {
 
   async addFile(id: string, body: { kind: ITicketDocument['type']; key: string; fileName: string; size: number }, user: AuthUser) {
     const { ticket } = await this.load(id, user);
+    if (isPartnerOnly(user) && !partnerMayAttach(body.kind)) throw new ForbiddenException('Only the Askus team can attach this document.');
     // Only a key issued for this work item, and not already attached.
     if (!new RegExp(`^ticket-docs/${ticket.id}/[0-9a-f-]{36}\\.(pdf|jpg|png|webp|doc|docx)$`).test(body.key)) throw new BadRequestException('That file reference is not valid.');
     if ((ticket.documents ?? []).some((d) => d.storageKey === body.key)) throw new BadRequestException('That file is already attached.');
@@ -968,7 +979,7 @@ export class TicketsService {
   async fileDownloadUrl(id: string, docId: string, user: AuthUser, baseUrl: string) {
     const { ticket } = await this.loadForView(id, user);
     const doc = (ticket.documents ?? []).find((d) => d.id === docId);
-    if (!doc?.storageKey) throw new NotFoundException('Document not found');
+    if (!doc?.storageKey || (isPartnerOnly(user) && !partnerMaySee(doc))) throw new NotFoundException('Document not found');
     await this.activity.log(user, {
       module: 'tickets', action: 'ticket.document_viewed', entityType: 'ticket', entityId: id, entityLabel: ticket.ticketNumber,
       summary: `${ticket.ticketNumber}: opened ${doc.type}`,

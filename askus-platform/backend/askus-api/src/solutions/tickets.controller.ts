@@ -232,7 +232,7 @@ export class TicketsController {
     return this.tickets.findOne(id, user);
   }
 
-  @Roles(Role.Employee)
+  /** Staff, and Askus Partners for their own customers: the service limits what a partner may raise and fill in. */
   @Post()
   async create(@Body() body: Record<string, any>, @CurrentUser() user: AuthUser) {
     const t = (await this.tickets.create(body, user)) as { id: string; ticketNumber?: string };
@@ -240,13 +240,12 @@ export class TicketsController {
     return t;
   }
 
-  @Roles(Role.Employee)
+  /** A partner may only finish their own draft; the service refuses the rest. */
   @Patch(':id')
   patch(@Param('id', ParseUUIDPipe) id: string, @Body() body: Record<string, any>, @CurrentUser() user: AuthUser) {
     return this.update(id, body, user);
   }
 
-  @Roles(Role.Employee)
   @Put(':id')
   async update(@Param('id', ParseUUIDPipe) id: string, @Body() body: Record<string, any>, @CurrentUser() user: AuthUser) {
     const t = (await this.tickets.update(id, body, user)) as { ticketNumber?: string };
@@ -370,7 +369,6 @@ export class TicketsController {
   }
 
   /** Anyone may discard their own draft; it was never a real work item. */
-  @Roles(Role.Employee)
   @Delete(':id/draft')
   discardDraft(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
     return this.tickets.discardDraft(id, user);

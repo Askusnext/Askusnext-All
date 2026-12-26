@@ -42,11 +42,14 @@ export class PaymentsController {
     return this.payments.createOrder(dto.ticketId, user);
   }
 
+  // What the customer is asked to pay, and where, is set by staff.
+  @Roles(Role.Employee)
   @Post('link')
   createLink(@Body() dto: LinkDto, @CurrentUser() user: AuthUser) {
     return this.payments.createLink(dto.ticketId, dto.amount, user);
   }
 
+  @Roles(Role.Employee)
   @Put('link')
   setLink(@Body() dto: SetLinkDto, @CurrentUser() user: AuthUser) {
     return this.payments.setLink(dto.ticketId, dto.amount, dto.url, user);

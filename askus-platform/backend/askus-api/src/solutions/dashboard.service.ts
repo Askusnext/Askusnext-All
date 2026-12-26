@@ -1,3 +1,4 @@
+import { forPartner } from './partner-tickets';
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { And, In, LessThan, MoreThanOrEqual, Repository, SelectQueryBuilder } from 'typeorm';
@@ -196,7 +197,7 @@ export class DashboardService {
     if (!rows.length) return [];
     const details = await this.tickets.manager.getRepository(InsuranceDetails).find({ where: { ticketId: In(rows.map((r) => r.id)) }, select: { ticketId: true, vehicleType: true } });
     const types = new Map(details.map((d) => [d.ticketId, d.vehicleType]));
-    return rows.map((r) => ({ ...r, vehicleType: types.get(r.id) ?? null }));
+    return rows.map((r) => ({ ...forPartner(r, user), vehicleType: types.get(r.id) ?? null }));
   }
 
   /** Work items created in each of the last six months, including the months with none. */
