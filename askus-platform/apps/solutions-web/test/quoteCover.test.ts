@@ -39,8 +39,8 @@ describe('PB Partners activity points', () => {
   it('pays 10 rupees a point less 2% TDS, whatever the premium', () => {
     const r = { ...row, ...bookedViaPatch(row, via), activityPoints: 100 };
     expect(r.odCommissionPct).toBeUndefined();
-    // 100 points = 1,000; TDS 20; 980 left. Ours: 50 + 40% of 930 = 422; the customer gets 558 off 2,360.
-    expect(calcQuote(r)).toMatchObject({ tdsPct: 2, tds: 20, commission: 980, margin: 422, offer: 558, policyAmount: 2360, payable: 1802 });
+    // 100 points = 1,000; TDS 20; 980 left. Ours: 70% of it = 686; the customer gets 294 off 2,360.
+    expect(calcQuote(r)).toMatchObject({ tdsPct: 2, tds: 20, commission: 980, margin: 686, offer: 294, policyAmount: 2360, payable: 2066 });
   });
   it('asks for points or percentages, never both', () => {
     const r = { ...row, partner: via };

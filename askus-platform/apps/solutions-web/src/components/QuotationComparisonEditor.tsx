@@ -114,7 +114,7 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
   const [showMissing, setShowMissing] = useState(false);
   const handleSave = async () => {
     if (!data.ccGvw?.trim()) { setShowMissing(true); message.error('Enter the SC/CC/GVW.'); return; }
-    if (duplicate) { message.error('Each row in a sheet must be a different insurance company.'); return; }
+    if (duplicate) { message.error('The same insurance company is entered twice with the same Booked Via. Choose a different Booked Via for one of them.'); return; }
     if (companies < 1) { message.error('Add at least one insurance company.'); return; }
     if (marginIssue) { message.error(`${marginIssue.r.insurer}: ${marginIssue.problem}.`); return; }
     const rows = filled.map((row) => calcQuote({ ...row, insurer: row.insurer.trim(), paymentLink: row.paymentLink?.trim() || undefined }));
@@ -228,7 +228,7 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
     <div>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginBottom: 12 }}>
         <span style={{ fontSize: 14, fontWeight: 600, color: companies >= 1 && !duplicate ? '#166534' : '#b91c1c' }}>
-          {duplicate ? 'The same insurance company is entered twice' : `${companies} insurance compan${companies === 1 ? 'y' : 'ies'}`}
+          {duplicate ? 'The same insurance company is entered twice with the same Booked Via' : `${companies} insurance compan${companies === 1 ? 'y' : 'ies'}`}
         </span>
         <div style={{ flex: 1 }} />
         <label style={{ fontSize: 14 }}>Date <Input size="small" style={{ width: 110 }} value={data.quoteDate} onChange={(e) => setData({ ...data, quoteDate: e.target.value })} /></label>

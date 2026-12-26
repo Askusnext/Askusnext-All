@@ -7,7 +7,8 @@ import type { Ticket } from '../src/types';
 
 vi.mock('../src/api/mockApi', () => ({ api: { updateTicket: vi.fn(), updatePayment: vi.fn() } }));
 vi.mock('../src/components/PartnerSelect', () => ({ default: () => <span>partner</span> }));
-vi.mock('../src/components/DocBox', () => ({ default: () => <span>file</span> }));
+vi.mock('../src/components/DocBox', () => ({ default: ({ kind }: { kind: string }) => <span>file {kind}</span> }));
+vi.mock('../src/components/AssigneeSelect', () => ({ default: () => <span>employee</span> }));
 vi.mock('../src/components/InsuranceCoverFields', () => ({ COVERS: [] }));
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
@@ -66,6 +67,27 @@ describe('new policy details', () => {
     expect(api.updatePayment).toHaveBeenCalledWith('t1', { collected: true });
   });
 
+  it('asks which employee paid, whether the money came back, and for its screenshot', async () => {
+    const details = { totalPremium: 100, paidByStaff: true, staffPayerId: 'e1', staffRepaidMode: 'UPI' };
+    const collected = { payment: { amount: 0, paymentStatus: 'Pending', collectedAmount: 100 } };
+    const paid = () => screen.getByRole('checkbox', { name: 'Payment collected' }) as HTMLInputElement;
+    const { rerender } = render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ ...collected, newPolicy: { totalPremium: 100 } })} />);
+    expect(screen.queryByText('Which employee paid?')).toBeNull();
+    expect(paid().disabled).toBe(false);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Online payment paid by Askus employee' }));
+    await waitFor(() => expect(screen.getByText('Which employee paid?')).toBeTruthy());
+    expect(paid().disabled).toBe(true);
+    rerender(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ ...collected, newPolicy: details })} />);
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Yes' })).toBeTruthy());
+    expect(screen.queryByText('file PaymentProof')).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: 'Yes' }));
+    await waitFor(() => expect(screen.getByText('How did the customer pay the employee?')).toBeTruthy());
+    expect(paid().disabled).toBe(true);
+    rerender(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ ...collected, documents: [{ type: 'PaymentProof' }], newPolicy: { ...details, staffRepaid: true } })} />);
+    await waitFor(() => expect(screen.getByText('file PaymentProof')).toBeTruthy());
+    await waitFor(() => expect(paid().disabled).toBe(false));
+  });
+
   it('does not confirm the payment when the details could not be saved', async () => {
     vi.mocked(api.updateTicket).mockRejectedValue(new Error('No connection'));
     render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ newPolicy: { totalPremium: 0 } })} />);
@@ -111,5 +133,17 @@ describe('new policy details', () => {
     expect(quoteFor(quotes.rows, 'national insurance', 'Comprehensive')?.idv).toBe(50000);
     expect(quoteFor(quotes.rows, 'National Insurance', 'Third Party')?.policyAmount).toBe(843);
     expect(quoteFor(quotes.rows, 'Acko')).toBeUndefined();
+  });
+
+  it('asks which quote was used when the company was quoted through more than one place', async () => {
+    const row = (partner: string, policyAmount: number, commission: number) => ({ insurer: 'ICICI Lombard', policyType: 'Comprehensive', partner, policyAmount, commission });
+    const two = { rows: [row('PB Partners - Activity Points', 1000, 90), row('Own Portal', 1200, 60)] };
+    render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ quotationComparison: two, payment: { amount: 0, paymentStatus: 'Paid', insurer: 'ICICI Lombard', quoteRow: 1 } })} />);
+    // The one the customer paid online comes first.
+    await waitFor(() => expect(value('Total Premium (INR)')).toBe('1200'));
+    expect(screen.getByTitle('Own Portal · Comprehensive · ₹1,200')).toBeTruthy();
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Booked Via' }));
+    fireEvent.click(screen.getAllByText('PB Partners - Activity Points · Comprehensive · ₹1,000').at(-1)!);
+    await waitFor(() => expect([value('Total Premium (INR)'), value('Total Commission (INR)')]).toEqual(['1000', '90']));
   });
 });

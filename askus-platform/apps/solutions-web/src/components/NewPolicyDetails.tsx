@@ -1,14 +1,15 @@
 import { useEffect, type ReactNode } from 'react';
-import { Button, Checkbox, DatePicker, Form, Input, InputNumber, Select, Tag, message } from 'antd';
+import { Button, Checkbox, DatePicker, Form, Input, InputNumber, Radio, Select, Tag, message } from 'antd';
 import { SaveOutlined } from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
-import type { Ticket } from '../types';
+import type { QuoteRow, Ticket } from '../types';
 import { api } from '../api/mockApi';
 import { GENERAL_INSURERS } from '../lib/insurers';
-import { CUSTOMER_PAY_MODES, PAY_MODES, fromQuote, missingNewPolicy, needsProof, quotedInsurers, quoteFor, withReferral, type NewPolicy } from '../lib/newPolicy';
+import { CUSTOMER_PAY_MODES, PAY_MODES, fromQuote, missingNewPolicy, needsProof, quotedInsurers, quoteFor, quoteLabel, quotesOf, withReferral, type NewPolicy } from '../lib/newPolicy';
 import { COVERS } from './InsuranceCoverFields';
 import { isThirdParty, QUOTE_GST_PERCENT } from '../lib/quotes';
 import PartnerSelect from './PartnerSelect';
+import AssigneeSelect from './AssigneeSelect';
 import type { WorkItemFileKind } from '../api/workItemFiles';
 import DocBox from './DocBox';
 import PaymentCollected from './PaymentCollected';
@@ -42,7 +43,9 @@ function initialValues(t: Ticket): FormValues {
   const day = (v?: string) => (v ? dayjs(v) : undefined);
   const quotes = t.quotationComparison?.rows ?? [];
   // With quotes in hand, the insurer chosen earlier only counts if it is one of them.
-  const chosen = quotes.length ? quoteFor(quotes, t.payment?.insurer, d?.newCoverType) : undefined;
+  // The very quote the customer paid online, while it is still that company's.
+  const paidRow = t.payment?.quoteRow != null ? quotes[t.payment.quoteRow] : undefined;
+  const chosen = paidRow && paidRow.insurer.trim() === t.payment?.insurer?.trim() ? paidRow : quotes.length ? quoteFor(quotes, t.payment?.insurer, d?.newCoverType) : undefined;
   const start: FormValues = {
     insurer: pick('insurer', quotes.length ? chosen?.insurer.trim() : t.payment?.insurer),
     policyNumber: pick('policyNumber'),
@@ -57,6 +60,10 @@ function initialValues(t: Ticket): FormValues {
     totalCommission: pick('totalCommission'),
     internalNotes: pick('internalNotes'),
     customerPayMode: pick('customerPayMode', t.payment?.paymentMode),
+    paidByStaff: pick('paidByStaff', false),
+    staffPayerId: pick('staffPayerId'),
+    staffRepaid: pick('staffRepaid'),
+    staffRepaidMode: pick('staffRepaidMode'),
     hasCashback: pick('hasCashback', false),
     cashbackAmount: pick('cashbackAmount'),
     cashbackMode: pick('cashbackMode'),
@@ -122,6 +129,9 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
   const cashbackMode = Form.useWatch('cashbackMode', form);
   const isReferral = Form.useWatch('isReferral', form);
   const referralMode = Form.useWatch('referralMode', form);
+  const paidByStaff = Form.useWatch('paidByStaff', form);
+  const staffRepaid = Form.useWatch('staffRepaid', form);
+  const staffRepaidMode = Form.useWatch('staffRepaidMode', form);
   // Everything typed so far, so the payment box below reacts at once instead of after Save changes.
   const typed = Form.useWatch([], form) as FormValues | undefined;
   const req = [{ required: true, message: 'Required' }];
@@ -147,10 +157,12 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
   /** Fills in what the insurer's quote says; `keepCover` leaves the cover just chosen as it is. */
   const fill = (insurer?: string, coverType?: string, keepCover = false) => {
     const quote = quoteFor(quotes, insurer, coverType);
-    if (!quote) return;
+    if (quote) fillFrom(quote, keepCover ? coverType : undefined);
+  };
+  const fillFrom = (quote: QuoteRow, coverType?: string) => {
     const v = form.getFieldsValue();
     const values = fromQuote(quote, { cashbackPaid: !!(v.cashbackPaidOn || v.cashbackReference), idv: ticket.insuranceDetails?.newIdv ?? undefined });
-    form.setFieldsValue(keepCover ? { ...values, coverType } : values);
+    form.setFieldsValue(coverType ? { ...values, coverType } : values);
     message.success({ key: 'from-quote', content: `Filled in from the ${quote.insurer.trim()} quote. Check the details, then save.` });
   };
   /** A company that quoted both kinds of cover has two sets of figures: changing the kind brings in the other one. */
@@ -161,6 +173,10 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
     const quote = quoteFor(quotes, insurer, c.coverType);
     if (quote && isThirdParty(quote) === isThirdParty({ policyType: c.coverType })) fill(insurer, c.coverType, true);
   };
+
+  // The same company quoted through more than one place: staff say which of them this policy is.
+  const options = quotesOf(quotes, typed?.insurer, typed?.coverType);
+  const current = options.findIndex((r) => r.policyAmount === typed?.totalPremium && r.commission === typed?.totalCommission);
 
   const store = () => api.updateTicket(ticket.id, { newPolicy: toNewPolicy(form.getFieldsValue()) } as Partial<Ticket>);
   const save = async () => {
@@ -189,6 +205,12 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
             tooltip={quoted.length ? 'The insurers in Internal Quotes. Choosing one fills in its cover, IDV, premium, commission and cashback.' : 'No Internal Quotes saved yet, so every insurer is listed.'}>
             <Select showSearch options={insurers.map((i) => ({ value: i, label: i }))} placeholder="Select insurer" onSelect={(v: string) => fill(v, form.getFieldValue('coverType'))} />
           </Form.Item>
+          {options.length > 1 && (
+            <Form.Item label="Booked Via" style={item} tooltip="This company has more than one quote. Choosing one fills in its cover, IDV, premium, commission and cashback.">
+              <Select aria-label="Booked Via" placeholder="Select the quote used" popupMatchSelectWidth={false} value={current < 0 ? undefined : current}
+                options={options.map((r, i) => ({ value: i, label: quoteLabel(r) }))} onChange={(i: number) => fillFrom(options[i])} />
+            </Form.Item>
+          )}
           <Form.Item name="policyNumber" label="Policy Number" rules={req} style={item}><Input maxLength={80} /></Form.Item>
           <Form.Item name="coverType" label="Cover Type" rules={req} style={item}><Select options={COVERS} placeholder="Select cover" /></Form.Item>
           <Form.Item name="startDate" label="Policy Start Date" rules={req} style={item}><DatePicker style={full} format="DD/MM/YYYY" /></Form.Item>
@@ -214,7 +236,8 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
         {hasCashback && <PaymentBlock ticket={ticket} p="cashback" mode={cashbackMode} kind="CashbackProof" amountLabel="Cashback (INR)" onChanged={onSaved} />}
       </Card>
 
-      <Card tone="purple" icon="📄" title="Customer policy copy and payment">
+      <Card tone="purple" icon="📄" title="Customer policy copy and payment"
+        extra={<Form.Item name="paidByStaff" valuePropName="checked" style={{ margin: 0 }}><Checkbox>Online payment paid by Askus employee</Checkbox></Form.Item>}>
         <div style={grid}>
           <Form.Item label="Customer policy copy" required style={item}>
             <DocBox ticket={ticket} kind="PolicyCopy" onChanged={onSaved} short hint="" />
@@ -223,6 +246,26 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
             <Select options={CUSTOMER_PAY_MODES.map((m) => ({ value: m, label: m }))} placeholder="How did the customer pay?" />
           </Form.Item>
         </div>
+        {paidByStaff && (
+          <div style={grid}>
+            <Form.Item name="staffPayerId" label="Which employee paid?" rules={[{ required: true, message: 'Select the employee who paid' }]} style={item}>
+              <AssigneeSelect placeholder="Select the employee" saved={{ id: ticket.newPolicy?.staffPayerId, name: ticket.newPolicy?.staffPayerName }} />
+            </Form.Item>
+            <Form.Item name="staffRepaid" label="Money received from the customer?" rules={[{ required: true, message: 'Choose Yes or Not yet' }]} style={item}>
+              <Radio.Group options={[{ value: true, label: 'Yes' }, { value: false, label: 'Not yet' }]} />
+            </Form.Item>
+            {staffRepaid && (
+              <Form.Item name="staffRepaidMode" label="How did the customer pay the employee?" rules={req} style={item}>
+                <Select options={CUSTOMER_PAY_MODES.map((m) => ({ value: m, label: m }))} placeholder="Select mode" />
+              </Form.Item>
+            )}
+            {staffRepaid && needsProof(staffRepaidMode) && (
+              <Form.Item label="Customer payment screenshot" required style={item}>
+                <DocBox ticket={ticket} kind="PaymentProof" onChanged={onSaved} short hint="" />
+              </Form.Item>
+            )}
+          </div>
+        )}
       </Card>
 
       <Card tone="pink" icon="🤝" title="Referral commission"

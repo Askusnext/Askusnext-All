@@ -1,20 +1,22 @@
-import { calcQuote, MARGIN_BASE, MARGIN_MAX, MARGIN_SHARE, ourMargin } from '../lib/quotes';
+import { calcQuote, MARGIN_MAX, MARGIN_SHARE, ourMargin, REFERRAL_CAP_AT, REFERRAL_MAX, REFERRAL_SLAB, referralCommission } from '../lib/quotes';
 import type { QuoteRow } from '../types';
 
 const th = { padding: '6px 10px', background: '#0f766e', color: '#fff', fontSize: 13, textAlign: 'left' as const };
 const td = { padding: '6px 10px', fontSize: 14, borderBottom: '1px solid #e5e7eb' };
 const inr = (n?: number) => (n == null ? '—' : `₹${Math.round(n).toLocaleString('en-IN')}`);
 /** The total commission at which our margin reaches its cap. */
-const CAP_AT = MARGIN_BASE + (MARGIN_MAX - MARGIN_BASE) / MARGIN_SHARE;
+const CAP_AT = MARGIN_MAX / MARGIN_SHARE;
 /** Every 50 rupees of commission, from 50 up to the first step past the cap. */
 const SLAB_END = Math.ceil(CAP_AT / 50) * 50;
 const SLAB = Array.from({ length: SLAB_END / 50 }, (_, i) => (i + 1) * 50);
+/** From there only the referral commission still grows, once every 500 rupees. */
+for (let c = Math.ceil((SLAB_END + 1) / 500) * 500; c <= REFERRAL_CAP_AT; c += 500) SLAB.push(c);
+const LAST = SLAB[SLAB.length - 1];
 
-/** The slab: one line for every 50 rupees of commission, up to where our margin stops growing. */
+/** The slab: one line for every 50 rupees of commission up to where our margin stops growing, then every 500 up to where the referral commission does. */
 export function SlabTable({ full = false }: { full?: boolean }) {
   return (
     <>
-        {/* The slab, one line for every 50 rupees of commission, up to where our margin stops growing. */}
         <div style={{ ...(full ? { width: '100%' } : { maxHeight: 320, overflowY: 'auto' }), background: '#fff', border: '1px solid #e5e7eb' }}>
           <table style={{ borderCollapse: 'collapse', minWidth: 330, ...(full ? { width: '100%' } : {}) }}>
             <thead>
@@ -22,16 +24,18 @@ export function SlabTable({ full = false }: { full?: boolean }) {
                 <th style={{ ...th, ...(full ? { padding: '10px 16px', fontSize: 15 } : {}), position: 'sticky', top: 0 }}>Total commission (after TDS)</th>
                 <th style={{ ...th, ...(full ? { padding: '10px 16px', fontSize: 15 } : {}), position: 'sticky', top: 0 }}>Askus commission</th>
                 <th style={{ ...th, ...(full ? { padding: '10px 16px', fontSize: 15 } : {}), position: 'sticky', top: 0 }}>Customer discount</th>
+                <th style={{ ...th, ...(full ? { padding: '10px 16px', fontSize: 15 } : {}), position: 'sticky', top: 0 }}>Referral commission</th>
               </tr>
             </thead>
             <tbody>
               {SLAB.map((c) => (
-                <tr key={c}><td style={td}>{inr(c)}</td><td style={{ ...td, fontWeight: 600 }}>{inr(ourMargin(c))}</td><td style={td}>{inr(c - ourMargin(c))}</td></tr>
+                <tr key={c}><td style={td}>{inr(c)}</td><td style={{ ...td, fontWeight: 600 }}>{inr(ourMargin(c))}</td><td style={td}>{inr(c - ourMargin(c))}</td><td style={{ ...td, fontWeight: 600 }}>{inr(referralCommission(c))}</td></tr>
               ))}
-              <tr><td style={td}>Above {inr(SLAB_END)}</td><td style={{ ...td, fontWeight: 600 }}>{inr(MARGIN_MAX)} (capped)</td><td style={td}>The rest</td></tr>
+              <tr><td style={td}>Above {inr(LAST)}</td><td style={{ ...td, fontWeight: 600 }}>{inr(MARGIN_MAX)} (capped)</td><td style={td}>The rest</td><td style={{ ...td, fontWeight: 600 }}>{inr(REFERRAL_MAX)} (capped)</td></tr>
             </tbody>
           </table>
-          <div style={{ padding: '6px 10px', fontSize: 12, color: '#475569' }}>Under {inr(MARGIN_BASE)} all of it is Askus's. Askus keeps {inr(MARGIN_BASE)} + {MARGIN_SHARE * 100}% of the commission above {inr(MARGIN_BASE)}, at most {inr(MARGIN_MAX)} (reached at {inr(CAP_AT)}).</div>
+          <div style={{ padding: '6px 10px', fontSize: 12, color: '#475569' }}>Askus keeps {Math.round(MARGIN_SHARE * 100)}% of the commission, at most {inr(MARGIN_MAX)} (reached at {inr(CAP_AT)}); the customer gets the rest.<br />
+            Referral commission, paid out of the Askus commission: {REFERRAL_SLAB.map(([upTo, amount]) => `up to ${inr(upTo)}: ${inr(amount)}`).join(', ')}; then ₹100 more for every ₹500, at most {inr(REFERRAL_MAX)}.</div>
         </div>
     </>
   );

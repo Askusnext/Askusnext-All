@@ -1,5 +1,5 @@
 import type { QuoteRow } from '../types';
-import { isThirdParty, quotePremium } from './quotes';
+import { bookedVia, isThirdParty, quotePremium } from './quotes';
 
 /** The policy the insurer issued. Every field has to be filled before an insurance work item can be closed. */
 export interface NewPolicy {
@@ -17,6 +17,13 @@ export interface NewPolicy {
   totalCommission?: number;
   internalNotes?: string;
   customerPayMode?: string;
+  /** An Askus employee paid the insurer online for the customer: who, and whether the customer has given them the money. */
+  paidByStaff?: boolean;
+  staffPayerId?: string;
+  staffPayerName?: string;
+  staffRepaid?: boolean;
+  /** How the customer paid that money. */
+  staffRepaidMode?: string;
   hasCashback?: boolean;
   cashbackAmount?: number;
   cashbackMode?: string;
@@ -64,6 +71,17 @@ export function missingPayouts(p?: NewPolicy | null, docs: { type: string }[] = 
   return miss;
 }
 
+/** An employee paid for the customer: what is still open until the customer's money is in, with its proof (none for cash or cheque). */
+export function missingRepayment(p?: NewPolicy | null, docs: { type: string }[] = []): string[] {
+  if (!p?.paidByStaff) return [];
+  const miss: string[] = [];
+  if (!p.staffPayerId) miss.push('Employee who paid');
+  if (!p.staffRepaid) return [...miss, 'Money received from the customer'];
+  if (!p.staffRepaidMode) miss.push('How the customer paid the employee');
+  if (needsProof(p.staffRepaidMode) && !docs.some((d) => d.type === 'PaymentProof')) miss.push('Customer payment screenshot');
+  return miss;
+}
+
 /** What is still empty (Third Party has no IDV). Same rule as the server. */
 export function missingNewPolicy(p?: NewPolicy | null, docs: { type: string }[] = []): string[] {
   const v = p ?? {};
@@ -80,6 +98,7 @@ export function missingNewPolicy(p?: NewPolicy | null, docs: { type: string }[] 
   const has = (type: string) => docs.some((d) => d.type === type);
   if (!has('PolicyCopy')) miss.push('Customer policy copy');
   if (!v.customerPayMode) miss.push('Customer payment method');
+  miss.push(...missingRepayment(v, docs));
   miss.push(...missingPayouts(v, docs));
   return miss;
 }
@@ -90,10 +109,17 @@ const sameName = (a?: string, b?: string) => !!a && !!b && a.trim().toLowerCase(
 export const quotedInsurers = (rows: QuoteRow[] = []): string[] =>
   rows.map((r) => r.insurer.trim()).filter((n, i, all) => n && all.findIndex((x) => sameName(x, n)) === i);
 
-/** The quote behind a chosen insurer. A company quoting both Third Party and a package policy is told apart by the cover; otherwise its first quote. */
+/** The quotes a company gave for this kind of cover: more than one when it was quoted through different places. */
+export const quotesOf = (rows: QuoteRow[] = [], insurer?: string, cover?: string): QuoteRow[] =>
+  rows.filter((r) => sameName(r.insurer, insurer) && (!cover || isThirdParty(r) === isThirdParty({ policyType: cover })));
+
+/** How staff tell those quotes apart. */
+export const quoteLabel = (r: QuoteRow) => [bookedVia(r), r.policyType, r.policyAmount != null && `₹${r.policyAmount.toLocaleString('en-IN')}`].filter(Boolean).join(' · ');
+
+/** The quote behind a chosen insurer: the one with this very cover, else of its kind (Third Party or package), else its first. */
 export function quoteFor(rows: QuoteRow[] = [], insurer?: string, cover?: string): QuoteRow | undefined {
   const own = rows.filter((r) => sameName(r.insurer, insurer));
-  return (cover ? own.find((r) => isThirdParty(r) === isThirdParty({ policyType: cover })) : undefined) ?? own[0];
+  return (cover ? own.find((r) => r.policyType === cover) ?? own.find((r) => isThirdParty(r) === isThirdParty({ policyType: cover })) : undefined) ?? own[0];
 }
 
 /**

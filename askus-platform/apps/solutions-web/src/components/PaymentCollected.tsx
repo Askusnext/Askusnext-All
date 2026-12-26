@@ -3,7 +3,7 @@ import { Button, Checkbox, InputNumber, message } from 'antd';
 import { api } from '../api/mockApi';
 import type { Ticket } from '../types';
 import { paymentBalance } from '../lib/paymentBalance';
-import { missingPayouts, withReferral, type NewPolicy } from '../lib/newPolicy';
+import { missingPayouts, missingRepayment, withReferral, type NewPolicy } from '../lib/newPolicy';
 
 const rupees = (n: number) => `₹${n.toLocaleString('en-IN')}`;
 
@@ -29,10 +29,14 @@ export default function PaymentCollected({ ticket, onSaved, details, saveDetails
   // "Payment collected" can only be ticked once the full amount is entered as received, and, for
   // insurance, once any cashback or referral commission it owes is itself entered as paid out.
   const payoutsOwed = insurance ? missingPayouts(withReferral(policy, ticket.referredById), ticket.documents) : [];
+  // Money an employee put in is not collected until the customer has given it to them.
+  const repayment = insurance ? missingRepayment(policy, ticket.documents) : [];
   const confirmed = ticket.payment?.collected === true;
-  const canConfirm = balance.remaining <= 0 && payoutsOwed.length === 0;
+  const canConfirm = balance.remaining <= 0 && payoutsOwed.length === 0 && repayment.length === 0;
   const confirmReason = balance.remaining > 0
     ? `Collect the full ${rupees(balance.remaining)} balance first.`
+    : repayment.length
+      ? `An Askus employee paid this. Still needed: ${repayment.join(', ')}.`
     : payoutsOwed.length
       ? `Pay out the cashback and referral commission first: ${payoutsOwed.join(', ')}.`
       : '';

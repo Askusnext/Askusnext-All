@@ -68,16 +68,16 @@ describe('internal quotes table', () => {
     const saveNow = () => fireEvent.click(screen.getByRole('button', { name: /Save quotations/ }));
     const amount = () => screen.getByLabelText('Customer discount Digit');
     const type = (v: string) => { fireEvent.change(amount(), { target: { value: v } }); fireEvent.blur(amount()); };
-    expect(screen.getByText('Auto ₹570')).toBeTruthy();
+    expect(screen.getByText('Auto ₹300')).toBeTruthy();
 
     type('5000');
     saveNow();
     expect(saveMock).not.toHaveBeenCalled();
 
-    type('300');
+    type('200');
     saveNow();
     await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(1));
-    expect(saveMock.mock.calls[0][1].rows[0]).toMatchObject({ offer: 300, margin: 700, payable: 2060 });
+    expect(saveMock.mock.calls[0][1].rows[0]).toMatchObject({ offer: 200, margin: 800, payable: 2160 });
 
     const tick = screen.getByRole('checkbox', { name: /Give cashback offer/ });
     fireEvent.click(tick);
@@ -87,6 +87,6 @@ describe('internal quotes table', () => {
     expect(saveMock.mock.calls[1][1].rows[0]).toMatchObject({ offer: 0, noOffer: true, payable: 2360 });
 
     fireEvent.click(tick);
-    expect((amount() as HTMLInputElement).value).toBe('300');
+    expect((amount() as HTMLInputElement).value).toBe('200');
   });
 });
