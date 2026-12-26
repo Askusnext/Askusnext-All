@@ -89,3 +89,11 @@ describe('new policy details', () => {
     expect(parseNewPolicy({ ...full, paidByStaff: false, staffPayerId: id, staffRepaid: true, staffPayerName: 'x' })).toEqual({ ...parseNewPolicy(full), paidByStaff: false });
   });
 });
+
+it('owes a partner nothing when the total commission is 50 or less', () => {
+  const owed = (p: object) => missingNewPolicy({ isReferral: true, referralPartnerId: 'p', ...p }).filter((m) => m.startsWith('Commission'));
+  expect(owed({ totalCommission: 50, referralCommission: 0 })).toEqual([]);
+  expect(owed({ totalCommission: 51 })).toContain('Commission amount');
+  expect(owed({ totalCommission: 50, referralCommission: 20 })).toContain('Commission payment mode');
+  expect(owed({})).toContain('Commission amount');
+});

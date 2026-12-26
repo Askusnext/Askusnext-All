@@ -43,7 +43,7 @@ export const tierFor = (years: number | null | undefined): Tier => {
 };
 
 /** One closed piece of business that counts toward a partner. */
-export interface BusinessItem { segment: SegmentKey; amount: number; commission?: number }
+export interface BusinessItem { segment: SegmentKey | null; amount: number; commission?: number }
 
 export interface SegmentResult {
   key: SegmentKey; label: string; target: number | null; achieved: number; remaining: number | null; percent: number | null;

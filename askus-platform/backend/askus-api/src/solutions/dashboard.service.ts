@@ -1,5 +1,5 @@
-import { forPartner } from './partner-tickets';
-import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
+import { forPartner, isPartnerOnly } from './partner-tickets';
+import { ForbiddenException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { And, In, LessThan, MoreThanOrEqual, Repository, SelectQueryBuilder } from 'typeorm';
 import { AuthUser } from '../common/access';
@@ -7,6 +7,7 @@ import { User } from '../identity/identity.entities';
 import { InsuranceDetails } from './insurance-details.entities';
 import { Ticket } from './solutions.entities';
 import { collectorOf, summariseCollections } from './collections';
+import { referredTo, referrerOf, summariseReferrals } from './referral-commissions';
 import { TicketHistory } from './ticketing.entities';
 import { PAYMENT_COLLECTION_TYPES } from './payment-balance';
 import { StaffHierarchyService } from './staff-hierarchy.service';
@@ -14,7 +15,9 @@ import { TicketAccessService } from './ticket-access.service';
 import { EXPIRY, LIVE_POLICY } from './ticket-reports.service';
 import { toTmsRole } from './users.service';
 import { LoanDetails } from './loan-details.entities';
-import { type BusinessItem, computePerformance, loanSegment, monthOf, type PartnerCategory } from './partner-plan';
+import { computePerformance, monthOf, type PartnerCategory } from './partner-plan';
+import { istDate, periodOf } from './period';
+import { type MonthClosed, planItem, summarisePeople } from './staff-performance';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const OPEN_STATES = ['Open', 'InProgress', 'AwaitingResponse', 'Reopened'];
@@ -51,7 +54,7 @@ export class DashboardService {
       .andWhere('u.isActive = true');
     if (!scope.all) qb.andWhere('u.id IN (:...ids)', { ids: scope.ids.length ? scope.ids : [user.id] });
     const list = await qb.orderBy('u.fullName', 'ASC', 'NULLS LAST').getMany();
-    return list.map((u) => ({ id: u.id, name: u.fullName ?? u.email ?? u.mobile ?? u.id, role: toTmsRole(u.roles) }));
+    return list.map((u) => ({ id: u.id, name: u.fullName ?? u.email ?? u.mobile ?? u.id, role: toTmsRole(u.roles), partnerCategory: toTmsRole(u.roles) === 'Agent' ? u.partnerCategory ?? 'FREELANCER' : null }));
   }
 
   /**
@@ -74,45 +77,66 @@ export class DashboardService {
     const partner = await this.users.findOne({ where: { id: ownerId } });
     if (!partner) throw new ForbiddenException('That person was not found.');
     const month = monthOf(istDay());
-    const closed = await this.tickets.createQueryBuilder('t')
-      .where('t.status = :closed', { closed: 'Closed' })
-      .andWhere('t.isDraft = false')
+    // Business counts for the partner it came through; one they created counts for them unless it is another partner's referral.
+    const theirs = () => this.tickets.createQueryBuilder('t').where('t.isDraft = false')
+      .andWhere(`(${referredTo('t', 'id')} OR (t.createdById = :id AND t.referredById IS NULL))`, { id: ownerId, idText: ownerId });
+    const openItems = await theirs().andWhere('t.status != :closed', { closed: 'Closed' }).getCount();
+    const closed = await theirs()
+      .andWhere('t.status = :closed', { closed: 'Closed' })
       .andWhere('t.closedAt >= :from AND t.closedAt < :to', { from: month.start, to: month.end })
-      .andWhere('(t.createdById = :id OR t.referredById = :id)', { id: ownerId })
-      .andWhere("t.ticketType IN ('Insurance', 'Loans')")
       .getMany();
     const loanIds = closed.filter((t) => t.ticketType === 'Loans').map((t) => t.id);
     const loans = loanIds.length ? await this.tickets.manager.getRepository(LoanDetails).find({ where: { ticketId: In(loanIds) } }) : [];
     const loanOf = new Map(loans.map((l) => [l.ticketId, l]));
-    const items: BusinessItem[] = [];
-    for (const t of closed) {
-      const commission = t.referredById === ownerId ? Number(t.newPolicy?.referralCommission ?? 0) : 0;
-      if (t.ticketType === 'Insurance') items.push({ segment: 'motor', amount: Number(t.newPolicy?.netPremium ?? t.policy?.netPremium ?? 0), commission });
-      else {
-        const l = loanOf.get(t.id);
-        const segment = l ? loanSegment(l.loanType) : null;
-        if (l && segment) items.push({ segment, amount: Number(l.amount ?? 0), commission });
-      }
-    }
+    const items = closed.map((t) => planItem(t, ownerId, loanOf.get(t.id)));
     const category: PartnerCategory = partner.partnerCategory === 'EXPERIENCED' ? 'EXPERIENCED' : 'FREELANCER';
     const perf = computePerformance({ category, experienceYears: partner.experienceYears }, items);
     return {
       partner: { id: partner.id, name: partner.fullName ?? partner.email ?? partner.mobile ?? partner.id, code: partner.userCode, experienceYears: partner.experienceYears },
-      month: month.label, daysLeft: month.daysLeft, daysInMonth: month.daysInMonth, closedItems: closed.length,
+      month: month.label, daysLeft: month.daysLeft, daysInMonth: month.daysInMonth, closedItems: closed.length, openItems,
       ...perf,
     };
   }
 
   /**
-   * Payments by person: collected in the chosen month (IST, 1st to last day) and still pending now. A Super Admin
+   * What each Employee, Askus Partner and freelancer did in a month or between two dates. A Super Admin sees everyone, an Admin their team. It
+   * leaves out what Askus earns on the work, which is for the Super Admin alone.
+   */
+  async getStaffPerformance(user: AuthUser, asked?: string) {
+    const { start, end, key, months } = periodOf(asked);
+    const scope = await this.hierarchy.staffScope(user);
+    const staff = this.users.createQueryBuilder('u').where(`u.roles ~ '(^|,)(EMPLOYEE|AGENT)(,|$)'`).andWhere('u.isActive = true');
+    if (!scope.all) staff.andWhere('u.id IN (:...ids)', { ids: scope.ids.length ? scope.ids : [user.id] });
+    const people = (await staff.getMany()).flatMap((u) => {
+      const role = toTmsRole(u.roles);
+      if (role !== 'Employee' && role !== 'Agent') return [];
+      const group = role === 'Employee' ? 'Employee' as const : u.partnerCategory === 'EXPERIENCED' ? 'Partner' as const : 'Freelancer' as const;
+      return [{ id: u.id, name: u.fullName ?? u.email ?? u.mobile ?? u.id, code: u.userCode, group, experienceYears: u.experienceYears, joined: istDate(u.createdAt).slice(0, 7) }];
+    });
+    const owner = ['t.id', 't.createdById', 't.assignedToId', 't.referredById', 't.referredByName', 't.newPolicy'];
+    const items = () => this.tickets.createQueryBuilder('t').where('t.isDraft = false');
+    const [closed, created, open, collections] = await Promise.all([
+      items().select([...owner, 't.ticketNumber', 't.ticketType', 't.customerName', 't.closedAt', 't.policy', 't.cashback', 't.payment', 't.creditCardTicketData'])
+        .andWhere(`t.status = 'Closed' AND t.closedAt >= :start AND t.closedAt < :end`, { start, end }).orderBy('t.closedAt', 'DESC').getMany(),
+      items().select(['t.id', 't.createdById']).andWhere('t.createdAt >= :start AND t.createdAt < :end', { start, end }).getMany(),
+      items().select(owner).andWhere(`t.status NOT IN ('Closed', 'Resolved')`).getMany(),
+      this.getCollections(user, key),
+    ]);
+    const loanIds = closed.filter((t) => t.ticketType === 'Loans').map((t) => t.id);
+    const loans = new Map((loanIds.length ? await this.tickets.manager.getRepository(LoanDetails).find({ where: { ticketId: In(loanIds) } }) : []).map((l) => [l.ticketId, l]));
+    const done = closed.map((t): MonthClosed => Object.assign(t, { loanType: loans.get(t.id)?.loanType, loanAmount: loans.get(t.id)?.amount }));
+    return { month: key, people: summarisePeople(people, months.filter((m) => m <= istDay().slice(0, 7)), done, created, open, new Map(collections.people.map((p) => [p.id, p.achieved]))) };
+  }
+
+  /**
+   * Payments by person: collected in the chosen month or dates (IST) and still pending now. A Super Admin
    * sees everyone, an Admin their team, anyone else only themselves.
    */
-  async getCollections(user: AuthUser, month?: string, userId?: string) {
-    if (month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new BadRequestException('Month must look like 2026-12.');
+  async getCollections(user: AuthUser, asked?: string, userId?: string) {
     const ownerId = await this.owner(user, userId);
     const scope = await this.hierarchy.staffScope(user);
     const allowed = ownerId ? [ownerId] : scope.all ? null : scope.ids.length ? scope.ids : [user.id];
-    const { start, end, label } = monthOf(month ? `${month}-01` : istDay());
+    const { start, end, key } = periodOf(asked);
 
     const changes = await this.tickets.manager.getRepository(TicketHistory).find({
       where: { fieldChanged: 'collected amount', changedAt: And(MoreThanOrEqual(start), LessThan(end)) },
@@ -131,7 +155,24 @@ export class DashboardService {
     const ids = [...new Set(tickets.map(collectorOf).filter((id): id is string => !!id))];
     const users = ids.length ? await this.users.find({ where: { id: In(ids) } }) : [];
     const names = new Map(users.map((u) => [u.id, u.fullName ?? u.email ?? u.mobile ?? u.id]));
-    return { month: label, ...summariseCollections(changes, tickets, names) };
+    return { month: key, ...summariseCollections(changes, tickets, names) };
+  }
+
+  /**
+   * Referral commissions paid and pending, partner by partner. A Super Admin sees every partner, an Admin those in their
+   * team, and a partner only themselves (with the amounts Askus has entered, never an estimate).
+   */
+  async getReferralCommissions(user: AuthUser, asked?: string) {
+    const period = asked ? periodOf(asked) : undefined;
+    const scope = await this.hierarchy.staffScope(user);
+    const tickets = await this.tickets.createQueryBuilder('t')
+      .select(['t.id', 't.ticketNumber', 't.ticketType', 't.status', 't.customerName', 't.vehicleRegNo', 't.createdAt', 't.referredById', 't.referredByName', 't.newPolicy', 't.cashback'])
+      .where('t.isDraft = false')
+      .andWhere(`(t.referredById IS NOT NULL OR t.newPolicy ->> 'isReferral' = 'true')`)
+      .orderBy('t.createdAt', 'DESC')
+      .getMany();
+    const mine = scope.all ? tickets : tickets.filter((t) => scope.ids.includes(referrerOf(t)?.id ?? ''));
+    return summariseReferrals(mine, { period, estimates: !isPartnerOnly(user) });
   }
 
   async getKPIs(user: AuthUser, userId?: string) {

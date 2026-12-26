@@ -35,6 +35,9 @@ import { AttendanceService } from './attendance.service';
 import { CounterService } from './counter.service';
 import { CustomerTicketsController } from './customer-tickets.controller';
 import { CustomerTicketsService } from './customer-tickets.service';
+import { CompanyExpense } from './company-expense.entities';
+import { CompanyPerformanceController } from './company-performance.controller';
+import { CompanyPerformanceService } from './company-performance.service';
 import { DashboardController } from './dashboard.controller';
 import { DashboardService } from './dashboard.service';
 import { KbController } from './kb.controller';
@@ -66,7 +69,7 @@ import { UsersService } from './users.service';
     ActivityHeartbeat, ActivitySession, DailySummary, DeviceToken, AgentPairingCode, MonitoringConsent, MonitoringSetting,
     CalendarConnection, Meeting, MeetingAttendee, ActivityFeedItem, RenewalListSend, TeamMember, TicketHistory, TicketComment, InsuranceDetails, InsuranceNominee, LoanDetails,
     Lead, LeadEvent, LeadDocument, LeadNotification, CommissionRule,
-    StaffAssignmentAudit, PresenceConsent, PresenceSession, PresenceCurrent, PresenceTransition, ProductOrder])],
+    StaffAssignmentAudit, PresenceConsent, PresenceSession, PresenceCurrent, PresenceTransition, ProductOrder, CompanyExpense])],
   controllers: [
     TicketsController,
     TicketReportsController,
@@ -79,6 +82,7 @@ import { UsersService } from './users.service';
     ProductOrdersController,
     CustomerTicketsController,
     DashboardController,
+    CompanyPerformanceController,
     TimesheetController,
     AttendanceController,
     AttendanceRecordsController,
@@ -108,6 +112,7 @@ import { UsersService } from './users.service';
     PublicEnquiryService,
     CustomerTicketsService,
     DashboardService,
+    CompanyPerformanceService,
     TimesheetService,
     AttendanceService,
     AttendanceRecordsService,

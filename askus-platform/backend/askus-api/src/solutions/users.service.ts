@@ -330,7 +330,7 @@ export class UsersService {
    * access request (a Customer who asked for staff access) can be reviewed by an Admin too, and
    * approval picks the role and permissions.
    */
-  async review(actor: AuthUser, id: string, approve: boolean, body: { role?: StaffRole; permissions?: string[] } = {}) {
+  async review(actor: AuthUser, id: string, approve: boolean, body: { role?: StaffRole; permissions?: string[]; partnerCategory?: 'FREELANCER' | 'EXPERIENCED'; experienceYears?: number } = {}) {
     const user = await this.users.findOne({ where: { id } });
     if (!user) throw new NotFoundException('Not found');
     if (user.approvalStatus !== 'PENDING') throw new BadRequestException('This request is not pending');
@@ -345,6 +345,7 @@ export class UsersService {
       if (!this.assignable(actor).includes(body.role)) throw new ForbiddenException(`You cannot assign ${body.role}`);
       user.roles = this.rolesWith(user.roles, body.role);
       user.permissions = this.cleanPermissions(body.role, body.permissions);
+      Object.assign(user, this.partnerProfile(body.role, body.partnerCategory, body.experienceYears));
       user.isActive = true;
     } else if (!selfRequest) {
       user.isActive = approve;

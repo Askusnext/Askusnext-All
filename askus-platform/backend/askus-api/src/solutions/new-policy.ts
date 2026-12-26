@@ -1,3 +1,4 @@
+import { referralCommission } from './quotation-comparison';
 import { BadRequestException } from '@nestjs/common';
 import type { Cashback } from './cashback';
 
@@ -121,6 +122,10 @@ export function parseNewPolicy(input: unknown): NewPolicy | null {
   return out;
 }
 
+/** A commission too small to share: the partner is owed nothing, unless staff entered an amount all the same. */
+export const noReferralDue = (p: Pick<NewPolicy, 'totalCommission' | 'referralCommission'>) =>
+  p.totalCommission != null && referralCommission(p.totalCommission) === 0 && !p.referralCommission;
+
 /** The work item's own referral counts too: one chosen after these details were saved still needs its commission. */
 export const withReferral = (p: NewPolicy | null | undefined, partnerId?: string | null, partnerName?: string | null): NewPolicy | null | undefined =>
   partnerId ? { ...p, isReferral: true, referralPartnerId: partnerId, referralPartnerName: partnerName ?? p?.referralPartnerName } : p;
@@ -164,7 +169,7 @@ export function missingNewPolicy(p: NewPolicy | null | undefined, docs: { type: 
   if (v.hasCashback) paid(v.cashbackAmount, v.cashbackMode, v.cashbackReference, v.cashbackPaidOn, 'CashbackProof', 'Cashback');
   if (v.isReferral) {
     if (!v.referralPartnerId) miss.push('Referral partner');
-    paid(v.referralCommission, v.referralMode, v.referralReference, v.referralPaidOn, 'CommissionProof', 'Commission');
+    if (!noReferralDue(v)) paid(v.referralCommission, v.referralMode, v.referralReference, v.referralPaidOn, 'CommissionProof', 'Commission');
   }
   return miss;
 }

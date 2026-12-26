@@ -282,11 +282,14 @@ export class TicketsService {
     // The full activity log (who changed what, and when) is for admins; everyone else sees only the comments.
     const admin = isAdminOrSuper(user);
     const links = await this.linksOf(ticket, scope);
+    // Staff wrote these for each other: a partner sees only their own on a work item that staff raised for their customer.
+    const theirs = isPartnerOnly(user) && ticket.createdById !== user.id;
+    const shown = theirs ? notes.filter((c) => c.userId === user.id) : notes;
     return {
       ...forPartner(this.format(ticket), user), canEdit: this.canEdit(ticket, scope, user), insuranceDetails, loanDetails, ...links,
-      activityLog: admin ? timeline : timeline.filter((e) => e.action === 'added a comment'),
+      activityLog: admin ? timeline : timeline.filter((e) => e.action === 'added a comment' && (!theirs || shown.some((c) => c.id === e.id))),
       history: admin ? rows : [],
-      comments: notes,
+      comments: shown,
     };
   }
 
@@ -489,18 +492,19 @@ export class TicketsService {
   /**
    * For the New Work Item form: the newest insurance work item on this vehicle number, whoever created it. A recent one is
    * opened instead of creating another; an older one fills in the new form. Staff get its main details. An Askus Partner gets
-   * them only for one they created, otherwise just that there is a recent one.
+   * them only for one they created or referred, otherwise just that there is a recent one.
    */
   async findVehicleTicket(regNo: string, user: AuthUser) {
     const hit = await this.findVehicleConflict({ regNo });
     const ticket = hit && await this.tickets.findOneBy({ id: hit.ticketId });
     if (!ticket) return null;
-    if (ticket.createdById !== user.id && isPartnerOnly(user)) return hit!.recent ? { exists: true, recent: true } : null;
+    const scope = await this.access.scopeFor(user);
+    if (isPartnerOnly(user) && !this.access.canAccess(ticket, scope)) return hit!.recent ? { exists: true, recent: true } : null;
     const [t] = await this.withCreatedByName([ticket]);
     return {
       exists: true, recent: hit!.recent, ticketId: t.id, ticketNumber: t.ticketNumber, status: t.status, customerName: t.customerName, vehicleName: t.vehicleName,
       createdByName: t.createdByName, assignedToName: t.assignedToName, createdAt: t.createdAt,
-      canOpen: this.access.canView(ticket, await this.access.scopeFor(user)),
+      canOpen: this.access.canView(ticket, scope),
     };
   }
 

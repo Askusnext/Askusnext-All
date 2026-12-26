@@ -123,6 +123,17 @@ class ReviewDto {
   @IsArray()
   @IsIn(PERMISSIONS, { each: true })
   permissions?: string[];
+
+  /** For an Askus Partner: a freelancer has no target, an experienced partner has one. */
+  @IsOptional()
+  @IsIn(['FREELANCER', 'EXPERIENCED'])
+  partnerCategory?: 'FREELANCER' | 'EXPERIENCED';
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(60)
+  experienceYears?: number;
 }
 
 class UpdateStaffDto {

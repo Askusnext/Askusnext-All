@@ -35,6 +35,6 @@ it('never tells the customer how the discount was decided', () => {
   expect(q.rows[0]).not.toHaveProperty('noOffer');
 });
 
-it('keeps 70% of the commission for us, at most 2,000, and gives the customer the rest', () => {
-  expect([0, 40, 100, 500, 1000, 2850, 2900, 5000].map(ourMargin)).toEqual([0, 28, 70, 350, 700, 1995, 2000, 2000]);
+it('keeps a commission up to 150 for us, then 70%, at most 4,000, and gives the customer the rest', () => {
+  expect([0, 40, 150, 151, 200, 500, 1000, 5000, 5700, 5750, 9000].map(ourMargin)).toEqual([0, 40, 150, 106, 140, 350, 700, 3500, 3990, 4000, 4000]);
 });

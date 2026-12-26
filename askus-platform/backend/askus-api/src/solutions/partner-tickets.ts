@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { AuthUser } from '../common/access';
 import { Role } from '../common/roles';
 import type { NewPolicy } from './new-policy';
+import { referrerOf } from './referral-commissions';
 import type { ITicketDocument, Ticket, TicketType } from './solutions.entities';
 import { isAdminOrSuper } from './ticket-access.service';
 
@@ -39,9 +40,9 @@ const POLICY_FIELDS: (keyof NewPolicy)[] = ['insurer', 'policyNumber', 'coverTyp
 const REFERRAL_FIELDS: (keyof NewPolicy)[] = ['isReferral', 'referralPartnerId', 'referralPartnerName', 'referralCommission', 'referralMode', 'referralReference', 'referralPaidOn'];
 const pick = (o: object, keys: string[]) => Object.fromEntries(Object.entries(o).filter(([k]) => keys.includes(k)));
 
-type Shown = Pick<Ticket, 'quotationComparison' | 'premiumIntimation' | 'newPolicy' | 'cashback' | 'payment' | 'documents' | 'referredById'>;
+type Shown = Pick<Ticket, 'quotationComparison' | 'premiumIntimation' | 'newPolicy' | 'cashback' | 'payment' | 'documents' | 'referredById' | 'referredByName' | 'createdById' | 'internalNotes' | 'activityLog'>;
 
-/** A work item as its partner sees it: without Askus's own commission and margin, the staff's notes on the policy, and the cashback. */
+/** A work item as its partner sees it: without Askus's own commission and margin, the staff's notes, the log of who changed what, and the cashback. */
 export function forPartner<T extends Shown>(t: T, user: AuthUser): T {
   if (!isPartnerOnly(user)) return t;
   const quotes = t.quotationComparison as { quoteDate?: string; ccGvw?: string; rows?: object[] } | null;
@@ -50,8 +51,11 @@ export function forPartner<T extends Shown>(t: T, user: AuthUser): T {
     ...t,
     quotationComparison: quotes ? { quoteDate: quotes.quoteDate, ccGvw: quotes.ccGvw, rows: (quotes.rows ?? []).map((r) => pick(r, QUOTE_FIELDS)) } : quotes,
     premiumIntimation: null,
-    newPolicy: t.newPolicy ? pick(t.newPolicy, [...POLICY_FIELDS, ...(t.referredById === user.id ? REFERRAL_FIELDS : [])]) : t.newPolicy,
+    newPolicy: t.newPolicy ? pick(t.newPolicy, [...POLICY_FIELDS, ...(referrerOf(t)?.id === user.id ? REFERRAL_FIELDS : [])]) : t.newPolicy,
     cashback: null,
+    // Notes they wrote themselves when raising it; on one that staff raised for their customer, the notes are the staff's.
+    internalNotes: t.createdById === user.id ? t.internalNotes : null,
+    activityLog: [],
     payment,
     documents: (t.documents ?? []).filter(partnerMaySee),
   };

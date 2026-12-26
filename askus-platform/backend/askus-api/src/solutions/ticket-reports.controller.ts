@@ -4,9 +4,27 @@ import type { Response } from 'express';
 import { AccessGuard, AuthUser, CurrentUser, JwtAuthGuard, Permissions, Roles } from '../common/access';
 import { Role } from '../common/roles';
 import { DashboardService } from './dashboard.service';
+import { PARTNER_EARNINGS, partnerEarningsPdf } from './partner-earnings';
+import { lastMonths, periodOf } from './period';
 import { TicketReportsService } from './ticket-reports.service';
 
 const int = (v: string | undefined, fallback: number) => parseInt(v ?? '', 10) || fallback;
+
+/** A month (YYYY-MM) or two dates (YYYY-MM-DD_YYYY-MM-DD), checked: it also goes into the file's name. */
+function needMonth(month?: string): string {
+  if (!month) throw new BadRequestException('Choose a month.');
+  return periodOf(month).key;
+}
+
+function sendExcel(res: Response, name: string, buffer: Buffer) {
+  res.set({
+    'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'Content-Disposition': `attachment; filename="${name}"`,
+    'Content-Length': String(buffer.length),
+    'Cache-Control': 'private, no-store',
+  });
+  res.end(buffer);
+}
 
 /** Counters and charts are computed from the tickets the caller is allowed to see, never org-wide for everyone. */
 @ApiTags('solutions-ticket-reports')
@@ -28,8 +46,8 @@ export class TicketReportsController {
   @Roles(Role.Admin)
   @Permissions('reports')
   @Get('analytics/ticket-volume')
-  volume(@CurrentUser() user: AuthUser, @Query('months') months?: string) {
-    return this.reports.ticketVolume(user, int(months, 6));
+  volume(@CurrentUser() user: AuthUser, @Query('month') month?: string, @Query('months') months?: string) {
+    return this.reports.ticketVolume(user, month ? periodOf(month) : lastMonths(int(months, 6)));
   }
 
   /** One month's work items as an Excel file. Admins only: it carries customers' details and our commission. */
@@ -37,15 +55,26 @@ export class TicketReportsController {
   @Permissions('reports')
   @Get('reports/work-items.xlsx')
   async workItems(@CurrentUser() user: AuthUser, @Res() res: Response, @Query('month') month?: string) {
-    if (!month || !/^20\d{2}-(0[1-9]|1[0-2])$/.test(month)) throw new BadRequestException('Choose a month.');
-    const buffer = await this.reports.monthlyWorkbook(user, month);
-    res.set({
-      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      'Content-Disposition': `attachment; filename="work-items-${month}.xlsx"`,
-      'Content-Length': String(buffer.length),
-      'Cache-Control': 'private, no-store',
-    });
-    res.end(buffer);
+    sendExcel(res, `work-items-${needMonth(month)}.xlsx`, await this.reports.monthlyWorkbook(user, needMonth(month)));
+  }
+
+  /** What was done in a month, person by person, as an Excel file. An Admin gets everyone; anyone else only their own work. */
+  @Get('reports/staff-work.xlsx')
+  async staffWork(@CurrentUser() user: AuthUser, @Res() res: Response, @Query('month') month?: string) {
+    sendExcel(res, `work-report-${needMonth(month)}.xlsx`, await this.reports.staffWorkbook(user, needMonth(month)));
+  }
+
+  /** What a partner can earn for a referral, by vehicle: for partners and for staff to share. */
+  @Get('partner-earnings')
+  partnerEarnings() {
+    return PARTNER_EARNINGS;
+  }
+
+  @Get('partner-earnings.pdf')
+  async partnerEarningsFile(@Res() res: Response) {
+    const pdf = await partnerEarningsPdf();
+    res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="askus-partner-earning-slab.pdf"', 'Content-Length': String(pdf.length), 'Cache-Control': 'private, no-store' });
+    res.end(pdf);
   }
 
   /** Policies expiring within `days` (default 30) and those already expired. */

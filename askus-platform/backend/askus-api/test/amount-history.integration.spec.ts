@@ -5,6 +5,7 @@ import { Client } from 'pg';
 import { DataSource } from 'typeorm';
 import { ActivityLog } from '../src/activity/activity.entities';
 import { ActivityService } from '../src/activity/activity.service';
+import ExcelJS from 'exceljs';
 import { AuthUser } from '../src/common/access';
 import { ensureSchemas } from '../src/common/ensure-schemas';
 import { Role } from '../src/common/roles';
@@ -15,6 +16,7 @@ import { Counter, SolutionsCustomer, SolutionsVehicle, Ticket } from '../src/sol
 import { TicketAccessService } from '../src/solutions/ticket-access.service';
 import { TicketComment, TicketHistory } from '../src/solutions/ticketing.entities';
 import { TicketsService } from '../src/solutions/tickets.service';
+import { staffWorkRecords, staffWorkXlsx } from '../src/solutions/staff-work-export';
 
 require('dotenv').config({ path: join(__dirname, '..', '.env') });
 
@@ -104,4 +106,42 @@ it('records which employee paid for the customer, and holds the payment open unt
   await service.updatePayment(id, { collectedAmount: 100, collected: true }, user);
   const log = ((await service.findOne(id, user)) as unknown as { history: { fieldChanged: string; oldValue: string | null; newValue: string | null }[] }).history.map((h) => [h.fieldChanged, h.oldValue, h.newValue]);
   expect(log).toEqual(expect.arrayContaining([['amount:Paid by Askus employee', null, 'Payer'], ["amount:Customer's money received by the employee", 'No', 'Yes'], ['amount:Customer paid the employee by', null, 'Cash']]));
+});
+
+it('reports a month of work person by person: everyone for an Admin, only oneself otherwise', async () => {
+  const month = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()).slice(0, 7);
+  const people = db.getRepository(User);
+  const add = async (fullName: string, role: Role) => (await people.save({ fullName, email: `${fullName}@example.test`, roles: [role] } as Any) as Any).id as string;
+  const [asha, bala] = [await add('Asha', Role.Employee), await add('Bala', Role.Agent)];
+  const actor = { id: asha, name: 'Asha', roles: [Role.Employee], permissions: ['tickets'] } as unknown as AuthUser;
+  const { id, ticketNumber } = await service.create({ ticketType: 'General', title: 'Files', customerName: '=1+1', customerMobile: '9000000002' }, actor) as Any;
+  await service.create({ ticketType: 'General', title: 'Other', customerName: 'Mani', customerMobile: '9000000003' }, user);
+  await service.updatePayment(id, { collectedAmount: 700 }, actor);
+  await db.getRepository(TicketHistory).save({ ticketId: id, changedById: asha, changedByName: 'Asha', fieldChanged: 'status', oldValue: 'Open', newValue: 'Closed' });
+  const log = (module: string, action: string, summary: string) => activity.log(actor, { module: module as never, action, summary, ...(module === 'tickets' ? { entityType: 'ticket', entityId: id, entityLabel: ticketNumber } : {}) });
+  await log('auth', 'auth.login', 'Signed in');
+  await log('tickets', 'ticket.status_changed', 'Closed it');
+  await log('tickets', 'tickets.viewed', 'Opened it');
+  await log('leads', 'lead.claimed', 'Took a lead');
+
+  const read = async (onlyId?: string) => {
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await staffWorkXlsx(month, await staffWorkRecords(db.manager, month, onlyId)) as never);
+    return (name: string) => {
+      const rows = (wb.getWorksheet(name)!.getSheetValues() as Any[]).slice(1);
+      return rows.slice(1).map((r) => Object.fromEntries(rows[0].slice(1).map((h: string, i: number) => [h, r[i + 1]])));
+    };
+  };
+  const all = await read();
+  const row = (sheet: Any[], name: string) => sheet.find((r) => r.Name === name);
+  expect(row(all('Summary'), 'Asha')).toMatchObject({ Role: 'Employee', 'Days worked': 1, 'Work items created': 1, 'Work items handled': 1, 'Work items closed': 1, 'Amount collected': 700, 'Actions: Leads': 1 });
+  expect(row(all('Summary'), 'Bala')).toMatchObject({ Role: 'Askus Partner', 'All actions': 0 }); // shown even with nothing done
+  expect(row(all('Work items'), 'Asha')).toMatchObject({ 'Work item': ticketNumber, Customer: '=1+1', 'Created it': 'Yes', 'Closed it': 'Yes', 'Amount collected': 700 });
+  expect(all('All actions').map((r) => r['What was done'])).toEqual(expect.arrayContaining(['Signed in', 'Closed it', 'Took a lead']));
+  expect(all('All actions').map((r) => r['What was done'])).not.toContain('Opened it');
+
+  const own = await read(asha);
+  for (const name of ['Summary', 'Day by day', 'Work items', 'All actions']) expect([...new Set(own(name).map((r) => r.Name))].filter((n) => n !== 'Total')).toEqual(['Asha']);
+  expect(own('Work items').filter((r) => r['Work item'])).toHaveLength(1);
+  expect((await read(bala))('Work items')).toEqual([]);
 });

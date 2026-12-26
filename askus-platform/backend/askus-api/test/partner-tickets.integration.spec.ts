@@ -13,6 +13,7 @@ import { Counter, SolutionsCustomer, SolutionsVehicle, Ticket } from '../src/sol
 import { TicketAccessService } from '../src/solutions/ticket-access.service';
 import { TicketComment, TicketHistory } from '../src/solutions/ticketing.entities';
 import { TicketsService } from '../src/solutions/tickets.service';
+import { DashboardService } from '../src/solutions/dashboard.service';
 
 require('dotenv').config({ path: join(__dirname, '..', '.env') });
 
@@ -98,7 +99,8 @@ it('shows the partner the quotes and policy without what Askus earns, and staff 
   const seen = await service.findOne(id, partner) as Any;
   const listed = (await service.findAll(partner, {}) as Any).data[0];
   for (const t of [seen, listed]) {
-    expect(JSON.stringify(t)).not.toMatch(/777|677|secret|commissionPct|gridPoints|cashbackAmount/i);
+    // Random ids and times may hold these digits by chance.
+    expect(JSON.stringify(t).replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|\d{4}-\d\d-\d\dT[\d:.]+Z/g, '')).not.toMatch(/777|677|secret|commissionPct|gridPoints|cashbackAmount/i);
     expect(t.quotationComparison.rows).toEqual([{ insurer: 'Digit', policyAmount: 5000, offer: 100, payable: 4900 }]);
     expect(t.newPolicy).toEqual({ insurer: 'Digit', policyNumber: 'P1', referralCommission: 300 });
     expect(t.documents.map((d: Any) => d.type)).toEqual(['RC', 'PolicyCopy']);
@@ -106,4 +108,58 @@ it('shows the partner the quotes and policy without what Askus earns, and staff 
   await expect(service.fileDownloadUrl(id, 'CommissionProof', partner, '')).rejects.toThrow('Document not found');
   await expect(service.addFile(id, { kind: 'PolicyCopy', key: '', fileName: 'f', size: 1 }, partner)).rejects.toThrow(/Only the Askus team/);
   expect(await service.findOne(id, user)).toMatchObject({ canEdit: true, newPolicy: { totalCommission: 777 }, cashback: { customerAmount: 777 } });
+});
+
+it('shows a partner only their own referral commissions, an Admin their team\'s and a Super Admin all', async () => {
+  const mine = await service.create(form(), partner) as Any;
+  await service.create(form({ vehicleRegNo: 'TN38CL6130' }), other);
+  await db.getRepository(Ticket).update(mine.id, { newPolicy: { totalCommission: 1000, referralCommission: 300 } } as Any);
+  const scope = { all: false, ids: [partner.id] };
+  const dashboard = new DashboardService(db.getRepository(Ticket), db.getRepository(User), null as never, { staffScope: async () => scope } as never);
+  const seen = async (u: AuthUser, month?: string) => { const r = await dashboard.getReferralCommissions(u, month); return [r.pending, r.partners.map((p) => p.name).sort()]; };
+  expect(await seen(partner)).toEqual([300, ['p1']]);
+  expect((await dashboard.getReferralCommissions(partner)).partners[0].items[0]).toMatchObject({ amount: 300, paid: false });
+  expect(await seen({ ...partner, id: 'admin', roles: [Role.Admin] } as AuthUser)).toEqual([300, ['p1']]);
+  scope.all = true;
+  expect(await seen({ ...partner, id: 'boss', roles: [Role.SuperAdmin] } as AuthUser)).toEqual([300, ['p1', 'p2']]);
+  await expect(seen(partner, '2026-13')).rejects.toThrow('Choose a month');
+});
+
+it('gives a partner the work item staff raised for a customer they referred, without the staff\'s notes', async () => {
+  const { id } = await service.create(form({ internalNotes: 'staff only', referredById: partner.id }), user) as Any;
+  await service.addComment(id, 'between staff', user);
+  expect((await service.findAll(partner, {}) as Any).data).toMatchObject([{ id, canEdit: false, internalNotes: null, activityLog: [] }]);
+  await service.addComment(id, 'Any news?', partner);
+  const seen = await service.findOne(id, partner) as Any;
+  expect(seen.comments.map((c: Any) => c.body)).toEqual(['Any news?']);
+  expect(JSON.stringify(seen)).not.toMatch(/staff only|between staff/);
+  await expect(service.update(id, { customerName: 'X' }, partner)).rejects.toThrow(/Add a comment/);
+  expect(await service.findVehicleTicket('TN38CL6129', partner)).toMatchObject({ ticketId: id, canOpen: true });
+  expect((await service.findAll(other, {}) as Any).data).toEqual([]);
+  await expect(service.findOne(id, other)).rejects.toThrow('Not found');
+
+  // Chosen only in the New Policy Details, or still a draft.
+  await db.getRepository(Ticket).update(id, { referredById: null, newPolicy: { isReferral: true, referralPartnerId: other.id } } as Any);
+  expect((await service.findAll(other, {}) as Any).data).toMatchObject([{ id }]);
+  expect(await service.findOne(id, other)).toMatchObject({ id });
+  await expect(service.findOne(id, partner)).rejects.toThrow('Not found');
+  await db.getRepository(Ticket).update(id, { isDraft: true });
+  expect((await service.findAll(other, {}) as Any).data).toEqual([]);
+  await expect(service.findOne(id, other)).rejects.toThrow('Not found');
+});
+
+it('counts a closed referral on that partner\'s board, with its commission, and nobody else\'s', async () => {
+  const dashboard = new DashboardService(db.getRepository(Ticket), db.getRepository(User), new TicketAccessService(null as never), { staffScope: async () => ({ all: false, ids: [] }) } as never);
+  const board = async (u: AuthUser) => { const p = await dashboard.getPartnerPerformance(u); return [p.closedItems, p.openItems, p.segments[0].achieved, p.commission]; };
+  const close = (id: string, more: object) => db.getRepository(Ticket).update(id, { status: 'Closed', closedAt: new Date(), ...more } as Any);
+  const a = await service.create(form({ referredById: partner.id }), user) as Any;
+  expect([await board(partner), (await dashboard.getKPIs(partner)).totalTickets]).toEqual([[0, 1, 0, 0], 1]);
+  await close(a.id, { newPolicy: { netPremium: 5000, referralCommission: 300 } });
+  // Raised by one partner, but staff put it down to another.
+  const b = await service.create(form({ vehicleRegNo: 'TN38CL6130' }), partner) as Any;
+  await close(b.id, { referredById: other.id, newPolicy: { netPremium: 2000, referralCommission: 100 } });
+  const c = await service.create(form({ vehicleRegNo: 'TN38CL6131', referredById: partner.id }), user) as Any;
+  await close(c.id, { ticketType: 'CCSwipe', cashback: { partnerAmount: 70 } });
+  expect(await board(partner)).toEqual([2, 0, 5000, 370]);
+  expect(await board(other)).toEqual([1, 0, 2000, 100]);
 });

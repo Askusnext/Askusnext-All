@@ -68,3 +68,15 @@ describe('the code follows the role', () => {
     expect(await recode({ userCode: 'ASEM000001', roles: [Role.Customer] })).toBe('ASEM000001');
   });
 });
+
+describe('approving a request as a partner', () => {
+  const approve = async (choice: object) => {
+    const person = { ...customer(), approvalStatus: 'PENDING', createdBy: null };
+    const users = { findOne: jest.fn(async () => person), save: jest.fn(async (u: unknown) => u), query: jest.fn(async () => [{ n: 7 }]) };
+    return new UsersService(users as never, {} as never, { log: jest.fn() } as never, {} as never).review(admin, 'c1', true, { role: 'Agent', permissions: ['tickets'], ...choice });
+  };
+  it('keeps the kind of partner chosen: with targets, or a freelancer with none', async () => {
+    expect(await approve({ partnerCategory: 'EXPERIENCED', experienceYears: 4 })).toMatchObject({ role: 'Agent', partnerCategory: 'EXPERIENCED', experienceYears: 4 });
+    expect(await approve({ partnerCategory: 'FREELANCER', experienceYears: 4 })).toMatchObject({ role: 'Agent', partnerCategory: 'FREELANCER', experienceYears: null });
+  });
+});

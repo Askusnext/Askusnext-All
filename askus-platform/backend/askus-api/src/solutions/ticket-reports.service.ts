@@ -7,9 +7,12 @@ import { lockInsuranceVehicles, plainVehicleNo } from './insurance-duplicates';
 import { Priority, Ticket, TicketType } from './solutions.entities';
 import { TicketAccessService } from './ticket-access.service';
 import { TicketHistory } from './ticketing.entities';
+import { type Period, periodOf } from './period';
 import { policyExpiry, policyExpirySql } from './policy-expiry';
 import { User } from '../identity/identity.entities';
 import { workItemsXlsx } from './work-items-export';
+import { staffWorkRecords, staffWorkXlsx } from './staff-work-export';
+import { isAdmin } from '../activity/activity.service';
 
 const DAY_MS = 86_400_000;
 const istDay = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(d);
@@ -101,18 +104,14 @@ export class TicketReportsService implements OnModuleInit {
 
   // ───────────────────────── analytics ─────────────────────────
 
-  async ticketVolume(user: AuthUser, monthsBack: number) {
-    const months = Math.min(24, Math.max(1, monthsBack || 6));
-    const now = new Date();
-    const from = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (months - 1), 1));
+  async ticketVolume(user: AuthUser, { start: from, end: to, months: keys }: Period) {
     const [vol, res] = await Promise.all([
       (await this.visible(user)).select(`to_char(t.createdAt AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM')`, 'm').addSelect('t.ticketType', 'type').addSelect('COUNT(*)', 'n')
-        .andWhere('t.createdAt >= :from', { from }).groupBy('m').addGroupBy('t.ticketType').getRawMany<{ m: string; type: TicketType; n: string }>(),
+        .andWhere('t.createdAt >= :from AND t.createdAt < :to', { from, to }).groupBy('m').addGroupBy('t.ticketType').getRawMany<{ m: string; type: TicketType; n: string }>(),
       (await this.visible(user)).select('t.ticketType', 'type').addSelect('COUNT(*)', 'n')
         .addSelect('AVG(EXTRACT(EPOCH FROM (t.resolvedAt - t.createdAt)) / 3600)', 'hours')
-        .andWhere('t.resolvedAt IS NOT NULL AND t.createdAt >= :from', { from }).groupBy('t.ticketType').getRawMany<{ type: TicketType; n: string; hours: string }>(),
+        .andWhere('t.resolvedAt IS NOT NULL AND t.createdAt >= :from AND t.createdAt < :to', { from, to }).groupBy('t.ticketType').getRawMany<{ type: TicketType; n: string; hours: string }>(),
     ]);
-    const keys = Array.from({ length: months }, (_, i) => new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() + i, 1)).toISOString().slice(0, 7));
     const label = (k: string) => new Intl.DateTimeFormat('en-IN', { timeZone: 'UTC', month: 'short', year: '2-digit' }).format(new Date(`${k}-01T00:00:00Z`));
     const byCategory = new Map<string, number>();
     const rows = keys.map((k) => {
@@ -134,16 +133,19 @@ export class TicketReportsService implements OnModuleInit {
 
   // ───────────────────────── renewals ─────────────────────────
 
-  /** The work items created in a month (India time), as an Excel workbook. */
+  /** The work items created in a month or other period (India time), as an Excel workbook. */
   async monthlyWorkbook(user: AuthUser, month: string): Promise<Buffer> {
-    const from = new Date(`${month}-01T00:00:00+05:30`);
-    const [y, m] = month.split('-').map(Number);
-    const to = new Date(`${m === 12 ? y + 1 : y}-${String(m === 12 ? 1 : m + 1).padStart(2, '0')}-01T00:00:00+05:30`);
+    const { start: from, end: to } = periodOf(month);
     const tickets = await (await this.visible(user))
       .andWhere('t.createdAt >= :from AND t.createdAt < :to', { from, to }).orderBy('t.createdAt', 'ASC').getMany();
     const ids = [...new Set(tickets.map((t) => t.createdById).filter((id): id is string => !!id))];
     const people = ids.length ? await this.tickets.manager.getRepository(User).find({ where: { id: In(ids) }, select: { id: true, fullName: true } }) : [];
     return workItemsXlsx(month, tickets, new Map(people.map((p) => [p.id, p.fullName ?? ''])));
+  }
+
+  /** What people did in a month or other period, as an Excel workbook: everyone for an Admin or Super Admin (as in Activity), otherwise only oneself. */
+  async staffWorkbook(user: AuthUser, month: string): Promise<Buffer> {
+    return staffWorkXlsx(month, await staffWorkRecords(this.tickets.manager, month, isAdmin(user) ? undefined : user.id));
   }
 
   /** Policies expiring within `days` (default 30) and those already expired, each with its renewal ticket if one exists. */
