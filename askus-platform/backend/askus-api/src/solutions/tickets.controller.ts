@@ -5,9 +5,9 @@ import { Header, StreamableFile,
 import type { Request } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
-  ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, Max, MaxLength, Min, ValidateNested,
+  ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength, ValidateNested,
 } from 'class-validator';
 import { randomUUID } from 'crypto';
 import { existsSync, mkdirSync } from 'fs';
@@ -25,6 +25,30 @@ const UPLOADS_DIR = join(__dirname, '..', '..', 'uploads');
 if (!existsSync(UPLOADS_DIR)) mkdirSync(UPLOADS_DIR, { recursive: true });
 
 const ALLOWED_EXT = ['.pdf', '.jpg', '.jpeg', '.png'];
+
+class ReceiptDto {
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(1)
+  @Max(100_000_000)
+  amount: number;
+
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'Choose the date the money came in.' })
+  receivedOn?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  mode?: string;
+}
+
+class ReasonDto {
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MinLength(1, { message: 'Say why this entry is being cancelled.' })
+  @MaxLength(500)
+  reason: string;
+}
 
 class StatusDto {
   @IsIn(TICKET_STATUSES)
@@ -267,6 +291,22 @@ export class TicketsController {
   async updatePayment(@Param('id', ParseUUIDPipe) id: string, @Body() body: Record<string, any>, @CurrentUser() user: AuthUser) {
     const r = await this.tickets.updatePayment(id, body, user);
     await this.track(user, id, 'ticket.payment_updated', (l) => `Ticket ${l}: payment ${body.paymentStatus ?? 'updated'}`, { paymentStatus: body.paymentStatus, amount: body.amount });
+    return r;
+  }
+
+  @Roles(Role.Employee)
+  @Post(':id/payment/receipts')
+  async addReceipt(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ReceiptDto, @CurrentUser() user: AuthUser) {
+    const r = await this.tickets.addReceipt(id, dto, user);
+    await this.track(user, id, 'ticket.payment_updated', (l) => `Ticket ${l}: money received from the customer`, { amount: dto.amount });
+    return r;
+  }
+
+  @Roles(Role.Employee)
+  @Put(':id/payment/receipts/:receiptId/cancel')
+  async cancelReceipt(@Param('id', ParseUUIDPipe) id: string, @Param('receiptId') receiptId: string, @Body() dto: ReasonDto, @CurrentUser() user: AuthUser) {
+    const r = await this.tickets.cancelReceipt(id, receiptId, dto.reason, user);
+    await this.track(user, id, 'ticket.payment_updated', (l) => `Ticket ${l}: cancelled an entry of money received`, { reason: dto.reason });
     return r;
   }
 

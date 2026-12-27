@@ -142,6 +142,19 @@ export function missingRepayment(p: NewPolicy | null | undefined, docs: { type: 
   return miss;
 }
 
+/** Left out of the lock on a resolved work item: names follow their ids, and notes are not a figure. */
+const NOT_LOCKED = ['staffPayerName', 'referralPartnerName', 'checklistCompleted', 'internalNotes'];
+
+/** Details already filled in that this save would change. On a resolved work item only what is still empty may be entered. */
+export function changedDetails(before: NewPolicy | null | undefined, after: NewPolicy | null | undefined): string[] {
+  const now = (after ?? {}) as Record<string, unknown>;
+  return Object.entries(before ?? {}).filter(([k, v]) => {
+    if (v == null || v === '' || NOT_LOCKED.includes(k) || now[k] === v) return false;
+    // The money coming back to the employee, or a partner added to the work item, completes the details.
+    return !(v === false && (k === 'staffRepaid' || k === 'isReferral') && now[k] === true);
+  }).map(([k]) => k.replace(/([A-Z])/g, ' $1').toLowerCase());
+}
+
 /** What is still empty. Third Party has no IDV, so it is not asked for. */
 export function missingNewPolicy(p: NewPolicy | null | undefined, docs: { type: string }[] = []): string[] {
   const v = p ?? {};

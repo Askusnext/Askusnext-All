@@ -3,7 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AuthUser } from '../common/access';
-import { addCollected } from './payment-balance';
+import { addReceipt } from './payment-balance';
+import { todayIst } from './renewal-calendar';
 import { Ticket } from './solutions.entities';
 import { TicketHistory } from './ticketing.entities';
 import { TicketAccessService } from './ticket-access.service';
@@ -56,6 +57,7 @@ export class PaymentsService {
     const ticket = await this.visibleTicket(ticketId, user);
     const cf = this.cashfree;
 
+    if (ticket.status === 'Closed') throw new BadRequestException('This work item is closed. An Admin has to reopen it first.');
     const amount = Number(ticket.payment?.amount || 0);
     if (amount <= 0) throw new BadRequestException('Ticket payment amount must be greater than 0');
     if (ticket.payment?.paymentStatus === 'Paid') throw new BadRequestException('Ticket is already paid');
@@ -126,6 +128,7 @@ export class PaymentsService {
   }
 
   private assertPayable(ticket: Ticket) {
+    if (ticket.status === 'Closed') throw new BadRequestException('This work item is closed. An Admin has to reopen it first.');
     if (ticket.payment?.paymentStatus === 'Paid') throw new BadRequestException('This work item is already paid.');
   }
 
@@ -157,8 +160,7 @@ export class PaymentsService {
       const received = Number(data.order_amount ?? ticket.payment.amount ?? 0);
       const before = ticket.payment.collectedAmount ?? 0;
       ticket.payment = {
-        ...ticket.payment,
-        collectedAmount: addCollected(ticket.payment, received),
+        ...addReceipt(ticket.payment, { amount: received, receivedOn: todayIst(), mode: 'Cashfree', byName: 'Customer (Cashfree)', transactionId: orderId }),
         paymentStatus: 'Paid',
         paymentMode: 'Cashfree',
         transactionId: orderId,

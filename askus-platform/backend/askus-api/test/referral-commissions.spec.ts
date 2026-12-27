@@ -19,18 +19,18 @@ const all = [
 
 it('adds up what each partner was paid and is still owed', () => {
   const r = summariseReferrals(all);
-  expect(r).toMatchObject({ total: 1750, paid: 1000, pending: 750 });
+  expect(r).toMatchObject({ total: 1650, paid: 1000, pending: 650 });
   expect(r.partners.map((p) => [p.name, p.paid, p.pending, p.items.map((i) => i.ticketId)])).toEqual([
-    ['Pal', 300, 700, ['paid', 'entered', 'slab', 'empty']], ['Bala', 700, 50, ['loan', 'inPolicy']],
+    ['Pal', 300, 600, ['paid', 'entered', 'slab', 'empty']], ['Bala', 700, 50, ['loan', 'inPolicy']],
   ]);
-  expect(r.partners[0].items.map((i) => [i.amount, i.estimated, i.paid])).toEqual([[300, false, true], [400, false, false], [300, true, false], [null, false, false]]);
+  expect(r.partners[0].items.map((i) => [i.amount, i.estimated, i.paid])).toEqual([[300, false, true], [400, false, false], [200, true, false], [null, false, false]]);
 });
 it('counts only that month as paid, and keeps everything still pending', () => {
-  expect(summariseReferrals(all, { period: periodOf('2026-12') })).toMatchObject({ paid: 300, pending: 750 });
+  expect(summariseReferrals(all, { period: periodOf('2026-12') })).toMatchObject({ paid: 300, pending: 650 });
 });
 it('never promises a partner an amount nobody has entered', () => {
   expect(summariseReferrals(all, { estimates: false }).partners[0].items[2]).toMatchObject({ amount: null, estimated: false });
 });
 it('uses the same slab as the web app', () => {
-  expect([0, 50, 51, 100, 300, 301, 500, 750, 1000, 1001, 1500, 3000, 4000, 4001, 50000].map(referralCommission)).toEqual([0, 0, 26, 50, 50, 100, 100, 200, 300, 400, 400, 700, 900, 1000, 1000]);
+  expect([0, 50, 100, 101, 150, 500, 1000, 2500, 4000, 4001, 50000].map(referralCommission)).toEqual([0, 0, 0, 20, 30, 100, 200, 500, 800, 800, 800]);
 });

@@ -139,11 +139,11 @@ describe('ticket closure enforcement', () => {
     ticket.newPolicy = { totalPremium: 118, customerPayMode: 'UPI' };
     await service.updatePayment(ticket.id, { collected: true }, user(Role.Employee));
     expect(ticket.payment).toMatchObject({ collected: true, paymentStatus: 'Paid', paymentMode: 'UPI', paidAt: expect.any(String) });
-    await service.updatePayment(ticket.id, { collected: false }, user(Role.Employee));
+    await service.updatePayment(ticket.id, { collected: false, reason: 'By mistake' }, user(Role.Employee));
     expect(ticket.payment.paymentStatus).toBe('Pending');
     // Money that came in online stays recorded.
     ticket.payment = { amount: 118, paymentStatus: 'Paid', transactionId: 'pay_1', collected: true };
-    await service.updatePayment(ticket.id, { collected: false }, user(Role.Employee));
+    await service.updatePayment(ticket.id, { collected: false, reason: 'By mistake' }, user(Role.Employee));
     expect(ticket.payment.paymentStatus).toBe('Paid');
   });
 

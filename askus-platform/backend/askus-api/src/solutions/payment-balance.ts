@@ -1,5 +1,6 @@
+import { randomUUID } from 'crypto';
 import type { NewPolicy } from './new-policy';
-import type { ITicketPayment } from './solutions.entities';
+import type { ITicketPayment, PaymentReceipt } from './solutions.entities';
 
 export const PAYMENT_COLLECTION_TYPES = ['Insurance', 'NewInsurance', 'CCSwipe', 'CCBillPayment'];
 
@@ -18,15 +19,33 @@ export function paymentBalance(ticketType: string, payment: Partial<ITicketPayme
   return { total, cashback, netPayable: net / 100, collected, remaining: Math.max(net - paise(collected), 0) / 100 };
 }
 
-/** Collected so far after money arrives online: added to what was already there, so instalments are not lost. */
-export const addCollected = (payment: Partial<ITicketPayment> | null | undefined, amount: number) =>
-  Math.round((Number(payment?.collectedAmount ?? 0) + amount) * 100) / 100;
+/** The amounts received. A total entered before receipts were listed counts as one receipt. */
+export const receiptsOf = (payment: Partial<ITicketPayment> | null | undefined): PaymentReceipt[] =>
+  payment?.receipts ?? (Number(payment?.collectedAmount) > 0 ? [{ id: 'opening', amount: Number(payment!.collectedAmount), byName: 'Entered earlier' }] : []);
+
+/** The payment with this list of receipts; what was collected is always their total. */
+export const withReceipts = <T extends Partial<ITicketPayment>>(payment: T, receipts: PaymentReceipt[]) => ({
+  ...payment, receipts, collectedAmount: receipts.filter((r) => !r.cancelled).reduce((sum, r) => sum + Math.round(r.amount * 100), 0) / 100,
+});
+
+/** One more amount received: added to what was already there, so instalments are not lost. */
+export const addReceipt = <T extends Partial<ITicketPayment>>(payment: T, r: Omit<PaymentReceipt, 'id' | 'at'>) =>
+  withReceipts(payment, [...receiptsOf(payment), { id: randomUUID(), at: new Date().toISOString(), ...r }]);
+
+/** Money an employee put in that the customer has not yet given back to them. */
+const owedToStaff = (ticketType: string, p: NewPolicy | null | undefined) => ticketType === 'Insurance' && !!p?.paidByStaff && !p.staffRepaid;
+
+/** "Payment collected" is ticked and still true. The amounts are then fixed until it is unticked. */
+export const isSettled = (ticketType: string, payment: Partial<ITicketPayment> | null | undefined, newPolicy: NewPolicy | null | undefined) =>
+  payment?.collected === true && !owedToStaff(ticketType, newPolicy) && paymentBalance(ticketType, payment, newPolicy).remaining <= 0;
 
 /** Why a work item may not be resolved or closed yet: the whole amount has to be in, and confirmed with "Payment collected". Null when it is. */
 export function paymentProblem(ticketType: string, payment: Partial<ITicketPayment> | null | undefined, newPolicy: NewPolicy | null | undefined, status: 'Resolved' | 'Closed'): string | null {
   if (!PAYMENT_COLLECTION_TYPES.includes(ticketType)) return null;
   const insurance = ticketType === 'Insurance';
   const before = `before ${status === 'Closed' ? 'closing' : 'resolving'} this work item.`;
+  // Money an employee put in is still owed to them, whatever was ticked before.
+  if (owedToStaff(ticketType, newPolicy)) return `An Askus employee paid this for the customer. Collect the money from the customer ${before}`;
   const { total, remaining } = paymentBalance(ticketType, payment, newPolicy);
   if (remaining > 0) return `Payment pending: ₹${remaining.toLocaleString('en-IN')} remaining. Collect the full amount ${before}`;
   if (payment?.collected !== true) return `Tick "Payment collected" in ${insurance ? 'New Policy Details' : 'the Payment tab'} ${before}`;

@@ -46,7 +46,7 @@ type Shown = Pick<Ticket, 'quotationComparison' | 'premiumIntimation' | 'newPoli
 export function forPartner<T extends Shown>(t: T, user: AuthUser): T {
   if (!isPartnerOnly(user)) return t;
   const quotes = t.quotationComparison as { quoteDate?: string; ccGvw?: string; rows?: object[] } | null;
-  const { cashbackAmount: _cashback, ...payment } = t.payment ?? {};
+  const { cashbackAmount: _cashback, receipts: _receipts, ...payment } = t.payment ?? {};
   return {
     ...t,
     quotationComparison: quotes ? { quoteDate: quotes.quoteDate, ccGvw: quotes.ccGvw, rows: (quotes.rows ?? []).map((r) => pick(r, QUOTE_FIELDS)) } : quotes,

@@ -97,10 +97,10 @@ describe('new policy details', () => {
   });
 });
 
-it('owes a partner nothing when the total commission is 50 or less', () => {
+it('owes a partner nothing when the total commission is 100 or less', () => {
   const owed = (p: object) => missingNewPolicy({ isReferral: true, referralPartnerId: 'p', ...p }).filter((m) => m.startsWith('Commission'));
-  expect(owed({ totalCommission: 50, referralCommission: 0 })).toEqual([]);
-  expect(owed({ totalCommission: 51 })).toContain('Commission amount');
-  expect(owed({ totalCommission: 50, referralCommission: 20 })).toContain('Commission payment mode');
+  expect(owed({ totalCommission: 100, referralCommission: 0 })).toEqual([]);
+  expect(owed({ totalCommission: 101 })).toContain('Commission amount');
+  expect(owed({ totalCommission: 100, referralCommission: 20 })).toContain('Commission payment mode');
   expect(owed({})).toContain('Commission amount');
 });

@@ -30,6 +30,20 @@ export interface IInsurancePolicy {
   insuranceStatus: InsuranceStatus;
 }
 
+/** One amount received from the customer. A wrong one is cancelled, never removed. */
+export interface PaymentReceipt {
+  id: string;
+  amount: number;
+  /** The day the money came in; not known for a total entered before receipts were listed. */
+  receivedOn?: string;
+  mode?: string;
+  byName: string;
+  at?: string;
+  /** Set for money that came through the payment gateway. */
+  transactionId?: string;
+  cancelled?: { byName: string; at: string; reason: string };
+}
+
 export interface ITicketPayment {
   /** The payment link shared with the customer. */
   linkUrl?: string;
@@ -40,6 +54,8 @@ export interface ITicketPayment {
   collected?: boolean;
   /** Received from the customer so far (all instalments added up). */
   collectedAmount?: number;
+  /** What `collectedAmount` is made of. */
+  receipts?: PaymentReceipt[];
   /** Cashback on non-insurance work; insurance keeps it in the New Policy Details. */
   cashbackAmount?: number;
   paymentMode?: string;

@@ -19,12 +19,12 @@ import { TicketAccessService, isAdminOrSuper, type TicketScope } from './ticket-
 import { TicketComment, TicketHistory } from './ticketing.entities';
 import { referrerOf } from './referral-commissions';
 import { computePremiumIntimationTotals, renderPremiumIntimationPdf, type PremiumIntimationData } from './premium-intimation';
-import { paymentProblem } from './payment-balance';
+import { addReceipt, isSettled, paymentBalance, paymentProblem, receiptsOf, withReceipts } from './payment-balance';
 import { addonProblem, hasDuplicateQuote, isPaymentLink, renderQuotationPdf, marginProblem, withQuoteCalculations, type QuotationComparisonData } from './quotation-comparison';
 import { customerQuotation, gatewayConfigured, makeQuoteToken, readQuoteToken, upiPayee, webOrigin } from './quotation-link';
 import { Cashback, CashbackDto, cashbackText, requireCashback } from './cashback';
 import { addFollowUpToCalendar, addRenewalStartToCalendar, addRenewalToCalendar, requireRenewalDate, todayIst } from './renewal-calendar';
-import { cashbackFromNewPolicy, missingNewPolicy, missingRepayment, parseNewPolicy, withReferral, type NewPolicy } from './new-policy';
+import { cashbackFromNewPolicy, changedDetails, missingNewPolicy, missingRepayment, parseNewPolicy, withReferral, type NewPolicy } from './new-policy';
 import { lockInsuranceVehicles, plainVehicleNo, repeatCutoff, REPEAT_AFTER_MONTHS, type VehicleIdentity } from './insurance-duplicates';
 import { policiesOfVehicle, policySummary, requestsOfPolicy, resolvePolicyLink } from './policy-links';
 import { completedCutoff, hidesOldCompleted } from './daily-activity';
@@ -97,6 +97,11 @@ function followCollected(payment: ITicketPayment, newPolicy: NewPolicy | null | 
   }
   return payment;
 }
+
+const PROOFS = ['PolicyCopy', 'PaymentProof', 'CashbackProof', 'CommissionProof'];
+const REOPEN_CLOSED = 'This work item is closed. An Admin has to reopen it before anything can be changed.';
+/** A daily activity keeps its own rules: marking it "not completed" is part of the day's work. */
+const isLocked = (t: Pick<Ticket, 'status' | 'ticketType'>) => t.status === 'Closed' && t.ticketType !== 'DailyActivity';
 
 function assertCanClose(status: unknown, user: AuthUser) {
   if (status === 'Closed' && !isAdminOrSuper(user)) {
@@ -514,6 +519,7 @@ export class TicketsService {
     if (isPartnerOnly(user)) body = partnerBody(body, user);
     if (body.isDraft) return this.createDraft(body, user);
     validatePaymentCollection(body.payment);
+    if (body.payment) body = { ...body, payment: { ...body.payment, receipts: undefined } };
     const loan = body.loanDetails && body.ticketType === 'Loans' ? parseLoanDetails(body.loanDetails) : null;
     // Checked before anything is written, so a bad value leaves no half-created work item behind.
     const insurance = body.insuranceDetails && body.ticketType === 'Insurance' ? parseInsuranceDetails(body.insuranceDetails) : null;
@@ -580,8 +586,13 @@ export class TicketsService {
    * The single path for every change to a ticket (edit, status move, reassignment, payment): the row is updated and a
    * ticket_history row is written for each field that really changed, in one transaction. Nothing changes silently.
    */
-  async update(id: string, body: Record<string, any>, user: AuthUser) {
+  async update(id: string, body: Record<string, any>, user: AuthUser, unticking = false) {
     const { ticket } = await this.load(id, user);
+    const reopening = body.status !== undefined && !['Resolved', 'Closed'].includes(body.status);
+    if (isLocked(ticket)) {
+      if (!reopening) throw new BadRequestException(REOPEN_CLOSED);
+      if (!isAdminOrSuper(user)) throw new ForbiddenException('Only an Admin or Super Admin can reopen a closed work item.');
+    }
     if (isPartnerOnly(user)) {
       if (!ticket.isDraft) throw new ForbiddenException('The Askus team is working on this. Add a comment to ask for a change.');
       body = partnerBody(body, user, ticket.ticketType);
@@ -602,6 +613,7 @@ export class TicketsService {
     const insurance = insuranceDetails && (rest.ticketType ?? ticket.ticketType) === 'Insurance' ? parseInsuranceDetails(insuranceDetails) : null;
     const changes = pickWritable(rest) as Record<string, any>;
     validatePaymentCollection(changes.payment);
+    if (changes.payment) changes.payment = this.nextPayment(ticket, changes.payment, user, unticking);
     // Finishing a draft or changing the vehicle on an insurance work item must not produce a duplicate either.
     let identity: VehicleIdentity | null = null;
     if ((changes.ticketType ?? ticket.ticketType) === 'Insurance' && (finalizingDraft || insurance || changes.vehicleRegNo !== undefined)) {
@@ -651,6 +663,20 @@ export class TicketsService {
         }
         changes.newPolicy = np;
       } else delete changes.newPolicy;
+    }
+    if (ticket.status === 'Resolved' && !reopening && ticket.ticketType === 'Insurance') {
+      const locked = changes.newPolicy !== undefined ? changedDetails(ticket.newPolicy, changes.newPolicy) : [];
+      if (ticket.referredById && changes.referredById !== undefined && changes.referredById !== ticket.referredById) locked.push('referred by');
+      if (locked.length) throw new BadRequestException(`This work item is resolved. Reopen it to change: ${[...new Set(locked)].join(', ')}.`);
+    }
+    // A tick that is no longer true does not stay: a higher premium, less cashback, or money not yet back with the employee.
+    if (changes.payment || changes.newPolicy !== undefined) {
+      const next = (changes.payment ?? ticket.payment) as ITicketPayment | undefined;
+      const type = changes.ticketType ?? ticket.ticketType;
+      if (next?.collected && !isSettled(type, next, changes.newPolicy ?? ticket.newPolicy)) {
+        const open = { ...next, collected: false };
+        changes.payment = type === 'Insurance' ? followCollected(open, changes.newPolicy ?? ticket.newPolicy) : open;
+      }
     }
     if (changes.creditCardTicketData !== undefined) {
       if (CREDIT_CARD_TYPES.includes(changes.ticketType ?? ticket.ticketType)) changes.creditCardTicketData = parseCreditCardDetails(changes.creditCardTicketData);
@@ -775,10 +801,84 @@ export class TicketsService {
       const open = missingRepayment(ticket.newPolicy, ticket.documents ?? []);
       if (open.length) throw new BadRequestException(`An Askus employee paid this for the customer. Still needed: ${open.join(', ')}.`);
     }
-    const payment = { ...ticket.payment, ...body };
+    const { reason, ...sent } = body;
+    const unticking = sent.collected === false && ticket.payment?.collected === true;
+    const why = typeof reason === 'string' ? reason.trim().slice(0, 500) : '';
+    if (unticking && !why) throw new BadRequestException('Say why "Payment collected" is being unticked.');
+    const payment = { ...ticket.payment, ...sent };
+    if (sent.collected === true) {
+      const { remaining } = paymentBalance(ticket.ticketType, payment, ticket.newPolicy);
+      if (remaining > 0) throw new BadRequestException(`Payment pending: ${rupees(remaining)} remaining. Collect the full amount before ticking "Payment collected".`);
+    }
     const ticked = ticket.ticketType === 'Insurance' && typeof body.collected === 'boolean' && body.paymentStatus === undefined;
-    await this.update(id, { payment: ticked ? followCollected(payment, ticket.newPolicy) : payment }, user);
+    await this.update(id, { payment: ticked ? followCollected(payment, ticket.newPolicy) : payment }, user, unticking);
+    if (unticking) await this.insertComment(this.tickets.manager, id, `"Payment collected" unticked: ${why}`, user);
     return { message: 'Payment updated' };
+  }
+
+  /** The payment as it will be saved. Settled amounts are fixed, and the receipts can only change through their own actions. */
+  private nextPayment(ticket: Ticket, sent: Partial<ITicketPayment>, user: AuthUser, unticking: boolean): ITicketPayment {
+    const now = ticket.payment;
+    const next = { ...now, ...sent, receipts: now?.receipts } as ITicketPayment;
+    const insurance = ticket.ticketType === 'Insurance';
+    if (isSettled(ticket.ticketType, now, ticket.newPolicy)) {
+      if (unticking && ticket.status === 'Resolved') throw new BadRequestException('This work item is resolved. Reopen it to change the payment.');
+      // Insurance takes its total from the policy, so the tracked amount is not a figure of its own there.
+      const fixed = (['collectedAmount', 'cashbackAmount', ...(insurance ? [] : ['amount'])] as (keyof ITicketPayment)[]).some((k) => Number(next[k] ?? 0) !== Number(now?.[k] ?? 0));
+      if (fixed || (!unticking && (next.collected !== true || (now.paymentStatus === 'Paid' && next.paymentStatus !== 'Paid')))) {
+        throw new BadRequestException('"Payment collected" is ticked, so the payment is locked. Untick it with a reason first.');
+      }
+      return next;
+    }
+    const more = Math.round((Number(next.collectedAmount ?? 0) - Number(now?.collectedAmount ?? 0)) * 100) / 100;
+    if (more < 0) throw new BadRequestException('The collected amount cannot be lowered. Cancel the wrong entry in the list of money received.');
+    return more > 0 ? addReceipt({ ...next, collectedAmount: now?.collectedAmount }, { amount: more, receivedOn: todayIst(), byName: user.name }) : next;
+  }
+
+  /** Changes the list of money received on the row as it is now, so two people entering money at once both count. */
+  private async changeReceipts(id: string, user: AuthUser, change: (ticket: Ticket) => { payment: ITicketPayment; comment?: string }) {
+    await this.load(id, user);
+    const { ticket, money } = await this.tickets.manager.transaction(async (m) => {
+      const ticket = await m.getRepository(Ticket).findOneOrFail({ where: { id }, lock: { mode: 'pessimistic_write' } });
+      if (isLocked(ticket)) throw new BadRequestException(REOPEN_CLOSED);
+      if (isSettled(ticket.ticketType, ticket.payment, ticket.newPolicy)) {
+        throw new BadRequestException(ticket.status === 'Resolved' ? 'This work item is resolved. Reopen it to change the payment.' : '"Payment collected" is ticked, so the payment is locked. Untick it with a reason first.');
+      }
+      const { payment, comment } = change(ticket);
+      // Whatever was ticked before was not true any more, or the payment would be locked.
+      const next = payment.collected ? { ...payment, collected: false } : payment;
+      const money = await this.applyChanges(m, ticket, { payment: ticket.ticketType === 'Insurance' ? followCollected(next, ticket.newPolicy) : next }, user);
+      if (comment) await this.insertComment(m, id, comment, user);
+      return { ticket, money };
+    });
+    await this.noteAmounts(ticket, money, user);
+    return { message: 'Payment updated' };
+  }
+
+  async addReceipt(id: string, r: { amount: number; receivedOn?: string; mode?: string }, user: AuthUser) {
+    const receivedOn = r.receivedOn ?? todayIst();
+    if (receivedOn > todayIst()) throw new BadRequestException('The date the money came in cannot be in the future.');
+    return this.changeReceipts(id, user, (ticket) => {
+      const { netPayable, remaining } = paymentBalance(ticket.ticketType, ticket.payment, ticket.newPolicy);
+      // Catches a slipped digit. Before the premium is known there is nothing to compare with.
+      if (netPayable > 0 && r.amount > remaining) throw new BadRequestException(`Only ${rupees(remaining)} is left to collect on the saved details. Check the amount.`);
+      return { payment: addReceipt(ticket.payment, { amount: r.amount, receivedOn, mode: r.mode, byName: user.name }) };
+    });
+  }
+
+  /** A wrong entry stays in the list, crossed out, with who cancelled it and why. */
+  async cancelReceipt(id: string, receiptId: string, reason: string, user: AuthUser) {
+    return this.changeReceipts(id, user, (ticket) => {
+      const receipts = receiptsOf(ticket.payment);
+      const wrong = receipts.find((r) => r.id === receiptId && !r.cancelled);
+      if (!wrong) throw new NotFoundException('That entry was not found, or is already cancelled.');
+      if (wrong.transactionId) throw new BadRequestException('This money came in through the payment gateway, so it cannot be cancelled here.');
+      const cancelled = { byName: user.name, at: new Date().toISOString(), reason };
+      return {
+        payment: withReceipts(ticket.payment, receipts.map((r) => (r === wrong ? { ...r, cancelled } : r))),
+        comment: `Cancelled the entry of ${rupees(wrong.amount)} received: ${reason}`,
+      };
+    });
   }
 
   private async saveAmountRows(m: EntityManager, ticketId: string, changes: AmountChange[], user: AuthUser) {
@@ -887,6 +987,7 @@ export class TicketsService {
 
   async savePremiumIntimation(id: string, data: PremiumIntimationData, user: AuthUser) {
     const { ticket } = await this.load(id, user);
+    if (isLocked(ticket)) throw new BadRequestException(REOPEN_CLOSED);
     if (ticket.ticketType !== 'Insurance') throw new BadRequestException('Premium Intimation is only available on Insurance work items.');
     const totals = computePremiumIntimationTotals(data);
     const details = await this.insuranceDetailsOf(id);
@@ -909,6 +1010,7 @@ export class TicketsService {
 
   async saveQuotationComparison(id: string, input: QuotationComparisonData, user: AuthUser) {
     const { ticket } = await this.load(id, user);
+    if (isLocked(ticket)) throw new BadRequestException(REOPEN_CLOSED);
     const data = withQuoteCalculations(input, !!referrerOf(ticket));
     if (ticket.ticketType !== 'Insurance') throw new BadRequestException('Quotations are only available on Insurance work items.');
     if (hasDuplicateQuote(data.rows)) throw new BadRequestException('The same insurance company is entered twice with the same Booked Via. Choose a different Booked Via for one of them.');
@@ -1128,6 +1230,8 @@ export class TicketsService {
     const { ticket } = await this.load(id, user);
     const doc = (ticket.documents ?? []).find((d) => d.id === docId);
     if (!doc) throw new NotFoundException('Document not found');
+    if (isLocked(ticket)) throw new BadRequestException(REOPEN_CLOSED);
+    if (ticket.status === 'Resolved' && PROOFS.includes(doc.type)) throw new BadRequestException('This work item is resolved. Reopen it to delete this file.');
     // Remove the stored file first: if that fails nothing has changed and the delete can be retried.
     if (doc.storageKey && this.storage.configured) await this.storage.delete(doc.storageKey);
     await this.tickets.manager.transaction(async (m) => {

@@ -36,9 +36,9 @@ it('never tells the customer how the discount was decided', () => {
 });
 
 it('keeps a commission up to 50 for us, then 40% (half when referred), at most 2,000, and gives the customer the rest', () => {
-  const at = [0, 40, 50, 51, 100, 1000, 4000, 4500, 5000, 9000];
-  expect(at.map((c) => ourMargin(c, false))).toEqual([0, 40, 50, 20, 40, 400, 1600, 1800, 2000, 2000]);
-  expect(at.map((c) => ourMargin(c, true))).toEqual([0, 40, 50, 26, 50, 500, 2000, 2000, 2000, 2000]);
+  const at = [0, 40, 50, 51, 100, 125, 150, 1000, 4000, 4500, 5000, 9000];
+  expect(at.map((c) => ourMargin(c, false))).toEqual([0, 40, 50, 50, 50, 50, 60, 400, 1600, 1800, 2000, 2000]);
+  expect(at.map((c) => ourMargin(c, true))).toEqual([0, 40, 50, 26, 50, 63, 75, 500, 2000, 2000, 2000, 2000]);
   expect(calcQuote(row, true)).toMatchObject({ margin: 500, offer: 500, payable: 1860 });
   expect(withQuoteCalculations({ rows: [row, row] }).rows.map((r) => r.offer)).toEqual([600, 600]);
   expect(withQuoteCalculations({ rows: [row, row] }, true).rows.map((r) => r.offer)).toEqual([500, 500]);
