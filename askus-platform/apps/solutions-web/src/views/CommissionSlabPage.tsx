@@ -7,7 +7,7 @@ export default function CommissionSlabPage() {
     <div style={{ padding: 24, width: '100%' }}>
       <Typography.Title level={3} style={{ marginTop: 0 }}>Commission Slab Rate</Typography.Title>
       <p style={{ color: '#475569', maxWidth: 620 }}>
-        The total commission is what is left after TDS. Askus keeps the amount shown and the rest goes to the customer as a discount. A referral commission is paid out of the Askus commission. When there is no referral, that amount stays with Askus: the last two columns show what Askus keeps in each case.
+        The total commission is what is left after TDS. Askus keeps the amount shown and the rest goes to the customer as a discount. Which slab applies depends on whether an Askus Partner referred the customer; the referral commission is then paid out of the Askus commission.
       </p>
       <SlabTable full />
     </div>

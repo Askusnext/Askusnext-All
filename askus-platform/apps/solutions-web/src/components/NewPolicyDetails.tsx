@@ -7,7 +7,7 @@ import { api } from '../api/mockApi';
 import { GENERAL_INSURERS } from '../lib/insurers';
 import { CUSTOMER_PAY_MODES, PAY_MODES, fromQuote, missingNewPolicy, needsProof, noReferralDue, quotedInsurers, quoteFor, quoteLabel, quotesOf, withReferral, type NewPolicy } from '../lib/newPolicy';
 import { COVERS } from './InsuranceCoverFields';
-import { NO_REFERRAL_UP_TO, isThirdParty, QUOTE_GST_PERCENT, referralCommission } from '../lib/quotes';
+import { NO_SHARE_UP_TO, isThirdParty, QUOTE_GST_PERCENT, REFERRAL_MAX, referralCommission } from '../lib/quotes';
 import PartnerSelect from './PartnerSelect';
 import AssigneeSelect from './AssigneeSelect';
 import type { WorkItemFileKind } from '../api/workItemFiles';
@@ -98,10 +98,12 @@ function PaymentBlock({ ticket, p, mode, kind, amountLabel, amountHint, nothingD
   const amount = p === 'cashback' ? 'cashbackAmount' : 'referralCommission';
   const req = [{ required: true, message: 'Required' }];
   const amountRule = [{ required: true, message: p === 'cashback' ? 'Enter the cashback amount' : 'Enter the referral commission' }, { type: 'number' as const, min: 1, message: 'Must be more than 0' }];
+  // An amount saved before the limit stays as it is; nothing above it can be typed in.
+  const max = p === 'referral' ? Math.max(REFERRAL_MAX, ticket.newPolicy?.referralCommission ?? 0) : undefined;
   return (
     <div style={grid}>
       {lead}
-      <Form.Item name={amount} label={amountLabel} tooltip={amountHint} rules={nothingDue ? [] : amountRule} extra={nothingDue} style={item}><InputNumber style={full} min={0} /></Form.Item>
+      <Form.Item name={amount} label={amountLabel} tooltip={amountHint} rules={nothingDue ? [] : amountRule} extra={nothingDue} style={item}><InputNumber style={full} min={0} max={max} /></Form.Item>
       {!nothingDue && <>
       <Form.Item name={`${p}Mode`} label="Mode of payment" rules={req} style={item}><Select options={PAY_MODES.map((m) => ({ value: m, label: m }))} placeholder="Select mode" /></Form.Item>
       <Form.Item name={`${p}PaidOn`} label="Paid on" rules={req} style={item}><DatePicker style={full} format="DD/MM/YYYY" disabledDate={(d) => d.isAfter(dayjs(), 'day')} /></Form.Item>
@@ -285,8 +287,8 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
       <Card tone="pink" icon="🤝" title="Referral commission"
         extra={<Form.Item name="isReferral" valuePropName="checked" style={{ margin: 0 }}><Checkbox>Came through an Askus Partner</Checkbox></Form.Item>}>
         {isReferral && (
-          <PaymentBlock ticket={ticket} p="referral" mode={referralMode} kind="CommissionProof" amountLabel="Commission (INR)" onChanged={onSaved} amountHint="Filled in from the Total Commission by the slab. You can change it."
-            nothingDue={typed && noReferralDue(typed) ? `No referral commission up to ₹${NO_REFERRAL_UP_TO} of total commission.` : undefined}
+          <PaymentBlock ticket={ticket} p="referral" mode={referralMode} kind="CommissionProof" amountLabel="Commission (INR)" onChanged={onSaved} amountHint="Filled in from the Total Commission by the slab. You can change it, up to ₹1,000."
+            nothingDue={typed && noReferralDue(typed) ? `No referral commission up to ₹${NO_SHARE_UP_TO} of total commission.` : undefined}
             lead={(
               <Form.Item name="referralPartnerId" label="Askus Partner" rules={[{ required: true, message: 'Select the partner' }]} style={item}
                 tooltip={ticket.referredById ? 'Taken from this work item.' : 'Only partners already registered in the portal are listed.'}>

@@ -41,7 +41,7 @@ const ALL_COLUMNS: { title: string; key: NumKey | TextKey; num?: boolean; pct?: 
   { title: 'TDS (₹)', key: 'tds', num: true, auto: true, width: 80 },
   { title: 'Total Commission (₹) after TDS', key: 'commission', num: true, auto: true, width: 120 },
   { title: 'Our Margin (₹)', key: 'margin', num: true, auto: true, width: 100 },
-  { title: 'Customer Discount (₹)', key: 'offer', num: true, auto: true, width: 120 },
+  { title: 'Customer Discount (₹)', key: 'offer', num: true, auto: true, width: 185 },
   { title: 'Customer Pays (₹)', key: 'payable', num: true, auto: true, width: 115 },
 ];
 /** Our own margin is the Super Admin's to see; everyone else gets the table without that column. */
@@ -55,6 +55,8 @@ const inr = (n?: number) => (n == null ? '—' : `₹${Math.round(n).toLocaleStr
 export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket: Ticket; onSaved: () => void }) {
   const superAdmin = useAppSelector((s) => s.auth.user?.role) === 'SuperAdmin';
   const saved = ticket.quotationComparison;
+  // Referred by an Askus Partner: the commission is shared differently (see ourMargin).
+  const referred = !!ticket.referredById || !!(ticket.newPolicy?.isReferral && ticket.newPolicy.referralPartnerId);
   const [data, setData] = useState<QuotationComparisonData>(() => {
     const rows = (saved?.rows ?? []).map(toCurrentRow);
     return {
@@ -117,7 +119,7 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
     if (duplicate) { message.error('The same insurance company is entered twice with the same Booked Via. Choose a different Booked Via for one of them.'); return; }
     if (companies < 1) { message.error('Add at least one insurance company.'); return; }
     if (marginIssue) { message.error(`${marginIssue.r.insurer}: ${marginIssue.problem}.`); return; }
-    const rows = filled.map((row) => calcQuote({ ...row, insurer: row.insurer.trim(), paymentLink: row.paymentLink?.trim() || undefined }));
+    const rows = filled.map((row) => calcQuote({ ...row, insurer: row.insurer.trim(), paymentLink: row.paymentLink?.trim() || undefined }, referred));
     const badLink = rows.find((row) => row.paymentLink && !isPaymentLink(row.paymentLink));
     if (badLink) { message.error(`${badLink.insurer}: the payment link must start with https:// or upi://pay.`); return; }
     let r;
@@ -153,22 +155,23 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
               </tr>
             </thead>
             <tbody>
-              {rows.map(({ r, i }, n) => { const calc = calcQuote(r); const badMargin = !!r.insurer.trim() && !!marginProblem(r); return (
+              {rows.map(({ r, i }, n) => { const calc = calcQuote(r, referred); const badMargin = !!r.insurer.trim() && !!marginProblem(r); return (
                 <tr key={i} style={{ background: n % 2 ? '#f8fafc' : '#fff' }}>
                   <td style={{ ...cell, padding: '9px 6px', fontSize: 14, color: '#111827' }}>{n + 1}</td>
                   {COLUMNS.map((c) => (
                     <td key={c.key} style={{ ...cell, background: c.auto || (c.key === 'odPremium' && r.basicOd != null) ? '#f1f5f9' : undefined }}>
                       {hidesField(r, c.key) ? null : c.key === 'offer' && giveOffer ? (
-                        <>
-                          <InputNumber size="small" min={0} precision={0} style={{ width: '100%' }} aria-label={`Customer discount ${r.insurer || n + 1}`}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <InputNumber size="small" min={0} precision={0} style={{ flex: 1, minWidth: 0 }} aria-label={`Customer discount ${r.insurer || n + 1}`}
                             status={badMargin ? 'error' : undefined} title={badMargin ? marginProblem(r) ?? undefined : undefined}
                             placeholder={calc.offer != null ? String(calc.offer) : undefined}
                             value={r.customOffer ?? null}
                             onChange={(v) => setRow(i, { customOffer: v ?? undefined })} />
-                          <div style={{ fontSize: 12, color: badMargin ? '#b91c1c' : '#475569' }}>
-                            {badMargin ? 'Too high' : r.customOffer != null ? 'Edited. Clear for auto.' : calc.offer != null ? `Auto ${inr(calc.offer)}` : null}
-                          </div>
-                        </>
+                          <span style={{ flex: 'none', whiteSpace: 'nowrap', fontSize: 12, color: badMargin ? '#b91c1c' : '#475569' }}
+                            title={!badMargin && r.customOffer != null ? 'Clear the amount to go back to the automatic one' : undefined}>
+                            {badMargin ? 'Too high' : r.customOffer != null ? 'Edited' : calc.offer != null ? `Auto ${inr(calc.offer)}` : null}
+                          </span>
+                        </div>
                       ) : c.auto || (c.key === 'odPremium' && r.basicOd != null) ? (
                         <div style={{ padding: '3px 6px', fontSize: 15, fontWeight: 600, color: c.key === 'payable' ? '#166534' : undefined }}>
                           {inr(calc[c.key as NumKey])}

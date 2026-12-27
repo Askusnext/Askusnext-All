@@ -653,7 +653,7 @@ const mockImpl = {
   },
 
   saveQuotationComparison: async (ticketId: string, input: QuotationComparisonData): Promise<{ message: string; data: QuotationComparisonData; customerDocumentId?: string }> => {
-    const data: QuotationComparisonData = { ...input, rows: input.rows.map(calcQuote) };
+    const data: QuotationComparisonData = { ...input, rows: input.rows.map((r) => calcQuote(r)) };
     await delay(500);
     const t = tickets.find(t => t.id === ticketId);
     if (!t) throw new Error('Work item not found');

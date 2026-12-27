@@ -1,24 +1,27 @@
 import { afterEach, expect, it } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { SlabTable } from '../src/components/AskusCommissionSlab';
 import { referralCommission } from '../src/lib/quotes';
 
 afterEach(cleanup);
 
-it('pays the referral by slab, each band including its upper figure, up to 2,000', () => {
-  const slab: [number, number][] = [[0, 0], [50, 0], [51, 50], [300, 50], [301, 100], [500, 100], [501, 200], [750, 200], [751, 300], [1000, 300], [1001, 400], [1500, 400], [1501, 500], [2000, 500],
-    [2001, 600], [2500, 600], [2501, 700], [3000, 700], [3001, 800], [9000, 1900], [9001, 2000], [9500, 2000], [50000, 2000]];
+it('pays the referral by slab, each band including its upper figure, up to 1,000', () => {
+  const slab: [number, number][] = [[0, 0], [50, 0], [51, 26], [80, 40], [100, 50], [300, 50], [301, 100], [500, 100], [501, 200], [750, 200], [751, 300], [1000, 300], [1001, 400], [1500, 400], [1501, 500], [2000, 500],
+    [2001, 600], [2500, 600], [2501, 700], [3000, 700], [3001, 800], [4000, 900], [4001, 1000], [4500, 1000], [50000, 1000]];
   for (const [commission, referral] of slab) expect([commission, referralCommission(commission)]).toEqual([commission, referral]);
 });
 
-it('shows it beside what is left for Askus, on to where it stops growing', () => {
+it('shows our own leads and referred customers as two slabs', () => {
   render(<SlabTable full />);
-  expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Total commission (after TDS)', 'Askus commission', 'Customer discount', 'Referral commission', 'Askus final (no referral)', 'Askus final (after referral)']);
-  const rows = screen.getAllByRole('row').map((r) => [...r.querySelectorAll('td')].map((c) => c.textContent));
-  expect(rows).toContainEqual(['₹1,000', '₹700', '₹300', '₹300', '₹700', '₹400']);
-  expect(rows).toContainEqual(['₹5,000', '₹3,500', '₹1,500', '₹1,100', '₹3,500', '₹2,400']);
-  expect(rows).toContainEqual(['₹50', '₹50', '₹0', '₹0', '₹50', '₹50']);
-  expect(rows).toContainEqual(['₹150', '₹150', '₹0', '₹50', '₹150', '₹100']);
-  expect(rows).toContainEqual(['₹200', '₹140', '₹60', '₹50', '₹140', '₹90']);
-  expect(rows.slice(-2)).toEqual([['₹9,500', '₹4,000', '₹5,500', '₹2,000', '₹4,000', '₹2,000'], ['Above ₹9,500', '₹4,000 (capped)', 'The rest', '₹2,000 (capped)', '₹4,000 (capped)', '₹2,000']]);
+  const rowsOf = (name: RegExp) => within(screen.getByRole('table', { name })).getAllByRole('row').map((r) => [...r.querySelectorAll('th,td')].map((c) => c.textContent));
+  const own = rowsOf(/Own employee/);
+  expect(own[0]).toEqual(['Total commission (after TDS)', 'Askus commission (40%)', 'Customer discount (60%)']);
+  expect(own[1]).toEqual(['₹50', '₹50', '₹0']);
+  expect(own).toContainEqual(['₹1,000', '₹400', '₹600']);
+  expect(own.slice(-2)).toEqual([['₹5,000', '₹2,000', '₹3,000'], ['Above ₹5,000', '₹2,000 (capped)', 'The rest']]);
+  const referred = rowsOf(/With referral/);
+  expect(referred[0]).toEqual(['Total commission (after TDS)', 'Askus commission (50%)', 'Customer discount (50%)', 'Referral commission', 'Askus final']);
+  expect(referred[1]).toEqual(['₹50', '₹50', '₹0', '₹0', '₹50']);
+  expect(referred).toContainEqual(['₹1,000', '₹500', '₹500', '₹300', '₹200']);
+  expect(referred.slice(-3)).toEqual([['₹4,000', '₹2,000', '₹2,000', '₹900', '₹1,100'], ['₹4,500', '₹2,000', '₹2,500', '₹1,000', '₹1,000'], ['Above ₹4,500', '₹2,000 (capped)', 'The rest', '₹1,000 (capped)', '₹1,000']]);
 });

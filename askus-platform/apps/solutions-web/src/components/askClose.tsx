@@ -1,4 +1,5 @@
 import { Form, Input, InputNumber, Modal, Select } from 'antd';
+import { REFERRAL_MAX } from '../lib/quotes';
 
 export interface CashbackPayment { mode: string; reference: string; paidOn: string }
 export interface Cashback {
@@ -91,8 +92,8 @@ function CloseForm({ renewal, referral, withCashback, onForm }: { renewal?: stri
       </Form.Item>
       {Number(customerAmount) > 0 && <PaymentFields name="customerPayment" who="Customer" />}
       <Form.Item name="partnerAmount" label="Cashback to business partner (₹)"
-        extra={referral ? `Referred by ${referral}: enter the commission shared with them (0 if none).` : 'Enter 0 if none.'} rules={[{ required: true, message: 'Enter the amount, or 0.' }]}>
-        <InputNumber min={0} max={10000000} style={{ width: '100%' }} />
+        extra={referral ? `Referred by ${referral}: enter the commission shared with them (0 if none, at most ₹1,000).` : 'Enter 0 if none, at most ₹1,000.'} rules={[{ required: true, message: 'Enter the amount, or 0.' }]}>
+        <InputNumber min={0} max={REFERRAL_MAX} style={{ width: '100%' }} />
       </Form.Item>
       {Number(partnerAmount) > 0 && (
         <>

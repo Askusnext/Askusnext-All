@@ -60,6 +60,12 @@ describe('internal quotes table', () => {
     await waitFor(() => expect(api.saveQuotationComparison).toHaveBeenCalledOnce());
   });
 
+  it('shares the commission half and half when an Askus Partner referred the customer', () => {
+    const quote = { insurer: 'Digit', policyType: 'Zero Depreciation', odPremium: 1000, tpPremium: 1000, odCommissionPct: 50, tpCommissionPct: 50 };
+    render(<QuotationComparisonEditor ticket={{ id: 't1', referredById: 'p1', quotationComparison: { ccGvw: '110', rows: [quote] } } as unknown as Ticket} onSaved={vi.fn()} />);
+    expect(screen.getByText('Auto ₹500')).toBeTruthy();
+  });
+
   it('lets staff type the cashback, or switch it off for the whole quotation', async () => {
     const saveMock = vi.mocked(api.saveQuotationComparison);
     saveMock.mockClear();
@@ -68,7 +74,7 @@ describe('internal quotes table', () => {
     const saveNow = () => fireEvent.click(screen.getByRole('button', { name: /Save quotations/ }));
     const amount = () => screen.getByLabelText('Customer discount Digit');
     const type = (v: string) => { fireEvent.change(amount(), { target: { value: v } }); fireEvent.blur(amount()); };
-    expect(screen.getByText('Auto ₹300')).toBeTruthy();
+    expect(screen.getByText('Auto ₹600')).toBeTruthy();
 
     type('5000');
     saveNow();
