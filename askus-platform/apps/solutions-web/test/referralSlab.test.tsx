@@ -5,10 +5,9 @@ import { referralCommission } from '../src/lib/quotes';
 
 afterEach(cleanup);
 
-it('pays the referral by slab, each band including its upper figure, up to 1,000', () => {
-  const slab: [number, number][] = [[0, 0], [50, 0], [51, 26], [80, 40], [100, 50], [300, 50], [301, 100], [500, 100], [501, 200], [750, 200], [751, 300], [1000, 300], [1001, 400], [1500, 400], [1501, 500], [2000, 500],
-    [2001, 600], [2500, 600], [2501, 700], [3000, 700], [3001, 800], [4000, 900], [4001, 1000], [4500, 1000], [50000, 1000]];
-  for (const [commission, referral] of slab) expect([commission, referralCommission(commission)]).toEqual([commission, referral]);
+it('pays the partner 40% of our half, and nothing up to 100', () => {
+  const at = [0, 50, 100, 101, 150, 500, 1000, 2500, 4000, 4001, 50000];
+  expect(at.map(referralCommission)).toEqual([0, 0, 0, 20, 30, 100, 200, 500, 800, 800, 800]);
 });
 
 it('shows our own leads and referred customers as two slabs', () => {
@@ -17,11 +16,13 @@ it('shows our own leads and referred customers as two slabs', () => {
   const own = rowsOf(/Own employee/);
   expect(own[0]).toEqual(['Total commission (after TDS)', 'Askus commission (40%)', 'Customer discount (60%)']);
   expect(own[1]).toEqual(['₹50', '₹50', '₹0']);
+  expect(own.slice(2, 4)).toEqual([['₹100', '₹50', '₹50'], ['₹150', '₹60', '₹90']]);
   expect(own).toContainEqual(['₹1,000', '₹400', '₹600']);
   expect(own.slice(-2)).toEqual([['₹5,000', '₹2,000', '₹3,000'], ['Above ₹5,000', '₹2,000 (capped)', 'The rest']]);
   const referred = rowsOf(/With referral/);
-  expect(referred[0]).toEqual(['Total commission (after TDS)', 'Askus commission (50%)', 'Customer discount (50%)', 'Referral commission', 'Askus final']);
+  expect(referred[0]).toEqual(['Total commission (after TDS)', 'Askus commission (50%)', 'Customer discount (50%)', 'Referral commission (40% of Askus)', 'Askus final (60%)']);
   expect(referred[1]).toEqual(['₹50', '₹50', '₹0', '₹0', '₹50']);
-  expect(referred).toContainEqual(['₹1,000', '₹500', '₹500', '₹300', '₹200']);
-  expect(referred.slice(-3)).toEqual([['₹4,000', '₹2,000', '₹2,000', '₹900', '₹1,100'], ['₹4,500', '₹2,000', '₹2,500', '₹1,000', '₹1,000'], ['Above ₹4,500', '₹2,000 (capped)', 'The rest', '₹1,000 (capped)', '₹1,000']]);
+  expect(referred.slice(2, 4)).toEqual([['₹100', '₹50', '₹50', '₹0', '₹50'], ['₹150', '₹75', '₹75', '₹30', '₹45']]);
+  expect(referred).toContainEqual(['₹1,000', '₹500', '₹500', '₹200', '₹300']);
+  expect(referred.slice(-2)).toEqual([['₹4,000', '₹2,000', '₹2,000', '₹800', '₹1,200'], ['Above ₹4,000', '₹2,000 (capped)', 'The rest', '₹800 (capped)', '₹1,200 (capped)']]);
 });

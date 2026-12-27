@@ -465,7 +465,8 @@ export default function TicketFormPage() {
     // Until it is paid, the amount still follows the premium, so a corrected premium corrects what is asked for.
     if (formIsEdit) {
       if (saved?.payment && saved.payment.paymentStatus === 'Pending' && selectedType === 'Insurance') {
-        basePayload.payment = { ...saved.payment, amount: Math.round(netPremium) };
+        // Only the amount: what was received meanwhile must not be put back to what this form was opened with.
+        basePayload.payment = { amount: Math.round(netPremium) } as Ticket['payment'];
       } else delete basePayload.payment;
     }
     if (isDraftTicket) basePayload.isDraft = false;

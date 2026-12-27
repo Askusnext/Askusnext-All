@@ -3,7 +3,7 @@ import { useState } from 'react';
 import dayjs from 'dayjs';
 import { useSearchParams } from 'react-router-dom';
 import { GENERAL_INSURERS } from '../lib/insurers';
-import { NATIONAL_GRID, ORIENTAL_GRID, type GridRow, type GridSection } from '../lib/commissionGrids';
+import { NATIONAL_GRID, NEW_INDIA_GRID, ORIENTAL_GRID, type GridRow, type GridSection } from '../lib/commissionGrids';
 import { GRIDS, PartnerGrid, SectionTable } from './GridDetailsPage';
 import { VEHICLE_TYPES } from '../components/InsuranceCoverFields';
 
@@ -19,6 +19,7 @@ const VEHICLE_GRIDS: Record<string, { ids: string[]; groupStartsWith?: string }>
 const SECTIONS: Record<string, GridSection[]> = {
   'Oriental Insurance': ORIENTAL_GRID,
   'National Insurance': NATIONAL_GRID,
+  'New India Assurance': NEW_INDIA_GRID,
 };
 const PARTNER_GRIDS: Record<string, { vehicles: string[] }> = { 'HDFC Ergo': { vehicles: ['Car'] } };
 
@@ -40,13 +41,14 @@ function groupWord(cover: string): string | undefined {
 }
 
 /** Does this grid row fit a vehicle of this age (years) and cover? Rows with no age band are never marked. */
-function rowMatches(r: GridRow, age: number, cover: string): boolean {
+export function rowMatches(r: GridRow, age: number, cover: string): boolean {
   const g = groupWord(cover);
   if (g && !r.group.toLowerCase().includes(g)) return false;
   const label = r.label.toLowerCase();
+  if (label === 'any age') return true;
   let m = label.match(/(\d+)\s*to\s*(\d+)\s*yrs/);
   if (m) return age > +m[1] && age <= +m[2];
-  m = label.match(/up to\s*(\d+)\s*yrs/);
+  m = label.match(/up to\s*(\d+)\s*yrs?/);
   if (m) return age <= +m[1];
   m = label.match(/above\s*(\d+)\s*yrs/);
   if (m) return age > +m[1];

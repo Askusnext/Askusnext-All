@@ -1,3 +1,4 @@
+import { receiptsOf } from '../lib/paymentBalance';
 import dayjs from 'dayjs';
 import { calcQuote } from '../lib/quotes';
 import { putFile, trackUpload } from '../lib/uploadProgress';
@@ -602,7 +603,21 @@ const mockImpl = {
     return tickets[idx];
   },
 
-  updatePayment: async (id: string, paymentData: Partial<Ticket['payment']>): Promise<void> => {
+  addReceipt: async (id: string, receipt: { amount: number; receivedOn: string; mode?: string }): Promise<void> => {
+    await delay(300);
+    const t = tickets.find(t => t.id === id);
+    if (!t) return;
+    const receipts = [...receiptsOf(t.payment), { id: 'r-' + Date.now(), byName: 'You', at: new Date().toISOString(), ...receipt }];
+    t.payment = { ...t.payment, receipts, collectedAmount: receipts.filter(r => !r.cancelled).reduce((n, r) => n + r.amount, 0) };
+  },
+  cancelReceipt: async (id: string, receiptId: string, reason: string): Promise<void> => {
+    await delay(300);
+    const t = tickets.find(t => t.id === id);
+    if (!t) return;
+    const receipts = receiptsOf(t.payment).map(r => r.id === receiptId ? { ...r, cancelled: { byName: 'You', at: new Date().toISOString(), reason } } : r);
+    t.payment = { ...t.payment, receipts, collectedAmount: receipts.filter(r => !r.cancelled).reduce((n, r) => n + r.amount, 0) };
+  },
+  updatePayment: async (id: string, { reason: _reason, ...paymentData }: Partial<Ticket['payment']> & { reason?: string }): Promise<void> => {
     await delay(400);
     const t = tickets.find(t => t.id === id);
     if (t) {
@@ -715,6 +730,8 @@ export const api: typeof mockImpl & {
       discardDraft:        (id) => apiClient.discardDraft(id),
       updateTicketStatus:  (id, status, note, cashback, renewalDate) => apiClient.updateTicketStatus(id, status, note, cashback, renewalDate),
       updatePayment:       (id, data) => apiClient.updatePayment(id, data),
+      addReceipt:          (id, receipt) => apiClient.addReceipt(id, receipt),
+      cancelReceipt:       (id, receiptId, reason) => apiClient.cancelReceipt(id, receiptId, reason),
       addComment:          (id, note) => apiClient.addComment(id, note),
       uploadDocument:      (id, file, type) => apiClient.uploadDocument(id, file, type),
       deleteDocument:      (ticketId, docId) => apiClient.deleteDocument(ticketId, docId),

@@ -1,5 +1,5 @@
-import { useEffect, useRef, type ReactNode } from 'react';
-import { Button, Checkbox, DatePicker, Form, Input, InputNumber, Radio, Select, Tag, message } from 'antd';
+import { createContext, useContext, useEffect, useRef, type ComponentProps, type ReactNode } from 'react';
+import { Button, Checkbox, ConfigProvider, DatePicker, Form, Input, InputNumber, Radio, Select, Tag, message } from 'antd';
 import { SaveOutlined } from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
 import type { QuoteRow, Ticket } from '../types';
@@ -7,7 +7,7 @@ import { api } from '../api/mockApi';
 import { GENERAL_INSURERS } from '../lib/insurers';
 import { CUSTOMER_PAY_MODES, PAY_MODES, fromQuote, missingNewPolicy, needsProof, noReferralDue, quotedInsurers, quoteFor, quoteLabel, quotesOf, withReferral, type NewPolicy } from '../lib/newPolicy';
 import { COVERS } from './InsuranceCoverFields';
-import { NO_SHARE_UP_TO, isThirdParty, QUOTE_GST_PERCENT, REFERRAL_MAX, referralCommission } from '../lib/quotes';
+import { NO_REFERRAL_UP_TO, isThirdParty, QUOTE_GST_PERCENT, REFERRAL_MAX, referralCommission } from '../lib/quotes';
 import PartnerSelect from './PartnerSelect';
 import AssigneeSelect from './AssigneeSelect';
 import type { WorkItemFileKind } from '../api/workItemFiles';
@@ -18,6 +18,15 @@ const full = { width: '100%' };
 const DATE = 'YYYY-MM-DD';
 const grid = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '0 14px' } as const;
 const item = { marginBottom: 10 } as const;
+/** The details that can no longer be changed: on a resolved work item, those already filled in. */
+const Locked = createContext<ReadonlySet<string>>(new Set());
+const lockedDetails = (t: Ticket) => new Set(t.status !== 'Resolved' ? [] : Object.entries(t.newPolicy ?? {})
+  .filter(([k, v]) => v != null && v !== '' && k !== 'internalNotes' && !(v === false && (k === 'staffRepaid' || k === 'isReferral'))).map(([k]) => k));
+/** A form field that is greyed out once it is locked. `lock` names the detail a field without a name of its own changes. */
+function Item({ lock, ...p }: ComponentProps<typeof Form.Item> & { lock?: string }) {
+  const locked = useContext(Locked).has(lock ?? String(p.name));
+  return <ConfigProvider componentDisabled={locked || undefined}><Form.Item {...p} /></ConfigProvider>;
+}
 /** One section: a quiet white card with a small tinted icon, a title, an optional control on the right, then the fields. */
 function Card({ tone, icon, title, extra, children }: { tone: string; icon: string; title: string; extra?: ReactNode; children?: ReactNode }) {
   return (
@@ -103,19 +112,19 @@ function PaymentBlock({ ticket, p, mode, kind, amountLabel, amountHint, nothingD
   return (
     <div style={grid}>
       {lead}
-      <Form.Item name={amount} label={amountLabel} tooltip={amountHint} rules={nothingDue ? [] : amountRule} extra={nothingDue} style={item}><InputNumber style={full} min={0} max={max} /></Form.Item>
+      <Item name={amount} label={amountLabel} tooltip={amountHint} rules={nothingDue ? [] : amountRule} extra={nothingDue} style={item}><InputNumber style={full} min={0} max={max} /></Item>
       {!nothingDue && <>
-      <Form.Item name={`${p}Mode`} label="Mode of payment" rules={req} style={item}><Select options={PAY_MODES.map((m) => ({ value: m, label: m }))} placeholder="Select mode" /></Form.Item>
-      <Form.Item name={`${p}PaidOn`} label="Paid on" rules={req} style={item}><DatePicker style={full} format="DD/MM/YYYY" disabledDate={(d) => d.isAfter(dayjs(), 'day')} /></Form.Item>
+      <Item name={`${p}Mode`} label="Mode of payment" rules={req} style={item}><Select options={PAY_MODES.map((m) => ({ value: m, label: m }))} placeholder="Select mode" /></Item>
+      <Item name={`${p}PaidOn`} label="Paid on" rules={req} style={item}><DatePicker style={full} format="DD/MM/YYYY" disabledDate={(d) => d.isAfter(dayjs(), 'day')} /></Item>
       {mode && mode !== 'Cash' && (
-        <Form.Item name={`${p}Reference`} label={refLabel(mode)} rules={needsProof(mode) ? req : []} style={item}>
+        <Item name={`${p}Reference`} label={refLabel(mode)} rules={needsProof(mode) ? req : []} style={item}>
           <Input maxLength={300} placeholder={mode === 'Online payment link' ? 'https://…' : undefined} />
-        </Form.Item>
+        </Item>
       )}
       {needsProof(mode) && (
-        <Form.Item label="Payment screenshot" required style={item}>
+        <Item label="Payment screenshot" required style={item}>
           <DocBox ticket={ticket} kind={kind} onChanged={onChanged} short hint="" />
-        </Form.Item>
+        </Item>
       )}
       </>}
     </div>
@@ -182,6 +191,15 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
   const options = quotesOf(quotes, typed?.insurer, typed?.coverType);
   const current = options.findIndex((r) => r.policyAmount === typed?.totalPremium && r.commission === typed?.totalCommission);
 
+  // The quote this policy came from. A commission entered there after these details were saved still fills an empty box here;
+  // an amount typed in is never replaced.
+  const samePremium = options.filter((r) => r.policyAmount === typed?.totalPremium);
+  const source = samePremium.length === 1 ? samePremium[0] : options.length === 1 ? options[0] : undefined;
+  const quotedCommission = source?.commission;
+  useEffect(() => {
+    if (quotedCommission != null && form.getFieldValue('totalCommission') == null) form.setFieldValue('totalCommission', quotedCommission);
+  }, [quotedCommission, savedKey, form]);
+
   // The partner's commission follows the slab, until someone types their own amount or it has been paid.
   const totalCommission = Form.useWatch('totalCommission', form);
   const slabAmount = useRef<number>();
@@ -194,6 +212,7 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
     slabAmount.current = next;
   }, [isReferral, totalCommission, form]);
 
+  const locked = lockedDetails(ticket);
   const store = () => api.updateTicket(ticket.id, { newPolicy: toNewPolicy(form.getFieldsValue()) } as Partial<Ticket>);
   const save = async () => {
     try {
@@ -205,6 +224,7 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
     }
   };
   return (
+    <Locked.Provider value={locked}>
     <Form form={form} layout="vertical" className="tf-form td-cards np-form" initialValues={initialValues(ticket)} onValuesChange={changed} onFinish={() => void save()}>
       {/* Where this stands: what is still empty, or that it can be closed */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '10px 14px', borderRadius: 12,
@@ -217,91 +237,97 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
 
       <Card tone="blue" icon="🛡️" title="Policy details">
         <div style={grid}>
-          <Form.Item name="insurer" label="Insurer" rules={req} style={item}
+          <Item name="insurer" label="Insurer" rules={req} style={item}
             tooltip={quoted.length ? 'The insurers in Internal Quotes. Choosing one fills in its cover, IDV, premium, commission and cashback.' : 'No Internal Quotes saved yet, so every insurer is listed.'}>
             <Select showSearch options={insurers.map((i) => ({ value: i, label: i }))} placeholder="Select insurer" onSelect={(v: string) => fill(v, form.getFieldValue('coverType'))} />
-          </Form.Item>
+          </Item>
           {options.length > 1 && (
-            <Form.Item label="Booked Via" style={item} tooltip="This company has more than one quote. Choosing one fills in its cover, IDV, premium, commission and cashback.">
+            <Item lock="insurer" label="Booked Via" style={item} tooltip="This company has more than one quote. Choosing one fills in its cover, IDV, premium, commission and cashback.">
               <Select aria-label="Booked Via" placeholder="Select the quote used" popupMatchSelectWidth={false} value={current < 0 ? undefined : current}
                 options={options.map((r, i) => ({ value: i, label: quoteLabel(r) }))} onChange={(i: number) => fillFrom(options[i])} />
-            </Form.Item>
+            </Item>
           )}
-          <Form.Item name="policyNumber" label="Policy Number" rules={req} style={item}><Input maxLength={80} /></Form.Item>
-          <Form.Item name="coverType" label="Cover Type" rules={req} style={item}><Select options={COVERS} placeholder="Select cover" /></Form.Item>
-          <Form.Item name="startDate" label="Policy Start Date" rules={req} style={item}><DatePicker style={full} format="DD/MM/YYYY" /></Form.Item>
-          <Form.Item name="expiryDate" label="Policy Expiry Date" rules={req} style={item}><DatePicker style={full} format="DD/MM/YYYY" /></Form.Item>
-          {cover !== 'Third Party' && <Form.Item name="idv" label="IDV (INR)" rules={req} style={item}><InputNumber style={full} min={0} /></Form.Item>}
-          <Form.Item name="ncbPercent" label="NCB %" rules={req} style={item}><InputNumber style={full} min={0} max={100} /></Form.Item>
+          <Item name="policyNumber" label="Policy Number" rules={req} style={item}><Input maxLength={80} /></Item>
+          <Item name="coverType" label="Cover Type" rules={req} style={item}><Select options={COVERS} placeholder="Select cover" /></Item>
+          <Item name="startDate" label="Policy Start Date" rules={req} style={item}><DatePicker style={full} format="DD/MM/YYYY" /></Item>
+          <Item name="expiryDate" label="Policy Expiry Date" rules={req} style={item}><DatePicker style={full} format="DD/MM/YYYY" /></Item>
+          {cover !== 'Third Party' && <Item name="idv" label="IDV (INR)" rules={req} style={item}><InputNumber style={full} min={0} /></Item>}
+          <Item name="ncbPercent" label="NCB %" rules={req} style={item}><InputNumber style={full} min={0} max={100} /></Item>
         </div>
       </Card>
 
       <Card tone="green" icon="💰" title="Premium">
         <div style={grid}>
-          <Form.Item name="netPremium" label="Net Premium (INR)" rules={req} style={item}><InputNumber style={full} min={0} /></Form.Item>
-          <Form.Item name="gst" label={`GST ${QUOTE_GST_PERCENT}% (INR)`} rules={req} style={item}><InputNumber style={full} min={0} /></Form.Item>
-          <Form.Item name="totalPremium" label="Total Premium (INR)" rules={req} style={item}>
+          <Item name="netPremium" label="Net Premium (INR)" rules={req} style={item}><InputNumber style={full} min={0} /></Item>
+          <Item name="gst" label={`GST ${QUOTE_GST_PERCENT}% (INR)`} rules={req} style={item}><InputNumber style={full} min={0} /></Item>
+          <Item name="totalPremium" label="Total Premium (INR)" rules={req} style={item}>
             <InputNumber style={{ ...full, fontWeight: 800, color: '#166534', background: '#f0fdf4' }} min={0} />
-          </Form.Item>
-          <Form.Item name="totalCommission" label="Total Commission (INR)" style={item}><InputNumber style={full} min={0} /></Form.Item>
+          </Item>
+          <Item name="totalCommission" label="Total Commission (INR)" style={item} tooltip="Filled in from Internal Quotes. You can change it."
+            extra={totalCommission == null && source && quotedCommission == null ? 'No commission % in this quote. Enter it in Internal Quotes, or type the amount here.' : undefined}><InputNumber style={full} min={0} /></Item>
         </div>
       </Card>
 
       <Card tone="amber" icon="🎁" title="Cashback to the customer"
-        extra={<Form.Item name="hasCashback" valuePropName="checked" style={{ margin: 0 }}><Checkbox>Cashback given</Checkbox></Form.Item>}>
+        extra={<Item name="hasCashback" valuePropName="checked" style={{ margin: 0 }}><Checkbox>Cashback given</Checkbox></Item>}>
         {hasCashback && <PaymentBlock ticket={ticket} p="cashback" mode={cashbackMode} kind="CashbackProof" amountLabel="Cashback (INR)" onChanged={onSaved} />}
       </Card>
 
       <Card tone="purple" icon="📄" title="Customer policy copy and payment"
-        extra={<Form.Item name="paidByStaff" valuePropName="checked" style={{ margin: 0 }}><Checkbox>Online payment paid by Askus employee</Checkbox></Form.Item>}>
+        extra={<Item name="paidByStaff" valuePropName="checked" style={{ margin: 0 }}><Checkbox>Online payment paid by Askus employee</Checkbox></Item>}>
         <div style={grid}>
-          <Form.Item label="Customer policy copy" required style={item}>
+          <Item label="Customer policy copy" required style={item}>
             <DocBox ticket={ticket} kind="PolicyCopy" onChanged={onSaved} short hint="" />
-          </Form.Item>
-          <Form.Item name="customerPayMode" label="Customer payment method" rules={req} style={item}>
+          </Item>
+          <Item name="customerPayMode" label="Customer payment method" rules={req} style={item}>
             <Select options={CUSTOMER_PAY_MODES.map((m) => ({ value: m, label: m }))} placeholder="How did the customer pay?" />
-          </Form.Item>
+          </Item>
         </div>
         {paidByStaff && (
           <div style={grid}>
-            <Form.Item name="staffPayerId" label="Which employee paid?" rules={[{ required: true, message: 'Select the employee who paid' }]} style={item}>
+            <Item name="staffPayerId" label="Which employee paid?" rules={[{ required: true, message: 'Select the employee who paid' }]} style={item}>
               <AssigneeSelect placeholder="Select the employee" saved={{ id: ticket.newPolicy?.staffPayerId, name: ticket.newPolicy?.staffPayerName }} />
-            </Form.Item>
-            <Form.Item name="staffRepaid" label="Money received from the customer?" rules={[{ required: true, message: 'Choose Yes or Not yet' }]} style={item}>
+            </Item>
+            <Item name="staffRepaid" label="Money received from the customer?" rules={[{ required: true, message: 'Choose Yes or Not yet' }]} style={item}>
               <Radio.Group options={[{ value: true, label: 'Yes' }, { value: false, label: 'Not yet' }]} />
-            </Form.Item>
+            </Item>
+            {staffRepaid === false && (
+              <div role="alert" style={{ gridColumn: '1 / -1', padding: '8px 12px', borderRadius: 8, background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', fontWeight: 600 }}>
+                Payment not received from the customer. This work item cannot be resolved or closed until it is.
+              </div>
+            )}
             {staffRepaid && (
-              <Form.Item name="staffRepaidMode" label="How did the customer pay the employee?" rules={req} style={item}>
+              <Item name="staffRepaidMode" label="How did the customer pay the employee?" rules={req} style={item}>
                 <Select options={CUSTOMER_PAY_MODES.map((m) => ({ value: m, label: m }))} placeholder="Select mode" />
-              </Form.Item>
+              </Item>
             )}
             {staffRepaid && needsProof(staffRepaidMode) && (
-              <Form.Item label="Customer payment screenshot" required style={item}>
+              <Item label="Customer payment screenshot" required style={item}>
                 <DocBox ticket={ticket} kind="PaymentProof" onChanged={onSaved} short hint="" />
-              </Form.Item>
+              </Item>
             )}
           </div>
         )}
       </Card>
 
       <Card tone="pink" icon="🤝" title="Referral commission"
-        extra={<Form.Item name="isReferral" valuePropName="checked" style={{ margin: 0 }}><Checkbox>Came through an Askus Partner</Checkbox></Form.Item>}>
+        extra={<Item name="isReferral" valuePropName="checked" style={{ margin: 0 }}><Checkbox>Came through an Askus Partner</Checkbox></Item>}>
         {isReferral && (
-          <PaymentBlock ticket={ticket} p="referral" mode={referralMode} kind="CommissionProof" amountLabel="Commission (INR)" onChanged={onSaved} amountHint="Filled in from the Total Commission by the slab. You can change it, up to ₹1,000."
-            nothingDue={typed && noReferralDue(typed) ? `No referral commission up to ₹${NO_SHARE_UP_TO} of total commission.` : undefined}
+          <PaymentBlock ticket={ticket} p="referral" mode={referralMode} kind="CommissionProof" amountLabel="Commission (INR)" onChanged={onSaved} amountHint="Filled in from the Total Commission: 40% of the Askus share. You can change it, up to ₹1,000."
+            nothingDue={typed && noReferralDue(typed) ? `No referral commission up to ₹${NO_REFERRAL_UP_TO} of total commission.` : undefined}
             lead={(
-              <Form.Item name="referralPartnerId" label="Askus Partner" rules={[{ required: true, message: 'Select the partner' }]} style={item}
+              <Item name="referralPartnerId" label="Askus Partner" rules={[{ required: true, message: 'Select the partner' }]} style={item}
                 tooltip={ticket.referredById ? 'Taken from this work item.' : 'Only partners already registered in the portal are listed.'}>
                 <PartnerSelect disabled={!!ticket.referredById} />
-              </Form.Item>
+              </Item>
             )} />
         )}
       </Card>
 
       <Card tone="slate" icon="🗒️" title="Internal notes">
-        <Form.Item name="internalNotes" rules={[{ required: true, whitespace: true, message: 'Required' }]} style={item}>
+        <Item name="internalNotes" rules={[{ required: true, whitespace: true, message: 'Required' }]} style={item}>
           <Input.TextArea rows={2} maxLength={1000} showCount placeholder="Notes for the team about this policy (not shown to the customer)" />
-        </Form.Item>
+        </Item>
       </Card>
 
       <Card tone="green" icon="💳" title="Payment collected">
@@ -312,5 +338,6 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
         <Button type="primary" size="large" htmlType="submit" icon={<SaveOutlined />}>Save changes</Button>
       </div>
     </Form>
+    </Locked.Provider>
   );
 }

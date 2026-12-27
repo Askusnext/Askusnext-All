@@ -172,8 +172,12 @@ export const apiClient = {
   updateTicketStatus: (id: string, status: string, note?: string, cashback?: Cashback, renewalDate?: string) =>
     put<void>(`/tickets/${id}/status`, { status, note, cashback, renewalDate }),
 
-  updatePayment: (id: string, paymentData: Partial<Ticket['payment']>) =>
+  updatePayment: (id: string, paymentData: Partial<Ticket['payment']> & { reason?: string }) =>
     put<void>(`/tickets/${id}/payment`, paymentData),
+  addReceipt: (id: string, receipt: { amount: number; receivedOn: string; mode?: string }) =>
+    post<void>(`/tickets/${id}/payment/receipts`, receipt),
+  cancelReceipt: (id: string, receiptId: string, reason: string) =>
+    put<void>(`/tickets/${id}/payment/receipts/${receiptId}/cancel`, { reason }),
 
   // ── Cashfree online payments ─────────────────────────────────────────────
   createPaymentOrder: (ticketId: string) =>

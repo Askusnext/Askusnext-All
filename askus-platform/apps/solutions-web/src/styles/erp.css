@@ -648,6 +648,15 @@ body.ws-app .ant-form-item-label > label, body.ws-app .ant-descriptions-item-lab
 .pol-radio.ant-radio-wrapper { align-items: center; margin: 0; }
 .pol-radio.ant-radio-wrapper > span:last-child { flex: 1; min-width: 0; }
 
+/* The amounts received from the customer, one line each */
+.pay-list { list-style: none; margin: 0 0 14px; padding: 0; border: 1px solid #e2e8f0; border-radius: 10px; }
+.pay-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 8px 12px; font-size: 14px; color: #0f172a; }
+.pay-list li + li { border-top: 1px solid #f1f4f8; }
+.pay-list strong { min-width: 90px; font-size: 16px; font-variant-numeric: tabular-nums; }
+.pay-list-what { flex: 1 1 180px; min-width: 0; color: #475569; overflow-wrap: anywhere; }
+.pay-list-what em { display: block; font-style: normal; color: #b91c1c; }
+.pay-list .is-cancelled strong { color: #64748b; text-decoration: line-through; }
+
 /* "Payment collected": large, and it lights up the moment everything it waits for has been entered */
 .pay-confirm { padding: 14px 16px; border: 2px dashed #cbd5e1; border-radius: 12px; background: #f8fafc; }
 .pay-confirm .ant-checkbox-wrapper { font-size: 18px; font-weight: 800; align-items: center; }

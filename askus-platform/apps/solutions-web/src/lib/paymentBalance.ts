@@ -1,5 +1,5 @@
 import type { NewPolicy } from './newPolicy';
-import type { TicketPayment } from '../types';
+import type { PaymentReceipt, TicketPayment } from '../types';
 
 /**
  * What the customer still owes: total (the issued premium for insurance, else the tracked amount)
@@ -16,6 +16,17 @@ export function paymentBalance(ticketType: string, payment: Partial<TicketPaymen
   return { total, cashback, netPayable: net / 100, collected, remaining: Math.max(net - paise(collected), 0) / 100 };
 }
 
+/** The amounts received. A total entered before receipts were listed counts as one receipt. */
+export const receiptsOf = (payment: Partial<TicketPayment> | null | undefined): PaymentReceipt[] =>
+  payment?.receipts ?? (Number(payment?.collectedAmount) > 0 ? [{ id: 'opening', amount: Number(payment!.collectedAmount), byName: 'Entered earlier' }] : []);
+
+/** Money an employee put in that the customer has not yet given back to them. */
+const owedToStaff = (ticketType: string, p: NewPolicy | null | undefined) => ticketType === 'Insurance' && !!p?.paidByStaff && !p.staffRepaid;
+
+/** "Payment collected" is ticked and still true. The amounts are then fixed until it is unticked. */
+export const isSettled = (ticketType: string, payment: Partial<TicketPayment> | null | undefined, newPolicy: NewPolicy | null | undefined) =>
+  payment?.collected === true && !owedToStaff(ticketType, newPolicy) && paymentBalance(ticketType, payment, newPolicy).remaining <= 0;
+
 export const PAYMENT_COLLECTION_TYPES = ['Insurance', 'NewInsurance', 'CCSwipe', 'CCBillPayment'];
 
 /** Why a work item may not be resolved or closed yet: the whole amount has to be in, and confirmed with "Payment collected". Null when it is. */
@@ -23,6 +34,8 @@ export function paymentProblem(ticketType: string, payment: Partial<TicketPaymen
   if (!PAYMENT_COLLECTION_TYPES.includes(ticketType)) return null;
   const insurance = ticketType === 'Insurance';
   const before = `before ${status === 'Closed' ? 'closing' : 'resolving'} this work item.`;
+  // Money an employee put in is still owed to them, whatever was ticked before.
+  if (owedToStaff(ticketType, newPolicy)) return `An Askus employee paid this for the customer. Collect the money from the customer ${before}`;
   const { total, remaining } = paymentBalance(ticketType, payment, newPolicy);
   if (remaining > 0) return `Payment pending: ₹${remaining.toLocaleString('en-IN')} remaining. Collect the full amount ${before}`;
   if (payment?.collected !== true) return `Tick "Payment collected" in ${insurance ? 'New Policy Details' : 'the Payment tab'} ${before}`;

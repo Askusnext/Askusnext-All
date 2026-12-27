@@ -1,14 +1,13 @@
-import { calcQuote, MARGIN_MAX, MARGIN_SHARE, NO_SHARE_UP_TO, ourMargin, REFERRAL_CAP_AT, REFERRAL_MAX, REFERRAL_SLAB, REFERRED_MARGIN_SHARE, referralCommission } from '../lib/quotes';
+import { calcQuote, MARGIN_MAX, MARGIN_SHARE, NO_REFERRAL_UP_TO, NO_SHARE_UP_TO, ourMargin, REFERRAL_SHARE, REFERRED_MARGIN_SHARE, referralCommission } from '../lib/quotes';
 import type { QuoteRow } from '../types';
 
 const th = { padding: '6px 10px', background: '#0f766e', color: '#fff', fontSize: 13, textAlign: 'left' as const };
 const td = { padding: '6px 10px', fontSize: 14, borderBottom: '1px solid #e5e7eb' };
 const inr = (n?: number) => (n == null ? '—' : `₹${Math.round(n).toLocaleString('en-IN')}`);
-/** Every 50 rupees of commission up to where our margin stops growing, then every 500 up to where the referral commission does. */
+/** Every 50 rupees of commission up to where our margin stops growing. */
 function slabFor(referred: boolean) {
   const capAt = MARGIN_MAX / (referred ? REFERRED_MARGIN_SHARE : MARGIN_SHARE);
   const rows = Array.from({ length: Math.ceil(capAt / 50) }, (_, i) => (i + 1) * 50);
-  if (referred) for (let c = Math.floor(capAt / 500) * 500 + 500; c <= REFERRAL_CAP_AT; c += 500) rows.push(c);
   return { capAt, rows };
 }
 
@@ -16,6 +15,8 @@ function slabFor(referred: boolean) {
 function Slab({ referred, full }: { referred: boolean; full: boolean }) {
   const { capAt, rows } = slabFor(referred);
   const ours = Math.round((referred ? REFERRED_MARGIN_SHARE : MARGIN_SHARE) * 100);
+  const partner = Math.round(REFERRAL_SHARE * 100);
+  const most = referralCommission(capAt);
   const title = referred ? 'With referral (Askus Partner)' : 'Own employee / own lead (no referral)';
   const head = { ...th, ...(full ? { padding: '10px 16px', fontSize: 15 } : {}), position: 'sticky' as const, top: 0 };
   const strong = { ...td, fontWeight: 600 };
@@ -30,7 +31,7 @@ function Slab({ referred, full }: { referred: boolean; full: boolean }) {
               <th style={head}>Total commission (after TDS)</th>
               <th style={head}>Askus commission ({ours}%)</th>
               <th style={head}>Customer discount ({100 - ours}%)</th>
-              {referred && <><th style={head}>Referral commission</th><th style={head}>Askus final</th></>}
+              {referred && <><th style={head}>Referral commission ({partner}% of Askus)</th><th style={head}>Askus final ({100 - partner}%)</th></>}
             </tr>
           </thead>
           <tbody>
@@ -46,13 +47,13 @@ function Slab({ referred, full }: { referred: boolean; full: boolean }) {
             })}
             <tr>
               <td style={td}>Above {inr(rows[rows.length - 1])}</td><td style={referred ? strong : final}>{inr(MARGIN_MAX)} (capped)</td><td style={td}>The rest</td>
-              {referred && <><td style={strong}>{inr(REFERRAL_MAX)} (capped)</td><td style={final}>{inr(MARGIN_MAX - REFERRAL_MAX)}</td></>}
+              {referred && <><td style={strong}>{inr(most)} (capped)</td><td style={final}>{inr(MARGIN_MAX - most)} (capped)</td></>}
             </tr>
           </tbody>
         </table>
         <div style={{ padding: '6px 10px', fontSize: 12, color: '#475569' }}>
-          Up to {inr(NO_SHARE_UP_TO)} there is no customer discount{referred && ' and no referral commission'}. Above that Askus keeps {ours}% of the commission, at most {inr(MARGIN_MAX)} (reached at {inr(capAt)}); the customer gets the rest.
-          {referred && <><br />Referral commission, paid out of the Askus commission and never more than it: {REFERRAL_SLAB.map(([upTo, amount]) => `up to ${inr(upTo)}: ${inr(amount)}`).join(', ')}; then ₹100 more for every ₹500, at most {inr(REFERRAL_MAX)}.</>}
+          Up to {inr(NO_SHARE_UP_TO)} there is no customer discount. Above that Askus keeps {ours}% of the commission, {!referred && `at least ${inr(NO_SHARE_UP_TO)} and `}at most {inr(MARGIN_MAX)} (reached at {inr(capAt)}); the customer gets the rest.
+          {referred && <><br />Out of the Askus commission, {partner}% is the referral commission and {100 - partner}% stays with Askus. There is no referral commission up to {inr(NO_REFERRAL_UP_TO)}.</>}
         </div>
       </div>
     </section>

@@ -2,6 +2,7 @@
  * Commission grids read from the insurers' circulars. Rates are the maximums printed there; state and RTO exceptions are in the detail text, not applied.
  * Oriental: circular HO/MKTG/2026-27/CR-8811, in force 1 July 2026 to 31 March 2027.
  * National: master circular 39/2026-27, remuneration plus reward, Q3 only: 1 October to 31 December 2026.
+ * New India: the one-page "Q3 2026-27 Motor Commission" sheet (motor only), 1 October to 31 December 2026.
  */
 export interface GridRow { group: string; label: string; rate: string | null; detail: string }
 export interface GridSection { id: string; title: string; rows: GridRow[] }
@@ -1966,4 +1967,74 @@ export const NATIONAL_GRID: GridSection[] = [
       }
     ]
   }
+];
+
+/** Commission plus incentive for one class, with the plain commission and the incentive kept in the detail. */
+const withIncentive = (od: number, incentive: number, detail = '') => ({
+  rate: `OD ${od + incentive}% · TP ${2.5 + incentive}%`,
+  detail: [`Commission OD ${od}%, TP 2.5%`, incentive ? `incentive ${incentive}% on each, subject to eligibility` : 'no incentive', detail].filter(Boolean).join('; '),
+});
+const tpWithIncentive = (incentive: number, detail = '') => ({
+  rate: `TP ${2.5 + incentive}%`,
+  detail: [`Commission 2.5%`, incentive ? `incentive ${incentive}%, subject to eligibility` : 'no incentive', detail].filter(Boolean).join('; '),
+});
+
+const NEW_CAR = '₹1,100 more per policy for 1+3 and 3+3 policies, no eligibility criteria';
+const CAR_GROWTH = '2.5% more if the quarter grows by 10%';
+const TWO_WHEELER_EXTRA = 'With CPA ₹50 more, 3 year policy ₹150, 5 year policy ₹250';
+
+export const NEW_INDIA_GRID: GridSection[] = [
+  { id: 'two-wheeler', title: 'Two-wheeler', rows: [
+    { group: 'Package (comprehensive)', label: 'Brand new, up to 1 yr', rate: 'OD 30% · TP 5%', detail: TWO_WHEELER_EXTRA },
+    { group: 'Package (comprehensive)', label: '1 to 10 yrs', rate: 'OD 25% · TP 5%', detail: TWO_WHEELER_EXTRA },
+    { group: 'Package (comprehensive)', label: 'Above 10 yrs', rate: 'OD 25% · TP 5%', detail: TWO_WHEELER_EXTRA },
+    { group: 'Standalone OD', label: '1 to 10 yrs', rate: 'OD 20%', detail: '' },
+    { group: 'Standalone OD', label: 'Above 10 yrs', rate: 'OD 5%', detail: '' },
+    { group: 'Liability only', label: 'Any age', rate: 'TP 5%', detail: TWO_WHEELER_EXTRA },
+  ] },
+  { id: 'car', title: 'Private car', rows: [
+    { group: 'Package (comprehensive)', label: 'Brand new, up to 1 yr', rate: 'OD 25% · TP 15%', detail: `${NEW_CAR}. ${CAR_GROWTH}` },
+    { group: 'Package (comprehensive)', label: '1 to 10 yrs', rate: 'OD 20% · TP 15%', detail: CAR_GROWTH },
+    { group: 'Package (comprehensive)', label: 'Above 10 yrs', rate: 'OD 20% · TP 12.5%', detail: CAR_GROWTH },
+    { group: 'Standalone OD', label: '1 to 10 yrs', rate: 'OD 20%', detail: CAR_GROWTH },
+    { group: 'Standalone OD', label: 'Above 10 yrs', rate: 'OD 5%', detail: CAR_GROWTH },
+    { group: 'Liability only', label: 'Any age', rate: 'TP 15%', detail: '' },
+  ] },
+  { id: 'goods', title: 'Goods vehicles', rows: [
+    { group: 'Package policy', label: 'Up to 2,000 kg', rate: 'OD 50% · TP 50%', detail: 'Brand new (first year): OD 55%, TP 50%' },
+    { group: 'Package policy', label: '2,000 to 7,500 kg', rate: 'OD 35% · TP 25%', detail: 'Brand new (first year): OD 40%, TP 25%' },
+    { group: 'Package policy', label: '7,500 to 30,000 kg', ...withIncentive(10, 4) },
+    { group: 'Package policy', label: 'Above 30,000 kg', ...withIncentive(10, 0) },
+    { group: 'Liability only (TP)', label: 'Up to 2,000 kg', rate: 'TP 50%', detail: '' },
+    { group: 'Liability only (TP)', label: '2,000 to 7,500 kg', rate: 'TP 25%', detail: '' },
+    { group: 'Liability only (TP)', label: '7,500 to 30,000 kg', ...tpWithIncentive(4) },
+    { group: 'Liability only (TP)', label: 'Above 30,000 kg', ...tpWithIncentive(0) },
+  ] },
+  { id: 'passenger', title: 'Passenger vehicles', rows: [
+    { group: '3-wheeler, up to 6 passengers', label: 'Package policy', ...withIncentive(15, 0) },
+    { group: '3-wheeler, up to 6 passengers', label: 'Liability only', ...tpWithIncentive(0) },
+    { group: '3-wheeler, up to 6 passengers', label: 'Auto rickshaw, liability only: additional incentive', rate: '₹500 per policy', detail: 'Up to 10 policies a month; ₹600 per policy above 10' },
+    { group: '3-wheeler, up to 6 passengers', label: 'E-rickshaw, liability only: additional incentive', rate: '₹250 per policy', detail: 'Up to 10 policies a month; ₹300 per policy above 10' },
+    { group: 'Taxi (4-wheeler, up to 6 passengers)', label: 'Package policy', ...withIncentive(15, 10) },
+    { group: 'Taxi (4-wheeler, up to 6 passengers)', label: 'Liability only', ...tpWithIncentive(10) },
+    { group: 'Taxi (4-wheeler, up to 6 passengers)', label: 'Liability only: additional incentive', rate: '₹1,000 per policy', detail: 'Up to 5 policies a month; ₹1,200 per policy above 5' },
+    { group: '4 or more wheels, above 6 passengers', label: 'Package policy', ...withIncentive(15, 5) },
+    { group: '4 or more wheels, above 6 passengers', label: 'Liability only', ...tpWithIncentive(5) },
+    { group: 'School and staff buses', label: 'School bus, package policy', rate: 'OD 60% · TP 60%', detail: 'Same for every age' },
+    { group: 'School and staff buses', label: 'School bus, liability only', rate: 'TP 60%', detail: '' },
+    { group: 'School and staff buses', label: 'Staff bus, package policy', rate: 'OD 60% · TP 60%', detail: 'Commission OD 15%, TP 2.5%; incentive OD 45%, TP 57.5%. No eligibility criteria; transfer of business applies' },
+    { group: 'School and staff buses', label: 'Staff bus, liability only', rate: 'TP 60%', detail: 'Commission 2.5%; incentive 57.5%. No eligibility criteria; transfer of business applies' },
+    { group: 'Electric buses', label: 'Package policy', rate: 'OD 10% · TP 2.5%', detail: 'Above 10 yrs: OD 0%, TP 2.5%' },
+    { group: 'Electric buses', label: 'Liability only', rate: 'TP 2.5%', detail: '' },
+    { group: '2-wheeler passenger carrying', label: 'Package policy', ...withIncentive(15, 5) },
+    { group: '2-wheeler passenger carrying', label: 'Liability only', ...tpWithIncentive(5) },
+  ] },
+  { id: 'other-motor', title: 'Other motor', rows: [
+    { group: 'Agricultural tractors', label: 'Package policy', ...withIncentive(15, 30) },
+    { group: 'Agricultural tractors', label: 'Liability only', ...tpWithIncentive(30) },
+    { group: 'Trailers', label: 'Package policy', ...withIncentive(15, 5) },
+    { group: 'Trailers', label: 'Liability only', ...tpWithIncentive(5) },
+    { group: 'Special types of vehicles', label: 'Package policy', ...withIncentive(15, 10) },
+    { group: 'Special types of vehicles', label: 'Liability only', ...tpWithIncentive(10) },
+  ] },
 ];

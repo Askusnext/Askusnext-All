@@ -41,6 +41,10 @@ describe('work item closure', () => {
     expect(ticketResolveProblem(paid(6000))).toMatch(/3,500 remaining.*before resolving/);
     expect(ticketResolveProblem(paid(9500))).toMatch(/Payment collected/);
     expect(ticketResolveProblem(paid(9500, true))).toBeNull();
+    const byStaff = { ...paid(9500, true), newPolicy: { ...paid(9500).newPolicy, paidByStaff: true, staffRepaid: false } };
+    expect(ticketResolveProblem(byStaff)).toMatch(/Collect the money from the customer before resolving/);
+    expect(ticketClosureProblem(byStaff, true)).toMatch(/Collect the money from the customer before closing/);
+    expect(ticketResolveProblem({ ...byStaff, newPolicy: { ...byStaff.newPolicy, staffRepaid: true } })).toBeNull();
     expect(ticketResolveProblem(ticket('Insurance', true))).toMatch(/total premium/);
     expect(ticketResolveProblem(ticket('Support'))).toBeNull();
   });

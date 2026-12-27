@@ -75,6 +75,8 @@ export default function TicketDetailPage() {
   const details = ticket.insuranceDetails;
   // An Admin looking at another team's item: everything is shown, nothing can be changed (the server refuses it too).
   const readOnly = ticket.canEdit === false;
+  // Closed work is locked for everyone until an Admin reopens it; a daily activity has its own rules.
+  const closed = ticket.status === 'Closed' && ticket.ticketType !== 'DailyActivity';
 
   const handleStatusSave = async () => {
     if (!newStatus || newStatus === ticket.status) return;
@@ -304,8 +306,10 @@ export default function TicketDetailPage() {
                 <span className="td-docname" title={doc.fileName}>{doc.fileName}</span>
                 <span className="td-docsize">{doc.fileSizeBytes < 1048576 ? `${Math.max(1, Math.round(doc.fileSizeBytes / 1024))} KB` : `${(doc.fileSizeBytes / 1048576).toFixed(1)} MB`}</span>
                 <Button size="small" disabled={false} onClick={() => viewDocument(doc)}>View</Button>
-                {!isPartner && <Button size="small" type="text" danger icon={<DeleteOutlined />} aria-label="Delete"
-                  onClick={async () => { await api.deleteDocument(ticket.id, doc.id); refetch(); }} />}
+                {!isPartner && !closed && <Button size="small" type="text" danger icon={<DeleteOutlined />} aria-label="Delete"
+                  onClick={async () => {
+                    try { await api.deleteDocument(ticket.id, doc.id); refetch(); } catch (e) { message.error(e instanceof Error ? e.message : 'Could not delete the file'); }
+                  }} />}
               </div>
             ))}
           </div>
@@ -373,7 +377,7 @@ export default function TicketDetailPage() {
     children: (
       <div>
         <SectionTitle>🆕 New Cover Required (Details collected from customer)</SectionTitle>
-        {isInsurance && ['Resolved', 'Closed'].includes(ticket.status) && (
+        {isInsurance && ticket.status === 'Resolved' && (
           <Button size="small" style={{ marginBottom: 12 }} onClick={() => void handleExpiry()}>Update policy expiry</Button>
         )}
         {!details && <div style={{ fontSize:15, color:'#111827', marginBottom:12 }}>Not filled in yet. Use Edit to add them.</div>}
@@ -470,14 +474,14 @@ export default function TicketDetailPage() {
           {!readOnly && <>
               <Button icon={<EyeOutlined />} disabled>View</Button>
               {ticket.ticketType !== 'NewInsurance' && (
-              <Button icon={<EditOutlined />} onClick={() => navigate(`/tickets/${ticket.id}/edit`)}>
+              <Button icon={<EditOutlined />} disabled={closed} onClick={() => navigate(`/tickets/${ticket.id}/edit`)}>
                 Edit
               </Button>
               )}
-              <Select defaultValue={ticket.status} style={{ width: ticket.ticketType === 'DailyActivity' ? 210 : 140 }} onChange={v => setNewStatus(v)}>
+              <Select disabled={closed && !canAssign} defaultValue={ticket.status} style={{ width: ticket.ticketType === 'DailyActivity' ? 210 : 140 }} onChange={v => setNewStatus(v)}>
                 {STATUS_OPTS.filter(o => o.value !== 'Closed' || canAssign || ticket.status === 'Closed').map(o => <Select.Option key={o.value} value={o.value}>{statusLabel(o.value, ticket.ticketType)}</Select.Option>)}
               </Select>
-              <Button type="primary" onClick={handleStatusSave}>Save status</Button>
+              <Button type="primary" disabled={closed && !canAssign} onClick={handleStatusSave}>Save status</Button>
               <DeleteWorkItemButton id={ticket.id} number={ticket.ticketNumber} onDeleted={() => navigate('/tickets')}>Delete</DeleteWorkItemButton>
           </>}
         </div>
@@ -487,6 +491,12 @@ export default function TicketDetailPage() {
         <Alert type="info" showIcon style={{ marginBottom:14 }}
           message={isPartner ? 'The Askus team is working on this. You can add documents and comments here.'
             : `View only: this work item belongs to another team. Assigned to ${ticket.assignedToName ?? 'nobody yet'}.`} />
+      )}
+
+      {!readOnly && (closed || (ticket.status === 'Resolved' && isInsurance)) && (
+        <Alert type="info" showIcon style={{ marginBottom:14 }}
+          message={closed ? `Closed and locked. ${canAssign ? 'Change the status to Reopened, with a reason, to correct something.' : 'Ask an Admin to reopen it if something has to be corrected.'}`
+            : 'Resolved: the payment and the policy details already filled in are locked. Change the status to Reopened, with a reason, to correct them.'} />
       )}
 
       {/* ── Workflow ─────────────────────────────────────────────────── */}
@@ -499,7 +509,7 @@ export default function TicketDetailPage() {
 
         {/* LEFT — view tabs OR edit form */}
         <Card style={{ borderRadius:10 }}>
-          <Tabs items={tabs.map((t) => ({ ...t, children: <ConfigProvider componentDisabled={(readOnly && !partnerCanUse(t.key)) || undefined}>{sectionize(t.children)}</ConfigProvider> }))} />
+          <Tabs items={tabs.map((t) => ({ ...t, children: <ConfigProvider componentDisabled={((readOnly && !partnerCanUse(t.key)) || (closed && !['documents', 'activity'].includes(t.key))) || undefined}>{sectionize(t.children)}</ConfigProvider> }))} />
         </Card>
 
         {/* RIGHT — sidebar (always visible) */}

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Radio, Typography } from 'antd';
-import { NATIONAL_GRID, ORIENTAL_GRID, type GridSection } from '../lib/commissionGrids';
+import { NATIONAL_GRID, NEW_INDIA_GRID, ORIENTAL_GRID, type GridSection } from '../lib/commissionGrids';
 
 /** One payout grid: a table of rates by monthly premium slab, with its remarks. Add another entry to GRIDS for a new grid. */
 interface Grid {
@@ -56,6 +56,7 @@ interface Company { id: string; name: string; valid: string; sections?: GridSect
 const COMPANIES: Company[] = [
   { id: 'oriental', name: 'Oriental Insurance', valid: 'Circular HO/MKTG/2026-27/CR-8811, dated 29.06.2026. In force 1 July 2026 to 31 March 2027. Maximum commission, all channels including MISP, except OEM business. A bundled policy pays no TP commission in later years, and many motor rates fall as the discount given to the customer rises.', sections: ORIENTAL_GRID },
   { id: 'national', name: 'National Insurance', valid: 'Master circular 39/2026-27, dated 1 Oct 2026. Remuneration plus reward, for Q3 only: 1 October to 31 December 2026. Excludes MISPs and auto tie-ups. Restricted RTOs get lower rates (two-wheelers in 99 RTOs, cars in 31, goods above 48,000 kg in 12); Tamil Nadu is on all three lists. National counts a policy new to NIC as fresh.', sections: NATIONAL_GRID },
+  { id: 'new-india', name: 'New India Assurance', valid: 'Q3 2026-27 Motor Commission & Incentive Structure: 1 October to 31 December 2026. Motor only. Rates include rewards and incentives; most incentives are subject to eligibility criteria. The sheet is for reference: the official circular prevails.', sections: NEW_INDIA_GRID },
   { id: 'tn-car', name: 'HDFC Ergo', valid: '', grids: GRIDS },
 ];
 

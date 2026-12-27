@@ -3,8 +3,10 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { message } from 'antd';
 import PaymentCollected from '../src/components/PaymentCollected';
 import { api } from '../src/api/mockApi';
+import { askComment } from '../src/components/askComment';
 
-vi.mock('../src/api/mockApi', () => ({ api: { updatePayment: vi.fn() } }));
+vi.mock('../src/api/mockApi', () => ({ api: { updatePayment: vi.fn(), addReceipt: vi.fn(), cancelReceipt: vi.fn() } }));
+vi.mock('../src/components/askComment', () => ({ askComment: vi.fn() }));
 
 const ticket = { id: 'ticket-1', ticketType: 'CCSwipe' as const, status: 'Open' as const, payment: { amount: 100, paymentStatus: 'Paid' as const, collectedAmount: 100 }, documents: [] };
 afterEach(() => { cleanup(); message.destroy(); vi.restoreAllMocks(); vi.mocked(api.updatePayment).mockReset(); });
@@ -21,18 +23,53 @@ describe('payment collection confirmation', () => {
     expect(api.updatePayment).toHaveBeenCalledWith(ticket.id, { collected: true });
     rerender(<PaymentCollected ticket={{ ...ticket, payment: { ...ticket.payment, collected: true } }} onSaved={onSaved} />);
     expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true);
+    // Without a reason nothing changes.
+    vi.mocked(askComment).mockResolvedValueOnce(null).mockResolvedValueOnce('Cheque bounced');
     fireEvent.click(screen.getByRole('checkbox'));
-    await waitFor(() => expect(api.updatePayment).toHaveBeenLastCalledWith(ticket.id, { collected: false }));
+    await waitFor(() => expect(askComment).toHaveBeenCalledOnce());
+    expect(api.updatePayment).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole('checkbox'));
+    await waitFor(() => expect(api.updatePayment).toHaveBeenLastCalledWith(ticket.id, { collected: false, reason: 'Cheque bounced' }));
   });
 
-  it('shows the balance after cashback and saves the collected amount', async () => {
+  it('shows the balance after cashback, and adds what was received now', async () => {
     vi.mocked(api.updatePayment).mockResolvedValue(undefined);
     render(<PaymentCollected ticket={{ ...ticket, payment: { amount: 10000, cashbackAmount: 500, collectedAmount: 6000, paymentStatus: 'Paid' } }} onSaved={vi.fn()} />);
     expect(screen.getByRole('status').textContent).toBe('Payment pending: ₹3,500 remaining');
-    fireEvent.change(screen.getByLabelText('Collected so far (INR)'), { target: { value: '9500' } });
-    expect(screen.getByRole('status').textContent).toBe('No balance pending');
+    fireEvent.change(screen.getByLabelText('Received now (INR)'), { target: { value: '3500' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add amount' }));
+    await waitFor(() => expect(api.addReceipt).toHaveBeenCalledWith(ticket.id, { amount: 3500, receivedOn: expect.stringMatching(/^\d{4}-\d\d-\d\d$/), mode: undefined }));
+    fireEvent.change(screen.getByLabelText('Total amount (INR)'), { target: { value: '9000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save amounts' }));
-    await waitFor(() => expect(api.updatePayment).toHaveBeenCalledWith(ticket.id, { amount: 10000, cashbackAmount: 500, collectedAmount: 9500 }));
+    await waitFor(() => expect(api.updatePayment).toHaveBeenCalledWith(ticket.id, { amount: 9000, cashbackAmount: 500 }));
+  });
+
+  it('lists the money received; a wrong entry is cancelled with a reason, and all is locked once ticked', async () => {
+    const receipts = [
+      { id: 'a', amount: 60, receivedOn: '2026-12-27', mode: 'Cash', byName: 'Asha' },
+      { id: 'b', amount: 6, byName: 'Asha', cancelled: { byName: 'Bala', at: '', reason: 'Typed wrong' } },
+      { id: 'c', amount: 40, byName: 'Customer (PayU)', transactionId: 'x' },
+    ];
+    const payment = { amount: 200, paymentStatus: 'Paid' as const, collectedAmount: 100, receipts };
+    const { rerender } = render(<PaymentCollected ticket={{ ...ticket, payment }} onSaved={vi.fn()} />);
+    expect(screen.getByText('27/12/2026 · Cash · Asha')).toBeTruthy();
+    expect(screen.getByText('Cancelled by Bala: Typed wrong')).toBeTruthy();
+    // Neither the cancelled entry nor money from the gateway can be cancelled.
+    const cancel = screen.getAllByRole('button', { name: /Cancel the entry/ });
+    expect(cancel).toHaveLength(1);
+    vi.mocked(askComment).mockResolvedValueOnce('Wrong customer');
+    fireEvent.click(cancel[0]);
+    await waitFor(() => expect(api.cancelReceipt).toHaveBeenCalledWith(ticket.id, 'a', 'Wrong customer'));
+    // A tick that is not true any more shows as unticked, and the amounts stay open.
+    rerender(<PaymentCollected ticket={{ ...ticket, payment: { ...payment, collected: true } }} onSaved={vi.fn()} />);
+    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
+    expect(screen.getByLabelText('Received now (INR)')).toBeTruthy();
+    rerender(<PaymentCollected ticket={{ ...ticket, payment: { ...payment, amount: 100, collected: true } }} onSaved={vi.fn()} />);
+    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByLabelText('Received now (INR)')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Cancel the entry/ })).toBeNull();
+    rerender(<PaymentCollected ticket={{ ...ticket, status: 'Resolved', payment: { ...payment, amount: 100, collected: true } }} onSaved={vi.fn()} />);
+    expect((screen.getByRole('checkbox') as HTMLInputElement).disabled).toBe(true);
   });
 
   it('shows save errors without displaying a successful confirmation', async () => {

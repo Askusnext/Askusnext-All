@@ -80,7 +80,10 @@ describe('new policy details', () => {
     rerender(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ ...collected, newPolicy: details })} />);
     await waitFor(() => expect(screen.getByRole('radio', { name: 'Yes' })).toBeTruthy());
     expect(screen.queryByText('file PaymentProof')).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: 'Not yet' }));
+    await waitFor(() => expect(screen.getByText(/cannot be resolved or closed/)).toBeTruthy());
     fireEvent.click(screen.getByRole('radio', { name: 'Yes' }));
+    await waitFor(() => expect(screen.queryByText(/cannot be resolved or closed/)).toBeNull());
     await waitFor(() => expect(screen.getByText('How did the customer pay the employee?')).toBeTruthy());
     expect(paid().disabled).toBe(true);
     rerender(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ ...collected, documents: [{ type: 'PaymentProof' }], newPolicy: { ...details, staffRepaid: true } })} />);
@@ -129,6 +132,31 @@ describe('new policy details', () => {
     expect(value('Cashback (INR)')).toBe('50');
   });
 
+  it('fills an empty total commission from the quote, even one entered later, and keeps an amount typed in', async () => {
+    const commission = () => value('Total Commission (INR)');
+    const saved = { insurer: 'Digit', coverType: 'Comprehensive', totalPremium: 1433 };
+    const withCommission = { rows: [{ ...quotes.rows[2], commission: 200 }] };
+    const { rerender } = render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ quotationComparison: quotes, newPolicy: saved })} />);
+    await waitFor(() => expect(screen.getByText(/No commission % in this quote/)).toBeTruthy());
+    rerender(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ quotationComparison: withCommission, newPolicy: saved })} />);
+    await waitFor(() => expect(commission()).toBe('200'));
+    expect(screen.queryByText(/No commission % in this quote/)).toBeNull();
+    fireEvent.change(screen.getByLabelText('Total Commission (INR)'), { target: { value: '180' } });
+    await waitFor(() => expect(commission()).toBe('180'));
+    cleanup();
+    render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ quotationComparison: withCommission, newPolicy: { ...saved, totalCommission: 180 } })} />);
+    await waitFor(() => expect(commission()).toBe('180'));
+  });
+
+  it('greys out what is filled in once resolved, and leaves the rest open', () => {
+    render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ status: 'Resolved', newPolicy: { ...full, policyNumber: undefined, cashbackAmount: 50 } })} />);
+    const disabled = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).disabled;
+    expect([disabled('Net Premium (INR)'), disabled('Cashback (INR)'), disabled('Policy Number'), disabled('Total Commission (INR)')]).toEqual([true, true, false, false]);
+    cleanup();
+    render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ status: 'Reopened', newPolicy: full })} />);
+    expect(disabled('Net Premium (INR)')).toBe(false);
+  });
+
   it('tells a company\'s Third Party and package quotes apart by the cover', () => {
     expect(quoteFor(quotes.rows, 'national insurance', 'Comprehensive')?.idv).toBe(50000);
     expect(quoteFor(quotes.rows, 'National Insurance', 'Third Party')?.policyAmount).toBe(843);
@@ -147,14 +175,14 @@ describe('new policy details', () => {
     await waitFor(() => expect([value('Total Premium (INR)'), value('Total Commission (INR)')]).toEqual(['1000', '90']));
   });
 
-  it('fills the partner commission from the slab, but never over an amount typed in or already paid', async () => {
+  it('fills the partner commission from our share, but never over an amount typed in or already paid', async () => {
     const commission = () => value('Commission (INR)');
     const total = (v: string) => fireEvent.change(screen.getByLabelText('Total Commission (INR)'), { target: { value: v } });
     render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ newPolicy: { totalCommission: 1000 } })} />);
     fireEvent.click(screen.getByRole('checkbox', { name: 'Came through an Askus Partner' }));
-    await waitFor(() => expect(commission()).toBe('300'));
+    await waitFor(() => expect(commission()).toBe('200'));
     total('1200');
-    await waitFor(() => expect(commission()).toBe('400'));
+    await waitFor(() => expect(commission()).toBe('240'));
     fireEvent.change(screen.getByLabelText('Commission (INR)'), { target: { value: '450' } });
     total('3000');
     await waitFor(() => expect(value('Total Commission (INR)')).toBe('3000'));
@@ -168,14 +196,14 @@ describe('new policy details', () => {
     expect(commission()).toBe('300');
   });
 
-  it('asks for no referral payment when the total commission is 50 or less', async () => {
-    render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ referredById: 'p1', payment: { amount: 0, paymentStatus: 'Pending', collectedAmount: 100 }, newPolicy: { totalPremium: 100, totalCommission: 50 } })} />);
-    await waitFor(() => expect(screen.getByText(/No referral commission up to ₹50/)).toBeTruthy());
+  it('asks for no referral payment when the total commission is 100 or less', async () => {
+    render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ referredById: 'p1', payment: { amount: 0, paymentStatus: 'Pending', collectedAmount: 100 }, newPolicy: { totalPremium: 100, totalCommission: 100 } })} />);
+    await waitFor(() => expect(screen.getByText(/No referral commission up to ₹100/)).toBeTruthy());
     expect(value('Commission (INR)')).toBe('0');
     expect(screen.queryByText('Mode of payment')).toBeNull();
     await waitFor(() => expect((screen.getByRole('checkbox', { name: 'Payment collected' }) as HTMLInputElement).disabled).toBe(false));
     fireEvent.change(screen.getByLabelText('Total Commission (INR)'), { target: { value: '400' } });
-    await waitFor(() => expect(value('Commission (INR)')).toBe('100'));
+    await waitFor(() => expect(value('Commission (INR)')).toBe('80'));
     expect(screen.getByText('Mode of payment')).toBeTruthy();
   });
 });

@@ -22,8 +22,10 @@ export default function DocBox({ ticket, kind, onChanged, hint, short }: { ticke
         <div key={d.id} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
           <Tag color="green">Uploaded</Tag>
           <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.fileName}</span>
-          <Button size="small" onClick={() => open(d)}>View</Button>
-          <Button size="small" danger icon={<DeleteOutlined />} onClick={async () => { await api.deleteDocument(ticket.id, d.id); onChanged(); }} />
+          <Button size="small" disabled={false} onClick={() => open(d)}>View</Button>
+          <Button size="small" danger icon={<DeleteOutlined />} onClick={async () => {
+            try { await api.deleteDocument(ticket.id, d.id); onChanged(); } catch (e) { message.error(e instanceof Error ? e.message : 'Could not delete the file'); }
+          }} />
         </div>
       ))}
       <Upload showUploadList={false} accept=".pdf,.jpg,.jpeg,.png" beforeUpload={(f) => { void add(f); return false; }}>
