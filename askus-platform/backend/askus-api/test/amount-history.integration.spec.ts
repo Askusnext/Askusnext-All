@@ -67,11 +67,15 @@ it('keeps who changed the cashback, the discount and the payment, from what, to 
   await service.saveQuotationComparison(id, { ccGvw: '110', rows: [{ ...row, customOffer: 200 }] }, employee);
   await service.saveQuotationComparison(id, { ccGvw: '110', rows: [{ ...row, customOffer: 200 }] }, employee);
   await service.recordSent(id, 'quotation', 'whatsapp', employee);
+  // Referred by an Askus Partner, the same commission is shared half and half.
+  const referred = await service.create({ ticketType: 'Insurance', title: 'Bike', customerName: 'Ravi', customerMobile: '9000000002', vehicleRegNo: 'TN38CL6130', vehicleName: 'Honda Shine' }, employee) as Any;
+  await db.getRepository(Ticket).update(referred.id, { newPolicy: { isReferral: true, referralPartnerId: '00000000-0000-4000-8000-000000000009' } });
+  expect((await service.saveQuotationComparison(referred.id, { ccGvw: '110', rows: [row] }, employee) as Any).data.rows[0]).toMatchObject({ margin: 500, offer: 500, payable: 1860 });
 
   const lines = await said(id);
   for (const line of [
     'Eve entered Customer cashback: ₹500', 'Sam changed Customer cashback from ₹500 to ₹300', 'Sam removed Customer cashback (was ₹300)',
-    'Eve changed Collected amount from ₹0 to ₹1,000', 'Eve changed Digit quote: Customer discount from ₹300 to ₹200',
+    'Eve changed Collected amount from ₹0 to ₹1,000', 'Eve changed Digit quote: Customer discount from ₹600 to ₹200',
     'Eve opened WhatsApp to send the quotation: Digit ₹2,160',
   ]) expect(lines.filter((l: string) => l === line)).toEqual([line]);
   // The collection reports add these rows up, so they stay plain numbers.
@@ -82,7 +86,7 @@ it('keeps who changed the cashback, the discount and the payment, from what, to 
   await activity.log(user, { module: 'auth', action: 'auth.login', summary: 'Signed in' });
   await activity.log(user, { module: 'tickets', action: 'x', summary: 'No amounts', metadata: { a: 1 } });
   const feed = (await activity.list(user, { amounts: true })).items;
-  expect(feed).toHaveLength(7);
+  expect(feed).toHaveLength(8);
   expect(feed.some((i) => i.summary.includes('changed Customer cashback from ₹500 to ₹300') && i.actorName === 'Sam')).toBe(true);
 });
 

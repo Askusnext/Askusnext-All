@@ -1,4 +1,4 @@
-import { referralCommission } from './quotation-comparison';
+import { REFERRAL_MAX, referralCommission, referralTooHigh } from './quotation-comparison';
 import { BadRequestException } from '@nestjs/common';
 import type { Cashback } from './cashback';
 
@@ -56,7 +56,7 @@ const MONEY = { idv: 'IDV', netPremium: 'Net premium', gst: 'GST', totalPremium:
 const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && new Date(v).toISOString().startsWith(v);
 
 /** Cleans what the client sent. Saving may leave fields empty; closing is what insists on all of them. */
-export function parseNewPolicy(input: unknown): NewPolicy | null {
+export function parseNewPolicy(input: unknown, savedReferral?: number): NewPolicy | null {
   if (input == null) return null;
   if (typeof input !== 'object' || Array.isArray(input)) throw new BadRequestException('New policy details are not valid.');
   const src = input as Record<string, unknown>;
@@ -91,6 +91,7 @@ export function parseNewPolicy(input: unknown): NewPolicy | null {
     if (!Number.isFinite(n) || n < 0 || n > max) throw new BadRequestException(`${{ cashbackAmount: 'Cashback amount', referralCommission: 'Referral commission', totalCommission: 'Total commission' }[k]} is not valid.`);
     out[k] = n;
   }
+  if (referralTooHigh(out.referralCommission, savedReferral)) throw new BadRequestException(`The referral commission can be at most ₹${REFERRAL_MAX.toLocaleString('en-IN')}.`);
   if (typeof src.customerPayMode === 'string' && src.customerPayMode) {
     if (!(CUSTOMER_PAY_MODES as readonly string[]).includes(src.customerPayMode)) throw new BadRequestException('Choose the customer\'s payment method from the list.');
     out.customerPayMode = src.customerPayMode;

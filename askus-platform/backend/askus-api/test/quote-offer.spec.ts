@@ -1,10 +1,10 @@
-import { calcQuote, marginProblem, ourMargin, QuoteRow } from '../src/solutions/quotation-comparison';
+import { calcQuote, marginProblem, ourMargin, QuoteRow, withQuoteCalculations } from '../src/solutions/quotation-comparison';
 import { customerQuotation } from '../src/solutions/quotation-link';
 
 const row: QuoteRow = { insurer: 'Digit', odPremium: 1000, tpPremium: 1000, odCommissionPct: 50, tpCommissionPct: 50 };
 
 it('works the discount out unless staff say otherwise', () => {
-  expect(calcQuote(row)).toMatchObject({ commission: 1000, margin: 700, offer: 300, policyAmount: 2360, payable: 2060 });
+  expect(calcQuote(row)).toMatchObject({ commission: 1000, margin: 400, offer: 600, policyAmount: 2360, payable: 1760 });
 });
 
 it('gives no discount when the offer is switched off, even with an amount typed in', () => {
@@ -35,6 +35,11 @@ it('never tells the customer how the discount was decided', () => {
   expect(q.rows[0]).not.toHaveProperty('noOffer');
 });
 
-it('keeps a commission up to 150 for us, then 70%, at most 4,000, and gives the customer the rest', () => {
-  expect([0, 40, 150, 151, 200, 500, 1000, 5000, 5700, 5750, 9000].map(ourMargin)).toEqual([0, 40, 150, 106, 140, 350, 700, 3500, 3990, 4000, 4000]);
+it('keeps a commission up to 50 for us, then 40% (half when referred), at most 2,000, and gives the customer the rest', () => {
+  const at = [0, 40, 50, 51, 100, 1000, 4000, 4500, 5000, 9000];
+  expect(at.map((c) => ourMargin(c, false))).toEqual([0, 40, 50, 20, 40, 400, 1600, 1800, 2000, 2000]);
+  expect(at.map((c) => ourMargin(c, true))).toEqual([0, 40, 50, 26, 50, 500, 2000, 2000, 2000, 2000]);
+  expect(calcQuote(row, true)).toMatchObject({ margin: 500, offer: 500, payable: 1860 });
+  expect(withQuoteCalculations({ rows: [row, row] }).rows.map((r) => r.offer)).toEqual([600, 600]);
+  expect(withQuoteCalculations({ rows: [row, row] }, true).rows.map((r) => r.offer)).toEqual([500, 500]);
 });

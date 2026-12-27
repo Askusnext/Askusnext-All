@@ -13,7 +13,7 @@ export const PARTNER_EARNINGS = {
   vehicles: [
     { name: 'Two-wheeler', detail: 'Bikes and scooters', upTo: 300 },
     { name: 'Car (own board)', detail: 'Private cars', upTo: 500 },
-    { name: 'Taxi', detail: 'Cars registered as taxis', upTo: 2000 },
+    { name: 'Taxi', detail: 'Cars registered as taxis', upTo: 1000 },
   ],
   /** Policies in a month, for the examples. */
   examples: [5, 10, 25],

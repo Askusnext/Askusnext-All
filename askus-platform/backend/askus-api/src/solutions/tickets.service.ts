@@ -17,6 +17,7 @@ import { ActivityService } from '../activity/activity.service';
 import { StorageService } from '../storage/storage.service';
 import { TicketAccessService, isAdminOrSuper, type TicketScope } from './ticket-access.service';
 import { TicketComment, TicketHistory } from './ticketing.entities';
+import { referrerOf } from './referral-commissions';
 import { computePremiumIntimationTotals, renderPremiumIntimationPdf, type PremiumIntimationData } from './premium-intimation';
 import { paymentProblem } from './payment-balance';
 import { addonProblem, hasDuplicateQuote, isPaymentLink, renderQuotationPdf, marginProblem, withQuoteCalculations, type QuotationComparisonData } from './quotation-comparison';
@@ -529,6 +530,7 @@ export class TicketsService {
     if (link) Object.assign(fields, link);
     delete fields.creditCardTicketData;
     if (card) fields.creditCardTicketData = card;
+    if (fields.newPolicy != null) fields.newPolicy = parseNewPolicy(fields.newPolicy);
     if (fields.status && !TICKET_STATUSES.includes(fields.status)) throw new BadRequestException('Unknown status');
     const unpaid = fields.status === 'Resolved' ? paymentProblem(fields.ticketType, fields.payment, fields.newPolicy, 'Resolved') : null;
     if (unpaid) throw new BadRequestException(unpaid);
@@ -628,7 +630,7 @@ export class TicketsService {
     await this.resolveReferral(changes);
     if (changes.newPolicy !== undefined) {
       if ((changes.ticketType ?? ticket.ticketType) === 'Insurance') {
-        const np = parseNewPolicy(changes.newPolicy);
+        const np = parseNewPolicy(changes.newPolicy, ticket.newPolicy?.referralCommission);
         // The referral chosen here is the work item's referral: it is checked against the registered partners and kept in step.
         if (np && np.isReferral !== undefined) {
           changes.referredById = np.isReferral ? (np.referralPartnerId ?? ticket.referredById ?? null) : null;
@@ -695,7 +697,7 @@ export class TicketsService {
         if (missing.length) throw new BadRequestException(`Fill in the New Policy Details before closing: ${missing.join(', ')}.`);
       }
       // For insurance the cashback and referral commission come from the New Policy Details, which is where they are entered.
-      changes.cashback = requireCashback(body.cashback ?? ((changes.ticketType ?? ticket.ticketType) === 'Insurance' ? cashbackFromNewPolicy(issuedPolicy) : undefined));
+      changes.cashback = requireCashback(body.cashback ?? ((changes.ticketType ?? ticket.ticketType) === 'Insurance' ? cashbackFromNewPolicy(issuedPolicy) : undefined), issuedPolicy?.referralCommission);
     }
     // Resolving or closing an insurance item means the new policy is in place: its expiry replaces the old one and the
     // next renewal goes on the calendar. It can also be corrected later on a resolved or closed item.
@@ -906,8 +908,8 @@ export class TicketsService {
   }
 
   async saveQuotationComparison(id: string, input: QuotationComparisonData, user: AuthUser) {
-    const data = withQuoteCalculations(input);
     const { ticket } = await this.load(id, user);
+    const data = withQuoteCalculations(input, !!referrerOf(ticket));
     if (ticket.ticketType !== 'Insurance') throw new BadRequestException('Quotations are only available on Insurance work items.');
     if (hasDuplicateQuote(data.rows)) throw new BadRequestException('The same insurance company is entered twice with the same Booked Via. Choose a different Booked Via for one of them.');
     if (!data.rows.length) throw new BadRequestException('Add at least one insurance company.');

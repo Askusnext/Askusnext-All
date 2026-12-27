@@ -1,7 +1,7 @@
 import { PARTNER_EARNINGS, partnerEarningsPdf } from '../src/solutions/partner-earnings';
 
 it('offers each vehicle its bonus, without telling how it is worked out', () => {
-  expect(PARTNER_EARNINGS.vehicles.map((v) => [v.name, v.upTo])).toEqual([['Two-wheeler', 300], ['Car (own board)', 500], ['Taxi', 2000]]);
+  expect(PARTNER_EARNINGS.vehicles.map((v) => [v.name, v.upTo])).toEqual([['Two-wheeler', 300], ['Car (own board)', 500], ['Taxi', 1000]]);
   // "Referral Commission" is only the name of the page in their account.
   expect(JSON.stringify(PARTNER_EARNINGS).replace('Referral Commission', '')).not.toMatch(/commission|margin|%/i);
 });

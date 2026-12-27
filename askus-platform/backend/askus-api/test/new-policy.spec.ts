@@ -1,3 +1,4 @@
+import { requireCashback } from '../src/solutions/cashback';
 import { BadRequestException } from '@nestjs/common';
 import { cashbackFromNewPolicy, missingNewPolicy as missing, parseNewPolicy, withReferral } from '../src/solutions/new-policy';
 
@@ -55,6 +56,12 @@ describe('new policy details', () => {
     const paid = { ...full, isReferral: true, referralPartnerId: '00000000-0000-4000-8000-000000000001', referralMode: 'Cash', referralPaidOn: '2026-12-20' };
     expect(missingNewPolicy(parseNewPolicy({ ...paid, referralCommission: 0 }))).toEqual(['Commission amount']);
     expect(missingNewPolicy(parseNewPolicy({ ...paid, referralCommission: 800 }))).toEqual([]);
+    expect(parseNewPolicy({ ...paid, referralCommission: 1000 })).toMatchObject({ referralCommission: 1000 });
+    expect(() => parseNewPolicy({ ...paid, referralCommission: 1001 })).toThrow('at most ₹1,000');
+    // One saved before the limit may stay, but not be raised.
+    expect(parseNewPolicy({ ...paid, referralCommission: 1500 }, 1500)).toMatchObject({ referralCommission: 1500 });
+    expect(() => parseNewPolicy({ ...paid, referralCommission: 1600 }, 1500)).toThrow('at most ₹1,000');
+    expect(() => requireCashback({ customerAmount: 0, partnerAmount: 1001, partnerName: 'Kumar' })).toThrow('at most ₹1,000');
   });
   it("asks for the commission when the work item has a referral these details do not mention", () => {
     const p = parseNewPolicy({ ...full, isReferral: false });

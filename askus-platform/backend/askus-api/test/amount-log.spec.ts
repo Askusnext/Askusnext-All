@@ -32,9 +32,9 @@ it('compares quotes insurer by insurer, never naming our margin', () => {
   const row = (insurer: string, more = {}) => calcQuote({ insurer, odPremium: 1000, tpPremium: 1000, odCommissionPct: 50, tpCommissionPct: 50, ...more });
   const out = said(quoteAmounts({ rows: [row('Digit'), row('Acko')] }, { rows: [row('Digit', { customOffer: 200 }), row('Zuno')] }));
   expect(out).toEqual([
-    'changed Digit quote: Customer discount from ₹300 to ₹200', 'changed Digit quote: Customer pays from ₹2,060 to ₹2,160',
-    'entered Zuno quote: total premium ₹2,360, commission ₹1,000, customer discount ₹300, customer pays ₹2,060',
-    'removed Acko quote (was total premium ₹2,360, commission ₹1,000, customer discount ₹300, customer pays ₹2,060)',
+    'changed Digit quote: Customer discount from ₹600 to ₹200', 'changed Digit quote: Customer pays from ₹1,760 to ₹2,160',
+    'entered Zuno quote: total premium ₹2,360, commission ₹1,000, customer discount ₹600, customer pays ₹1,760',
+    'removed Acko quote (was total premium ₹2,360, commission ₹1,000, customer discount ₹600, customer pays ₹1,760)',
   ]);
   expect(out.join()).not.toMatch(/margin/i);
 });

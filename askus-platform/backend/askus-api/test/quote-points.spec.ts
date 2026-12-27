@@ -4,7 +4,7 @@ import { calcQuote, hasDuplicateQuote, QuoteRow } from '../src/solutions/quotati
 const row: QuoteRow = { insurer: 'New India', partner: 'PB Partners - Activity Points', odPremium: 1000, tpPremium: 1000, activityPoints: 100 };
 
 it('pays 10 rupees a point less 2% TDS', () => {
-  expect(calcQuote(row)).toMatchObject({ tdsPct: 2, tds: 20, commission: 980, margin: 686, offer: 294, policyAmount: 2360, payable: 2066 });
+  expect(calcQuote(row)).toMatchObject({ tdsPct: 2, tds: 20, commission: 980, margin: 392, offer: 588, policyAmount: 2360, payable: 1772 });
 });
 it('ignores a percentage left on a points quote', () => {
   expect(calcQuote({ ...row, odCommissionPct: 50 }).commission).toBe(980);

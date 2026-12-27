@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { REFERRAL_MAX, referralTooHigh } from './quotation-comparison';
 import { Type } from 'class-transformer';
 import { IsNumber, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 
@@ -40,10 +41,11 @@ function requirePayment(input: Partial<CashbackPayment> | null | undefined, who:
   return { mode, reference, paidOn };
 }
 
-export function requireCashback(input: unknown): Cashback {
+export function requireCashback(input: unknown, savedReferral?: number): Cashback {
   const c = (input ?? {}) as Partial<Cashback>;
   const amount = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 10_000_000;
   if (!amount(c.customerAmount) || !amount(c.partnerAmount)) throw new BadRequestException('Before closing, enter the cashback shared with the customer and with the business partner (0 if none).');
+  if (referralTooHigh(c.partnerAmount, savedReferral)) throw new BadRequestException(`The referral commission can be at most ₹${REFERRAL_MAX.toLocaleString('en-IN')}.`);
   const partnerName = typeof c.partnerName === 'string' ? c.partnerName.trim().slice(0, 120) : '';
   if (c.partnerAmount! > 0 && !partnerName) throw new BadRequestException('Enter the business partner’s name.');
   return {

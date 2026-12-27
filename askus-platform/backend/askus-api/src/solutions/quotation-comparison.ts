@@ -114,32 +114,35 @@ export function tdsPercent(r: Pick<QuoteRow, 'insurer' | 'partner'>): number {
 }
 
 /**
- * Our margin out of the total commission (after TDS). Up to 150 it is all ours: no customer discount.
- * Above that we keep 70% and the customer gets 30%.
- * Our margin stops at 4,000 (reached at a commission of about 5,714); everything above is the customer's.
+ * Our margin out of the total commission (after TDS). Up to 50 it is all ours: no customer discount and no referral
+ * commission. Above that we keep 40% and the customer gets 60% (our own lead), or half each when an Askus Partner
+ * referred the customer. Our margin stops at 2,000; everything above is the customer's.
  * A referral commission is paid out of our margin, never out of the customer's share.
- * Examples: 150 -> 150 / 0, 500 -> 350 / 150, 1,000 -> 700 / 300, 5,000 -> 3,500 / 1,500, 8,000 -> 4,000 / 4,000.
+ * Examples: 1,000 -> 400 / 600, referred 500 / 500; 6,000 -> 2,000 / 4,000 either way.
  */
-export const NO_DISCOUNT_UP_TO = 150;
-/** Up to this total commission no referral commission is due. */
-export const NO_REFERRAL_UP_TO = 50;
-export const MARGIN_SHARE = 0.7;
-export const MARGIN_MAX = 4000;
+export const NO_SHARE_UP_TO = 50;
+export const MARGIN_SHARE = 0.4;
+export const REFERRED_MARGIN_SHARE = 0.5;
+export const MARGIN_MAX = 2000;
 
-export function ourMargin(commission: number): number {
+export function ourMargin(commission: number, referred: boolean): number {
   if (commission <= 0) return 0;
-  if (commission <= NO_DISCOUNT_UP_TO) return commission;
-  return Math.round(Math.min(MARGIN_MAX, MARGIN_SHARE * commission));
+  if (commission <= NO_SHARE_UP_TO) return commission;
+  return Math.round(Math.min(MARGIN_MAX, (referred ? REFERRED_MARGIN_SHARE : MARGIN_SHARE) * commission));
 }
 
-/** What an Askus Partner gets for a referral, by total commission (each band includes its upper figure). Nothing up to 50. Above 1,000 it is 100 more for every 500, at most 2,000. Mirrored by the web app. */
+/** What an Askus Partner gets for a referral, by total commission (each band includes its upper figure). Nothing up to 50. Above 1,000 it is 100 more for every 500, at most 1,000 (reached above 4,000). Never more than our margin. Mirrored by the web app. */
 export const REFERRAL_SLAB = [[300, 50], [500, 100], [750, 200], [1000, 300]] as const;
-export const REFERRAL_MAX = 2000;
+export const REFERRAL_MAX = 1000;
+
+/** Refuses a referral commission above the most we pay. One saved before that limit may stay as it is (`saved`). */
+export const referralTooHigh = (amount: number | null | undefined, saved?: number | null) => (amount ?? 0) > REFERRAL_MAX && amount !== saved;
 
 export function referralCommission(commission: number): number {
-  if (commission <= NO_REFERRAL_UP_TO) return 0;
+  if (commission <= NO_SHARE_UP_TO) return 0;
   const band = REFERRAL_SLAB.find(([upTo]) => commission <= upTo);
-  return band ? band[1] : Math.min(REFERRAL_MAX, 300 + Math.ceil((commission - 1000) / 500) * 100);
+  const amount = band ? band[1] : Math.min(REFERRAL_MAX, 300 + Math.ceil((commission - 1000) / 500) * 100);
+  return Math.min(amount, ourMargin(commission, true));
 }
 
 /**
@@ -149,15 +152,15 @@ export function referralCommission(commission: number): number {
  * - Commission before TDS = OD premium × OD commission % + TP premium × TP commission % (on premium before GST)
  *   Booked through PB Partners on activity points, it is points × 10 rupees instead
  * - Total commission = that less TDS (see tdsPercent)
- * - Our margin = all of the commission up to 150, else 70% of it, at most 4,000 (see ourMargin)
+ * - Our margin = all of the commission up to 50, else 40% of it (50% when `referred` by an Askus Partner), at most 2,000 (see ourMargin)
  * - Customer discount = total commission − our margin (never below 0)
  *   unless staff chose no discount or typed their own amount (see applyOfferChoice)
  * - Customer pays = total premium − customer discount (the total premium when there is no commission)
  * Each is worked out afresh, so a figure whose inputs were cleared is cleared too. Older quotes, typed by hand,
  * are left exactly as they were.
  */
-export function calcQuote(input: QuoteRow): QuoteRow {
-  return applyOfferChoice(calcFigures(input));
+export function calcQuote(input: QuoteRow, referred = false): QuoteRow {
+  return applyOfferChoice(calcFigures(input, referred));
 }
 
 /**
@@ -175,7 +178,7 @@ function applyOfferChoice(r: QuoteRow): QuoteRow {
   };
 }
 
-function calcFigures(input: QuoteRow): QuoteRow {
+function calcFigures(input: QuoteRow, referred: boolean): QuoteRow {
   if (!isAutoQuote(input)) return { ...input };
   // With the basic OD (before discount) entered, the OD premium follows from it and the discount %.
   const r = input.basicOd != null ? { ...input, odPremium: Math.round(input.basicOd * (1 - (input.odDiscount ?? 0) / 100)) } : input;
@@ -190,7 +193,7 @@ function calcFigures(input: QuoteRow): QuoteRow {
   const tds = gross != null ? Math.round((gross * tdsPct) / 100) : undefined;
   const commission = gross != null ? gross - (tds ?? 0) : undefined;
   // Our margin follows from the commission; it is not typed in.
-  const margin = commission != null ? Math.min(commission, ourMargin(commission)) : undefined;
+  const margin = commission != null ? Math.min(commission, ourMargin(commission, referred)) : undefined;
   const offer = commission != null ? Math.max(0, commission - (margin ?? 0)) : undefined;
   const payable = policyAmount != null ? Math.max(0, policyAmount - (offer ?? 0)) : undefined;
   return { ...r, policyAmount, tdsPct: gross != null ? tdsPct : undefined, tds, commission, margin, offer, payable };
@@ -228,8 +231,8 @@ export function hasDuplicateQuote(rows: Pick<QuoteRow, 'insurer' | 'policyType' 
   return new Set(keys).size !== keys.length;
 }
 
-export function withQuoteCalculations(data: QuotationComparisonData): QuotationComparisonData {
-  return { ...data, rows: data.rows.map(calcQuote) };
+export function withQuoteCalculations(data: QuotationComparisonData, referred = false): QuotationComparisonData {
+  return { ...data, rows: data.rows.map((r) => calcQuote(r, referred)) };
 }
 
 /** The customer's quotation PDF. The internal figures (commission, our margin) are only ever shown on screen, in Internal Quotes. */
