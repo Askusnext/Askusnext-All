@@ -86,7 +86,7 @@ export default function TicketsPage() {
       </Card>
 
       <Card style={{ marginBottom:14, borderRadius:10 }} styles={{ body:{ padding:'12px 16px' } }}>
-        <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
+        <div className="m-filters" style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
           <Input.Search placeholder={daily ? 'Search task title, description or notes…' : 'Search reg. no., owner, work item…'} style={{ flex:1, minWidth:200 }} allowClear
             onSearch={v => set('search', v)} />
           {daily && (

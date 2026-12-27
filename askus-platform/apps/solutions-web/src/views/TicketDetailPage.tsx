@@ -379,9 +379,9 @@ export default function TicketDetailPage() {
         {!details && <div style={{ fontSize:15, color:'#111827', marginBottom:12 }}>Not filled in yet. Use Edit to add them.</div>}
         <VRow label="Cover Type" value={details?.newCoverType} />
         <VRow label="New IDV" value={details?.newIdv ? `₹${details.newIdv.toLocaleString('en-IN')}` : undefined} />
-        <VRow label="Net Premium" value={`₹${ticket.policy.netPremium.toLocaleString('en-IN')}`} />
-        <VRow label="GST (18%)" value={`₹${ticket.policy.gst.toLocaleString('en-IN')}`} />
-        <VRow label="Total Premium" value={<strong>₹{ticket.policy.totalPremium.toLocaleString('en-IN')}</strong>} />
+        <VRow label="Net Premium" value={`₹${(ticket.policy.netPremium ?? 0).toLocaleString('en-IN')}`} />
+        <VRow label="GST (18%)" value={`₹${(ticket.policy.gst ?? 0).toLocaleString('en-IN')}`} />
+        <VRow label="Total Premium" value={<strong>₹{(ticket.policy.totalPremium ?? 0).toLocaleString('en-IN')}</strong>} />
         <VRow label="Preferred Insurers" value={details?.preferredInsurers.join(', ') || undefined} />
         <VRow label="Add-ons" value={details?.addOns.join(', ') || undefined} />
         <VRow label="Voluntary Deductible" value={details?.voluntaryDeductible != null ? (details.voluntaryDeductible ? `₹${details.voluntaryDeductible}` : 'None') : undefined} />

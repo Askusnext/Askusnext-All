@@ -143,7 +143,7 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
       <div>
         {thirdParty && <div style={{ marginBottom: 8, fontSize: 15, fontWeight: 700 }}>{title}</div>}
         <div style={{ overflowX: 'auto', border: '1px solid #e5e7eb', borderRadius: 8 }}>
-          <table aria-label={title} style={{ borderCollapse: 'collapse', tableLayout: 'fixed', width: '100%', minWidth: COLUMNS.reduce((s, c) => s + c.width, 284) }}>
+          <table className="m-cards m-form" aria-label={title} style={{ borderCollapse: 'collapse', tableLayout: 'fixed', width: '100%', minWidth: COLUMNS.reduce((s, c) => s + c.width, 284) }}>
             <thead>
               <tr>
                 <th style={{ ...head, width: 28 }}>#</th>

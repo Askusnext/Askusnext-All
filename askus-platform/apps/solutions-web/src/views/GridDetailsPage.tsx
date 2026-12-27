@@ -63,7 +63,7 @@ export function SectionTable({ section, isMatch, onlyMatching }: { section: Grid
   let last = '';
   return (
     <div style={{ overflowX: 'auto', background: '#fff', border: '1px solid #e5e7eb' }}>
-      <table style={{ borderCollapse: 'collapse', width: '100%', minWidth: 640 }}>
+      <table className="m-cards" style={{ borderCollapse: 'collapse', width: '100%', minWidth: 640 }}>
         <thead>
           <tr><th style={th}>Case</th><th style={th}>Commission</th><th style={th}>Details</th></tr>
         </thead>
@@ -93,7 +93,7 @@ export function PartnerGrid({ g }: { g: Grid }) {
       <Typography.Title level={4} style={{ marginBottom: 4 }}>{g.title}</Typography.Title>
       <p style={{ color: '#475569', maxWidth: 720, marginTop: 0 }}>{g.source}</p>
       <div style={{ overflowX: 'auto', background: '#fff', border: '1px solid #e5e7eb' }}>
-        <table style={{ borderCollapse: 'collapse', width: '100%', minWidth: 640 }}>
+        <table className="m-slide" style={{ borderCollapse: 'collapse', width: '100%', minWidth: 640 }}>
           <thead>
             <tr>
               <th style={th} rowSpan={2}>Monthly GWP slab</th>

@@ -5,6 +5,7 @@ import UploadProgress from './components/UploadProgress';
 import { ConfigProvider, type ThemeConfig } from 'antd';
 import { store } from './store';
 import AppLayout from './components/AppLayout';
+import { useTableCards } from './hooks/useTableCards';
 import LoginPage from './views/LoginPage';
 import LandingPage from './views/LandingPage';
 import AboutPage from './views/AboutPage';
@@ -61,6 +62,7 @@ import PublicQuotationPage from './views/PublicQuotationPage';
 import { erpRoutes } from './erp/routes';
 import type { Permission } from './types';
 import { canUseDocuments, hasPermission, homePath, isAdminRole, isSuperAdminRole } from './access';
+import './styles/mobile.css';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const token = localStorage.getItem('tms_token');
@@ -159,6 +161,7 @@ ConfigProvider.config({
 });
 
 export default function App() {
+  useTableCards();
   return (
     <Provider store={store}>
       <ConfigProvider theme={solutionsTheme}>

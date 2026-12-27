@@ -345,7 +345,7 @@ export default function CalendarPage() {
   }, [ticketsByDate, year, month]);
 
   return (
-    <div style={{
+    <div className="expiry" style={{
       display: 'flex',
       height: 'calc(100vh - 64px)',
       background: '#f5f5f5',
@@ -354,7 +354,7 @@ export default function CalendarPage() {
     }}>
 
       {/* ══ LEFT SIDEBAR ═══════════════════════════════════════════════════════ */}
-      <div style={{
+      <div className="expiry-side" style={{
         width: 230,
         background: '#fff',
         borderRight: '1px solid #e8e8e8',
@@ -430,7 +430,7 @@ export default function CalendarPage() {
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
 
         {/* ── Toolbar (matches macOS screenshot toolbar) ── */}
-        <div style={{
+        <div className="expiry-bar" style={{
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
           padding: '8px 20px', background: '#fff', borderBottom: '1px solid #e8e8e8',
           flexShrink: 0, gap: 12,
@@ -469,10 +469,10 @@ export default function CalendarPage() {
         </div>
 
         {/* ── Calendar Grid + Right Panel ── */}
-        <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
+        <div className="expiry-body" style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
 
           {/* Grid */}
-          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+          <div className="expiry-month" style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
 
             {/* Day column headers */}
             <div style={{
@@ -491,7 +491,7 @@ export default function CalendarPage() {
             </div>
 
             {/* Month grid */}
-            <div style={{
+            <div className="expiry-days" style={{
               flex: 1, overflowY: 'auto',
               display: 'grid',
               gridTemplateColumns: 'repeat(7, 1fr)',
@@ -598,7 +598,7 @@ export default function CalendarPage() {
           </div>
 
           {/* ── Right Panel ── */}
-          <div style={{
+          <div className="expiry-panel" style={{
             width: 300, flexShrink: 0,
             borderLeft: '1px solid #e8e8e8',
             background: '#fafafa',

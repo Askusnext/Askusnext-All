@@ -53,7 +53,7 @@ export default function DraftsPage() {
       <Card style={{ borderRadius: 10 }} styles={{ body: { padding: 0 } }}>
         {loading ? <Spin style={{ display: 'block', margin: 40, textAlign: 'center' }} /> : (
           <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <table className="m-cards" style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
                   {['Draft', 'Type', 'Details', 'Expires', 'Actions'].map((h) => (

@@ -62,7 +62,14 @@ export function useTicket(id: string) {
     setLoadedId(id);
   }, [id]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load().catch((e: unknown) => {
+      // One that is gone, or that this person may not see: say so instead of loading for ever.
+      if (!(e instanceof Error) || e.message !== 'Not found') throw e;
+      setTicket(null);
+      setLoadedId(id);
+    });
+  }, [load, id]);
   return { ticket, loading: loadedId !== id, refetch: load, setTicket };
 }
 

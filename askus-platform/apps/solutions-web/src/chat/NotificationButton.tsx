@@ -20,8 +20,8 @@ export default function NotificationButton() {
   const blocked = permission === 'denied';
   return (
     <Tooltip title={blocked ? 'Blocked in this browser. Click the icon beside the address bar, allow Notifications, then reload.' : 'Get told about calls and messages while you are on another tab'}>
-      <button type="button" className="workspace-visit" onClick={() => void turnOn()}>
-        <BellOutlined aria-hidden /> {blocked ? 'Notifications blocked' : 'Enable notifications'}
+      <button type="button" className="workspace-visit" aria-label={blocked ? 'Notifications blocked' : 'Enable notifications'} onClick={() => void turnOn()}>
+        <BellOutlined aria-hidden /> <span className="workspace-visit-text">{blocked ? 'Notifications blocked' : 'Enable notifications'}</span>
       </button>
     </Tooltip>
   );

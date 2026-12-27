@@ -18,7 +18,7 @@ export function SlabTable({ full = false }: { full?: boolean }) {
   return (
     <>
         <div style={{ ...(full ? { width: '100%' } : { maxHeight: 320, overflowY: 'auto' }), background: '#fff', border: '1px solid #e5e7eb' }}>
-          <table style={{ borderCollapse: 'collapse', minWidth: 330, ...(full ? { width: '100%' } : {}) }}>
+          <table className="m-fit" style={{ borderCollapse: 'collapse', minWidth: 330, ...(full ? { width: '100%' } : {}) }}>
             <thead>
               <tr>
                 <th style={{ ...th, ...(full ? { padding: '10px 16px', fontSize: 15 } : {}), position: 'sticky', top: 0 }}>Total commission (after TDS)</th>
@@ -55,7 +55,7 @@ export default function AskusCommissionSlab({ rows }: { rows: QuoteRow[] }) {
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18 }}>
         <SlabTable />
         {quotes.length > 0 && (
-          <table style={{ borderCollapse: 'collapse', background: '#fff', minWidth: 330 }}>
+          <table className="m-fit" style={{ borderCollapse: 'collapse', background: '#fff', minWidth: 330 }}>
             <thead><tr><th style={th}>Insurer</th><th style={th}>Commission</th><th style={th}>Askus commission</th></tr></thead>
             <tbody>
               {quotes.map(({ r, c }, i) => (

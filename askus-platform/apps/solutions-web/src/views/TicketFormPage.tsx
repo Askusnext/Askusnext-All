@@ -629,7 +629,7 @@ export default function TicketFormPage() {
   };
 
   return (
-    <div style={pageStyle}>
+    <div className="m-has-actionbar" style={pageStyle}>
       {/* While a work item is being created or saved the whole screen is covered, so nothing behind it can be touched. */}
       <Spin spinning={loading} fullscreen tip={draftSaving ? 'Saving draft…' : formIsEdit ? 'Saving work item…' : 'Creating work item…'} size="large" />
       {loadingTicket ? (
@@ -658,7 +658,7 @@ export default function TicketFormPage() {
             </div>
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+        <div className="m-actionbar" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           {!isEdit && <button className="action-button tf-ghost" style={ghostBtn} onClick={() => form.resetFields()}>Clear form</button>}
           {isDraftTicket && (
             <button className="action-button tf-ghost" style={ghostBtn} disabled={loading} onClick={discardCurrentDraft}>Discard draft</button>

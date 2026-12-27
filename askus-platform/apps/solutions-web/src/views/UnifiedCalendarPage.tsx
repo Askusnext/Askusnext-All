@@ -411,16 +411,16 @@ function MyCalendar({ staff }: { staff: { userId: string; name: string }[] | nul
         </div>
         <Spin spinning={loading}>
           <div style={{ overflowX: 'auto' }}>
-            <div style={{ minWidth: 700 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4, marginBottom: 4 }}>
+            <div className={`cal-grid ${mode === 'Week' ? 'cal-week' : 'cal-month'}`} style={{ minWidth: 700 }}>
+              <div className="cal-names" style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4, marginBottom: 4 }}>
                 {WEEKDAYS.map((w) => <Typography.Text key={w} type="secondary" style={{ textAlign: 'center', fontSize: 14 }}>{w}</Typography.Text>)}
               </div>
               {weeks.map((wk) => (
-                <div key={wk[0]} style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4, marginBottom: 4 }}>
-                  {wk.map((d) => {
+                <div key={wk[0]} className="cal-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4, marginBottom: 4 }}>
+                  {wk.map((d, i) => {
                     const faded = mode === 'Month' && d.slice(0, 7) !== anchor.slice(0, 7);
                     return (
-                      <div key={d} onClick={() => setDetail({ person: myName, ownerId: me?.id ?? '', date: d, cell: data?.cells[d] })}
+                      <div key={d} className="cal-day" data-weekday={WEEKDAYS[i]} onClick={() => setDetail({ person: myName, ownerId: me?.id ?? '', date: d, cell: data?.cells[d] })}
                         style={{ minHeight: mode === 'Week' ? 150 : 92, padding: 6, border: d === today ? '2px solid #1677ff' : '1px solid #f0f0f0', borderRadius: 6, cursor: 'pointer', opacity: faded ? 0.45 : 1 }}>
                         <Typography.Text strong={d === today} style={{ fontSize: 14 }}>{+d.slice(8)}</Typography.Text>
                         <CellBlocks cell={data?.cells[d]} />

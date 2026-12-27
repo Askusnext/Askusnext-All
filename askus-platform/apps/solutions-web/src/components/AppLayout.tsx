@@ -224,7 +224,7 @@ export default function AppLayout() {
 					<span className="workspace-heading-actions">
 						<span className="workspace-heading-slot" ref={setHeaderLeft} />
 						<NotificationButton />
-						<button type="button" className="workspace-visit" onClick={() => setSwitcherOpen(true)}><AppstoreAddOutlined aria-hidden /> Apps</button>
+						<button type="button" className="workspace-visit" onClick={() => setSwitcherOpen(true)}><AppstoreAddOutlined aria-hidden /> <span className="workspace-visit-label">Apps</span></button>
 						<span className="workspace-heading-slot" ref={setHeaderRight} />
 					</span>
 				</div>
