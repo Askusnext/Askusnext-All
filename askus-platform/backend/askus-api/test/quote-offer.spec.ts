@@ -3,10 +3,13 @@ import { customerQuotation } from '../src/solutions/quotation-link';
 
 const row: QuoteRow = { insurer: 'Digit', odPremium: 1000, tpPremium: 1000, odCommissionPct: 50, tpCommissionPct: 50 };
 
-it('taxes a Goods Carrying commercial vehicle\'s TP at the lower GST rate; OD stays at the usual one', () => {
+it('taxes a Goods Carrying commercial vehicle\'s basic TP at the lower GST rate; OD and TP add-ons stay at the usual one', () => {
   expect(quotePremium({ odPremium: 3367, tpPremium: 27361 })).toMatchObject({ gst: 5531 });
   expect(quotePremium({ odPremium: 3367, tpPremium: 27361 }, true)).toMatchObject({ gst: 1974, total: 32702 });
   expect(calcQuote(row, false, true)).toMatchObject({ policyAmount: 2230 });
+  // Legal Liability to Paid Driver and NFPP Liability are loadings on top of the basic TP premium, not part of it.
+  const gcv = { odPremium: 3367, tpPremium: 27361, addons: [{ label: 'Legal Liability to Paid Driver', amount: 100, side: 'TP' as const }, { label: 'NFPP Liability', amount: 75, side: 'TP' as const }] };
+  expect(quotePremium(gcv, true)).toMatchObject({ gst: 1997, total: 32725 });
 });
 
 it('works the discount out unless staff say otherwise', () => {

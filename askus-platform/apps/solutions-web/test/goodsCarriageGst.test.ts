@@ -13,4 +13,12 @@ describe('a Goods Carrying commercial vehicle\'s GST', () => {
     expect(calcQuote(row)).toMatchObject({ policyAmount: 2360 });
     expect(calcQuote(row, false, true)).toMatchObject({ policyAmount: 2230 });
   });
+
+  it('keeps Legal Liability to Paid Driver and NFPP Liability (entered as TP add-ons) at the usual rate, not the lower one', () => {
+    const gcv: QuoteRow = {
+      insurer: 'Test Insurer', odPremium: 3367, tpPremium: 27361,
+      addons: [{ label: 'Legal Liability to Paid Driver', amount: 100, side: 'TP' }, { label: 'NFPP Liability', amount: 75, side: 'TP' }],
+    };
+    expect(quotePremium(gcv, true)).toMatchObject({ gst: 1997, total: 32725 });
+  });
 });

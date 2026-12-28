@@ -16,15 +16,17 @@ export function toCurrentRow({ addons: _addons, ...r }: QuoteRow): QuoteRow {
 
 /**
  * Net (OD + TP), GST and total premium of one quote; null when neither OD nor TP is entered. A Goods Carrying
- * commercial vehicle's TP premium is taxed at the lower rate; its OD premium still carries the usual one.
+ * commercial vehicle's basic TP premium is taxed at the lower rate; its OD premium and its TP add-ons (Legal
+ * Liability to Paid Driver, NFPP Liability and the like, entered as TP-side add-ons) still carry the usual one.
  */
-export function quotePremium(r: Pick<QuoteRow, 'odPremium' | 'tpPremium'>, goodsCarriage = false) {
+export function quotePremium(r: Pick<QuoteRow, 'odPremium' | 'tpPremium' | 'addons'>, goodsCarriage = false) {
   if (r.odPremium == null && r.tpPremium == null) return null;
   const od = r.odPremium ?? 0;
   const tp = r.tpPremium ?? 0;
   const net = od + tp;
   const gst = goodsCarriage
-    ? Math.round((od * QUOTE_GST_PERCENT) / 100) + Math.round((tp * GOODS_CARRIAGE_TP_GST_PERCENT) / 100)
+    ? Math.round((od * QUOTE_GST_PERCENT) / 100) + Math.round((splitAddons(r, 'TP').basic * GOODS_CARRIAGE_TP_GST_PERCENT) / 100)
+      + Math.round((splitAddons(r, 'TP').addons.reduce((s, a) => s + a.amount, 0) * QUOTE_GST_PERCENT) / 100)
     : Math.round((net * QUOTE_GST_PERCENT) / 100);
   return { net, gst, total: Math.round(net + gst) };
 }
