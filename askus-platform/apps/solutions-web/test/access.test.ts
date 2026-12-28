@@ -52,3 +52,8 @@ it('shows the performance of each person to an Admin and a Super Admin', () => {
   for (const role of ['SuperAdmin', 'Admin']) expect(open(role)).toContain('/performance');
   for (const role of ['Employee', 'Agent']) expect(open(role)).not.toContain('/performance');
 });
+
+it('shows Company Contacts to all staff, never to an Askus Partner', () => {
+  for (const role of ['SuperAdmin', 'Admin', 'Employee']) expect(open(role)).toContain('/company-contacts');
+  for (const role of ['Agent', 'Customer']) expect(open(role)).not.toContain('/company-contacts');
+});

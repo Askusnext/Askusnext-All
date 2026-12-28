@@ -52,6 +52,7 @@ import ActivityPage from './views/ActivityPage';
 import DocumentsPage from './views/DocumentsPage';
 import ChatPage from './views/ChatPage';
 import DocumentViewerPage from './views/DocumentViewerPage';
+import CompanyContactsPage from './views/CompanyContactsPage';
 import PettyCashPage from './views/PettyCashPage';
 import PlansPage from './views/PlansPage';
 import RefundPolicyPage from './views/RefundPolicyPage';
@@ -322,6 +323,11 @@ export default function App() {
               <Route path="documents/item/:id" element={
                 <ProtectedRoute><RoleRoute staffOnly>
                   <DocumentViewerPage />
+                </RoleRoute></ProtectedRoute>
+              } />
+              <Route path="company-contacts" element={
+                <ProtectedRoute><RoleRoute staffOnly>
+                  <CompanyContactsPage />
                 </RoleRoute></ProtectedRoute>
               } />
               <Route path="petty-cash" element={

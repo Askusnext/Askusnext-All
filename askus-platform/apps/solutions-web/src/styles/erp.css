@@ -681,3 +681,28 @@ body.ws-app .ant-form-item-label > label, body.ws-app .ant-descriptions-item-lab
 .np-form .ant-input-textarea-show-count { margin-bottom: 22px; }
 .pay-amounts { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px; margin-bottom: 14px; }
 .pay-amounts > .ant-btn { align-self: flex-end; height: 50px !important; }
+
+/* Company Contacts */
+.contacts-page { padding: 28px; }
+.contacts-top { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+.contacts-filters { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 12px; align-items: center; margin-bottom: 16px; }
+.contacts-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 16px; }
+.contact-card .ant-card-body { display: flex; flex-direction: column; gap: 10px; height: 100%; overflow-wrap: anywhere; }
+.contact-card.is-left { background: #f8fafc; }
+.contact-head { display: flex; justify-content: space-between; gap: 8px; }
+.contact-head strong { display: block; font-size: 17px; }
+.contact-company span { display: block; color: #475569; }
+.contact-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.contact-tags .ant-tag { margin: 0; }
+.contact-lines { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.contact-lines a { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; }
+.contact-notes { white-space: pre-wrap; }
+.contact-by { margin-top: auto; }
+.contact-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
+.contact-form .is-wide { grid-column: 1 / -1; }
+@media (max-width: 760px) {
+  .contacts-page { padding: 16px; }
+  .contacts-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .contacts-filters > :first-child, .contacts-filters > :last-child { grid-column: 1 / -1; }
+}
+@media (max-width: 480px) { .contact-form { grid-template-columns: minmax(0, 1fr); } }

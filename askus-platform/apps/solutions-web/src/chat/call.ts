@@ -320,6 +320,7 @@ export class CallEngine {
     if (!(s.phase === 'ringing-in' || s.phase === 'calling') || !this.state.localStream) return;
     const peers: string[] = Array.isArray(m.peers) ? m.peers : [];
     this.set({ phase: 'in-call', callId: m.callId, conversationId: m.conversationId ?? s.conversationId, startedAt: Date.now(), from: null });
+    this.sendMedia();
     const seq = this.seq;
     // We joined, so we make the offer to everybody already here.
     for (const userId of peers) {
@@ -334,6 +335,8 @@ export class CallEngine {
     // Waits for that person's offer. The first one to arrive makes this an answered call.
     this.set({ phase: 'in-call', startedAt: s.startedAt ?? Date.now() });
     this.setParticipant(m.userId, m.name ? { name: m.name } : {});
+    // They only hear of changes from now on, so tell them how things stand: muted, no camera, sharing a screen.
+    this.sendMedia();
   }
 
   private onPeerLeft(m: ServerEvent) {

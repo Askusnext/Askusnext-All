@@ -227,6 +227,22 @@ describe('during and after a call', () => {
     expect(engine.getState().phase).toBe('idle');
   });
 
+  it('tells whoever joins how things stand: muted before they answered, or in the call without a camera', async () => {
+    const caller = setup();
+    await caller.engine.start('c1', 'audio');
+    caller.socket.emit('call:started', { callId: 'k1', conversationId: 'c1' });
+    caller.engine.toggleMic();
+    caller.socket.sent.length = 0;
+    caller.socket.emit('call:peer-joined', { callId: 'k1', userId: 'u2' });
+    expect(caller.socket.sent).toEqual([{ type: 'call:media', callId: 'k1', audio: false, video: false }]);
+
+    const joiner = setup();
+    joiner.socket.emit('call:incoming', { callId: 'k9', conversationId: 'c9', mode: 'video', from: { id: 'u2', name: 'Bala' } });
+    await joiner.engine.accept('audio');
+    joiner.socket.emit('call:joined', { callId: 'k9', conversationId: 'c9', mode: 'video', peers: ['u2'] });
+    expect(joiner.socket.sent).toContainEqual({ type: 'call:media', callId: 'k9', audio: true, video: false });
+  });
+
   it('call:ended from the server cleans everything up, and a missed call says so', async () => {
     const { socket, engine } = setup();
     await engine.start('c1', 'audio');
