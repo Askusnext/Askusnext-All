@@ -41,7 +41,7 @@ export function readQuoteToken(secret: string, token: string, now = Date.now()):
  * What the customer may see. Fields are picked one by one, never spread: commission, our margin, booked-via, grid
  * points and OD discount must not leave the company.
  */
-export function customerQuotation(ctx: QuotationContext & { fuelType?: string | null }, data: QuotationComparisonData) {
+export function customerQuotation(ctx: QuotationContext & { fuelType?: string | null; goodsCarriage?: boolean }, data: QuotationComparisonData) {
   return {
     customerName: ctx.customerName,
     vehicleRegNo: ctx.vehicleRegNo,
@@ -51,6 +51,8 @@ export function customerQuotation(ctx: QuotationContext & { fuelType?: string | 
     registrationDate: ctx.registrationDate ?? null,
     quoteDate: data.quoteDate ?? null,
     ccGvw: data.ccGvw ?? null,
+    /** A Goods Carrying commercial vehicle's TP premium is taxed at the lower GST rate (see quotePremium). */
+    goodsCarriage: !!ctx.goodsCarriage,
     rows: data.rows.map((r) => ({
       insurer: r.insurer, policyType: r.policyType, idv: r.idv, odPremium: r.odPremium, tpPremium: r.tpPremium,
       addons: (r.addons ?? []).map((a) => ({ label: a.label, amount: a.amount, side: a.side })),

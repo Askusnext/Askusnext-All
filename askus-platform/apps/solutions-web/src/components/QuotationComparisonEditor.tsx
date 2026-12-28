@@ -58,6 +58,8 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
   const saved = ticket.quotationComparison;
   // Referred by an Askus Partner: the commission is shared differently (see ourMargin).
   const referred = !!ticket.referredById || !!(ticket.newPolicy?.isReferral && ticket.newPolicy.referralPartnerId);
+  // A Goods Carrying commercial vehicle's TP premium is taxed at the lower GST rate (see quotePremium).
+  const goodsCarriage = ticket.insuranceDetails?.vehicleUsage === 'Goods Carrying';
   const [data, setData] = useState<QuotationComparisonData>(() => {
     const rows = (saved?.rows ?? []).map(toCurrentRow);
     return {
@@ -126,7 +128,7 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
     if (duplicate) { message.error('The same insurance company is entered twice with the same Booked Via. Choose a different Booked Via for one of them.'); return; }
     if (companies < 1) { message.error('Add at least one insurance company.'); return; }
     if (marginIssue) { message.error(`${marginIssue.r.insurer}: ${marginIssue.problem}.`); return; }
-    const rows = filled.map((row) => calcQuote({ ...row, insurer: row.insurer.trim(), paymentLink: row.paymentLink?.trim() || undefined }, referred));
+    const rows = filled.map((row) => calcQuote({ ...row, insurer: row.insurer.trim(), paymentLink: row.paymentLink?.trim() || undefined }, referred, goodsCarriage));
     const badLink = rows.find((row) => row.paymentLink && !isPaymentLink(row.paymentLink));
     if (badLink) { message.error(`${badLink.insurer}: the payment link must start with https:// or upi://pay.`); return; }
     let r;
@@ -162,7 +164,7 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
               </tr>
             </thead>
             <tbody>
-              {rows.map(({ r, i }, n) => { const calc = calcQuote(r, referred); const badMargin = !!r.insurer.trim() && !!marginProblem(r); return (
+              {rows.map(({ r, i }, n) => { const calc = calcQuote(r, referred, goodsCarriage); const badMargin = !!r.insurer.trim() && !!marginProblem(r); return (
                 <tr key={i} style={{ background: n % 2 ? '#f8fafc' : '#fff' }}>
                   <td style={{ ...cell, padding: '9px 6px', fontSize: 14, color: '#111827' }}>{n + 1}</td>
                   {COLUMNS.map((c) => (

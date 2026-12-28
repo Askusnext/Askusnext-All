@@ -1,7 +1,13 @@
-import { calcQuote, marginProblem, ourMargin, QuoteRow, withQuoteCalculations } from '../src/solutions/quotation-comparison';
+import { calcQuote, marginProblem, ourMargin, quotePremium, QuoteRow, withQuoteCalculations } from '../src/solutions/quotation-comparison';
 import { customerQuotation } from '../src/solutions/quotation-link';
 
 const row: QuoteRow = { insurer: 'Digit', odPremium: 1000, tpPremium: 1000, odCommissionPct: 50, tpCommissionPct: 50 };
+
+it('taxes a Goods Carrying commercial vehicle\'s TP at the lower GST rate; OD stays at the usual one', () => {
+  expect(quotePremium({ odPremium: 3367, tpPremium: 27361 })).toMatchObject({ gst: 5531 });
+  expect(quotePremium({ odPremium: 3367, tpPremium: 27361 }, true)).toMatchObject({ gst: 1974, total: 32702 });
+  expect(calcQuote(row, false, true)).toMatchObject({ policyAmount: 2230 });
+});
 
 it('works the discount out unless staff say otherwise', () => {
   expect(calcQuote(row)).toMatchObject({ commission: 1000, margin: 400, offer: 600, policyAmount: 2360, payable: 1760 });

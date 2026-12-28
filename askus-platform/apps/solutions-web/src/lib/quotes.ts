@@ -3,6 +3,9 @@ import type { QuoteRow } from '../types';
 /** GST on a motor premium. Mirrors the backend: total premium = OD + TP + GST. */
 export const QUOTE_GST_PERCENT = 18;
 
+/** GST on the Third Party premium of a Goods Carrying commercial vehicle, cut from 18% by the GST Council from 22-09-2025. The OD premium still carries the usual 18%. */
+export const GOODS_CARRIAGE_TP_GST_PERCENT = 5;
+
 /** Where a policy is booked. Older quotes may hold other text, which is still shown as it is. */
 export const BOOKED_VIA_OPTIONS = ['Own Portal', 'PB Partners Offline', 'PB Partners - Activity Points', 'Other'];
 
@@ -11,11 +14,18 @@ export function toCurrentRow({ addons: _addons, ...r }: QuoteRow): QuoteRow {
   return r.partner?.trim().toLowerCase() === 'pb partners' ? { ...r, partner: 'PB Partners Offline' } : r;
 }
 
-/** Net (OD + TP), GST and total premium of one quote; null when neither OD nor TP is entered. */
-export function quotePremium(r: Pick<QuoteRow, 'odPremium' | 'tpPremium'>) {
+/**
+ * Net (OD + TP), GST and total premium of one quote; null when neither OD nor TP is entered. A Goods Carrying
+ * commercial vehicle's TP premium is taxed at the lower rate; its OD premium still carries the usual one.
+ */
+export function quotePremium(r: Pick<QuoteRow, 'odPremium' | 'tpPremium'>, goodsCarriage = false) {
   if (r.odPremium == null && r.tpPremium == null) return null;
-  const net = (r.odPremium ?? 0) + (r.tpPremium ?? 0);
-  const gst = Math.round((net * QUOTE_GST_PERCENT) / 100);
+  const od = r.odPremium ?? 0;
+  const tp = r.tpPremium ?? 0;
+  const net = od + tp;
+  const gst = goodsCarriage
+    ? Math.round((od * QUOTE_GST_PERCENT) / 100) + Math.round((tp * GOODS_CARRIAGE_TP_GST_PERCENT) / 100)
+    : Math.round((net * QUOTE_GST_PERCENT) / 100);
   return { net, gst, total: Math.round(net + gst) };
 }
 
@@ -137,8 +147,8 @@ export function referralCommission(commission: number): number {
  * Each is worked out afresh, so a figure whose inputs were cleared is cleared too. Older quotes, typed by hand,
  * are left exactly as they were.
  */
-export function calcQuote(input: QuoteRow, referred = false): QuoteRow {
-  return applyOfferChoice(calcFigures(input, referred));
+export function calcQuote(input: QuoteRow, referred = false, goodsCarriage = false): QuoteRow {
+  return applyOfferChoice(calcFigures(input, referred, goodsCarriage));
 }
 
 /**
@@ -156,11 +166,11 @@ function applyOfferChoice(r: QuoteRow): QuoteRow {
   };
 }
 
-function calcFigures(input: QuoteRow, referred: boolean): QuoteRow {
+function calcFigures(input: QuoteRow, referred: boolean, goodsCarriage: boolean): QuoteRow {
   if (!isAutoQuote(input)) return { ...input };
   // With the basic OD (before discount) entered, the OD premium follows from it and the discount %.
   const r = input.basicOd != null ? { ...input, odPremium: Math.round(input.basicOd * (1 - (input.odDiscount ?? 0) / 100)) } : input;
-  const policyAmount = quotePremium(r)?.total;
+  const policyAmount = quotePremium(r, goodsCarriage)?.total;
   const gross = isPointsBased(r)
     ? (r.activityPoints != null ? Math.round(r.activityPoints * POINT_VALUE) : undefined)
     : r.odCommissionPct != null || r.tpCommissionPct != null

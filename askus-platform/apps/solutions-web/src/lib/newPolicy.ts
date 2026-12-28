@@ -176,8 +176,8 @@ export function quoteFor(rows: QuoteRow[] = [], insurer?: string, cover?: string
  * insurer is cleared. The customer discount is the cashback, so the net payable is what the customer was quoted; one
  * already paid out is not touched. Policy number, dates and NCB are not in a quote.
  */
-export function fromQuote(r: QuoteRow, now: { cashbackPaid?: boolean; idv?: number } = {}) {
-  const premium = quotePremium(r);
+export function fromQuote(r: QuoteRow, now: { cashbackPaid?: boolean; idv?: number; goodsCarriage?: boolean } = {}) {
+  const premium = quotePremium(r, now.goodsCarriage);
   return {
     ...(r.policyType ? { coverType: r.policyType } : {}),
     idv: isThirdParty(r) ? undefined : r.idv ?? now.idv,

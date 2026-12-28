@@ -1155,7 +1155,9 @@ export class TicketsService {
       const rows = (ticket.quotationComparison as unknown as QuotationComparisonData | null)?.rows ?? [];
       throw await this.clash(ticket, user, `the quotations (now ${rows.map((r) => r.insurer.trim()).join(', ') || 'empty'})`);
     }
-    const data = withQuoteCalculations(input, !!referrerOf(ticket));
+    const details = await this.insuranceDetailsOf(id);
+    const goodsCarriage = details?.vehicleUsage === 'Goods Carrying';
+    const data = withQuoteCalculations(input, !!referrerOf(ticket), goodsCarriage);
     if (ticket.ticketType !== 'Insurance') throw new BadRequestException('Quotations are only available on Insurance work items.');
     if (hasDuplicateQuote(data.rows)) throw new BadRequestException('The same insurance company is entered twice with the same Booked Via. Choose a different Booked Via for one of them.');
     if (!data.rows.length) throw new BadRequestException('Add at least one insurance company.');
@@ -1167,7 +1169,6 @@ export class TicketsService {
       const problem = addonProblem(r) ?? (r.paymentLink && !isPaymentLink(r.paymentLink) ? 'the payment link must start with https:// or upi://pay' : null);
       if (problem) throw new BadRequestException(`${r.insurer}: ${problem}.`);
     }
-    const details = await this.insuranceDetailsOf(id);
     const ctx = {
       customerName: ticket.customerName,
       vehicleRegNo: ticket.vehicleRegNo ?? '',
@@ -1345,6 +1346,7 @@ export class TicketsService {
         expiryDate: ticket.policy?.expiryDate || null,
         registrationDate: details?.registrationDate ?? null,
         fuelType: details?.fuelType ?? null,
+        goodsCarriage: details?.vehicleUsage === 'Goods Carrying',
       }, data),
       reference: ticket.ticketNumber,
       upi: upiPayee(process.env),

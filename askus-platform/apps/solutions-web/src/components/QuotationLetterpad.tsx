@@ -15,6 +15,8 @@ export interface LetterpadData {
   registrationDate?: string | null;
   quoteDate?: string | null;
   ccGvw?: string | null;
+  /** A Goods Carrying commercial vehicle: its TP premium carries the lower GST rate (see quotePremium). */
+  goodsCarriage?: boolean;
   rows: QuoteRow[];
   /** Present on the customer's page once Askus's UPI address is set up. */
   upi?: UpiPayee | null;
@@ -29,8 +31,8 @@ export interface LetterpadData {
 interface PayActionShape { href?: string; newTab?: boolean; onClick?: () => void; busy?: boolean; upi?: boolean; amount: number }
 
 /** One insurer's OD and TP with their add-ons, then the totals. */
-function Breakdown({ r, pay, label, paying, onPay }: { r: QuoteRow; pay?: PayActionShape | null; label?: (a: PayActionShape) => string; paying?: boolean; onPay?: () => void }) {
-  const p = quotePremium(r);
+function Breakdown({ r, pay, label, paying, onPay, goodsCarriage }: { r: QuoteRow; pay?: PayActionShape | null; label?: (a: PayActionShape) => string; paying?: boolean; onPay?: () => void; goodsCarriage?: boolean }) {
+  const p = quotePremium(r, goodsCarriage);
   if (!p) return <div className="ql-note">OD and TP are not entered for this quote yet.</div>;
   // A Third Party policy has no own-damage cover, so that table is left out: by the cover chosen, or when no OD amount was entered at all.
   const thirdPartyOnly = /third\s*party/i.test(r.policyType ?? '') || (!r.odPremium && !splitAddons(r, 'OD').addons.length);
@@ -181,7 +183,7 @@ export default function QuotationLetterpad({ data, initialOpen, onPay }: { data:
                     </span>
                   </button>
                   {!shown && payButton(r, i)}
-                  {shown && <div className="ql-body"><Breakdown r={r} pay={payAction(r, i)} label={payLabel} paying={paying !== null} onPay={() => { const a = payAction(r, i); if (a) goPay(a); }} /></div>}
+                  {shown && <div className="ql-body"><Breakdown r={r} pay={payAction(r, i)} label={payLabel} paying={paying !== null} onPay={() => { const a = payAction(r, i); if (a) goPay(a); }} goodsCarriage={data.goodsCarriage} /></div>}
                 </section>
               );
             })}

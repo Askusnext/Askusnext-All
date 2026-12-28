@@ -91,7 +91,7 @@ function initialValues(t: Ticket): FormValues {
     referralReference: pick('referralReference'),
     referralPaidOn: day(saved?.referralPaidOn),
   };
-  return !saved && chosen ? { ...start, ...fromQuote(chosen, { idv: start.idv }) } : start;
+  return !saved && chosen ? { ...start, ...fromQuote(chosen, { idv: start.idv, goodsCarriage: t.insuranceDetails?.vehicleUsage === 'Goods Carrying' }) } : start;
 }
 
 /** The form's values the way they are stored. */
@@ -191,7 +191,7 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
   const fillFrom = (quote: QuoteRow, coverType?: string) => {
     dirty.current = true;
     const v = form.getFieldsValue();
-    const values = fromQuote(quote, { cashbackPaid: !!(v.cashbackPaidOn || v.cashbackReference), idv: ticket.insuranceDetails?.newIdv ?? undefined });
+    const values = fromQuote(quote, { cashbackPaid: !!(v.cashbackPaidOn || v.cashbackReference), idv: ticket.insuranceDetails?.newIdv ?? undefined, goodsCarriage: ticket.insuranceDetails?.vehicleUsage === 'Goods Carrying' });
     form.setFieldsValue(coverType ? { ...values, coverType } : values);
     message.success({ key: 'from-quote', content: `Filled in from the ${quote.insurer.trim()} quote. Check the details, then save.` });
   };

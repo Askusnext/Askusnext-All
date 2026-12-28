@@ -16,8 +16,9 @@ const inr = (n?: number | null) => (n == null ? '—' : `₹${Math.round(n).toLo
 
 /** The WhatsApp / SMS / email text: one line per insurer, then the link to the web page. */
 function quotationMessage(ticket: Ticket, rows: QuoteRow[], url: string, validTill: string) {
+  const goodsCarriage = ticket.insuranceDetails?.vehicleUsage === 'Goods Carrying';
   const lines = rows.map((r, i) => {
-    const p = quotePremium(r);
+    const p = quotePremium(r, goodsCarriage);
     const parts = [p ? `OD ${inr(r.odPremium ?? 0)}, TP ${inr(r.tpPremium ?? 0)}, total premium ${inr(p.total)}` : `Total premium ${inr(r.policyAmount)}`];
     if (r.offer) parts.push(`discount ${inr(r.offer)}`);
     if (r.payable != null) parts.push(`you pay ${inr(r.payable)}`);
@@ -132,6 +133,7 @@ export default function QuotationCustomerView({ ticket }: { ticket: Ticket }) {
         expiryDate: ticket.policy?.expiryDate,
         quoteDate: ticket.quotationComparison?.quoteDate,
         ccGvw: ticket.quotationComparison?.ccGvw,
+        goodsCarriage: ticket.insuranceDetails?.vehicleUsage === 'Goods Carrying',
         rows,
       }} />
     </div>
