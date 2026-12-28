@@ -17,6 +17,7 @@ import { InsuranceModule } from './insurance/insurance.module';
 import { LoansModule } from './loans/loans.module';
 import { NotificationModule } from './notification/notification.module';
 import { OrganicModule } from './organic/organic.module';
+import { CompanyContactsModule } from './company-contacts/company-contacts.module';
 import { PettyCashModule } from './petty-cash/petty-cash.module';
 import { ReportingModule } from './reporting/reporting.module';
 import { SnakeNamingStrategy } from './common/snake-naming.strategy';
@@ -69,6 +70,7 @@ class HealthController {
     BusinessModule,
     DocumentsModule,
     PettyCashModule,
+    CompanyContactsModule,
     ChatModule,
   ],
   controllers: [HealthController],
