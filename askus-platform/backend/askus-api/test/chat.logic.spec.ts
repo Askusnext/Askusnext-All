@@ -1,6 +1,6 @@
 /** Team chat rules that need no database: who may chat, which files may be shared, and how live calls behave. */
 import { Role } from '../src/common/roles';
-import { ATTACHMENT_TYPES, attachmentRule, canUseChat, chatKeyPattern, directKeyOf, iceServers, MAX_CALL_PARTICIPANTS, MB } from '../src/chat/chat.access';
+import { ATTACHMENT_TYPES, attachmentRule, canUseChat, cfCacheReset, chatKeyPattern, directKeyOf, iceServers, MAX_CALL_PARTICIPANTS, MB } from '../src/chat/chat.access';
 import { CallRegistry, type CallResult, type Effect } from '../src/chat/chat.calls';
 
 describe('who may use team chat', () => {
@@ -60,14 +60,48 @@ describe('one-to-one chats', () => {
 describe('call servers', () => {
   const saved = { ...process.env };
   afterEach(() => { process.env = { ...saved }; });
-  it('always offers STUN and adds TURN only when it is configured', () => {
+  it('always offers STUN and adds TURN only when it is configured', async () => {
     delete process.env.CHAT_TURN_URLS;
-    expect(iceServers('u1')).toHaveLength(1);
+    delete process.env.CHAT_CF_TURN_ID;
+    expect(await iceServers('u1')).toHaveLength(1);
     process.env.CHAT_TURN_URLS = 'turn:t.example.com:3478';
     process.env.CHAT_TURN_SECRET = 'shh';
-    const [, turn] = iceServers('u1', 1_000_000);
+    const [, turn] = await iceServers('u1', 1_000_000);
     expect(turn.username).toBe(`${1000 + 6 * 3600}:u1`);
     expect(turn.credential).toBeTruthy();
+  });
+
+  it('uses Cloudflare Calls when it is configured, asking only once within a day', async () => {
+    delete process.env.CHAT_TURN_URLS;
+    process.env.CHAT_CF_TURN_ID = 'app1';
+    process.env.CHAT_CF_TURN_TOKEN = 'secret-token';
+    const body = { iceServers: { urls: ['stun:turn.cloudflare.com:3478', 'turn:turn.cloudflare.com:3478?transport=udp'], username: 'cf-user', credential: 'cf-pass' } };
+    const fetchFn = jest.fn().mockResolvedValue({ ok: true, json: async () => body });
+    const servers = await iceServers('u1', Date.now(), fetchFn as unknown as typeof fetch);
+    expect(servers).toEqual([{ urls: body.iceServers.urls, username: 'cf-user', credential: 'cf-pass' }]);
+    expect(fetchFn).toHaveBeenCalledWith('https://rtc.live.cloudflare.com/v1/turn/keys/app1/credentials/generate', expect.objectContaining({ method: 'POST', headers: { Authorization: 'Bearer secret-token', 'Content-Type': 'application/json' } }));
+
+    // A second call soon after reuses the credential instead of asking Cloudflare again.
+    await iceServers('u2', Date.now(), fetchFn as unknown as typeof fetch);
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to our own STUN/TURN when Cloudflare refuses or cannot be reached', async () => {
+    process.env.CHAT_CF_TURN_ID = 'app1';
+    process.env.CHAT_CF_TURN_TOKEN = 'wrong-token';
+    process.env.CHAT_TURN_URLS = 'turn:t.example.com:3478';
+    process.env.CHAT_TURN_USERNAME = 'u';
+    process.env.CHAT_TURN_CREDENTIAL = 'p';
+    for (const fetchFn of [jest.fn().mockResolvedValue({ ok: false, json: async () => ({}) }), jest.fn().mockRejectedValue(new Error('network down'))]) {
+      cfCacheReset();
+      const servers = await iceServers('u1', Date.now(), fetchFn as unknown as typeof fetch);
+      expect(servers).toEqual([{ urls: ['stun:stun.l.google.com:19302'] }, { urls: ['turn:t.example.com:3478'], username: 'u', credential: 'p' }]);
+    }
+    delete process.env.CHAT_CF_TURN_ID;
+    delete process.env.CHAT_CF_TURN_TOKEN;
+    delete process.env.CHAT_TURN_URLS;
+    delete process.env.CHAT_TURN_USERNAME;
+    delete process.env.CHAT_TURN_CREDENTIAL;
   });
 });
 

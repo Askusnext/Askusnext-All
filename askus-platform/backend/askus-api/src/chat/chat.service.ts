@@ -89,8 +89,8 @@ export class ChatService {
     return rows.filter((u) => canUseChat(u)).map(personOf);
   }
 
-  iceServers(actor: AuthUser) {
-    return { iceServers: iceServers(actor.id) };
+  async iceServers(actor: AuthUser) {
+    return { iceServers: await iceServers(actor.id) };
   }
 
   // ───────────────────────── membership ─────────────────────────

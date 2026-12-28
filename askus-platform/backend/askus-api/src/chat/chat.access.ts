@@ -61,10 +61,12 @@ export const ANY_CHAT_KEY = new RegExp(`^chat/${UUID}/${UUID}\\.(${ATTACHMENT_EX
 
 export const directKeyOf = (a: string, b: string) => [a, b].sort().join(':');
 
-/** The ICE servers a call uses: STUN always, plus TURN (needed behind strict office firewalls) when the server has one configured. */
-export function iceServers(userId: string, now = Date.now()): { urls: string | string[]; username?: string; credential?: string }[] {
+export interface IceServer { urls: string | string[]; username?: string; credential?: string }
+
+/** STUN always, plus TURN (needed behind strict office firewalls) when the server has one configured directly (coturn or a fixed pair). */
+function staticIceServers(userId: string, now = Date.now()): IceServer[] {
   const stun = (process.env.CHAT_STUN_URLS ?? 'stun:stun.l.google.com:19302').split(',').map((s) => s.trim()).filter(Boolean);
-  const list: { urls: string | string[]; username?: string; credential?: string }[] = stun.length ? [{ urls: stun }] : [];
+  const list: IceServer[] = stun.length ? [{ urls: stun }] : [];
   const turn = (process.env.CHAT_TURN_URLS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   if (!turn.length) return list;
   const secret = process.env.CHAT_TURN_SECRET;
@@ -76,4 +78,44 @@ export function iceServers(userId: string, now = Date.now()): { urls: string | s
     list.push({ urls: turn, username: process.env.CHAT_TURN_USERNAME, credential: process.env.CHAT_TURN_CREDENTIAL });
   }
   return list;
+}
+
+/** One shared TURN credential for every call (not per user); kept a while so a busy minute does not call Cloudflare repeatedly. */
+let cfCache: { at: number; servers: IceServer[] } | null = null;
+/** Test-only: forget the cached Cloudflare credential so the next call asks again. */
+export const cfCacheReset = () => { cfCache = null; };
+const CF_TTL_SEC = 24 * 3600;
+const CF_REFRESH_MS = 23 * 3600 * 1000; // asked again well before the 24h credential expires
+
+/** A fresh (or cached) TURN credential from Cloudflare Calls, or null if it is not configured or the call failed. */
+async function cloudflareTurn(fetchFn: typeof fetch): Promise<IceServer[] | null> {
+  const id = process.env.CHAT_CF_TURN_ID;
+  const token = process.env.CHAT_CF_TURN_TOKEN;
+  if (!id || !token) return null;
+  if (cfCache && Date.now() - cfCache.at < CF_REFRESH_MS) return cfCache.servers;
+  try {
+    const res = await fetchFn(`https://rtc.live.cloudflare.com/v1/turn/keys/${id}/credentials/generate`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ttl: CF_TTL_SEC }),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { iceServers?: { urls?: string[]; username?: string; credential?: string } };
+    const ice = data.iceServers;
+    if (!ice?.urls?.length || !ice.username || !ice.credential) return null;
+    const servers: IceServer[] = [{ urls: ice.urls, username: ice.username, credential: ice.credential }];
+    cfCache = { at: Date.now(), servers };
+    return servers;
+  } catch {
+    return null; // Cloudflare unreachable: fall back to our own STUN/TURN rather than fail the call
+  }
+}
+
+/**
+ * The ICE servers a call uses: Cloudflare Calls' TURN relay when it is configured (works through any firewall,
+ * including two people on different strict networks), otherwise our own STUN, plus TURN if that is configured.
+ */
+export async function iceServers(userId: string, now = Date.now(), fetchFn: typeof fetch = fetch): Promise<IceServer[]> {
+  const cf = await cloudflareTurn(fetchFn);
+  return cf ?? staticIceServers(userId, now);
 }
