@@ -10,6 +10,13 @@ export function policyExpiry(t: Pick<Ticket, 'status' | 'policy' | 'newPolicy'>)
   return (['Resolved', 'Closed'].includes(t.status) ? old || issued : issued || old) || '';
 }
 
+/** The last day of the policy being renewed. Finishing the work puts the new policy's dates in `policy`, and this keeps the old one. */
+export function previousExpiryOf(t: Pick<Ticket, 'status' | 'policy'>): string | undefined {
+  const p = t.policy;
+  if (!p || p.dummyValues || p.insuranceStatus === 'NewPolicy') return undefined;
+  return p.previousExpiryDate || (['Resolved', 'Closed'].includes(t.status) ? undefined : p.expiryDate) || undefined;
+}
+
 /** The same rule in SQL, for the tickets row called `t` in the query. Empty when there is no date. */
 export const policyExpirySql = (t: string) => {
   const old = `NULLIF(${t}.policy ->> 'expiryDate', '')`;

@@ -8,8 +8,8 @@ export const TYPE_LABEL: Record<TicketType, string> = {
   Insurance: 'Insurance', NewInsurance: 'New Insurance', Loans: 'Loans', CCBillPayment: 'Credit Card Bill Payment', CCSwipe: 'Credit Card Swipe',
   O2Taxi: 'O2 Taxi', General: 'General', DailyActivity: 'Daily Activity', Support: 'Support', Payment: 'Payment', Office: 'Office', Other: 'Other',
 };
-const STATUSES = ['Open', 'InProgress', 'AwaitingResponse', 'Reopened', 'Resolved', 'Closed'] as const;
-export const STATUS_LABEL: Record<string, string> = { InProgress: 'In progress', AwaitingResponse: 'Awaiting response' };
+const STATUSES = ['Open', 'InProgress', 'AwaitingResponse', 'Reopened', 'Resolved', 'Closed', 'Lost'] as const;
+export const STATUS_LABEL: Record<string, string> = { InProgress: 'In progress', AwaitingResponse: 'Awaiting response', Lost: 'Lost / Not interested' };
 
 export const dayIst = (d?: Date | string | null) => (d ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(d)) : null);
 /** A calendar day as an Excel date, so the column sorts and filters as dates. */
@@ -66,7 +66,7 @@ export async function workItemsXlsx(asked: string, tickets: Ticket[], names: Map
   };
   add('Total premium', (t) => t.newPolicy?.totalPremium);
   add('Collected from customers', (t) => balance(t).collected);
-  add('Still to collect', (t) => balance(t).remaining);
+  add('Still to collect', (t) => (t.status === 'Lost' ? 0 : balance(t).remaining));
   add('Total commission', (t) => t.newPolicy?.totalCommission);
   add('Cashback', (t) => balance(t).cashback);
   add('Referral commission', (t) => (t.newPolicy?.isReferral ? t.newPolicy.referralCommission : 0));
@@ -95,7 +95,7 @@ export async function workItemsXlsx(asked: string, tickets: Ticket[], names: Map
     { head: 'Policy expiry', kind: 'date', value: (t) => excelDay(policyExpiry(t)) },
     { head: 'Net payable', kind: 'money', value: (t) => balance(t).netPayable },
     { head: 'Collected', kind: 'money', value: (t) => balance(t).collected },
-    { head: 'Pending', kind: 'money', value: (t) => balance(t).remaining },
+    { head: 'Pending', kind: 'money', value: (t) => (t.status === 'Lost' ? 0 : balance(t).remaining) },
     { head: 'Resolved on', kind: 'date', value: (t) => excelDay(dayIst(t.resolvedAt)) },
     { head: 'Closed on', kind: 'date', value: (t) => excelDay(dayIst(t.closedAt)) },
   ], tickets);
@@ -116,7 +116,7 @@ export async function workItemsXlsx(asked: string, tickets: Ticket[], names: Map
     { head: 'Cashback', kind: 'money', value: (t) => balance(t).cashback },
     { head: 'Net payable', kind: 'money', value: (t) => balance(t).netPayable },
     { head: 'Collected', kind: 'money', value: (t) => balance(t).collected },
-    { head: 'Pending', kind: 'money', value: (t) => balance(t).remaining },
+    { head: 'Pending', kind: 'money', value: (t) => (t.status === 'Lost' ? 0 : balance(t).remaining) },
     { head: 'Customer paid by', value: (t) => t.newPolicy?.customerPayMode ?? t.payment?.paymentMode },
     { head: 'Total commission', kind: 'money', value: (t) => t.newPolicy?.totalCommission },
     { head: 'Referral partner', width: 22, value: (t) => (t.newPolicy?.isReferral ? t.newPolicy.referralPartnerName : null) ?? t.referredByName },

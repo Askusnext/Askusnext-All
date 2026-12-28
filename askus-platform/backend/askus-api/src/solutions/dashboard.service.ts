@@ -80,7 +80,7 @@ export class DashboardService {
     // Business counts for the partner it came through; one they created counts for them unless it is another partner's referral.
     const theirs = () => this.tickets.createQueryBuilder('t').where('t.isDraft = false')
       .andWhere(`(${referredTo('t', 'id')} OR (t.createdById = :id AND t.referredById IS NULL))`, { id: ownerId, idText: ownerId });
-    const openItems = await theirs().andWhere('t.status != :closed', { closed: 'Closed' }).getCount();
+    const openItems = await theirs().andWhere(`t.status NOT IN ('Closed', 'Lost')`).getCount();
     const closed = await theirs()
       .andWhere('t.status = :closed', { closed: 'Closed' })
       .andWhere('t.closedAt >= :from AND t.closedAt < :to', { from: month.start, to: month.end })
@@ -119,7 +119,7 @@ export class DashboardService {
       items().select([...owner, 't.ticketNumber', 't.ticketType', 't.customerName', 't.closedAt', 't.policy', 't.cashback', 't.payment', 't.creditCardTicketData'])
         .andWhere(`t.status = 'Closed' AND t.closedAt >= :start AND t.closedAt < :end`, { start, end }).orderBy('t.closedAt', 'DESC').getMany(),
       items().select(['t.id', 't.createdById']).andWhere('t.createdAt >= :start AND t.createdAt < :end', { start, end }).getMany(),
-      items().select(owner).andWhere(`t.status NOT IN ('Closed', 'Resolved')`).getMany(),
+      items().select(owner).andWhere(`t.status NOT IN ('Closed', 'Resolved', 'Lost')`).getMany(),
       this.getCollections(user, key),
     ]);
     const loanIds = closed.filter((t) => t.ticketType === 'Loans').map((t) => t.id);
@@ -149,7 +149,7 @@ export class DashboardService {
       .andWhere('t.ticketType IN (:...types)', { types: PAYMENT_COLLECTION_TYPES });
     // Open work (it may still be owed) and anything that took money this month.
     const paidIds = [...new Set(changes.map((c) => c.ticketId))];
-    qb.andWhere(paidIds.length ? '(t.status != :closed OR t.id IN (:...paidIds))' : 't.status != :closed', { closed: 'Closed', paidIds });
+    qb.andWhere(paidIds.length ? '(t.status NOT IN (:...ended) OR t.id IN (:...paidIds))' : 't.status NOT IN (:...ended)', { ended: ['Closed', 'Lost'], paidIds });
     const tickets = (await qb.getMany()).filter((t) => !allowed || allowed.includes(collectorOf(t) ?? ''));
 
     const ids = [...new Set(tickets.map(collectorOf).filter((id): id is string => !!id))];
@@ -168,6 +168,8 @@ export class DashboardService {
     const tickets = await this.tickets.createQueryBuilder('t')
       .select(['t.id', 't.ticketNumber', 't.ticketType', 't.status', 't.customerName', 't.vehicleRegNo', 't.createdAt', 't.referredById', 't.referredByName', 't.newPolicy', 't.cashback'])
       .where('t.isDraft = false')
+      // Nothing is owed for a customer who did not go ahead.
+      .andWhere(`t.status <> 'Lost'`)
       .andWhere(`(t.referredById IS NOT NULL OR t.newPolicy ->> 'isReferral' = 'true')`)
       .orderBy('t.createdAt', 'DESC')
       .getMany();

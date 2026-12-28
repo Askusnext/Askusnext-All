@@ -4,9 +4,9 @@ import type { Cashback } from './cashback';
 export type PolicyType = 'Comprehensive' | 'ThirdParty' | 'OwnDamage' | 'ZeroDep';
 export type InsuranceStatus = 'Active' | 'ExpiringSoon' | 'Expired' | 'Cancelled' | 'NewPolicy';
 export type PaymentStatus = 'Pending' | 'Paid' | 'Partial' | 'Refunded';
-/** Shared lifecycle: Open → InProgress → AwaitingResponse → Resolved → Closed, plus Reopened if closed in error. */
-export type TicketStatus = 'Open' | 'InProgress' | 'AwaitingResponse' | 'Resolved' | 'Closed' | 'Reopened';
-export const TICKET_STATUSES: TicketStatus[] = ['Open', 'InProgress', 'AwaitingResponse', 'Resolved', 'Closed', 'Reopened'];
+/** Shared lifecycle: Open → InProgress → AwaitingResponse → Resolved → Closed, plus Reopened if closed in error. Lost: the customer did not go ahead. */
+export type TicketStatus = 'Open' | 'InProgress' | 'AwaitingResponse' | 'Resolved' | 'Closed' | 'Reopened' | 'Lost';
+export const TICKET_STATUSES: TicketStatus[] = ['Open', 'InProgress', 'AwaitingResponse', 'Resolved', 'Closed', 'Reopened', 'Lost'];
 export type Priority = 'Critical' | 'High' | 'Medium' | 'Low';
 export type TicketType = 'Insurance' | 'O2Taxi' | 'General' | 'DailyActivity' | 'Support' | 'Payment' | 'Office' | 'Other' | 'Loans' | 'NewInsurance' | 'CCBillPayment' | 'CCSwipe';
 export type KBCategory = 'O2Taxi' | 'AlphaaInsurance' | 'AlphaaLoans' | 'General';
@@ -26,6 +26,11 @@ export interface IInsurancePolicy {
   ncbPercent: number;
   startDate: string;
   expiryDate: string;
+  /** Set once the work is finished: the dates of the policy that was renewed. */
+  previousExpiryDate?: string;
+  previousStartDate?: string;
+  /** The previous policy's details are placeholders, not the customer's real ones. */
+  dummyValues?: boolean;
   renewalDate?: string;
   insuranceStatus: InsuranceStatus;
 }

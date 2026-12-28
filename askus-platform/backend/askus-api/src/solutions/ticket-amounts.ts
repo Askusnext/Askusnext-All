@@ -6,7 +6,7 @@ import { bookedVia, companyKey, quoteKey, type QuotationComparisonData, type Quo
 const NEW_POLICY: AmountSpec = {
   idv: ['IDV'], ncbPercent: ['NCB', 'percent'], netPremium: ['Net premium'], gst: ['GST'], totalPremium: ['Total premium'], totalCommission: ['Total commission'],
   staffPayerName: ['Paid by Askus employee', 'text'], staffRepaid: ['Customer\'s money received by the employee', 'text'], staffRepaidMode: ['Customer paid the employee by', 'text'],
-  cashbackAmount: ['Customer cashback'], cashbackMode: ['Customer cashback payment mode', 'text'],
+  cashbackAmount: ['Customer cashback'], cashbackGiven: ['Customer cashback given', 'text'], cashbackMode: ['Customer cashback payment mode', 'text'],
   cashbackReference: ['Customer cashback reference', 'text'], cashbackPaidOn: ['Customer cashback paid on', 'text'],
   referralCommission: ['Referral commission'], referralPartnerName: ['Referral partner', 'text'], referralMode: ['Referral commission payment mode', 'text'],
   referralReference: ['Referral commission reference', 'text'], referralPaidOn: ['Referral commission paid on', 'text'],
@@ -15,7 +15,8 @@ const NEW_POLICY: AmountSpec = {
 const inForce = (p: NewPolicy | null | undefined) => p && {
   ...p,
   staffRepaid: p.paidByStaff && p.staffRepaid != null ? (p.staffRepaid ? 'Yes' : 'No') : undefined,
-  ...(p.hasCashback ? {} : { cashbackAmount: undefined, cashbackMode: undefined, cashbackReference: undefined, cashbackPaidOn: undefined }),
+  cashbackGiven: p.cashbackGiven && (p.cashbackGiven === 'sent' ? 'Sent separately' : 'Taken off the payment'),
+  ...(p.hasCashback ? {} : { cashbackAmount: undefined, cashbackGiven: undefined, cashbackMode: undefined, cashbackReference: undefined, cashbackPaidOn: undefined }),
   ...(p.isReferral ? {} : { referralCommission: undefined, referralPartnerName: undefined, referralMode: undefined, referralReference: undefined, referralPaidOn: undefined }),
 };
 
@@ -90,5 +91,5 @@ export const SENT_VIA = {
   qr: 'showed the QR code of', download: 'downloaded',
 } as const;
 export type SentVia = keyof typeof SENT_VIA;
-export const SENT_WHAT = { quotation: 'the quotation', premium_intimation: 'the Premium Intimation', payment_link: 'the payment link' } as const;
+export const SENT_WHAT = { quotation: 'the quotation', premium_intimation: 'the Premium Intimation', payment_link: 'the payment link', reminder: 'a reminder', policy_copy: 'the policy copy' } as const;
 export type SentWhat = keyof typeof SENT_WHAT;

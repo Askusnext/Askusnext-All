@@ -20,7 +20,8 @@ export class CustomerTicketsService {
       id: t.id,
       ticketNumber: t.ticketNumber,
       title: t.title,
-      status: t.status,
+      // How the work is counted inside Askus is not for the customer.
+      status: t.status === 'Lost' ? 'Closed' : t.status,
       priority: t.priority,
       ticketType: t.ticketType,
       supportTicketData: t.supportTicketData,

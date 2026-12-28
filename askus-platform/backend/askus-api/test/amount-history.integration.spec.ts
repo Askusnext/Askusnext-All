@@ -147,6 +147,29 @@ describe('locks on money and policy details', () => {
     expect((await row(id)).payment.receipts).toHaveLength(3);
   });
 
+  it('gives the cashback one way only, and never more than the commission', async () => {
+    const id = await make('TN01ZZ0104');
+    const net = async (cashbackGiven: string) => { await service.update(id, { newPolicy: { ...policy, cashbackGiven, cashbackMode: 'Cash', cashbackPaidOn: '2026-12-27' } }, employee); return (await row(id)).newPolicy; };
+    // Taken off: the customer owes the rest, and no payment of it is kept.
+    expect(await net('discount')).not.toHaveProperty('cashbackMode');
+    await service.addReceipt(id, { amount: 33828 }, employee);
+    await service.updatePayment(id, { collected: true }, employee);
+    // Sent instead: the whole premium is owed, so the tick goes.
+    expect(await net('sent')).toMatchObject({ cashbackMode: 'Cash' });
+    expect((await row(id)).payment.collected).toBe(false);
+    await expect(service.updatePayment(id, { collected: true }, employee)).rejects.toThrow('₹600 remaining');
+    const refused = 'more than the total commission';
+    await expect(service.update(id, { newPolicy: { ...policy, totalCommission: 100 } }, employee)).rejects.toThrow(`₹500 ${refused} of ₹100`);
+    const partner = await db.getRepository(User).save({ fullName: 'Ref', email: 'ref@example.test', roles: [Role.Agent] } as never) as unknown as { id: string };
+    const referred = { ...policy, isReferral: true, referralPartnerId: partner.id };
+    await expect(service.update(id, { newPolicy: { ...referred, referralCommission: 401 } }, employee)).rejects.toThrow(`₹1 ${refused}`);
+    await service.update(id, { newPolicy: { ...referred, referralCommission: 400 } }, employee);
+    // One saved before this rule can still be saved, unless it gets worse.
+    await db.getRepository(Ticket).update(id, { newPolicy: { ...policy, totalCommission: 100 } } as Any);
+    await service.update(id, { newPolicy: { ...policy, totalCommission: 100, policyNumber: 'P1' } }, employee);
+    await expect(service.update(id, { newPolicy: { ...policy, totalCommission: 90 } }, employee)).rejects.toThrow(refused);
+  });
+
   it('repairs a total entered before the list existed, although it was ticked', async () => {
     const id = await make('TN01ZZ0102');
     await db.getRepository(Ticket).update(id, { payment: { amount: 0, paymentStatus: 'Paid', collected: true, collectedAmount: 3382 } } as Any);
@@ -174,23 +197,23 @@ describe('locks on money and policy details', () => {
     await service.updatePayment(id, { collected: true }, employee);
 
     await service.updateStatus(id, 'Resolved', 'done', employee);
-    await expect(service.update(id, { newPolicy: { ...policy, totalCommission: 5 } }, employee)).rejects.toThrow('Reopen it to change: total commission');
+    await expect(service.update(id, { newPolicy: { ...policy, totalCommission: 950 } }, employee)).rejects.toThrow('Reopen it to change: total commission');
     await expect(service.updatePayment(id, { collected: false, reason: 'x' }, employee)).rejects.toThrow('Reopen it');
     await expect(service.addReceipt(id, { amount: 1 }, employee)).rejects.toThrow('Reopen it');
     // What is still empty can be completed, so that it can be closed.
-    await service.update(id, { newPolicy: { ...policy, policyNumber: 'P1' } }, employee);
-    expect((await row(id)).newPolicy.policyNumber).toBe('P1');
+    await service.update(id, { newPolicy: { ...policy, policyNumber: 'P7' } }, employee);
+    expect((await row(id)).newPolicy.policyNumber).toBe('P7');
 
     await db.getRepository(Ticket).update(id, { status: 'Closed' });
     for (const who of [employee, user]) {
-      await expect(service.update(id, { newPolicy: { ...policy, policyNumber: 'P1', totalCommission: 5 } }, who)).rejects.toThrow('An Admin has to reopen it');
+      await expect(service.update(id, { newPolicy: { ...policy, policyNumber: 'P7', totalCommission: 950 } }, who)).rejects.toThrow('An Admin has to reopen it');
       await expect(service.updatePayment(id, { collected: false, reason: 'x' }, who)).rejects.toThrow('An Admin has to reopen it');
       await expect(service.addReceipt(id, { amount: 1 }, who)).rejects.toThrow('An Admin has to reopen it');
     }
     await expect(service.updateStatus(id, 'Reopened', 'wrong commission', employee)).rejects.toThrow('Only an Admin or Super Admin can reopen');
     await expect(service.updateStatus(id, 'Reopened', '', user)).rejects.toThrow('Add a comment');
     await service.updateStatus(id, 'Reopened', 'wrong commission', user);
-    await service.update(id, { newPolicy: { ...policy, policyNumber: 'P1', totalCommission: 900 } }, employee);
+    await service.update(id, { newPolicy: { ...policy, policyNumber: 'P7', totalCommission: 900 } }, employee);
     await service.updatePayment(id, { collected: false, reason: 'Cheque bounced' }, employee);
     await service.cancelReceipt(id, entry.id, 'Cheque bounced', employee);
     expect(await row(id)).toMatchObject({ status: 'Reopened', payment: { collected: false, collectedAmount: 0 }, newPolicy: { totalCommission: 900 } });

@@ -7,7 +7,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
-  ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength, ValidateNested,
+  ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsNumber, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength, ValidateNested,
 } from 'class-validator';
 import { randomUUID } from 'crypto';
 import { existsSync, mkdirSync } from 'fs';
@@ -19,6 +19,7 @@ import { Role } from '../common/roles';
 import { TICKET_STATUSES, TicketStatus } from './solutions.entities';
 import { TicketsService } from './tickets.service';
 import { CashbackDto } from './cashback';
+import { EscalationService } from './escalation.service';
 import { SENT_VIA, SENT_WHAT, type SentVia, type SentWhat } from './ticket-amounts';
 
 const UPLOADS_DIR = join(__dirname, '..', '..', 'uploads');
@@ -47,6 +48,14 @@ class ReasonDto {
   @IsString()
   @MinLength(1, { message: 'Say why this entry is being cancelled.' })
   @MaxLength(500)
+  reason: string;
+}
+
+class EscalateDto {
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MinLength(1, { message: 'Say why this is being escalated.' })
+  @MaxLength(1000)
   reason: string;
 }
 
@@ -200,6 +209,10 @@ class QuotationComparisonDto {
   @ValidateNested({ each: true })
   @Type(() => QuoteRowDto)
   rows: QuoteRowDto[];
+
+  /** The quotations as they were when this person opened them, to notice someone else's changes. */
+  @IsOptional() @IsObject() was?: Record<string, unknown>;
+  @IsOptional() @IsBoolean() overwrite?: boolean;
 }
 
 @ApiTags('solutions-tickets')
@@ -212,6 +225,7 @@ export class TicketsController {
   constructor(
     private readonly tickets: TicketsService,
     private readonly activity: ActivityService,
+    private readonly escalation: EscalationService,
   ) {}
 
   /** Records what a staff member did to a ticket. */
@@ -227,6 +241,13 @@ export class TicketsController {
   @Post(':id/sent')
   sent(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SentDto, @CurrentUser() user: AuthUser) {
     return this.tickets.recordSent(id, dto.what, dto.via, user);
+  }
+
+  @Post(':id/escalate')
+  async escalate(@Param('id', ParseUUIDPipe) id: string, @Body() dto: EscalateDto, @CurrentUser() user: AuthUser) {
+    const out = await this.escalation.escalate(id, dto.reason, user);
+    await this.track(user, id, 'ticket.escalated', (n) => `Escalated ${n}: ${dto.reason}`, { told: out.told });
+    return out;
   }
 
   @Post(':id/quotation-link')

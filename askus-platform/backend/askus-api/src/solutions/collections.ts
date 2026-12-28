@@ -14,7 +14,7 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /**
  * Per person: what came in during the period (each change to a work item's collected amount, so a correction
- * takes money back off) and what is still owed today on work that is not closed.
+ * takes money back off) and what is still owed today on work that is not closed or lost.
  */
 export function summariseCollections(changes: TicketHistory[], tickets: Ticket[], names: Map<string, string>) {
   const byId = new Map(tickets.map((t) => [t.id, t]));
@@ -35,7 +35,7 @@ export function summariseCollections(changes: TicketHistory[], tickets: Ticket[]
     p.receipts.push({ ...item(t), amount, at: c.changedAt });
   }
   for (const t of tickets) {
-    if (t.status === 'Closed') continue;
+    if (t.status === 'Closed' || t.status === 'Lost') continue;
     const { netPayable, collected, remaining } = paymentBalance(t.ticketType, t.payment, t.newPolicy);
     if (remaining <= 0) continue;
     const p = person(collectorOf(t));

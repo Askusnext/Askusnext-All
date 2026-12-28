@@ -57,7 +57,7 @@ export class PaymentsService {
     const ticket = await this.visibleTicket(ticketId, user);
     const cf = this.cashfree;
 
-    if (ticket.status === 'Closed') throw new BadRequestException('This work item is closed. An Admin has to reopen it first.');
+    if (ticket.status === 'Closed' || ticket.status === 'Lost') throw new BadRequestException(`This work item is ${ticket.status === 'Lost' ? 'marked Lost. Reopen' : 'closed. An Admin has to reopen'} it first.`);
     const amount = Number(ticket.payment?.amount || 0);
     if (amount <= 0) throw new BadRequestException('Ticket payment amount must be greater than 0');
     if (ticket.payment?.paymentStatus === 'Paid') throw new BadRequestException('Ticket is already paid');
@@ -128,7 +128,7 @@ export class PaymentsService {
   }
 
   private assertPayable(ticket: Ticket) {
-    if (ticket.status === 'Closed') throw new BadRequestException('This work item is closed. An Admin has to reopen it first.');
+    if (ticket.status === 'Closed' || ticket.status === 'Lost') throw new BadRequestException(`This work item is ${ticket.status === 'Lost' ? 'marked Lost. Reopen' : 'closed. An Admin has to reopen'} it first.`);
     if (ticket.payment?.paymentStatus === 'Paid') throw new BadRequestException('This work item is already paid.');
   }
 

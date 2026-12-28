@@ -35,6 +35,13 @@ export async function addRenewalToCalendar(m: EntityManager, entry: { refId: str
 
 export const RENEWAL_START_PREFIX = 'renewal-start:';
 
+/** The customer is not renewing: this work item's reminders go, and the one from last year's policy (`dueTitle`). */
+export async function removeRenewalFromCalendar(m: EntityManager, refId: string, dueTitle: string) {
+  const meetings = m.getRepository(Meeting);
+  await meetings.delete({ externalId: In([`${RENEWAL_PREFIX}${refId}`, `${RENEWAL_START_PREFIX}${refId}`]) });
+  await meetings.delete({ externalId: Like(`${RENEWAL_PREFIX}%`), title: dueTitle.slice(0, 300) });
+}
+
 /** The day the renewal work should begin: one notice period before the expiry, or today if that day has already gone. */
 export function renewalStartDate(expiry: string, today = todayIst()): string {
   const d = new Date(`${expiry}T00:00:00Z`);

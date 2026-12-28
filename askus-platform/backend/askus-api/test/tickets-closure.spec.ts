@@ -33,7 +33,7 @@ describe('ticket closure enforcement', () => {
     jest.useFakeTimers();
     jest.clearAllMocks();
     ticket = Object.assign(new Ticket(), {
-      id: 'ticket-1', ticketNumber: 'TKT-1', ticketType: 'CCSwipe', status: 'Open',
+      id: 'ticket-1', ticketNumber: 'TKT-1', ticketType: 'CCSwipe', status: 'Open', assignedToId: 'staff-1', assignedToName: 'Staff',
       payment: { amount: 0, paymentStatus: 'Paid' }, documents: [], isDraft: false,
     });
     repository.findOne.mockImplementation(async () => ticket);

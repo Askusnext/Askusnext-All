@@ -23,8 +23,9 @@ import { addReceipt, isSettled, paymentBalance, paymentProblem, receiptsOf, with
 import { addonProblem, hasDuplicateQuote, isPaymentLink, renderQuotationPdf, marginProblem, withQuoteCalculations, type QuotationComparisonData } from './quotation-comparison';
 import { customerQuotation, gatewayConfigured, makeQuoteToken, readQuoteToken, upiPayee, webOrigin } from './quotation-link';
 import { Cashback, CashbackDto, cashbackText, requireCashback } from './cashback';
-import { addFollowUpToCalendar, addRenewalStartToCalendar, addRenewalToCalendar, requireRenewalDate, todayIst } from './renewal-calendar';
-import { cashbackFromNewPolicy, changedDetails, missingNewPolicy, missingRepayment, parseNewPolicy, withReferral, type NewPolicy } from './new-policy';
+import { addFollowUpToCalendar, removeRenewalFromCalendar, addRenewalStartToCalendar, addRenewalToCalendar, requireRenewalDate, todayIst } from './renewal-calendar';
+import { previousExpiryOf } from './policy-expiry';
+import { assertPolicyDetails, assertWithinCommission, cashbackFromNewPolicy, changedDetails, missingNewPolicy, missingRepayment, parseNewPolicy, withReferral, type NewPolicy } from './new-policy';
 import { lockInsuranceVehicles, plainVehicleNo, repeatCutoff, REPEAT_AFTER_MONTHS, type VehicleIdentity } from './insurance-duplicates';
 import { policiesOfVehicle, policySummary, requestsOfPolicy, resolvePolicyLink } from './policy-links';
 import { completedCutoff, hidesOldCompleted } from './daily-activity';
@@ -32,6 +33,7 @@ import { forPartner, isPartnerOnly, partnerBody, partnerMayAttach, partnerMaySee
 import { renderQuotationSheet } from './quotation-sheet';
 import { describeAmount, diffNamedAmounts, rupees, type AmountChange } from '../activity/amount-log';
 import { intimationAmounts, quoteAmounts, SENT_VIA, SENT_WHAT, ticketAmounts, type SentVia, type SentWhat } from './ticket-amounts';
+import { clashText, isPlain, mergeFields, sameValue, stable, type Clash } from './edit-merge';
 import { Role } from '../common/roles';
 
 // Fields a client may set; id, ticketNumber, documents, history and timestamps are server-owned.
@@ -61,7 +63,7 @@ const FILE_TYPES: Record<string, string> = {
 };
 
 /** Documents a customer may be sent a link to, and how long that link works (7 days is the most R2 allows). */
-const CUSTOMER_SHAREABLE: ITicketDocument['type'][] = ['QuotationCustomer', 'PremiumIntimationCustomer'];
+const CUSTOMER_SHAREABLE: ITicketDocument['type'][] = ['QuotationCustomer', 'PremiumIntimationCustomer', 'PolicyCopy'];
 const CUSTOMER_LINK_DAYS = 7;
 const PDF_LINK_DAYS = 30;
 const DRAFT_TTL_MS = 48 * 60 * 60_000;
@@ -100,8 +102,19 @@ function followCollected(payment: ITicketPayment, newPolicy: NewPolicy | null | 
 
 const PROOFS = ['PolicyCopy', 'PaymentProof', 'CashbackProof', 'CommissionProof'];
 const REOPEN_CLOSED = 'This work item is closed. An Admin has to reopen it before anything can be changed.';
+const REOPEN_LOST = 'This work item is marked Lost. Reopen it with a reason before changing anything.';
+const lockedText = (t: Pick<Ticket, 'status'>) => (t.status === 'Lost' ? REOPEN_LOST : REOPEN_CLOSED);
 /** A daily activity keeps its own rules: marking it "not completed" is part of the day's work. */
-const isLocked = (t: Pick<Ticket, 'status' | 'ticketType'>) => t.status === 'Closed' && t.ticketType !== 'DailyActivity';
+const isLocked = (t: Pick<Ticket, 'status' | 'ticketType'>) => (t.status === 'Closed' && t.ticketType !== 'DailyActivity') || t.status === 'Lost';
+
+/** Why this cannot be marked Lost: a customer who has paid, or whose policy is issued, did go ahead. */
+function lostProblem(ticketType: string, payment: ITicketPayment | null | undefined, policy: NewPolicy | null | undefined): string | null {
+  if (NO_CASHBACK_TYPES.includes(ticketType)) return 'Only work for a customer can be marked Lost.';
+  const got = Number(payment?.collectedAmount ?? 0);
+  if (got > 0 || payment?.paymentStatus === 'Paid') return `${got > 0 ? `${rupees(got)} has` : 'Money has'} been received from this customer. Return it and cancel its entry before marking this Lost.`;
+  if (policy?.policyNumber || policy?.paidByStaff) return 'A policy has already been bought for this customer, so this cannot be marked Lost.';
+  return null;
+}
 
 function assertCanClose(status: unknown, user: AuthUser) {
   if (status === 'Closed' && !isAdminOrSuper(user)) {
@@ -121,12 +134,13 @@ const OPEN_ASSIGN_TYPES = ['General', 'Support'];
 
 /** Which status a ticket may move to from each status. Reopened is for a ticket closed or resolved in error. */
 export const STATUS_FLOW: Record<TicketStatus, TicketStatus[]> = {
-  Open: ['InProgress', 'AwaitingResponse', 'Resolved', 'Closed'],
-  InProgress: ['Open', 'AwaitingResponse', 'Resolved', 'Closed'],
-  AwaitingResponse: ['InProgress', 'Resolved', 'Closed'],
+  Open: ['InProgress', 'AwaitingResponse', 'Resolved', 'Closed', 'Lost'],
+  InProgress: ['Open', 'AwaitingResponse', 'Resolved', 'Closed', 'Lost'],
+  AwaitingResponse: ['InProgress', 'Resolved', 'Closed', 'Lost'],
   Resolved: ['InProgress', 'Closed', 'Reopened'],
   Closed: ['Reopened'],
-  Reopened: ['InProgress', 'AwaitingResponse', 'Resolved', 'Closed'],
+  Reopened: ['InProgress', 'AwaitingResponse', 'Resolved', 'Closed', 'Lost'],
+  Lost: ['Reopened'],
 };
 
 export const logEntry = (action: string, by: string, note?: string): IActivityLog => ({
@@ -137,6 +151,7 @@ export const logEntry = (action: string, by: string, note?: string): IActivityLo
   createdAt: new Date().toISOString(),
 });
 
+const plainText = (v: unknown) => String(v ?? '').trim().replace(/\s+/g, ' ').toUpperCase();
 const asText = (v: unknown): string | null => {
   if (v === null || v === undefined || v === '') return null;
   const s = typeof v === 'object' ? JSON.stringify(v) : String(v);
@@ -285,6 +300,12 @@ export class TicketsService {
       ...rows.map((h) => ({ id: h.id, action: this.describe(h), performedByName: h.changedByName, createdAt: h.changedAt.toISOString(), ...(h.fieldChanged.startsWith(AMOUNT_ROW) || h.fieldChanged === 'sent' ? { amount: true } : {}) })),
       ...notes.map((c) => ({ id: c.id, action: 'added a comment', note: c.body, performedByName: c.userName, createdAt: c.createdAt.toISOString() })),
     ].map((e) => (e.action !== 'added a comment' && e.action?.includes('₹') ? { ...e, amount: true } : e)).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    // Finished before the old expiry was kept: it is still in the history.
+    if (ticket.policy && !ticket.policy.previousExpiryDate && ['Resolved', 'Closed'].includes(ticket.status)) {
+      const read = (v: string | null) => { try { return (JSON.parse(v ?? '') as { expiryDate?: string }).expiryDate; } catch { return undefined; } };
+      const swapped = rows.filter((h) => h.fieldChanged === 'policy' && read(h.newValue) === ticket.policy!.expiryDate && read(h.oldValue) && read(h.oldValue) !== read(h.newValue)).at(-1);
+      if (swapped) ticket.policy = { ...ticket.policy, previousExpiryDate: read(swapped.oldValue) };
+    }
     // The full activity log (who changed what, and when) is for admins; everyone else sees only the comments.
     const admin = isAdminOrSuper(user);
     const links = await this.linksOf(ticket, scope);
@@ -536,10 +557,16 @@ export class TicketsService {
     if (link) Object.assign(fields, link);
     delete fields.creditCardTicketData;
     if (card) fields.creditCardTicketData = card;
-    if (fields.newPolicy != null) fields.newPolicy = parseNewPolicy(fields.newPolicy);
+    if (fields.newPolicy != null) {
+      fields.newPolicy = parseNewPolicy(fields.newPolicy);
+      assertPolicyDetails(fields.newPolicy, null, todayIst(), previousExpiryOf({ status: 'Open', policy: fields.policy ?? null }));
+      assertWithinCommission(fields.newPolicy);
+      await this.assertPolicyNumberFree(fields.newPolicy, null, null, fields.vehicleRegNo);
+    }
     if (fields.status && !TICKET_STATUSES.includes(fields.status)) throw new BadRequestException('Unknown status');
     const unpaid = fields.status === 'Resolved' ? paymentProblem(fields.ticketType, fields.payment, fields.newPolicy, 'Resolved') : null;
     if (unpaid) throw new BadRequestException(unpaid);
+    if (fields.status === 'Lost') throw new BadRequestException('Create the work item first, then mark it Lost with the reason.');
     if (fields.status === 'Closed' && !NO_CASHBACK_TYPES.includes(fields.ticketType)) throw new BadRequestException('Create the work item first, then close it with its cashback details.');
     // Only an Admin may hand a ticket to someone else while creating it, except General and Support work.
     if (!isAdminOrSuper(user)) {
@@ -582,16 +609,92 @@ export class TicketsService {
     return created;
   }
 
+  /** A policy number belongs to one vehicle. The same vehicle may have it on more than one work item. */
+  private async assertPolicyNumberFree(np: NewPolicy | null, before: NewPolicy | null | undefined, ticketId: string | null, regNo: string | null | undefined) {
+    const plain = (v: unknown) => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const number = plain(np?.policyNumber);
+    if (!number || number === plain(before?.policyNumber)) return;
+    const qb = this.tickets.createQueryBuilder('t').where('t.isDraft = false')
+      .andWhere(`${plainVehicleNo(`t.new_policy ->> 'policyNumber'`)} = :number`, { number })
+      .andWhere(`${plainVehicleNo('t.vehicle_reg_no')} <> :reg`, { reg: plain(regNo) });
+    if (ticketId) qb.andWhere('t.id <> :ticketId', { ticketId });
+    const hit = await qb.getOne();
+    if (hit) throw new ConflictException(`Policy number ${np!.policyNumber} is already on ${hit.ticketNumber}, for ${hit.vehicleRegNo || 'another vehicle'}. Check it against the policy copy.`);
+  }
+
+  /** What someone else changed on the work item since this person opened it: named, so they can choose. */
+  private async clash(ticket: Ticket, user: AuthUser, what: string) {
+    const last = (await this.history.find({ where: { ticketId: ticket.id }, order: { changedAt: 'DESC' }, take: 20 })).find((h) => h.changedById !== user.id);
+    return new ConflictException({ code: 'EDIT_CONFLICT', message: `${last?.changedByName ?? 'Someone'} also changed ${what} while you had this work item open.` });
+  }
+
+  /**
+   * Keeps what others saved while this person had the form open (`was` is what it was opened with): a detail they did not
+   * touch stays as it is now. One that both changed is refused, unless they choose to `overwrite`.
+   */
+  private async keepOthersEdits(ticket: Ticket, sent: Record<string, any>, user: AuthUser): Promise<Record<string, any>> {
+    const { was, seen, overwrite, ...body } = sent;
+    const clashes: Clash[] = [];
+    for (const [key, base] of Object.entries(was as Record<string, unknown>)) {
+      if (body[key] === undefined || key === 'payment') continue;
+      const now = key === 'insuranceDetails' ? await this.insuranceDetailsOf(ticket.id)
+        : key === 'loanDetails' ? await this.tickets.manager.getRepository(LoanDetails).findOne({ where: { ticketId: ticket.id } })
+          : key === 'policy' ? ticket.policy ?? EMPTY_POLICY : (ticket as unknown as Record<string, unknown>)[key];
+      if (isPlain(body[key])) {
+        const result = mergeFields((now ?? {}) as Record<string, unknown>, (base ?? {}) as Record<string, unknown>, body[key], seen?.[key]);
+        body[key] = result.merged;
+        clashes.push(...result.clashes);
+      } else if (!sameValue(now, base)) {
+        // The title is worked out from the other details.
+        if (sameValue(body[key], base) || sameValue(body[key], now)) delete body[key];
+        else if (key !== 'title') clashes.push({ field: key, now });
+      }
+    }
+    // The referral can also be set on the work item itself, which these details then follow.
+    const np = body.newPolicy;
+    if (np && 'referredById' in was && !sameValue(was.referredById, ticket.referredById)
+      && sameValue(np.isReferral, seen?.newPolicy?.isReferral) && sameValue(np.referralPartnerId, seen?.newPolicy?.referralPartnerId)) {
+      np.isReferral = !!ticket.referredById;
+      np.referralPartnerId = ticket.referredById ?? undefined;
+    }
+    if (clashes.length && !overwrite) throw await this.clash(ticket, user, [...new Set(clashes.map(clashText))].join(', '));
+    return body;
+  }
+
+  /** Two saves at the very same moment: the second would put the first one's details back. Holds the row until this one is done. */
+  private async assertUnchanged(m: EntityManager, ticket: Ticket) {
+    const row = await m.getRepository(Ticket).findOne({ where: { id: ticket.id }, select: { id: true, updatedAt: true }, lock: { mode: 'pessimistic_write' } });
+    if (row?.updatedAt && ticket.updatedAt && new Date(row.updatedAt).getTime() !== new Date(ticket.updatedAt).getTime()) throw new ConflictException('Someone else saved this work item at the same moment, so yours was not saved. Save again.');
+  }
+
+  /** Files are added to and taken off the list as it is now, whatever else was saved meanwhile. */
+  private async changeDocuments(m: EntityManager, ticket: Ticket, change: (docs: ITicketDocument[]) => ITicketDocument[]) {
+    const row = await m.getRepository(Ticket).findOneOrFail({ where: { id: ticket.id }, lock: { mode: 'pessimistic_write' } });
+    row.documents = change(row.documents ?? []);
+    await m.getRepository(Ticket).save(row);
+  }
+
+  /** The reason goes on the work item as a comment, and it becomes Critical. Telling people is EscalationService's part. */
+  async escalate(id: string, reason: string, user: AuthUser) {
+    const { ticket } = await this.load(id, user);
+    if (isPartnerOnly(user)) throw new ForbiddenException('Add a comment to ask the Askus team for help.');
+    if (isLocked(ticket)) throw new BadRequestException(lockedText(ticket));
+    if (ticket.priority !== 'Critical') await this.update(id, { priority: 'Critical' }, user);
+    await this.insertComment(this.tickets.manager, id, `Escalated: ${reason}`, user);
+    return ticket;
+  }
+
   /**
    * The single path for every change to a ticket (edit, status move, reassignment, payment): the row is updated and a
    * ticket_history row is written for each field that really changed, in one transaction. Nothing changes silently.
    */
   async update(id: string, body: Record<string, any>, user: AuthUser, unticking = false) {
     const { ticket } = await this.load(id, user);
-    const reopening = body.status !== undefined && !['Resolved', 'Closed'].includes(body.status);
+    if (body.was && !ticket.isDraft) body = await this.keepOthersEdits(ticket, body, user);
+    const reopening = body.status !== undefined && !['Resolved', 'Closed', 'Lost'].includes(body.status);
     if (isLocked(ticket)) {
-      if (!reopening) throw new BadRequestException(REOPEN_CLOSED);
-      if (!isAdminOrSuper(user)) throw new ForbiddenException('Only an Admin or Super Admin can reopen a closed work item.');
+      if (!reopening) throw new BadRequestException(lockedText(ticket));
+      if (ticket.status === 'Closed' && !isAdminOrSuper(user)) throw new ForbiddenException('Only an Admin or Super Admin can reopen a closed work item.');
     }
     if (isPartnerOnly(user)) {
       if (!ticket.isDraft) throw new ForbiddenException('The Askus team is working on this. Add a comment to ask for a change.');
@@ -643,6 +746,9 @@ export class TicketsService {
     if (changes.newPolicy !== undefined) {
       if ((changes.ticketType ?? ticket.ticketType) === 'Insurance') {
         const np = parseNewPolicy(changes.newPolicy, ticket.newPolicy?.referralCommission);
+        assertPolicyDetails(np, ticket.newPolicy, todayIst(), previousExpiryOf({ status: ticket.status, policy: { ...(ticket.policy ?? EMPTY_POLICY), ...(changes.policy ?? {}) } }));
+        assertWithinCommission(np, ticket.newPolicy);
+        await this.assertPolicyNumberFree(np, ticket.newPolicy, ticket.id, changes.vehicleRegNo ?? ticket.vehicleRegNo);
         // The referral chosen here is the work item's referral: it is checked against the registered partners and kept in step.
         if (np && np.isReferral !== undefined) {
           changes.referredById = np.isReferral ? (np.referralPartnerId ?? ticket.referredById ?? null) : null;
@@ -667,6 +773,17 @@ export class TicketsService {
     if (ticket.status === 'Resolved' && !reopening && ticket.ticketType === 'Insurance') {
       const locked = changes.newPolicy !== undefined ? changedDetails(ticket.newPolicy, changes.newPolicy) : [];
       if (ticket.referredById && changes.referredById !== undefined && changes.referredById !== ticket.referredById) locked.push('referred by');
+      // Whose policy it is, and for which vehicle, is settled too. The mobile number may still be corrected.
+      const other = (a: unknown, b: unknown) => b != null && !!a && plainText(a) !== plainText(b);
+      if (other(ticket.vehicleRegNo, changes.vehicleRegNo)) locked.push('vehicle number');
+      if (other(ticket.customerName, changes.customerName)) locked.push('customer name');
+      if (changes.ticketType !== undefined && changes.ticketType !== ticket.ticketType) locked.push('category');
+      if (body.renewalDate === undefined && other(ticket.policy?.expiryDate, changes.policy?.expiryDate)) locked.push('policy expiry');
+      if (insurance) {
+        const d = await this.insuranceDetailsOf(ticket.id);
+        if (d?.chassisNumber && plainText(d.chassisNumber) !== plainText(insurance.chassisNumber)) locked.push('chassis number');
+        if (d?.engineNumber && plainText(d.engineNumber) !== plainText(insurance.engineNumber)) locked.push('engine number');
+      }
       if (locked.length) throw new BadRequestException(`This work item is resolved. Reopen it to change: ${[...new Set(locked)].join(', ')}.`);
     }
     // A tick that is no longer true does not stay: a higher premium, less cashback, or money not yet back with the employee.
@@ -706,6 +823,10 @@ export class TicketsService {
       changes.referredById !== undefined ? changes.referredById : ticket.referredById,
       changes.referredById !== undefined ? changes.referredByName : ticket.referredByName,
     );
+    if (moved && changes.status === 'Lost') {
+      const problem = lostProblem(changes.ticketType ?? ticket.ticketType, changes.payment ?? ticket.payment, changes.newPolicy ?? ticket.newPolicy);
+      if (problem) throw new BadRequestException(problem);
+    }
     // All the money has to be in before the work counts as resolved, and is checked again on closing.
     if ((changes.status === 'Resolved' || changes.status === 'Closed') && changes.status !== ticket.status) {
       const problem = paymentProblem(changes.ticketType ?? ticket.ticketType, changes.payment ?? ticket.payment, changes.newPolicy ?? ticket.newPolicy, changes.status);
@@ -723,7 +844,16 @@ export class TicketsService {
         if (missing.length) throw new BadRequestException(`Fill in the New Policy Details before closing: ${missing.join(', ')}.`);
       }
       // For insurance the cashback and referral commission come from the New Policy Details, which is where they are entered.
-      changes.cashback = requireCashback(body.cashback ?? ((changes.ticketType ?? ticket.ticketType) === 'Insurance' ? cashbackFromNewPolicy(issuedPolicy) : undefined), issuedPolicy?.referralCommission);
+      changes.cashback = requireCashback(body.cashback ?? ((changes.ticketType ?? ticket.ticketType) === 'Insurance' ? cashbackFromNewPolicy(issuedPolicy) : undefined), issuedPolicy?.referralCommission,
+        (changes.ticketType ?? ticket.ticketType) === 'Insurance' && issuedPolicy?.cashbackGiven === 'discount');
+    }
+    // Finished work has an owner: the renewal reminders go to them. Staff finishing work nobody has takes it as theirs.
+    const ends = moved && (changes.status === 'Resolved' || changes.status === 'Closed');
+    let takenOver = false;
+    if (ends && !NO_CASHBACK_TYPES.includes(changes.ticketType ?? ticket.ticketType) && !(changes.assignedToId !== undefined ? changes.assignedToId : ticket.assignedToId)) {
+      if (isAdminOrSuper(user)) throw new BadRequestException('Nobody is assigned to this work item. Choose who looks after this customer (Edit, Assigned To) first.');
+      takenOver = changes.assignedToId === undefined;
+      if (takenOver) Object.assign(changes, { assignedToId: user.id, assignedToName: user.name });
     }
     // Resolving or closing an insurance item means the new policy is in place: its expiry replaces the old one and the
     // next renewal goes on the calendar. It can also be corrected later on a resolved or closed item.
@@ -736,16 +866,23 @@ export class TicketsService {
     if ((changes.ticketType ?? ticket.ticketType) === 'Insurance' && (finishing || correcting || issuedLater)) {
       renewal = requireRenewalDate(body.renewalDate ?? (changes.newPolicy ?? ticket.newPolicy)?.expiryDate);
       const policy = { ...(ticket.policy ?? EMPTY_POLICY), ...(changes.policy ?? {}) };
-      if (policy.expiryDate !== renewal) changes.policy = { ...policy, startDate: startOfTerm(renewal, (insurance ?? await this.insuranceDetailsOf(ticket.id))?.planDurationYears ?? 1), expiryDate: renewal };
+      const before = policy.expiryDate ? { previousExpiryDate: policy.expiryDate, previousStartDate: policy.startDate } : {};
+      if (policy.expiryDate !== renewal) changes.policy = { ...policy, ...(finishing && !policy.previousExpiryDate ? before : {}), startDate: startOfTerm(renewal, (insurance ?? await this.insuranceDetailsOf(ticket.id))?.planDurationYears ?? 1), expiryDate: renewal };
+    }
+    // Reopened: the policy being renewed is the old one again.
+    if (moved && !finishing && ['Resolved', 'Closed'].includes(ticket.status) && ticket.policy?.previousExpiryDate) {
+      const { previousExpiryDate, previousStartDate, ...policy } = { ...ticket.policy, ...(changes.policy ?? {}) };
+      changes.policy = { ...policy, expiryDate: previousExpiryDate, startDate: previousStartDate ?? policy.startDate };
     }
     const money = [
       ...(insurance ? diffNamedAmounts(await this.insuranceDetailsOf(ticket.id), insurance.newCoverType === 'Third Party' ? { ...insurance, newIdv: null } : insurance) : []),
       ...(loan ? diffNamedAmounts(await this.tickets.manager.getRepository(LoanDetails).findOne({ where: { ticketId: ticket.id } }), loan, 'Loan: ') : []),
     ];
     const updated = await this.tickets.manager.transaction(async (m) => {
+      await this.assertUnchanged(m, ticket);
       if (identity) { await lockInsuranceVehicles(m); await this.assertVehicleNotTaken(identity, user, m); }
       await this.saveAmountRows(m, ticket.id, money, user);
-      money.push(...await this.applyChanges(m, ticket, changes, user));
+      money.push(...await this.applyChanges(m, ticket, changes, user, takenOver));
       // Saving the new policy puts its renewal on the calendar: on the expiry date, and again one month before it.
       const issued = changes.newPolicy as { expiryDate?: string } | null | undefined;
       if (issued?.expiryDate && issued.expiryDate > todayIst() && !renewal && ticket.ticketType === 'Insurance') {
@@ -775,6 +912,8 @@ export class TicketsService {
           ticketId: ticket.id, changedById: user.id, changedByName: user.name, fieldChanged: 'insurance details', oldValue: null, newValue: 'saved',
         }));
       }
+      // Not interested this year: nobody is to be reminded about it any more.
+      if (moved && changes.status === 'Lost' && ticket.ticketType === 'Insurance') await removeRenewalFromCalendar(m, ticket.id, `Renewal due: ${ticket.vehicleRegNo ?? ticket.ticketNumber} — ${ticket.customerName}`);
       if (moved && comment) await this.insertComment(m, ticket.id, comment, user);
       return this.format(ticket);
     });
@@ -840,7 +979,7 @@ export class TicketsService {
     await this.load(id, user);
     const { ticket, money } = await this.tickets.manager.transaction(async (m) => {
       const ticket = await m.getRepository(Ticket).findOneOrFail({ where: { id }, lock: { mode: 'pessimistic_write' } });
-      if (isLocked(ticket)) throw new BadRequestException(REOPEN_CLOSED);
+      if (isLocked(ticket)) throw new BadRequestException(lockedText(ticket));
       if (isSettled(ticket.ticketType, ticket.payment, ticket.newPolicy)) {
         throw new BadRequestException(ticket.status === 'Resolved' ? 'This work item is resolved. Reopen it to change the payment.' : '"Payment collected" is ticked, so the payment is locked. Untick it with a reason first.');
       }
@@ -893,7 +1032,7 @@ export class TicketsService {
   }
 
   /** Returns the amounts that changed. */
-  private async applyChanges(m: EntityManager, ticket: Ticket, changes: Record<string, any>, user: AuthUser): Promise<AmountChange[]> {
+  private async applyChanges(m: EntityManager, ticket: Ticket, changes: Record<string, any>, user: AuthUser, takenOver = false): Promise<AmountChange[]> {
     const money: AmountChange[] = [];
     const rows: Partial<TicketHistory>[] = [];
     const log = (field: string, oldV: unknown, newV: unknown) => rows.push({
@@ -915,9 +1054,10 @@ export class TicketsService {
         const now = new Date();
         if (next === 'Resolved') ticket.resolvedAt = now;
         if (next === 'Closed') { ticket.closedAt = now; ticket.resolvedAt ??= now; }
+        if (next === 'Lost') ticket.closedAt = now;
         if (next === 'Reopened') { ticket.resolvedAt = null; ticket.closedAt = null; }
       } else if (key === 'assignedToId' || key === 'assignedToName') {
-        if (!isAdminOrSuper(user)) throw new ForbiddenException('Only an admin can assign a ticket.');
+        if (!takenOver && !isAdminOrSuper(user)) throw new ForbiddenException('Only an admin can assign a ticket.');
         (ticket as unknown as Record<string, unknown>)[key] = next ?? null;
       } else if (key === 'ticketType' && !isAdminOrSuper(user)) {
         throw new ForbiddenException('Only an admin can change the category.');
@@ -971,11 +1111,10 @@ export class TicketsService {
     const docType = (['RC', 'Insurance'].includes(type) ? type : 'Other') as 'RC' | 'Insurance' | 'Other';
     const fileUrl = `/uploads/${file.filename}`;
     await this.tickets.manager.transaction(async (m) => {
-      ticket.documents = [
-        ...(ticket.documents ?? []),
+      await this.changeDocuments(m, ticket, (docs) => [
+        ...docs,
         { id: randomUUID(), type: docType, fileName: file.originalname, fileUrl, fileSizeBytes: file.size, uploadedAt: new Date().toISOString() },
-      ];
-      await m.getRepository(Ticket).save(ticket);
+      ]);
       await m.getRepository(TicketHistory).save(m.getRepository(TicketHistory).create({
         ticketId: id, changedById: user.id, changedByName: user.name, fieldChanged: 'document', oldValue: null, newValue: `${docType} copy (${file.originalname})`,
       }));
@@ -987,7 +1126,7 @@ export class TicketsService {
 
   async savePremiumIntimation(id: string, data: PremiumIntimationData, user: AuthUser) {
     const { ticket } = await this.load(id, user);
-    if (isLocked(ticket)) throw new BadRequestException(REOPEN_CLOSED);
+    if (isLocked(ticket)) throw new BadRequestException(lockedText(ticket));
     if (ticket.ticketType !== 'Insurance') throw new BadRequestException('Premium Intimation is only available on Insurance work items.');
     const totals = computePremiumIntimationTotals(data);
     const details = await this.insuranceDetailsOf(id);
@@ -1008,9 +1147,14 @@ export class TicketsService {
     return { message: 'Premium Intimation saved', data: ticket.premiumIntimation, documentId: customerDocumentId, customerDocumentId };
   }
 
-  async saveQuotationComparison(id: string, input: QuotationComparisonData, user: AuthUser) {
+  async saveQuotationComparison(id: string, body: QuotationComparisonData & { was?: object; overwrite?: boolean }, user: AuthUser) {
+    const { was, overwrite, ...input } = body;
     const { ticket } = await this.load(id, user);
-    if (isLocked(ticket)) throw new BadRequestException(REOPEN_CLOSED);
+    if (isLocked(ticket)) throw new BadRequestException(lockedText(ticket));
+    if (was && !overwrite && stable(was) !== stable(ticket.quotationComparison ?? {})) {
+      const rows = (ticket.quotationComparison as unknown as QuotationComparisonData | null)?.rows ?? [];
+      throw await this.clash(ticket, user, `the quotations (now ${rows.map((r) => r.insurer.trim()).join(', ') || 'empty'})`);
+    }
     const data = withQuoteCalculations(input, !!referrerOf(ticket));
     if (ticket.ticketType !== 'Insurance') throw new BadRequestException('Quotations are only available on Insurance work items.');
     if (hasDuplicateQuote(data.rows)) throw new BadRequestException('The same insurance company is entered twice with the same Booked Via. Choose a different Booked Via for one of them.');
@@ -1056,8 +1200,10 @@ export class TicketsService {
           id: randomUUID(), type, fileName: `${title} - ${ticket.vehicleRegNo || ticket.ticketNumber}.pdf`,
           fileUrl: '', storageKey: key, fileSizeBytes: pdf.length, uploadedAt: new Date().toISOString(),
         };
-    ticket.documents = existing ? ticket.documents.map((d) => (d.id === existing.id ? doc : d)) : [...(ticket.documents ?? []), doc];
     await this.tickets.manager.transaction(async (m) => {
+      // Making the PDF takes a while: someone may have saved meanwhile.
+      await this.assertUnchanged(m, ticket);
+      ticket.documents = existing ? ticket.documents.map((d) => (d.id === existing.id ? doc : d)) : [...(ticket.documents ?? []), doc];
       await m.getRepository(Ticket).save(ticket);
       await m.getRepository(TicketHistory).save(m.getRepository(TicketHistory).create({
         ticketId: ticket.id, changedById: user.id, changedByName: user.name, fieldChanged: 'document', oldValue: null, newValue: `${title} generated`,
@@ -1089,8 +1235,7 @@ export class TicketsService {
     if ((ticket.documents ?? []).some((d) => d.storageKey === body.key)) throw new BadRequestException('That file is already attached.');
     const doc: ITicketDocument = { id: randomUUID(), type: body.kind, fileName: body.fileName.slice(0, 160), fileUrl: '', storageKey: body.key, fileSizeBytes: body.size, uploadedAt: new Date().toISOString() };
     await this.tickets.manager.transaction(async (m) => {
-      ticket.documents = [...(ticket.documents ?? []), doc];
-      await m.getRepository(Ticket).save(ticket);
+      await this.changeDocuments(m, ticket, (docs) => [...docs, doc]);
       await m.getRepository(TicketHistory).save(m.getRepository(TicketHistory).create({
         ticketId: id, changedById: user.id, changedByName: user.name, fieldChanged: 'document', oldValue: null, newValue: `${doc.type} (${doc.fileName})`,
       }));
@@ -1230,13 +1375,12 @@ export class TicketsService {
     const { ticket } = await this.load(id, user);
     const doc = (ticket.documents ?? []).find((d) => d.id === docId);
     if (!doc) throw new NotFoundException('Document not found');
-    if (isLocked(ticket)) throw new BadRequestException(REOPEN_CLOSED);
+    if (isLocked(ticket)) throw new BadRequestException(lockedText(ticket));
     if (ticket.status === 'Resolved' && PROOFS.includes(doc.type)) throw new BadRequestException('This work item is resolved. Reopen it to delete this file.');
     // Remove the stored file first: if that fails nothing has changed and the delete can be retried.
     if (doc.storageKey && this.storage.configured) await this.storage.delete(doc.storageKey);
     await this.tickets.manager.transaction(async (m) => {
-      ticket.documents = ticket.documents.filter((d) => d.id !== docId);
-      await m.getRepository(Ticket).save(ticket);
+      await this.changeDocuments(m, ticket, (docs) => docs.filter((d) => d.id !== docId));
       await m.getRepository(TicketHistory).save(m.getRepository(TicketHistory).create({
         ticketId: id, changedById: user.id, changedByName: user.name, fieldChanged: 'document', oldValue: `${doc.type} copy (${doc.fileName})`, newValue: null,
       }));

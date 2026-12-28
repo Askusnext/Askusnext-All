@@ -63,8 +63,8 @@ export class RenewalListService implements OnModuleInit {
     const rows = await this.tickets.createQueryBuilder('t')
       .where(`t.ticketType = 'Insurance' AND t.isDraft = false AND t.status IN ('Resolved','Closed')`)
       .andWhere(`:day::date >= ${from} AND :day::date < (${from} + interval '1 month')::date`, { day, after: FOLLOW_UP_AFTER_MONTHS })
-      // Renewed: a later insurance work item of the same vehicle is finished too.
-      .andWhere(`NOT EXISTS (SELECT 1 FROM solutions.tickets n WHERE n.deleted_at IS NULL AND n.is_draft = false AND n.ticket_type = 'Insurance' AND n.status IN ('Resolved','Closed')
+      // Renewed, or not interested: a later insurance work item of the same vehicle is finished too.
+      .andWhere(`NOT EXISTS (SELECT 1 FROM solutions.tickets n WHERE n.deleted_at IS NULL AND n.is_draft = false AND n.ticket_type = 'Insurance' AND n.status IN ('Resolved','Closed','Lost')
         AND n.created_at > t.created_at AND ${plainVehicleNo('t.vehicle_reg_no')} <> '' AND ${plainVehicleNo('n.vehicle_reg_no')} = ${plainVehicleNo('t.vehicle_reg_no')})`)
       .orderBy('COALESCE(t.resolved_at, t.closed_at)', 'ASC').getMany();
     return rows.map((t) => ({

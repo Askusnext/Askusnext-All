@@ -32,5 +32,5 @@ it('never promises a partner an amount nobody has entered', () => {
   expect(summariseReferrals(all, { estimates: false }).partners[0].items[2]).toMatchObject({ amount: null, estimated: false });
 });
 it('uses the same slab as the web app', () => {
-  expect([0, 50, 100, 101, 150, 500, 1000, 2500, 4000, 4001, 50000].map(referralCommission)).toEqual([0, 0, 0, 20, 30, 100, 200, 500, 800, 800, 800]);
+  expect([0, 50, 100, 101, 150, 500, 1000, 2500, 4000, 4001, 50000].map(referralCommission)).toEqual([0, 0, 0, 20, 30, 100, 200, 500, 800, 800, 1000]);
 });

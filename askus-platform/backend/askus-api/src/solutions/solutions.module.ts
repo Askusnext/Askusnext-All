@@ -47,6 +47,7 @@ import { PaymentsService } from './payments.service';
 import { Counter, KBArticle, SolutionsCustomer, SolutionsVehicle, Ticket, Timesheet } from './solutions.entities';
 import { TicketAccessService } from './ticket-access.service';
 import { TicketReportsController } from './ticket-reports.controller';
+import { EscalationService } from './escalation.service';
 import { TicketReportsService } from './ticket-reports.service';
 import { TicketComment, TicketHistory } from './ticketing.entities';
 import { TicketsController } from './tickets.controller';
@@ -104,6 +105,7 @@ import { UsersService } from './users.service';
     TicketsService,
     TicketAccessService,
     TicketReportsService,
+    EscalationService,
     LeadsService,
     LeadsNotifyService,
     RenewalReminderService,

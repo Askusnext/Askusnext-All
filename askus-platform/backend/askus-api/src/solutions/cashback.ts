@@ -41,7 +41,8 @@ function requirePayment(input: Partial<CashbackPayment> | null | undefined, who:
   return { mode, reference, paidOn };
 }
 
-export function requireCashback(input: unknown, savedReferral?: number): Cashback {
+/** `discount`: the customer's part was taken off what they paid, so there is no payment of it to record. */
+export function requireCashback(input: unknown, savedReferral?: number, discount = false): Cashback {
   const c = (input ?? {}) as Partial<Cashback>;
   const amount = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 10_000_000;
   if (!amount(c.customerAmount) || !amount(c.partnerAmount)) throw new BadRequestException('Before closing, enter the cashback shared with the customer and with the business partner (0 if none).');
@@ -52,7 +53,7 @@ export function requireCashback(input: unknown, savedReferral?: number): Cashbac
     customerAmount: c.customerAmount!,
     partnerAmount: c.partnerAmount!,
     partnerName: c.partnerAmount! > 0 ? partnerName : null,
-    customerPayment: c.customerAmount! > 0 ? requirePayment(c.customerPayment, 'customer') : null,
+    customerPayment: c.customerAmount! > 0 && !discount ? requirePayment(c.customerPayment, 'customer') : null,
     partnerPayment: c.partnerAmount! > 0 ? requirePayment(c.partnerPayment, 'business partner') : null,
   };
 }

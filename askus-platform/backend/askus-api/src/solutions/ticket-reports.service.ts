@@ -37,13 +37,16 @@ export const EXPIRY = policyExpirySql('t');
  * A policy that still needs attention: an insurance ticket with an expiry date that nobody has renewed yet (no other
  * ticket for the same vehicle carries a later expiry). A renewal ticket starts out with a copy of the old policy, so it
  * only counts as a policy of its own once staff have entered the new expiry date. Counters, the Renewals list and the
- * auto-renewal job all use this one definition, so they always agree.
+ * auto-renewal job all use this one definition, so they always agree. A customer who was marked Lost needs none.
  */
 export const LIVE_POLICY = `t.policy IS NOT NULL
   AND (t.renewal_of_id IS NULL OR ${EXPIRY} <> t.renewal_for)
   AND ${EXPIRY} <> '' AND COALESCE(t.policy ->> 'insuranceStatus', '') <> 'Cancelled'
   AND NOT EXISTS (SELECT 1 FROM solutions.tickets t2 WHERE t2.deleted_at IS NULL AND t2.id <> t.id AND t2.vehicle_reg_no = t.vehicle_reg_no
-                  AND t2.vehicle_reg_no IS NOT NULL AND ${policyExpirySql('t2')} > ${EXPIRY})`;
+                  AND t2.vehicle_reg_no IS NOT NULL AND ${policyExpirySql('t2')} > ${EXPIRY})
+  AND t.status <> 'Lost'
+  AND NOT EXISTS (SELECT 1 FROM solutions.tickets l WHERE l.deleted_at IS NULL AND l.is_draft = false AND l.ticket_type = 'Insurance' AND l.status = 'Lost'
+                  AND l.vehicle_reg_no IS NOT NULL AND l.vehicle_reg_no = t.vehicle_reg_no AND l.created_at > t.created_at)`;
 
 /** Someone is already working on insurance for this vehicle, so a renewal ticket would be a second one for the same job. */
 const BEING_WORKED_ON = `EXISTS (SELECT 1 FROM solutions.tickets o WHERE o.deleted_at IS NULL AND o.id <> t.id AND o.is_draft = false

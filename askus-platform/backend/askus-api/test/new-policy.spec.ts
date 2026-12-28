@@ -1,6 +1,6 @@
 import { requireCashback } from '../src/solutions/cashback';
 import { BadRequestException } from '@nestjs/common';
-import { cashbackFromNewPolicy, missingNewPolicy as missing, parseNewPolicy, withReferral } from '../src/solutions/new-policy';
+import { assertPolicyDetails, cashbackFromNewPolicy, policyProblems, missingNewPolicy as missing, parseNewPolicy, withReferral } from '../src/solutions/new-policy';
 
 const full = {
   insurer: 'IFFCO Tokio', policyNumber: 'P1', coverType: 'Comprehensive', startDate: '2026-12-20', expiryDate: '2027-12-19',
@@ -9,6 +9,30 @@ const full = {
 
 const copy = [{ type: 'PolicyCopy' }];
 const missingNewPolicy = (p: Parameters<typeof missing>[0], docs: { type: string }[] = copy) => missing(p, docs);
+
+describe('details that cannot be right', () => {
+  const problems = (more: object, previous?: string) => policyProblems({ ...full, ...more }, '2026-12-27', previous).map((x) => x.text);
+  it('accepts good ones, with a rupee of rounding', () => {
+    expect(problems({}, '2026-12-19')).toEqual([]);
+    expect(problems({ netPremium: 714, gst: 129, totalPremium: 842 })).toEqual([]);
+    expect(problems({ expiryDate: '2029-12-19' })).toEqual([]);
+  });
+  it.each([
+    [{ totalPremium: 5000 }, 'add up to ₹11,800, not ₹5,000'], [{ ncbPercent: 37 }, 'not 37%'], [{ expiryDate: '2026-12-21' }, 'too short'],
+    [{ expiryDate: '2099-12-19' }, 'longer than 5 years'], [{ cashbackPaidOn: '2099-01-01' }, 'cashback was paid cannot be in the future'],
+    [{ referralPaidOn: '2099-01-01' }, 'referral commission was paid cannot be in the future'],
+  ])('refuses %j', (more, text) => expect(problems(more)[0]).toContain(text));
+  it('refuses a start before the old policy ends, unless someone checked the policy copy', () => {
+    expect(problems({}, '2026-12-30')).toEqual(['The new policy starts on 20/12/2026, but the old one runs until 30/12/2026. Check the policy copy: it should start on 31/12/2026.']);
+    expect(problems({ overlapOk: true }, '2026-12-30')).toEqual([]);
+  });
+  it('lets older details stay until they are changed', () => {
+    const old = { ...full, ncbPercent: 37 };
+    expect(() => assertPolicyDetails({ ...old, policyNumber: 'P2' }, old, '2026-12-27')).not.toThrow();
+    expect(() => assertPolicyDetails({ ...old, ncbPercent: 38 }, old, '2026-12-27')).toThrow('not 38%');
+    expect(() => assertPolicyDetails(old, null, '2026-12-27')).toThrow('not 37%');
+  });
+});
 
 describe('new policy details', () => {
   it('has nothing missing when every field is filled', () => {
@@ -42,18 +66,25 @@ describe('new policy details', () => {
     expect(missingNewPolicy(parseNewPolicy(full), [])).toEqual(['Customer policy copy']);
   });
   it('asks for the cashback details only when cashback was given; online payments need a link and a screenshot', () => {
-    const online = parseNewPolicy({ ...full, hasCashback: true, cashbackAmount: 500, cashbackMode: 'UPI', cashbackPaidOn: '2026-12-20' });
+    const online = parseNewPolicy({ ...full, totalCommission: 2000, hasCashback: true, cashbackGiven: 'sent', cashbackAmount: 500, cashbackMode: 'UPI', cashbackPaidOn: '2026-12-20' });
     expect(missingNewPolicy(online)).toEqual(['Cashback payment link / reference', 'Cashback payment screenshot']);
     expect(missingNewPolicy(parseNewPolicy({ ...online, cashbackReference: 'https://pay.example/1' }), [...copy, { type: 'CashbackProof' }])).toEqual([]);
-    expect(missingNewPolicy(parseNewPolicy({ ...full, hasCashback: true, cashbackAmount: 500, cashbackMode: 'Cash', cashbackPaidOn: '2026-12-20' }))).toEqual([]);
+    expect(missingNewPolicy(parseNewPolicy({ ...online, cashbackMode: 'Cash' }))).toEqual([]);
+    // Taken off the payment: nothing was sent, so nothing is asked or kept about it.
+    const discount = parseNewPolicy({ ...online, cashbackGiven: 'discount' });
+    expect(discount).not.toHaveProperty('cashbackPaidOn');
+    expect(missingNewPolicy(discount)).toEqual([]);
+    expect(cashbackFromNewPolicy(discount)).toMatchObject({ customerAmount: 500, customerPayment: null });
+    // Older details do not say which it was, and the commission has to be known.
+    expect(missingNewPolicy(parseNewPolicy({ ...online, cashbackGiven: undefined, totalCommission: undefined }))).toEqual(['Total commission', 'How the cashback is given']);
     expect(missingNewPolicy(parseNewPolicy({ ...full, hasCashback: false }))).toEqual([]);
   });
   it('a referral needs the partner, the commission and how it was paid', () => {
-    const r = parseNewPolicy({ ...full, isReferral: true });
+    const r = parseNewPolicy({ ...full, totalCommission: 2000, isReferral: true });
     expect(missingNewPolicy(r)).toEqual(['Referral partner', 'Commission amount', 'Commission payment mode', 'Commission paid on']);
   });
   it('does not accept a referral commission of zero', () => {
-    const paid = { ...full, isReferral: true, referralPartnerId: '00000000-0000-4000-8000-000000000001', referralMode: 'Cash', referralPaidOn: '2026-12-20' };
+    const paid = { ...full, totalCommission: 2000, isReferral: true, referralPartnerId: '00000000-0000-4000-8000-000000000001', referralMode: 'Cash', referralPaidOn: '2026-12-20' };
     expect(missingNewPolicy(parseNewPolicy({ ...paid, referralCommission: 0 }))).toEqual(['Commission amount']);
     expect(missingNewPolicy(parseNewPolicy({ ...paid, referralCommission: 800 }))).toEqual([]);
     expect(parseNewPolicy({ ...paid, referralCommission: 1000 })).toMatchObject({ referralCommission: 1000 });

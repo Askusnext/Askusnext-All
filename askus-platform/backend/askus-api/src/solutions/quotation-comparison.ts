@@ -116,20 +116,22 @@ export function tdsPercent(r: Pick<QuoteRow, 'insurer' | 'partner'>): number {
 /**
  * Our margin out of the total commission (after TDS). Up to 50 it is all ours: no customer discount.
  * Above that we keep 40% and the customer gets 60% (our own lead), or half each when an Askus Partner
- * referred the customer. On our own lead we keep at least 50, so 100 is shared 50 / 50. Our margin stops at 2,000; everything above is the customer's.
+ * referred the customer. On our own lead we keep at least 50, so 100 is shared 50 / 50. Our margin stops at 2,000 (2,500 when referred,
+ * so that the partner's 40% of it can reach 1,000); everything above is the customer's.
  * A referral commission is paid out of our margin, never out of the customer's share.
- * Examples: 1,000 -> 400 / 600, referred 500 / 500; 6,000 -> 2,000 / 4,000 either way.
+ * Examples: 1,000 -> 400 / 600, referred 500 / 500; 6,000 -> 2,000 / 4,000, referred 2,500 / 3,500.
  */
 export const NO_SHARE_UP_TO = 50;
 export const MARGIN_SHARE = 0.4;
 export const REFERRED_MARGIN_SHARE = 0.5;
 export const MARGIN_MAX = 2000;
+export const REFERRED_MARGIN_MAX = 2500;
 
 export function ourMargin(commission: number, referred: boolean): number {
   if (commission <= 0) return 0;
   if (commission <= NO_SHARE_UP_TO) return commission;
   const share = referred ? REFERRED_MARGIN_SHARE * commission : Math.max(NO_SHARE_UP_TO, MARGIN_SHARE * commission);
-  return Math.round(Math.min(MARGIN_MAX, share));
+  return Math.round(Math.min(referred ? REFERRED_MARGIN_MAX : MARGIN_MAX, share));
 }
 
 /** Up to this total commission no referral commission is due. */
@@ -142,7 +144,7 @@ export const REFERRAL_MAX = 1000;
 /** Refuses a referral commission above the most we pay. One saved before that limit may stay as it is (`saved`). */
 export const referralTooHigh = (amount: number | null | undefined, saved?: number | null) => (amount ?? 0) > REFERRAL_MAX && amount !== saved;
 
-/** What an Askus Partner gets for a referral, by total commission: 40% of our margin, so at most 800. */
+/** What an Askus Partner gets for a referral, by total commission: 40% of our margin, so at most 1,000 (from a commission of 5,000). */
 export function referralCommission(commission: number): number {
   if (commission <= NO_REFERRAL_UP_TO) return 0;
   return Math.round(Math.min(REFERRAL_MAX, REFERRAL_SHARE * ourMargin(commission, true)));
@@ -155,7 +157,7 @@ export function referralCommission(commission: number): number {
  * - Commission before TDS = OD premium × OD commission % + TP premium × TP commission % (on premium before GST)
  *   Booked through PB Partners on activity points, it is points × 10 rupees instead
  * - Total commission = that less TDS (see tdsPercent)
- * - Our margin = all of the commission up to 50, else 40% of it but at least 50 (50% when `referred` by an Askus Partner), at most 2,000 (see ourMargin)
+ * - Our margin = all of the commission up to 50, else 40% of it but at least 50 (50% when `referred` by an Askus Partner), at most 2,000 (2,500 when referred; see ourMargin)
  * - Customer discount = total commission − our margin (never below 0)
  *   unless staff chose no discount or typed their own amount (see applyOfferChoice)
  * - Customer pays = total premium − customer discount (the total premium when there is no commission)
