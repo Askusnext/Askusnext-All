@@ -1,4 +1,4 @@
-import { calcQuote, MARGIN_MAX, MARGIN_SHARE, NO_REFERRAL_UP_TO, NO_SHARE_UP_TO, ourMargin, REFERRAL_SHARE, REFERRED_MARGIN_SHARE, referralCommission } from '../lib/quotes';
+import { calcQuote, MARGIN_MAX, MARGIN_SHARE, NO_REFERRAL_UP_TO, NO_SHARE_UP_TO, ourMargin, REFERRAL_SHARE, REFERRED_MARGIN_MAX, REFERRED_MARGIN_SHARE, referralCommission } from '../lib/quotes';
 import type { QuoteRow } from '../types';
 
 const th = { padding: '6px 10px', background: '#0f766e', color: '#fff', fontSize: 13, textAlign: 'left' as const };
@@ -6,14 +6,15 @@ const td = { padding: '6px 10px', fontSize: 14, borderBottom: '1px solid #e5e7eb
 const inr = (n?: number) => (n == null ? '—' : `₹${Math.round(n).toLocaleString('en-IN')}`);
 /** Every 50 rupees of commission up to where our margin stops growing. */
 function slabFor(referred: boolean) {
-  const capAt = MARGIN_MAX / (referred ? REFERRED_MARGIN_SHARE : MARGIN_SHARE);
+  const cap = referred ? REFERRED_MARGIN_MAX : MARGIN_MAX;
+  const capAt = cap / (referred ? REFERRED_MARGIN_SHARE : MARGIN_SHARE);
   const rows = Array.from({ length: Math.ceil(capAt / 50) }, (_, i) => (i + 1) * 50);
-  return { capAt, rows };
+  return { cap, capAt, rows };
 }
 
 /** One way of sharing the commission: our own lead, or a customer an Askus Partner referred. */
 function Slab({ referred, full }: { referred: boolean; full: boolean }) {
-  const { capAt, rows } = slabFor(referred);
+  const { cap, capAt, rows } = slabFor(referred);
   const ours = Math.round((referred ? REFERRED_MARGIN_SHARE : MARGIN_SHARE) * 100);
   const partner = Math.round(REFERRAL_SHARE * 100);
   const most = referralCommission(capAt);
@@ -46,13 +47,13 @@ function Slab({ referred, full }: { referred: boolean; full: boolean }) {
               );
             })}
             <tr>
-              <td style={td}>Above {inr(rows[rows.length - 1])}</td><td style={referred ? strong : final}>{inr(MARGIN_MAX)} (capped)</td><td style={td}>The rest</td>
-              {referred && <><td style={strong}>{inr(most)} (capped)</td><td style={final}>{inr(MARGIN_MAX - most)} (capped)</td></>}
+              <td style={td}>Above {inr(rows[rows.length - 1])}</td><td style={referred ? strong : final}>{inr(cap)} (capped)</td><td style={td}>The rest</td>
+              {referred && <><td style={strong}>{inr(most)} (capped)</td><td style={final}>{inr(cap - most)} (capped)</td></>}
             </tr>
           </tbody>
         </table>
         <div style={{ padding: '6px 10px', fontSize: 12, color: '#475569' }}>
-          Up to {inr(NO_SHARE_UP_TO)} there is no customer discount. Above that Askus keeps {ours}% of the commission, {!referred && `at least ${inr(NO_SHARE_UP_TO)} and `}at most {inr(MARGIN_MAX)} (reached at {inr(capAt)}); the customer gets the rest.
+          Up to {inr(NO_SHARE_UP_TO)} there is no customer discount. Above that Askus keeps {ours}% of the commission, {!referred && `at least ${inr(NO_SHARE_UP_TO)} and `}at most {inr(cap)} (reached at {inr(capAt)}); the customer gets the rest.
           {referred && <><br />Out of the Askus commission, {partner}% is the referral commission and {100 - partner}% stays with Askus. There is no referral commission up to {inr(NO_REFERRAL_UP_TO)}.</>}
         </div>
       </div>

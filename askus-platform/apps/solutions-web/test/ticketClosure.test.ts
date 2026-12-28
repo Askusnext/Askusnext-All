@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ticketClosureProblem, ticketResolveProblem } from '../src/lib/ticketClosure';
+import { ownerProblem, ticketClosureProblem, ticketLostProblem, ticketResolveProblem } from '../src/lib/ticketClosure';
 import type { TicketType } from '../src/types';
 
 const ticket = (ticketType: TicketType, collected?: boolean, amount = 0) => ({
@@ -54,4 +54,14 @@ describe('work item closure', () => {
     expect(ticketClosureProblem(ticket('General'), true)).toBeNull();
     expect(ticketClosureProblem(ticket('DailyActivity'), true)).toBeNull();
   });
+});
+
+it('lets only a customer who has not paid or bought be marked Lost, and wants an owner before an Admin finishes', () => {
+  const open = { ...ticket('Insurance'), payment: { amount: 100, paymentStatus: 'Pending' as const } };
+  expect(ticketLostProblem(open)).toBeNull();
+  expect(ticketLostProblem({ ...open, payment: { ...open.payment, collectedAmount: 400 } })).toMatch(/₹400 has been received/);
+  expect(ticketLostProblem({ ...open, newPolicy: { policyNumber: 'P1' } })).toMatch(/already been bought/);
+  expect(ticketLostProblem(ticket('General'))).toMatch(/Only work for a customer/);
+  expect([ownerProblem({ ticketType: 'Insurance' }, true), ownerProblem({ ticketType: 'Insurance' }, false), ownerProblem({ ticketType: 'Insurance', assignedToId: 'x' }, true), ownerProblem({ ticketType: 'General' }, true)]
+    .map(Boolean)).toEqual([true, false, false, false]);
 });

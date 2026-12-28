@@ -28,7 +28,7 @@ async function parse<T>(res: Response): Promise<T> {
   if (!res.ok) {
     const err = await res.json().catch(() => ({ message: res.statusText }));
     const msg = Array.isArray(err.message) ? err.message.join(', ') : err.message;
-    throw new Error(msg || 'Request failed');
+    throw Object.assign(new Error(msg || 'Request failed'), { code: err.code as string | undefined });
   }
   const text = await res.text();
   return (text ? JSON.parse(text) : undefined) as T;

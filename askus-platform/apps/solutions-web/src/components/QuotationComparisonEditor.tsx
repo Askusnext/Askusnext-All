@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { saveOver } from '../lib/saveOver';
 import { AutoComplete, Button, Checkbox, Input, InputNumber, Modal, Select, Tooltip, message } from 'antd';
 import { DeleteOutlined, PlusOutlined, SaveOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
@@ -81,9 +82,15 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
   const thirdParty = data.rows.some(isThirdParty);
   const packagePolicy = data.rows.some((r) => !isThirdParty(r));
   const [loading, setLoading] = useState(false);
-  const save = async (...args: Parameters<typeof api.saveQuotationComparison>) => {
+  // The quotations this screen started from: another person's since then are not replaced without asking.
+  const base = useRef<QuotationComparisonData | object>(saved ?? {});
+  const save = async (id: string, input: QuotationComparisonData) => {
     setLoading(true);
-    try { return await api.saveQuotationComparison(...args); } finally { setLoading(false); }
+    try {
+      const r = await saveOver((overwrite) => api.saveQuotationComparison(id, { ...input, was: base.current, ...(overwrite ? { overwrite } : {}) }));
+      if (r?.data) base.current = r.data;
+      return r;
+    } finally { setLoading(false); }
   };
 
   // Once the last of OD / TP / commission % is cleared, the figures worked out from them go too.

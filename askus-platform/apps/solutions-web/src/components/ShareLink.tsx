@@ -6,8 +6,9 @@ import {
 import type { SentVia } from '../api/sent';
 
 interface Props {
-  url: string;
-  /** The ready-to-send message; it must contain the link. */
+  /** The link, when there is one to copy or show as a QR code; the message must contain it. */
+  url?: string;
+  /** The ready-to-send message. */
   text: string;
   subject: string;
   mobile?: string | null;
@@ -37,7 +38,7 @@ export function shareUrls({ url, text, subject, mobile, email }: Props) {
     sms: `sms:${phone ? `+${phone}` : ''}?&body=${t}`,
     email: `mailto:${to}?subject=${s}&body=${t}`,
     gmail: `https://mail.google.com/mail/?view=cm&fs=1&to=${to}&su=${s}&body=${t}`,
-    telegram: `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${t}`,
+    telegram: `https://t.me/share/url?url=${encodeURIComponent(url ?? '')}&text=${t}`,
   };
 }
 
@@ -65,11 +66,11 @@ export default function ShareLink(props: Props) {
       <Button icon={<MailOutlined />} href={links.email} onClick={() => sent('email')}>Email app</Button>
       <Button icon={<GoogleOutlined />} onClick={() => { open(links.gmail); sent('gmail'); }}>Gmail</Button>
       <Button icon={<SendOutlined />} onClick={() => { open(links.telegram); sent('telegram'); }}>Telegram</Button>
-      <Button icon={<CopyOutlined />} onClick={() => void copy(props.url, 'Link').then((ok) => ok && sent('copy_link'))}>Copy link</Button>
+      {props.url && <Button icon={<CopyOutlined />} onClick={() => void copy(props.url!, 'Link').then((ok) => ok && sent('copy_link'))}>Copy link</Button>}
       <Button icon={<CopyOutlined />} onClick={() => void copy(props.text, 'Message').then((ok) => ok && sent('copy_message'))}>Copy message</Button>
-      <Popover trigger="click" onOpenChange={(on) => { if (on) sent('qr'); }} content={<div style={{ textAlign: 'center' }}><QRCode value={props.url} size={200} bordered={false} /><div style={{ fontSize: 14 }}>Customer scans to open the link</div></div>}>
+      {props.url && <Popover trigger="click" onOpenChange={(on) => { if (on) sent('qr'); }} content={<div style={{ textAlign: 'center' }}><QRCode value={props.url} size={200} bordered={false} /><div style={{ fontSize: 14 }}>Customer scans to open the link</div></div>}>
         <Button icon={<QrcodeOutlined />}>QR code</Button>
-      </Popover>
+      </Popover>}
       {canNativeShare && (
         // The phone's or computer's own share sheet: any other installed app.
         <Button icon={<ShareAltOutlined />} onClick={() => { navigator.share({ title: props.subject, text: props.text }).then(() => sent('share')).catch(() => undefined); }}>More apps</Button>

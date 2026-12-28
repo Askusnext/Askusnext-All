@@ -518,6 +518,10 @@ body.ws-app .tf-form .ant-input-number-focused,
 body.ws-app .tf-form .ant-select-focused:not(.ant-select-customize-input) .ant-select-selector {
   border-color: #6366f1 !important; box-shadow: 0 0 0 3px rgba(99,102,241,.14) !important;
 }
+/* Locked fields look locked. */
+body.ws-app .tf-form .ant-input-disabled, body.ws-app .tf-form .ant-input[disabled], body.ws-app .tf-form .ant-picker-disabled, body.ws-app .tf-form .ant-input-number-disabled,
+body.ws-app .tf-form .ant-select-disabled:not(.ant-select-customize-input) .ant-select-selector { background: #e5e9f0 !important; border-color: #cbd5e1 !important; color: #475569 !important; cursor: not-allowed; }
+body.ws-app .tf-form .ant-picker-disabled input, body.ws-app .tf-form .ant-input-number-disabled input { background: transparent !important; color: #475569 !important; }
 
 /* ═══════════ Work item page ═══════════ */
 /* minmax(0, ...) lets wide content inside a tab scroll in place instead of stretching the whole page. */

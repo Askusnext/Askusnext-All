@@ -254,6 +254,19 @@ export class CallEngine {
     this.sendMedia();
   }
 
+  /** Someone joining while we share our screen gets it too. */
+  private sendScreenTo(pc: RTCPeerConnection) {
+    const sharing = this.state.screenStream?.getVideoTracks()[0];
+    if (sharing) void this.videoSender(pc)?.replaceTrack(sharing).catch(() => undefined);
+  }
+
+  /** Answering without a camera: the offer's picture line is only for receiving until we say we may send on it as well. */
+  private openPicture(pc: RTCPeerConnection) {
+    const line = pc.getTransceivers?.().find((t) => t.receiver.track?.kind === 'video');
+    if (line?.direction === 'recvonly') line.direction = 'sendrecv';
+    this.sendScreenTo(pc);
+  }
+
   private async sendPicture(track: MediaStreamTrack | null) {
     await Promise.all([...this.peers.values()].map((p) => this.videoSender(p.pc)?.replaceTrack(track).catch(() => undefined)));
   }
@@ -356,6 +369,7 @@ export class CallEngine {
         peer.remoteSet = true;
         for (const c of peer.pendingIce.splice(0)) await peer.pc.addIceCandidate(c).catch(() => undefined);
         if (data.sdp.type === 'offer') {
+          this.openPicture(peer.pc);
           const answer = await peer.pc.createAnswer();
           await peer.pc.setLocalDescription(answer);
           this.d.socket.send({ type: 'call:signal', callId: this.state.callId, to: from, data: { sdp: peer.pc.localDescription ?? answer } });
@@ -416,9 +430,11 @@ export class CallEngine {
     const local = this.state.localStream;
     local?.getTracks().forEach((t) => pc.addTrack(t, local));
     // A call without a camera still gets a (silent) picture line, so a screen can be shared later without reconnecting.
-    if (!local || local.getVideoTracks().length === 0) pc.addTransceiver?.('video', { direction: 'sendrecv' });
-    const sharing = this.state.screenStream?.getVideoTracks()[0];
-    if (sharing) void this.videoSender(pc)?.replaceTrack(sharing).catch(() => undefined);
+    // Only the offer adds it: the one who answers takes the offer's line (see openPicture).
+    if (initiator) {
+      if (!local || local.getVideoTracks().length === 0) pc.addTransceiver?.('video', { direction: 'sendrecv' });
+      this.sendScreenTo(pc);
+    }
     pc.onicecandidate = (e) => {
       if (e.candidate) this.d.socket.send({ type: 'call:signal', callId: this.state.callId, to: userId, data: { candidate: e.candidate.toJSON ? e.candidate.toJSON() : e.candidate } });
     };

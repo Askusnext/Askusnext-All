@@ -1,11 +1,13 @@
-import { createContext, useContext, useEffect, useRef, type ComponentProps, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { Button, Checkbox, ConfigProvider, DatePicker, Form, Input, InputNumber, Radio, Select, Tag, message } from 'antd';
 import { SaveOutlined } from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
 import type { QuoteRow, Ticket } from '../types';
 import { api } from '../api/mockApi';
 import { GENERAL_INSURERS } from '../lib/insurers';
-import { CUSTOMER_PAY_MODES, PAY_MODES, fromQuote, missingNewPolicy, needsProof, noReferralDue, quotedInsurers, quoteFor, quoteLabel, quotesOf, withReferral, type NewPolicy } from '../lib/newPolicy';
+import { CUSTOMER_PAY_MODES, NCB_STEPS, PAY_MODES, fromQuote, givenBeyondCommission, missingNewPolicy, needsProof, noReferralDue, quotedInsurers, quoteFor, policyProblems, quoteLabel, quotesOf, wholeYears, withReferral, type NewPolicy } from '../lib/newPolicy';
+import { saveOver } from '../lib/saveOver';
+import { previousExpiryOf } from '../lib/policyExpiry';
 import { COVERS } from './InsuranceCoverFields';
 import { NO_REFERRAL_UP_TO, isThirdParty, QUOTE_GST_PERCENT, REFERRAL_MAX, referralCommission } from '../lib/quotes';
 import PartnerSelect from './PartnerSelect';
@@ -21,7 +23,7 @@ const item = { marginBottom: 10 } as const;
 /** The details that can no longer be changed: on a resolved work item, those already filled in. */
 const Locked = createContext<ReadonlySet<string>>(new Set());
 const lockedDetails = (t: Ticket) => new Set(t.status !== 'Resolved' ? [] : Object.entries(t.newPolicy ?? {})
-  .filter(([k, v]) => v != null && v !== '' && k !== 'internalNotes' && !(v === false && (k === 'staffRepaid' || k === 'isReferral'))).map(([k]) => k));
+  .filter(([k, v]) => v != null && v !== '' && k !== 'internalNotes' && k !== 'overlapOk' && !(v === false && (k === 'staffRepaid' || k === 'isReferral'))).map(([k]) => k));
 /** A form field that is greyed out once it is locked. `lock` names the detail a field without a name of its own changes. */
 function Item({ lock, ...p }: ComponentProps<typeof Form.Item> & { lock?: string }) {
   const locked = useContext(Locked).has(lock ?? String(p.name));
@@ -61,6 +63,7 @@ function initialValues(t: Ticket): FormValues {
     coverType: pick('coverType', d?.newCoverType),
     startDate: day(saved?.startDate),
     expiryDate: day(saved?.expiryDate),
+    overlapOk: pick('overlapOk'),
     idv: pick('idv', d?.newIdv ?? undefined),
     ncbPercent: pick('ncbPercent'),
     netPremium: pick('netPremium', t.policy?.netPremium || undefined),
@@ -75,6 +78,8 @@ function initialValues(t: Ticket): FormValues {
     staffRepaidMode: pick('staffRepaidMode'),
     hasCashback: pick('hasCashback', false),
     cashbackAmount: pick('cashbackAmount'),
+    // Older details that describe a payment do not say whether it was also taken off: staff have to choose.
+    cashbackGiven: pick('cashbackGiven', saved?.hasCashback && (saved.cashbackMode || saved.cashbackPaidOn || saved.cashbackReference) ? undefined : 'discount'),
     cashbackMode: pick('cashbackMode'),
     cashbackReference: pick('cashbackReference'),
     cashbackPaidOn: day(saved?.cashbackPaidOn),
@@ -101,8 +106,8 @@ const toNewPolicy = (v: FormValues): NewPolicy => {
 const refLabel = (mode?: string) => (mode === 'Online payment link' ? 'Payment link' : mode === 'Cheque' ? 'Cheque number' : 'UTR / transaction ID');
 
 /** One payment: amount, mode, and (for an online payment) the link or UTR and a screenshot. Used for the customer cashback and the referral commission. */
-function PaymentBlock({ ticket, p, mode, kind, amountLabel, amountHint, nothingDue, onChanged, lead }: {
-  ticket: Ticket; p: 'cashback' | 'referral'; mode?: string; kind: WorkItemFileKind; amountLabel: string; amountHint?: string; nothingDue?: string; onChanged: () => void; lead?: ReactNode;
+function PaymentBlock({ ticket, p, mode, kind, amountLabel, amountHint, nothingDue, unpaid, onChanged, lead, after }: {
+  ticket: Ticket; p: 'cashback' | 'referral'; mode?: string; kind: WorkItemFileKind; amountLabel: string; amountHint?: string; nothingDue?: string; unpaid?: boolean; onChanged: () => void; lead?: ReactNode; after?: ReactNode;
 }) {
   const amount = p === 'cashback' ? 'cashbackAmount' : 'referralCommission';
   const req = [{ required: true, message: 'Required' }];
@@ -113,7 +118,8 @@ function PaymentBlock({ ticket, p, mode, kind, amountLabel, amountHint, nothingD
     <div style={grid}>
       {lead}
       <Item name={amount} label={amountLabel} tooltip={amountHint} rules={nothingDue ? [] : amountRule} extra={nothingDue} style={item}><InputNumber style={full} min={0} max={max} /></Item>
-      {!nothingDue && <>
+      {after}
+      {!nothingDue && !unpaid && <>
       <Item name={`${p}Mode`} label="Mode of payment" rules={req} style={item}><Select options={PAY_MODES.map((m) => ({ value: m, label: m }))} placeholder="Select mode" /></Item>
       <Item name={`${p}PaidOn`} label="Paid on" rules={req} style={item}><DatePicker style={full} format="DD/MM/YYYY" disabledDate={(d) => d.isAfter(dayjs(), 'day')} /></Item>
       {mode && mode !== 'Cash' && (
@@ -134,9 +140,19 @@ function PaymentBlock({ ticket, p, mode, kind, amountLabel, amountHint, nothingD
 /** The issued policy and what was paid out on it: every part is entered here and saved together; the work item cannot be closed until all are filled. */
 export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; onSaved: () => void }) {
   const [form] = Form.useForm<FormValues>();
-  // A file upload refreshes the ticket; only a change to the saved details should reset what is typed.
+  // A file upload refreshes the ticket; only a change to the saved details resets the form, and never over something being typed.
   const savedKey = JSON.stringify(ticket.newPolicy ?? null) + (ticket.referredById ?? '');
-  useEffect(() => { form.setFieldsValue(initialValues(ticket)); }, [ticket.id, savedKey, form]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dirty = useRef(false);
+  // What was saved and what the form showed when this person started: the server keeps what others changed since.
+  const base = useRef<{ was: object; seen: object }>({ was: {}, seen: {} });
+  const start = (t: Ticket) => {
+    const values = initialValues(t);
+    form.setFieldsValue(values);
+    base.current = { was: { newPolicy: t.newPolicy ?? null, referredById: t.referredById ?? null }, seen: { newPolicy: toNewPolicy(values) } };
+    dirty.current = false;
+  };
+  const [othersSaved, setOthersSaved] = useState(false);
+  useEffect(() => { if (dirty.current) setOthersSaved(true); else start(ticket); }, [ticket.id, savedKey, form]); // eslint-disable-line react-hooks/exhaustive-deps
   const cover = Form.useWatch('coverType', form);
   const hasCashback = Form.useWatch('hasCashback', form);
   const cashbackMode = Form.useWatch('cashbackMode', form);
@@ -173,6 +189,7 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
     if (quote) fillFrom(quote, keepCover ? coverType : undefined);
   };
   const fillFrom = (quote: QuoteRow, coverType?: string) => {
+    dirty.current = true;
     const v = form.getFieldsValue();
     const values = fromQuote(quote, { cashbackPaid: !!(v.cashbackPaidOn || v.cashbackReference), idv: ticket.insuranceDetails?.newIdv ?? undefined });
     form.setFieldsValue(coverType ? { ...values, coverType } : values);
@@ -180,6 +197,7 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
   };
   /** A company that quoted both kinds of cover has two sets of figures: changing the kind brings in the other one. */
   const changed = (c: Partial<FormValues>) => {
+    dirty.current = true;
     total(c);
     if (!c.coverType || isThirdParty({ policyType: c.coverType }) === isThirdParty({ policyType: cover })) return;
     const insurer = form.getFieldValue('insurer') as string | undefined;
@@ -213,7 +231,27 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
   }, [isReferral, totalCommission, form]);
 
   const locked = lockedDetails(ticket);
-  const store = () => api.updateTicket(ticket.id, { newPolicy: toNewPolicy(form.getFieldsValue()) } as Partial<Ticket>);
+  const cashbackGiven = typed?.cashbackGiven;
+  const beyond = typed ? givenBeyondCommission(typed as unknown as NewPolicy) : 0;
+  const loss = beyond > 0 && (
+    <div role="alert" style={{ marginTop: 4, padding: '8px 12px', borderRadius: 8, background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', fontWeight: 600 }}>
+      Cashback and referral commission together are ₹{beyond.toLocaleString('en-IN')} more than the total commission of ₹{typed?.totalCommission?.toLocaleString('en-IN')}. Lower them to save.
+    </div>
+  );
+  const store = async () => {
+    const newPolicy = toNewPolicy(form.getFieldsValue());
+    const t = await saveOver((overwrite) => api.updateTicket(ticket.id, { newPolicy, ...base.current, ...(overwrite ? { overwrite } : {}) } as Partial<Ticket>));
+    dirty.current = false;
+    setOthersSaved(false);
+    if (t?.newPolicy) start({ ...ticket, newPolicy: t.newPolicy, referredById: t.referredById });
+    return t;
+  };
+  // What cannot be right in the details typed so far. The server refuses these; dates that are not whole years are only pointed out.
+  const now = typed && toNewPolicy(typed);
+  const oldExpiry = previousExpiryOf(ticket);
+  const wrong = now ? policyProblems(now, dayjs().format(DATE), oldExpiry).map((p) => p.text) : [];
+  const overlap = now ? policyProblems({ ...now, overlapOk: undefined }, dayjs().format(DATE), oldExpiry).some((p) => p.keys.includes('overlapOk')) : false;
+  if (now && !wrong.length && !wholeYears(now)) wrong.push('These dates are not a whole number of years. Check them against the policy copy.');
   const save = async () => {
     try {
       await store();
@@ -235,6 +273,12 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
         {missing.map((m) => <Tag key={m} bordered={false} color="warning" style={{ margin: 0 }}>{m}</Tag>)}
       </div>
 
+      {othersSaved && (
+        <div role="status" style={{ padding: '10px 14px', borderRadius: 12, background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e40af', fontWeight: 600 }}>
+          Someone else saved this work item while you were typing. What you typed is still here; when you save, what they filled in is kept too.
+        </div>
+      )}
+
       <Card tone="blue" icon="🛡️" title="Policy details">
         <div style={grid}>
           <Item name="insurer" label="Insurer" rules={req} style={item}
@@ -252,8 +296,14 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
           <Item name="startDate" label="Policy Start Date" rules={req} style={item}><DatePicker style={full} format="DD/MM/YYYY" /></Item>
           <Item name="expiryDate" label="Policy Expiry Date" rules={req} style={item}><DatePicker style={full} format="DD/MM/YYYY" /></Item>
           {cover !== 'Third Party' && <Item name="idv" label="IDV (INR)" rules={req} style={item}><InputNumber style={full} min={0} /></Item>}
-          <Item name="ncbPercent" label="NCB %" rules={req} style={item}><InputNumber style={full} min={0} max={100} /></Item>
+          <Item name="ncbPercent" label="NCB %" rules={req} style={item}><Select options={NCB_STEPS.map((n) => ({ value: n, label: `${n}%` }))} placeholder="Select NCB" /></Item>
         </div>
+        {(wrong.length > 0 || overlap) && (
+          <div role="alert" style={{ padding: '8px 12px', borderRadius: 8, background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', fontWeight: 600 }}>
+            {wrong.map((text) => <div key={text}>{text}</div>)}
+            {overlap && <Item name="overlapOk" valuePropName="checked" style={{ margin: 0 }}><Checkbox>I checked: the policy copy really shows this start date</Checkbox></Item>}
+          </div>
+        )}
       </Card>
 
       <Card tone="green" icon="💰" title="Premium">
@@ -270,7 +320,13 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
 
       <Card tone="amber" icon="🎁" title="Cashback to the customer"
         extra={<Item name="hasCashback" valuePropName="checked" style={{ margin: 0 }}><Checkbox>Cashback given</Checkbox></Item>}>
-        {hasCashback && <PaymentBlock ticket={ticket} p="cashback" mode={cashbackMode} kind="CashbackProof" amountLabel="Cashback (INR)" onChanged={onSaved} />}
+        {hasCashback && <PaymentBlock ticket={ticket} p="cashback" mode={cashbackMode} kind="CashbackProof" amountLabel="Cashback (INR)" onChanged={onSaved} unpaid={cashbackGiven !== 'sent'} after={(
+          <Item name="cashbackGiven" label="How is it given?" rules={[{ required: true, message: 'Choose one' }]} style={{ ...item, gridColumn: '1 / -1' }}
+            extra={cashbackGiven === 'sent' ? 'The customer pays the full premium; you send the cashback to them.' : cashbackGiven === 'discount' ? 'The customer pays the premium less this amount. Do not send it to them as well.' : 'Choose only one, or the customer gets it twice.'}>
+            <Radio.Group options={[{ value: 'discount', label: 'Taken off the payment' }, { value: 'sent', label: 'Sent separately' }]} />
+          </Item>
+        )} />}
+        {hasCashback && loss}
       </Card>
 
       <Card tone="purple" icon="📄" title="Customer policy copy and payment"
@@ -323,6 +379,8 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
             )} />
         )}
       </Card>
+
+      {!hasCashback && loss}
 
       <Card tone="slate" icon="🗒️" title="Internal notes">
         <Item name="internalNotes" rules={[{ required: true, whitespace: true, message: 'Required' }]} style={item}>

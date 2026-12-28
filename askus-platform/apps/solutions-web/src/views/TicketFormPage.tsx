@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Checkbox, Form, Input, Select, InputNumber, DatePicker, message, Spin, Upload } from 'antd';
+import { Alert, Checkbox, Form, Input, Select, InputNumber, DatePicker, message, Spin, Upload } from 'antd';
 import { WhatsAppOutlined, UploadOutlined } from '@ant-design/icons';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import dayjs from 'dayjs';
 import { api } from '../api/mockApi';
 import { useMutation } from '../hooks';
+import { saveOver } from '../lib/saveOver';
 import { collectsDocumentsInline, renderTicketTypeFields } from '../components/TicketTypeForm';
 import { PARTNER_TYPES, WORK_ITEM_TYPES, typeLabel } from '../components/workItemTypes';
 import InsuranceCoverFields, { VEHICLE_TYPES, coversFor, fuelsFor, usagesFor, fromInsuranceDetails, toInsuranceDetails } from '../components/InsuranceCoverFields';
@@ -91,6 +92,8 @@ export default function TicketFormPage() {
   const about = ['Endorsement', 'Claim'].find((v) => v === params.get('about'));
   const from = useLocation().state as { vehicleRegNo?: string; linkedTicketId?: string } | null;
   const isInsurance = ticketType === 'Insurance';
+  // Resolved: whose policy it is, for which vehicle and until when, can no longer be changed here (the server refuses it too).
+  const settled = formIsEdit && isInsurance && saved?.status === 'Resolved';
   // For new General and Support work, anyone creating it chooses who will do it (the API allows the same).
   const showAssign = canAssign || (!formIsEdit && (ticketType === 'General' || ticketType === 'Support'));
   // Loans ask for the customer inside their own application page.
@@ -105,6 +108,7 @@ export default function TicketFormPage() {
     if (isEdit) return;
     form.resetFields();
     form.setFieldsValue({ ticketType: requested, priority: defaultPriority(requested) });
+    if (requested === 'Insurance' && from?.vehicleRegNo) form.setFieldsValue({ vehicleRegNo: from.vehicleRegNo });
     if (requested === 'Support' && about) form.setFieldsValue({ supportIssueCategory: about, vehicleRegNo: from?.vehicleRegNo, linkedTicketId: from?.linkedTicketId });
     setTicketType(requested);
   }, [requested, about, from?.vehicleRegNo, from?.linkedTicketId, isEdit, form]);
@@ -133,8 +137,15 @@ export default function TicketFormPage() {
   };
 
   const [loadingTicket, setLoadingTicket] = useState(isEdit);
+  /** Sends what was saved when this form was opened as well, so another person's changes since are not wiped. */
+  const saveTicket = (ticketId: string, data: Partial<Ticket>) => {
+    if (!formIsEdit || !saved) return api.updateTicket(ticketId, data);
+    const { payment: _payment, ...details } = data;
+    const was = Object.fromEntries(Object.keys(details).filter((k) => k !== 'note' && k !== 'isDraft').map((k) => [k, (saved as unknown as Record<string, unknown>)[k] ?? null]));
+    return saveOver((overwrite) => api.updateTicket(ticketId, { ...data, was, ...(overwrite ? { overwrite } : {}) }));
+  };
   const { mutate: create, loading: creating, error: createError } = useMutation(api.createTicket);
-  const { mutate: update, loading: updating, error: updateError } = useMutation(api.updateTicket);
+  const { mutate: update, loading: updating, error: updateError } = useMutation(saveTicket);
   const saving = creating || updating;
   // A refused save (for example a vehicle that already has an insurance work item) says why, instead of doing nothing.
   useEffect(() => { if (createError) message.error(createError, 8); }, [createError]);
@@ -683,6 +694,7 @@ export default function TicketFormPage() {
       <Form form={form} layout="vertical" onFinish={onFinish} className="tf-form"
         initialValues={{ priority: defaultPriority(requested), status:'Open', ticketType: requested, ncb:0, insuranceStatus:'Active', paymentStatus:'Pending' }}>
 
+        {settled && <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Resolved: the vehicle number, customer name, chassis and engine numbers and the policy expiry are locked. Change the status to Reopened to correct them." />}
         <div className="tf-layout">
 
           {/* ── LEFT COLUMN ─────────────────────────────────────────── */}
@@ -706,7 +718,7 @@ export default function TicketFormPage() {
               <div className="tf-fields tf-fields-3">
                 <Form.Item name="vehicleRegNo" label="Registration No." rules={[{ required:true, message:'Required' }]}
                   style={{ marginBottom: 11 }}>
-                  <Input autoFocus={!isEdit} placeholder="TN40AE6775" style={{ ...inp }} />
+                  <Input disabled={settled && !!saved?.vehicleRegNo} autoFocus={!isEdit} placeholder="TN40AE6775" style={{ ...inp }} />
                 </Form.Item>
                 {!formIsEdit && <VehicleDuplicateCheck regNo={vehicleRegNo} onFound={fillFrom} />}
                 <Form.Item name="vehicleType" label="Vehicle Type" rules={newRequired} style={{ marginBottom: 11 }}>
@@ -747,10 +759,10 @@ export default function TicketFormPage() {
                   <Input placeholder="White" style={inp} />
                 </Form.Item>
                 <Form.Item name="chassisNo" label="Chassis No." rules={newRequired} style={{ marginBottom: 11 }}>
-                  <Input placeholder="MA1FT2…" style={inp} />
+                  <Input disabled={settled && !!saved?.insuranceDetails?.chassisNumber} placeholder="MA1FT2…" style={inp} />
                 </Form.Item>
                 <Form.Item name="engineNo" label="Engine No." rules={newRequired} style={{ marginBottom: 11 }}>
-                  <Input placeholder="G15B…" style={inp} />
+                  <Input disabled={settled && !!saved?.insuranceDetails?.engineNumber} placeholder="G15B…" style={inp} />
                 </Form.Item>
               </div>
 
@@ -762,7 +774,7 @@ export default function TicketFormPage() {
               <SectionTitle icon="👤">Customer Details</SectionTitle>
               <div className={isInsurance ? 'tf-fields tf-fields-6' : 'tf-fields'}>
                 <Form.Item name="ownerName" label={isInsurance ? 'Owner Name' : 'Customer Name'} rules={[{ required:true, message:'Required' }]} style={{ marginBottom: 11, gridColumn: isInsurance ? 'span 3' : undefined }}>
-                  <Input placeholder="Full name" style={inp} />
+                  <Input disabled={settled && !!saved?.customerName} placeholder="Full name" style={inp} />
                 </Form.Item>
                 <Form.Item name="mobile" label="Mobile" rules={[{ required:true, message:'Required' }]} style={{ marginBottom: 11, gridColumn: isInsurance ? 'span 3' : undefined }}>
                   <Input placeholder="+91 98xxxxxxxx" style={inp} />
@@ -796,7 +808,7 @@ export default function TicketFormPage() {
               </Form.Item>
             </div>
 
-            {renderTicketTypeFields(ticketType, formIsEdit)}
+            {renderTicketTypeFields(ticketType, formIsEdit, settled)}
             {ticketType === 'Loans' && <LoanDetailsFields isEdit={formIsEdit} mandatory={!formIsEdit || !!saved?.loanDetails} />}
 
             {isInsurance && <InsuranceCoverFields isEdit={formIsEdit} mandatory={!formIsEdit} />}

@@ -3,7 +3,7 @@ import type { PaymentReceipt, TicketPayment } from '../types';
 
 /**
  * What the customer still owes: total (the issued premium for insurance, else the tracked amount)
- * less any cashback, less what has been collected so far.
+ * less any cashback taken off it, less what has been collected so far.
  */
 export function paymentBalance(ticketType: string, payment: Partial<TicketPayment> | null | undefined, newPolicy: NewPolicy | null | undefined) {
   const insurance = ticketType === 'Insurance' || ticketType === 'NewInsurance';
@@ -12,7 +12,9 @@ export function paymentBalance(ticketType: string, payment: Partial<TicketPaymen
   const collected = Number(payment?.collectedAmount ?? 0);
   // Worked in paise so that 0.1 + 0.2 style rounding never leaves a phantom balance.
   const paise = (n: number) => Math.round(n * 100);
-  const net = Math.max(paise(total) - paise(cashback), 0);
+  // Cashback sent to the customer afterwards does not lower what they pay; taking it off as well would give it twice.
+  const discount = insurance && newPolicy?.cashbackGiven === 'sent' ? 0 : cashback;
+  const net = Math.max(paise(total) - paise(discount), 0);
   return { total, cashback, netPayable: net / 100, collected, remaining: Math.max(net - paise(collected), 0) / 100 };
 }
 

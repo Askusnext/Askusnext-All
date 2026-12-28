@@ -19,10 +19,10 @@ export function Pill({ color, children }: { color: string; children: ReactNode }
 
 // ── Status badge ─────────────────────────────────────────────────────────────
 export const STATUS_COLOR: Record<TicketStatus, string> = {
-  Open: '#2563eb', InProgress: '#ea580c', AwaitingResponse: '#ca8a04', Resolved: '#0d9488', Closed: '#16a34a', Reopened: '#dc2626',
+  Open: '#2563eb', InProgress: '#ea580c', AwaitingResponse: '#ca8a04', Resolved: '#0d9488', Closed: '#16a34a', Reopened: '#dc2626', Lost: '#64748b',
 };
 const STATUS_LABEL: Record<TicketStatus, string> = {
-  Open: 'Open', InProgress: 'In progress', AwaitingResponse: 'Awaiting response', Resolved: 'Resolved', Closed: 'Closed', Reopened: 'Reopened',
+  Open: 'Open', InProgress: 'In progress', AwaitingResponse: 'Awaiting response', Resolved: 'Resolved', Closed: 'Closed', Reopened: 'Reopened', Lost: 'Lost / Not interested',
 };
 export const STATUS_OPTIONS = (Object.keys(STATUS_LABEL) as TicketStatus[]).map((value) => ({ value, label: STATUS_LABEL[value] }));
 
@@ -89,6 +89,7 @@ const STEPS: { key: TicketStatus; label: string }[] = [
 ];
 
 export function WorkflowSteps({ current }: { current: TicketStatus }) {
+  if (current === 'Lost') return <StatusBadge status="Lost" />;
   const idx = Math.max(0, STEPS.findIndex(s => s.key === (current === 'Reopened' ? 'InProgress' : current)));
   return (
     <div style={{ display: 'flex', alignItems: 'center' }}>

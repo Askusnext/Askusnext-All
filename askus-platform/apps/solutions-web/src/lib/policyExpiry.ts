@@ -12,3 +12,10 @@ export function policyExpiry(t: Pick<Ticket, 'status' | 'newPolicy'> & { policy?
 
 /** Calendar days until a YYYY-MM-DD date: 0 on the day itself, negative once it has passed. */
 export const daysToExpiry = (date: string) => dayjs(date.slice(0, 10)).diff(dayjs().startOf('day'), 'day');
+
+/** The last day of the policy being renewed. Finishing the work puts the new policy's dates in `policy`; the old one is kept beside it. */
+export function previousExpiryOf(t: Pick<Ticket, 'status' | 'policy'>): string | undefined {
+  const p = t.policy;
+  if (!p || p.dummyValues || p.insuranceStatus === 'NewPolicy') return undefined;
+  return p.previousExpiryDate || (['Resolved', 'Closed'].includes(t.status) ? undefined : p.expiryDate) || undefined;
+}

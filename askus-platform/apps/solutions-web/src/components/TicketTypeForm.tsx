@@ -58,7 +58,7 @@ const grid2: React.CSSProperties = {
 const fullWidth = { width: '100%' };
 
 // Insurance work items take Net Premium in the New Cover section, as it is the new quote amount.
-function InsuranceFields({ withPremium = false }: { withPremium?: boolean }) {
+function InsuranceFields({ withPremium = false, settled = false }: { withPremium?: boolean; settled?: boolean }) {
   return (
     <div className="tf-card tone-purple" style={card}>
       <div style={cardTitle}><span className="workspace-module-icon">🛡️</span>Previous Insurance Details</div>
@@ -109,7 +109,7 @@ function InsuranceFields({ withPremium = false }: { withPremium?: boolean }) {
         </Form.Item>
 
         <Form.Item name="expiryDate" label="Expiry Date (OD)" rules={[{ required: true, message: 'Required' }]} style={{ marginBottom: 11 }}>
-          <DatePicker style={fullWidth} format="DD/MM/YYYY" />
+          <DatePicker disabled={settled} style={fullWidth} format="DD/MM/YYYY" />
         </Form.Item>
 
         <Form.Item name="tpExpiryDate" label="TP Expiry Date" style={{ marginBottom: 11 }}>
@@ -392,10 +392,10 @@ function CreditCardFields({ isSwipe, isEdit }: { isSwipe: boolean; isEdit: boole
   );
 }
 
-export function renderTicketTypeFields(ticketType: TicketType, isEdit = false) {
+export function renderTicketTypeFields(ticketType: TicketType, isEdit = false, settled = false) {
   switch (ticketType) {
     case 'Insurance':
-      return <InsuranceFields />;
+      return <InsuranceFields settled={settled} />;
     case 'O2Taxi':
       return <O2TaxiFields />;
     // The loan application is a page of its own (LoanDetailsFields).

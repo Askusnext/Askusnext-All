@@ -28,7 +28,7 @@ export default function PaymentCollected({ ticket, onSaved, details, saveDetails
   const dirty = draft.amount !== saved.amount || draft.cashbackAmount !== saved.cashbackAmount;
   // The tick only counts while it is true: with money still to come it shows as unticked, and the amounts can be put right.
   const confirmed = isSettled(ticket.ticketType, ticket.payment, policy);
-  const finished = ticket.status === 'Closed' || (ticket.status === 'Resolved' && confirmed);
+  const finished = ticket.status === 'Closed' || ticket.status === 'Lost' || (ticket.status === 'Resolved' && confirmed);
   const locked = saving || confirmed || finished;
   const [receipt, setReceipt] = useState<{ amount: number | null; on: dayjs.Dayjs; mode?: string }>({ amount: null, on: dayjs() });
   const receipts = receiptsOf(ticket.payment);
@@ -112,7 +112,7 @@ export default function PaymentCollected({ ticket, onSaved, details, saveDetails
   );
 
   const pending = balance.remaining > 0;
-  const figures = [['Total', balance.total], ['Cashback', balance.cashback], ['Net payable', balance.netPayable], ['Collected', balance.collected]] as const;
+  const figures = [['Total', balance.total], [balance.cashback > 0 && insurance && policy?.cashbackGiven === 'sent' ? 'Cashback (sent separately)' : 'Cashback', balance.cashback], ['Net payable', balance.netPayable], ['Collected', balance.collected]] as const;
 
   return (
     <div style={{ marginBottom: 16, border: '1px solid #e2e8f0', borderRadius: 12, overflow: 'hidden' }}>
@@ -144,14 +144,14 @@ export default function PaymentCollected({ ticket, onSaved, details, saveDetails
                   {[r.receivedOn && dayjs(r.receivedOn).format('DD/MM/YYYY'), r.mode, r.byName].filter(Boolean).join(' · ')}
                   {r.cancelled && <em>Cancelled by {r.cancelled.byName}: {r.cancelled.reason}</em>}
                 </span>
-                {!r.cancelled && !r.transactionId && !confirmed && ticket.status !== 'Closed' && (
+                {!r.cancelled && !r.transactionId && !confirmed && !['Closed', 'Lost'].includes(ticket.status) && (
                   <Button size="small" danger disabled={locked} aria-label={`Cancel the entry of ${rupees(r.amount)}`} onClick={() => void cancelReceipt(r.id, r.amount)}>Cancel entry</Button>
                 )}
               </li>
             ))}
           </ul>
         )}
-        {!confirmed && ticket.status !== 'Closed' && (
+        {!confirmed && !['Closed', 'Lost'].includes(ticket.status) && (
           <div className="pay-amounts">
             <label style={{ display: 'block', flex: '1 1 160px', maxWidth: 240 }}>
               <div style={{ color: '#475569', fontWeight: 600, marginBottom: 6 }}>Received now (INR)</div>

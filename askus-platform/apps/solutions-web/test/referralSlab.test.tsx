@@ -6,8 +6,8 @@ import { referralCommission } from '../src/lib/quotes';
 afterEach(cleanup);
 
 it('pays the partner 40% of our half, and nothing up to 100', () => {
-  const at = [0, 50, 100, 101, 150, 500, 1000, 2500, 4000, 4001, 50000];
-  expect(at.map(referralCommission)).toEqual([0, 0, 0, 20, 30, 100, 200, 500, 800, 800, 800]);
+  const at = [0, 50, 100, 101, 150, 500, 1000, 2500, 4000, 4500, 5000, 5001, 50000];
+  expect(at.map(referralCommission)).toEqual([0, 0, 0, 20, 30, 100, 200, 500, 800, 900, 1000, 1000, 1000]);
 });
 
 it('shows our own leads and referred customers as two slabs', () => {
@@ -24,5 +24,5 @@ it('shows our own leads and referred customers as two slabs', () => {
   expect(referred[1]).toEqual(['₹50', '₹50', '₹0', '₹0', '₹50']);
   expect(referred.slice(2, 4)).toEqual([['₹100', '₹50', '₹50', '₹0', '₹50'], ['₹150', '₹75', '₹75', '₹30', '₹45']]);
   expect(referred).toContainEqual(['₹1,000', '₹500', '₹500', '₹200', '₹300']);
-  expect(referred.slice(-2)).toEqual([['₹4,000', '₹2,000', '₹2,000', '₹800', '₹1,200'], ['Above ₹4,000', '₹2,000 (capped)', 'The rest', '₹800 (capped)', '₹1,200 (capped)']]);
+  expect(referred.slice(-2)).toEqual([['₹5,000', '₹2,500', '₹2,500', '₹1,000', '₹1,500'], ['Above ₹5,000', '₹2,500 (capped)', 'The rest', '₹1,000 (capped)', '₹1,500 (capped)']]);
 });

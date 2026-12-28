@@ -1,4 +1,4 @@
-export type TicketStatus = 'Open' | 'InProgress' | 'AwaitingResponse' | 'Resolved' | 'Closed' | 'Reopened';
+export type TicketStatus = 'Open' | 'InProgress' | 'AwaitingResponse' | 'Resolved' | 'Closed' | 'Reopened' | 'Lost';
 export type Priority = 'Critical' | 'High' | 'Medium' | 'Low';
 export type TicketType =
   | 'Insurance'
@@ -102,9 +102,14 @@ export interface InsurancePolicy {
   ncbPercent: number;
   startDate: string;
   expiryDate: string;
+  /** On finished work: the expiry of the policy that was renewed (`expiryDate` is then the new one's). */
+  previousExpiryDate?: string;
   renewalDate?: string;
   insuranceStatus: InsuranceStatus;
 }
+
+/** Sent with a save: what the person had on screen when they started, so another person's changes since are kept. */
+export interface EditBase { was?: object; seen?: object; overwrite?: boolean }
 
 /** One amount received from the customer. A wrong one is cancelled, never removed. */
 export interface PaymentReceipt {

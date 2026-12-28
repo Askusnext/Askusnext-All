@@ -33,7 +33,7 @@ describe('new policy details', () => {
   });
 
   const full = { insurer: 'Acko', policyNumber: 'P1', coverType: 'Third Party', startDate: '2026-12-25', expiryDate: '2027-12-24', ncbPercent: 0,
-    netPremium: 714, gst: 128.52, totalPremium: 842.52, internalNotes: 'Checked', hasCashback: true, cashbackMode: 'Cash', cashbackPaidOn: '2026-12-24' };
+    netPremium: 714, gst: 128.52, totalPremium: 842.52, internalNotes: 'Checked', hasCashback: true, cashbackGiven: 'sent', cashbackMode: 'Cash', cashbackPaidOn: '2026-12-24' };
   it('has no checklist box, and saves the total commission with the rest', async () => {
     vi.mocked(api.updateTicket).mockResolvedValue({} as never);
     render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ documents: [{ type: 'PolicyCopy' }], newPolicy: { ...full, cashbackAmount: 50, customerPayMode: 'Cash', checklistCompleted: true } })} />);
@@ -50,13 +50,12 @@ describe('new policy details', () => {
     const order: string[] = [];
     vi.mocked(api.updateTicket).mockImplementation(async () => { order.push('details'); return {} as never; });
     vi.mocked(api.updatePayment).mockImplementation(async () => { order.push('payment'); });
-    render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ referredById: 'p1', payment: { amount: 0, paymentStatus: 'Pending', collectedAmount: 799 },
+    render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ referredById: 'p1', payment: { amount: 0, paymentStatus: 'Pending', collectedAmount: 842.52 },
       // The mode and date are saved; the amounts are only typed below.
-      newPolicy: { netPremium: 714, gst: 128.52, totalPremium: 842.52, hasCashback: true, cashbackMode: 'Cash', cashbackPaidOn: '2026-12-24', referralMode: 'Cash', referralPaidOn: '2026-12-24' } })} />);
+      newPolicy: { netPremium: 714, gst: 128.52, totalPremium: 842.52, hasCashback: true, cashbackGiven: 'sent', cashbackMode: 'Cash', cashbackPaidOn: '2026-12-24', referralMode: 'Cash', referralPaidOn: '2026-12-24' } })} />);
     const paid = () => screen.getByRole('checkbox', { name: 'Payment collected' }) as HTMLInputElement;
     expect(paid().disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('Cashback (INR)'), { target: { value: '50' } });
-    await waitFor(() => expect(screen.getByText('₹792.52')).toBeTruthy());
     expect(paid().disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('Commission (INR)'), { target: { value: '50' } });
     await waitFor(() => expect(paid().disabled).toBe(false));
@@ -71,13 +70,14 @@ describe('new policy details', () => {
     const details = { totalPremium: 100, paidByStaff: true, staffPayerId: 'e1', staffRepaidMode: 'UPI' };
     const collected = { payment: { amount: 0, paymentStatus: 'Pending', collectedAmount: 100 } };
     const paid = () => screen.getByRole('checkbox', { name: 'Payment collected' }) as HTMLInputElement;
-    const { rerender } = render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ ...collected, newPolicy: { totalPremium: 100 } })} />);
+    render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ ...collected, newPolicy: { totalPremium: 100 } })} />);
     expect(screen.queryByText('Which employee paid?')).toBeNull();
     expect(paid().disabled).toBe(false);
     fireEvent.click(screen.getByRole('checkbox', { name: 'Online payment paid by Askus employee' }));
     await waitFor(() => expect(screen.getByText('Which employee paid?')).toBeTruthy());
     expect(paid().disabled).toBe(true);
-    rerender(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ ...collected, newPolicy: details })} />);
+    cleanup();
+    render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ ...collected, newPolicy: details })} />);
     await waitFor(() => expect(screen.getByRole('radio', { name: 'Yes' })).toBeTruthy());
     expect(screen.queryByText('file PaymentProof')).toBeNull();
     fireEvent.click(screen.getByRole('radio', { name: 'Not yet' }));
@@ -86,10 +86,59 @@ describe('new policy details', () => {
     await waitFor(() => expect(screen.queryByText(/cannot be resolved or closed/)).toBeNull());
     await waitFor(() => expect(screen.getByText('How did the customer pay the employee?')).toBeTruthy());
     expect(paid().disabled).toBe(true);
-    rerender(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ ...collected, documents: [{ type: 'PaymentProof' }], newPolicy: { ...details, staffRepaid: true } })} />);
+    cleanup();
+    render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ ...collected, documents: [{ type: 'PaymentProof' }], newPolicy: { ...details, staffRepaid: true } })} />);
     await waitFor(() => expect(screen.getByText('file PaymentProof')).toBeTruthy());
     await waitFor(() => expect(paid().disabled).toBe(false));
+  }, 20_000);
+
+  it('points out details that cannot be right, and asks to check a start before the old policy ends', async () => {
+    const policy = { insurer: 'Digit', expiryDate: '2026-12-30' };
+    const boxFor = (more: object, t: object = {}) => { cleanup(); render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ policy, newPolicy: { ...full, startDate: '2026-12-31', expiryDate: '2027-12-30', ...more }, ...t })} />); };
+    const overlap = () => screen.queryByRole('checkbox', { name: /policy copy really shows this start date/ }) as HTMLInputElement | null;
+    boxFor({});
+    await waitFor(() => expect(screen.getByText('Policy details')).toBeTruthy());
+    expect(overlap()).toBeNull();
+    expect(screen.queryByText(/whole number of years/)).toBeNull();
+    boxFor({ ncbPercent: 37, totalPremium: 5000 });
+    await waitFor(() => expect(screen.getByText(/not 37%/)).toBeTruthy());
+    expect(screen.getByText(/not ₹5,000/)).toBeTruthy();
+    boxFor({ expiryDate: '2027-12-20' });
+    await waitFor(() => expect(screen.getByText(/whole number of years/)).toBeTruthy());
+    boxFor({ startDate: '2026-12-27', expiryDate: '2027-12-26' });
+    await waitFor(() => expect(screen.getByText(/the old one runs until 30\/12\/2026/)).toBeTruthy());
+    fireEvent.click(overlap()!);
+    await waitFor(() => expect(screen.queryByText(/the old one runs until/)).toBeNull());
+    expect(overlap()!.checked).toBe(true);
+    // Finished: the kept old expiry counts, not the new one.
+    boxFor({}, { status: 'Resolved', policy: { ...policy, expiryDate: '2027-12-30', previousExpiryDate: '2026-12-30' } });
+    await waitFor(() => expect(screen.getByText('Policy details')).toBeTruthy());
+    expect(overlap()).toBeNull();
   });
+
+  it('keeps what is typed when someone else saves, sends what it started from, and asks before replacing theirs', async () => {
+    const first = { ...full, cashbackAmount: 50, customerPayMode: 'Cash', totalCommission: 500 };
+    const conflict = Object.assign(new Error('Sam also changed policy number (now AB1).'), { code: 'EDIT_CONFLICT' });
+    vi.mocked(api.updateTicket).mockRejectedValue(conflict);
+    const docs = { documents: [{ type: 'PolicyCopy' }] };
+    const { rerender } = render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ ...docs, newPolicy: first })} />);
+    const number = () => screen.getByLabelText('Policy Number') as HTMLInputElement;
+    fireEvent.change(number(), { target: { value: 'MINE' } });
+    rerender(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ ...docs, newPolicy: { ...first, policyNumber: 'AB1' } })} />);
+    await waitFor(() => expect(screen.getByText(/Someone else saved this work item while you were typing/)).toBeTruthy());
+    expect(number().value).toBe('MINE');
+    fireEvent.click(screen.getByRole('button', { name: /Save changes/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Do not save' }, { timeout: 8000 }));
+    await waitFor(() => expect(screen.getByText(/Not saved. What you typed is still here/)).toBeTruthy());
+    expect(api.updateTicket).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(api.updateTicket).mock.calls[0][1]).toMatchObject({ newPolicy: { policyNumber: 'MINE' }, was: { newPolicy: { policyNumber: 'P1' }, referredById: null }, seen: { newPolicy: { policyNumber: 'P1' } } });
+    fireEvent.click(screen.getByRole('button', { name: /Save changes/ }));
+    const yes = await screen.findAllByRole('button', { name: 'Save mine over theirs' }, { timeout: 8000 });
+    vi.mocked(api.updateTicket).mockResolvedValue({} as never);
+    fireEvent.click(yes.at(-1)!);
+    await waitFor(() => expect(api.updateTicket).toHaveBeenCalledTimes(3));
+    expect(vi.mocked(api.updateTicket).mock.calls[2][1]).toMatchObject({ overwrite: true });
+  }, 20_000);
 
   it('does not confirm the payment when the details could not be saved', async () => {
     vi.mocked(api.updateTicket).mockRejectedValue(new Error('No connection'));
@@ -155,6 +204,26 @@ describe('new policy details', () => {
     cleanup();
     render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ status: 'Reopened', newPolicy: full })} />);
     expect(disabled('Net Premium (INR)')).toBe(false);
+  });
+
+  it('asks for a payment of the cashback only when it is sent separately, and warns above the commission', async () => {
+    const policy = { insurer: 'Acko', totalPremium: 1000, totalCommission: 100, hasCashback: true, cashbackAmount: 60 };
+    render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ newPolicy: policy })} />);
+    expect((screen.getByRole('radio', { name: 'Taken off the payment' }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByText('file CashbackProof')).toBeNull();
+    expect(screen.queryByLabelText('Mode of payment')).toBeNull();
+    await waitFor(() => expect(screen.getByText('Payment pending: ₹940 remaining')).toBeTruthy());
+    fireEvent.click(screen.getByRole('radio', { name: 'Sent separately' }));
+    await waitFor(() => expect(screen.getByLabelText('Mode of payment')).toBeTruthy());
+    expect(screen.getByText('Payment pending: ₹1,000 remaining')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Cashback (INR)'), { target: { value: '150' } });
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('₹50 more than the total commission of ₹100'));
+    cleanup();
+    // Older details with a payment on them: neither is assumed.
+    render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ newPolicy: { ...policy, cashbackMode: 'UPI' } })} />);
+    expect(screen.getAllByRole('radio').some((r) => (r as HTMLInputElement).checked)).toBe(false);
+    expect(screen.getByText('How the cashback is given')).toBeTruthy();
   });
 
   it('tells a company\'s Third Party and package quotes apart by the cover', () => {

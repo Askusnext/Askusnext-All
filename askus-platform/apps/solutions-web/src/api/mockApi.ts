@@ -3,7 +3,7 @@ import dayjs from 'dayjs';
 import { calcQuote } from '../lib/quotes';
 import { putFile, trackUpload } from '../lib/uploadProgress';
 import { policyExpiry } from '../lib/policyExpiry';
-import type { PolicySummary, VehicleTicket, Ticket, DashboardKPIs, PaginatedResponse, User, UserRole, OTPResponse, AuthResponse, TicketStatus, Priority, PolicyType, InsuranceStatus, PaymentStatus, PremiumIntimationData, PremiumIntimationInput, QuotationComparisonData } from '../types';
+import type { EditBase, PolicySummary, VehicleTicket, Ticket, DashboardKPIs, PaginatedResponse, User, UserRole, OTPResponse, AuthResponse, TicketStatus, Priority, PolicyType, InsuranceStatus, PaymentStatus, PremiumIntimationData, PremiumIntimationInput, QuotationComparisonData } from '../types';
 import { apiClient } from './api';
 import type { OtherContact } from './session';
 import { computePremiumIntimationTotals } from '../lib/premiumIntimation';
@@ -594,7 +594,7 @@ const mockImpl = {
     }
   },
 
-  updateTicket: async (id: string, data: Partial<Ticket>): Promise<Ticket> => {
+  updateTicket: async (id: string, { was: _was, seen: _seen, overwrite: _overwrite, ...data }: Partial<Ticket> & EditBase): Promise<Ticket> => {
     await delay(500);
     const idx = tickets.findIndex(t => t.id === id);
     if (idx === -1) throw new Error('Ticket not found');
@@ -667,7 +667,7 @@ const mockImpl = {
     return { message: 'Premium Intimation saved', data, documentId: customerDocumentId, customerDocumentId };
   },
 
-  saveQuotationComparison: async (ticketId: string, input: QuotationComparisonData): Promise<{ message: string; data: QuotationComparisonData; customerDocumentId?: string }> => {
+  saveQuotationComparison: async (ticketId: string, { was: _was, overwrite: _overwrite, ...input }: QuotationComparisonData & Omit<EditBase, 'seen'>): Promise<{ message: string; data: QuotationComparisonData; customerDocumentId?: string }> => {
     const data: QuotationComparisonData = { ...input, rows: input.rows.map((r) => calcQuote(r)) };
     await delay(500);
     const t = tickets.find(t => t.id === ticketId);
@@ -678,7 +678,12 @@ const mockImpl = {
     return { message: 'Quotations saved', data, customerDocumentId: t.documents.find(d => d.type === 'QuotationCustomer')!.id };
   },
 
-  sendReminder: async (_ticketId: string): Promise<void> => { await delay(500); },
+  escalateTicket: async (ticketId: string, _reason: string): Promise<{ told: string[]; missed: string[] }> => {
+    await delay(300);
+    const t = tickets.find(t => t.id === ticketId);
+    if (t) t.priority = 'Critical';
+    return { told: ['Admin'], missed: [] };
+  },
 
   createPaymentOrder: async (_ticketId: string): Promise<{ orderId: string; paymentSessionId: string; env: string; amount: number }> => {
     await delay(400);
@@ -738,7 +743,7 @@ export const api: typeof mockImpl & {
       getPremiumIntimation: (ticketId) => apiClient.getPremiumIntimation(ticketId),
       savePremiumIntimation: (ticketId, data) => apiClient.savePremiumIntimation(ticketId, data),
       saveQuotationComparison: (ticketId, data) => apiClient.saveQuotationComparison(ticketId, data),
-      sendReminder:        (id) => apiClient.sendReminder(id),
+      escalateTicket:      (id, reason) => apiClient.escalateTicket(id, reason),
       createPaymentOrder:  (ticketId) => apiClient.createPaymentOrder(ticketId),
       verifyPaymentOrder:  (ticketId, orderId) => apiClient.verifyPaymentOrder(ticketId, orderId),
     }

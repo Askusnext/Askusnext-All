@@ -99,7 +99,7 @@ describe('payment collection confirmation', () => {
     expect(box.disabled).toBe(true);
     expect(screen.getByText(/Pay out the cashback and referral commission first/)).toBeTruthy();
 
-    const paidOut = { ...insurance, newPolicy: { ...insurance.newPolicy, cashbackMode: 'Cash', cashbackPaidOn: '2026-12-20',
+    const paidOut = { ...insurance, newPolicy: { ...insurance.newPolicy, cashbackGiven: 'sent' as const, cashbackMode: 'Cash', cashbackPaidOn: '2026-12-20',
       isReferral: true, referralPartnerId: 'partner-1', referralCommission: 800, referralMode: 'Cash', referralPaidOn: '2026-12-20' } };
     render(<PaymentCollected ticket={paidOut} onSaved={vi.fn()} />);
     box = screen.getAllByRole('checkbox', { name: 'Payment collected' }).at(-1) as HTMLInputElement;

@@ -11,7 +11,8 @@ import { isAdminRole } from '../access';
 import { useAppSelector } from '../store';
 import type { TicketStatus, TicketType } from '../types';
 import { askClose, askExpiry, suggestExpiry } from '../components/askClose';
-import { ticketClosureProblem, ticketResolveProblem } from '../lib/ticketClosure';
+import { askLost } from '../components/askLost';
+import { ownerProblem, ticketClosureProblem, ticketLostProblem, ticketResolveProblem } from '../lib/ticketClosure';
 
 const COLS: { key: TicketStatus; label: string; dot: string }[] = [
   { key: 'Open',             label: 'Open',              dot: '#2563eb' }, // blue
@@ -20,6 +21,7 @@ const COLS: { key: TicketStatus; label: string; dot: string }[] = [
   { key: 'Resolved',         label: 'Resolved',          dot: '#0d9488' }, // teal
   { key: 'Closed',           label: 'Closed',            dot: '#16a34a' }, // green
   { key: 'Reopened',         label: 'Reopened',          dot: '#dc2626' }, // red
+  { key: 'Lost',             label: 'Lost',              dot: '#64748b' }, // grey
 ];
 
 // The board starts over every Sunday: a ticket that is still open carries forward no matter how old it is, but a
@@ -52,13 +54,13 @@ export default function BoardPage() {
   const tickets = useMemo(() => (data?.data ?? []).map(t => ({
     ...t,
     status: moved[t.id] ?? t.status,
-    closedAt: moved[t.id] === 'Closed' ? new Date().toISOString() : t.closedAt,
+    closedAt: ['Closed', 'Lost'].includes(moved[t.id]) ? new Date().toISOString() : t.closedAt,
   })), [data, moved]);
   const agents = useMemo(() => [...new Set((data?.data ?? []).map(t => t.assignedToName).filter((n): n is string => !!n))], [data]);
   const weekStart = useMemo(() => sundayStartOfThisWeek(), []);
   const byStatus = (s: TicketStatus) => tickets.filter(t => {
     if (t.status !== s || (agentFilter && t.assignedToName !== agentFilter)) return false;
-    if (s === 'Closed') { const closedAt = t.closedAt ? new Date(t.closedAt) : null; return Boolean(closedAt && closedAt >= weekStart); }
+    if (s === 'Closed' || s === 'Lost') { const closedAt = t.closedAt ? new Date(t.closedAt) : null; return Boolean(closedAt && closedAt >= weekStart); }
     return true;
   });
 
@@ -67,8 +69,8 @@ export default function BoardPage() {
     setDragging(null); setOverCol(null);
     const t = tickets.find(x => x.id === id);
     if (!id || !t || t.status === status) return;
-    if (status === 'Closed' || status === 'Resolved') {
-      const problem = status === 'Closed' ? ticketClosureProblem(t, isAdmin) : ticketResolveProblem(t);
+    if (status === 'Closed' || status === 'Resolved' || status === 'Lost') {
+      const problem = status === 'Lost' ? ticketLostProblem(t) : (status === 'Closed' ? ticketClosureProblem(t, isAdmin) : ticketResolveProblem(t)) ?? ownerProblem(t, isAdmin);
       if (problem) { message.error(problem); return; }
     }
     const closing = status === 'Closed' && !['General', 'DailyActivity'].includes(t.ticketType);
@@ -77,7 +79,7 @@ export default function BoardPage() {
     const resolved = resolving ? await askExpiry(`Resolve ${t.ticketNumber}`, t.newPolicy?.expiryDate || suggestExpiry(t.policy?.expiryDate ?? '')) : null;
     const completingDaily = t.ticketType === 'DailyActivity' && (status === 'Resolved' || status === 'Closed');
     // A completed daily activity closes straight away: no comment box.
-    const note = closing ? closed?.note : resolving ? resolved?.note : completingDaily && status === 'Closed' ? ''
+    const note = status === 'Lost' ? await askLost(t.ticketNumber) : closing ? closed?.note : resolving ? resolved?.note : completingDaily && status === 'Closed' ? ''
       : await askComment(`Move ${t.ticketNumber} to ${statusLabel(status, t.ticketType)}`, 2000, completingDaily);
     if (note == null || (!note && !completingDaily)) return;
     setMoved(m => ({ ...m, [id]: status }));
@@ -122,7 +124,7 @@ export default function BoardPage() {
                   onDragLeave={() => setOverCol(c => (c === col.key ? null : c))}
                   onDrop={(e) => { e.preventDefault(); void drop(col.key); }}>
                   <div className="board-col-head">
-                    <span><i aria-hidden />{col.label}{col.key === 'Closed' && <small className="board-col-hint"> · this week</small>}</span>
+                    <span><i aria-hidden />{col.label}{(col.key === 'Closed' || col.key === 'Lost') && <small className="board-col-hint"> · this week</small>}</span>
                     <b>{list.length}</b>
                   </div>
                   <div className="board-col-body">

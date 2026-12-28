@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Modal, message } from 'antd';
+import { Button, Modal, message, type ButtonProps } from 'antd';
 import { SendOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import ShareLink from './ShareLink';
@@ -23,13 +23,15 @@ interface Props {
   linkNote?: string;
   /** Offer the PDF itself as well, under this file name. */
   fileName?: string;
+  buttonProps?: ButtonProps;
+  disabledHint?: string;
 }
 
 /**
  * Sends a customer copy (quotation or Premium Intimation PDF) on WhatsApp, SMS or email. It makes a 7-day link to the
  * PDF, then opens the chosen app with the customer's number and the message filled in; staff press send there.
  */
-export default function SendToCustomer({ ticket, docId, what = 'quotation', label = 'Send to customer', subject, text, makeLink, linkNote = 'The link opens the PDF', fileName }: Props) {
+export default function SendToCustomer({ ticket, docId, what = 'quotation', label = 'Send to customer', subject, text, makeLink, linkNote = 'The link opens the PDF', fileName, buttonProps, disabledHint = 'Save first to make the customer PDF' }: Props) {
   const [link, setLink] = useState<{ url: string; expiresAt: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [file, setFile] = useState<File | null>(null);
@@ -50,8 +52,8 @@ export default function SendToCustomer({ ticket, docId, what = 'quotation', labe
   const validTill = link ? dayjs(link.expiresAt).format('DD MMM YYYY') : '';
   return (
     <>
-      <Button icon={<SendOutlined />} loading={busy} disabled={!docId} onClick={openDialog}
-        title={docId ? undefined : 'Save first to make the customer PDF'}>
+      <Button icon={<SendOutlined />} loading={busy} disabled={!docId} onClick={openDialog} {...buttonProps}
+        title={docId ? undefined : disabledHint}>
         {label}
       </Button>
       <Modal open={!!link} onCancel={() => setLink(null)} footer={null} title={`${label}: ${ticket.customerName || ticket.customerMobile}`} width={640}>

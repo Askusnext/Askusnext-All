@@ -2,7 +2,7 @@
  * Staff API client for the central AskUs API (NestJS + PostgreSQL).
  */
 import { putFile, trackUpload } from '../lib/uploadProgress';
-import type { PolicySummary, VehicleTicket,
+import type { EditBase, PolicySummary, VehicleTicket,
   Ticket, DashboardKPIs, PartnerPerformance, PaginatedResponse, AuthResponse, User, PremiumIntimationData, PremiumIntimationInput,
   QuotationComparisonData, CollectionReport, ReferralReport, PartnerEarnings, StaffPerformance, CompanyPerformance, CompanyEntry, CompanyEntryInput,
 } from '../types';
@@ -166,7 +166,7 @@ export const apiClient = {
   createTicket: (data: Partial<Ticket>) =>
     post<Ticket>('/tickets', data),
 
-  updateTicket: (id: string, data: Partial<Ticket>) =>
+  updateTicket: (id: string, data: Partial<Ticket> & EditBase) =>
     put<Ticket>(`/tickets/${id}`, data),
 
   updateTicketStatus: (id: string, status: string, note?: string, cashback?: Cashback, renewalDate?: string) =>
@@ -207,11 +207,12 @@ export const apiClient = {
   savePremiumIntimation: (ticketId: string, data: PremiumIntimationInput) =>
     put<{ message: string; data: PremiumIntimationData; documentId: string; customerDocumentId?: string }>(`/tickets/${ticketId}/premium-intimation`, data),
 
-  saveQuotationComparison: (ticketId: string, data: QuotationComparisonData) =>
+  saveQuotationComparison: (ticketId: string, data: QuotationComparisonData & Omit<EditBase, 'seen'>) =>
     put<{ message: string; data: QuotationComparisonData; customerDocumentId?: string }>(`/tickets/${ticketId}/quotation-comparison`, data),
 
-  sendReminder: (_ticketId: string): Promise<void> =>
-    Promise.resolve(),
+  /** Tells the Admin above; `missed` are the people no message could be sent to. */
+  escalateTicket: (ticketId: string, reason: string) =>
+    post<{ told: string[]; missed: string[] }>(`/tickets/${ticketId}/escalate`, { reason }),
 
   // ── Users ──────────────────────────────────────────────────────────────────
   getUsers: () =>

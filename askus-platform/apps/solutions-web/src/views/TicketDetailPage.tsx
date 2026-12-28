@@ -25,7 +25,9 @@ import { useAppSelector } from '../store';
 import type { Dayjs } from 'dayjs';
 import NewPolicyDetails from '../components/NewPolicyDetails';
 import { SectionTitle, VRow, sectionize } from '../components/DetailSections';
-import { requiresPaymentCollection, ticketClosureProblem, ticketResolveProblem } from '../lib/ticketClosure';
+import QuickActions from '../components/QuickActions';
+import { askLost } from '../components/askLost';
+import { ownerProblem, requiresPaymentCollection, ticketClosureProblem, ticketLostProblem, ticketResolveProblem } from '../lib/ticketClosure';
 import PolicyLinks from '../components/PolicyLinks';
 import PaymentCollected from '../components/PaymentCollected';
 import { askClose, askExpiry, cashbackText, suggestExpiry } from '../components/askClose';
@@ -76,12 +78,18 @@ export default function TicketDetailPage() {
   // An Admin looking at another team's item: everything is shown, nothing can be changed (the server refuses it too).
   const readOnly = ticket.canEdit === false;
   // Closed work is locked for everyone until an Admin reopens it; a daily activity has its own rules.
-  const closed = ticket.status === 'Closed' && ticket.ticketType !== 'DailyActivity';
+  const lost = ticket.status === 'Lost';
+  const closed = lost || (ticket.status === 'Closed' && ticket.ticketType !== 'DailyActivity');
+  const mayReopen = canAssign || lost;
+  // Finishing the work puts the new policy's dates in `policy`; the old policy's expiry is kept beside it.
+  const oldExpiry = ticket.policy.previousExpiryDate || ticket.policy.expiryDate;
+  const oldExpiryDays = Math.ceil((new Date(oldExpiry).getTime() - Date.now()) / 86400000);
 
   const handleStatusSave = async () => {
     if (!newStatus || newStatus === ticket.status) return;
-    if (newStatus === 'Closed' || newStatus === 'Resolved') {
-      const problem = newStatus === 'Closed' ? ticketClosureProblem(ticket, canAssign) : ticketResolveProblem(ticket);
+    if (newStatus === 'Closed' || newStatus === 'Resolved' || newStatus === 'Lost') {
+      const problem = newStatus === 'Lost' ? ticketLostProblem(ticket)
+        : (newStatus === 'Closed' ? ticketClosureProblem(ticket, canAssign) : ticketResolveProblem(ticket)) ?? ownerProblem(ticket, canAssign);
       if (problem) { message.error(problem); return; }
     }
     const closing = newStatus === 'Closed' && !['General', 'DailyActivity'].includes(ticket.ticketType);
@@ -91,7 +99,7 @@ export default function TicketDetailPage() {
     const completingDaily = ticket.ticketType === 'DailyActivity' && (newStatus === 'Resolved' || newStatus === 'Closed');
     // A completed daily activity closes straight away: no comment box.
     const justComplete = completingDaily && newStatus === 'Closed';
-    const note = closing ? closed?.note : resolving ? resolved?.note : justComplete ? ''
+    const note = newStatus === 'Lost' ? await askLost(ticket.ticketNumber) : closing ? closed?.note : resolving ? resolved?.note : justComplete ? ''
       : await askComment(completingDaily ? 'Mark as resolved' : ticket.ticketType === 'DailyActivity' && newStatus === 'Reopened' ? 'Not completed: why?' : 'Change status', 2000, completingDaily);
     if (note == null || (!note && !completingDaily)) return;
     try {
@@ -478,10 +486,10 @@ export default function TicketDetailPage() {
                 Edit
               </Button>
               )}
-              <Select disabled={closed && !canAssign} defaultValue={ticket.status} style={{ width: ticket.ticketType === 'DailyActivity' ? 210 : 140 }} onChange={v => setNewStatus(v)}>
-                {STATUS_OPTS.filter(o => o.value !== 'Closed' || canAssign || ticket.status === 'Closed').map(o => <Select.Option key={o.value} value={o.value}>{statusLabel(o.value, ticket.ticketType)}</Select.Option>)}
+              <Select disabled={closed && !mayReopen} key={ticket.status} defaultValue={ticket.status} popupMatchSelectWidth={false} style={{ width: ticket.ticketType === 'DailyActivity' ? 210 : 175 }} onChange={v => setNewStatus(v)}>
+                {STATUS_OPTS.filter(o => (lost ? ['Lost', 'Reopened'].includes(o.value) : o.value !== 'Lost' || !['General', 'DailyActivity'].includes(ticket.ticketType)) && (o.value !== 'Closed' || canAssign || ticket.status === 'Closed')).map(o => <Select.Option key={o.value} value={o.value}>{statusLabel(o.value, ticket.ticketType)}</Select.Option>)}
               </Select>
-              <Button type="primary" disabled={closed && !canAssign} onClick={handleStatusSave}>Save status</Button>
+              <Button type="primary" disabled={closed && !mayReopen} onClick={handleStatusSave}>Save status</Button>
               <DeleteWorkItemButton id={ticket.id} number={ticket.ticketNumber} onDeleted={() => navigate('/tickets')}>Delete</DeleteWorkItemButton>
           </>}
         </div>
@@ -495,8 +503,8 @@ export default function TicketDetailPage() {
 
       {!readOnly && (closed || (ticket.status === 'Resolved' && isInsurance)) && (
         <Alert type="info" showIcon style={{ marginBottom:14 }}
-          message={closed ? `Closed and locked. ${canAssign ? 'Change the status to Reopened, with a reason, to correct something.' : 'Ask an Admin to reopen it if something has to be corrected.'}`
-            : 'Resolved: the payment and the policy details already filled in are locked. Change the status to Reopened, with a reason, to correct them.'} />
+          message={lost ? 'Lost: this customer did not go ahead. If they come back, change the status to Reopened, with a reason.' : closed ? `Closed and locked. ${canAssign ? 'Change the status to Reopened, with a reason, to correct something.' : 'Ask an Admin to reopen it if something has to be corrected.'}`
+            : 'Resolved: the payment, the policy details, the vehicle number and the customer name are locked. Change the status to Reopened, with a reason, to correct them.'} />
       )}
 
       {/* ── Workflow ─────────────────────────────────────────────────── */}
@@ -546,8 +554,8 @@ export default function TicketDetailPage() {
               </div>
               <div style={{ display:'flex', justifyContent:'space-between', padding:'5px 0', borderBottom:'1px solid #f5f5f5' }}>
                 <span style={{ color:'#111827' }}>Expiry</span>
-                <span style={{ color: expiryDays <= 0 ? '#cf1322' : expiryDays <= 30 ? '#d46b08' : undefined, fontWeight:600 }}>
-                  {new Date(ticket.policy.expiryDate).toLocaleDateString('en-IN')}
+                <span style={{ color: oldExpiryDays <= 0 ? '#cf1322' : oldExpiryDays <= 30 ? '#d46b08' : undefined, fontWeight:600 }}>
+                  {new Date(oldExpiry).toLocaleDateString('en-GB')}
                 </span>
               </div>
               <div style={{ display:'flex', justifyContent:'space-between', padding:'5px 0' }}>
@@ -559,16 +567,7 @@ export default function TicketDetailPage() {
 
           </>}
 
-          {!readOnly && <Card size="small" title="Quick actions" style={{ borderRadius:10 }}>
-            <div style={{ display:'flex', flexDirection:'column', gap:6 }}>
-              <Button block size="small" onClick={() => message.success('Reminder sent to customer!')}>Send reminder</Button>
-              {isInsurance && <>
-              <Button block size="small" onClick={() => message.info('Renewal quote feature coming soon')}>Renewal quote</Button>
-              <Button block size="small" onClick={() => message.info('Email sent!')}>Email policy copy</Button>
-              </>}
-              <Button block size="small" danger onClick={() => message.warning('Work item escalated')}>Escalate work item</Button>
-            </div>
-          </Card>}
+          {!readOnly && <QuickActions ticket={ticket} onDone={refetch} />}
         </div>
       </div>
     </div>

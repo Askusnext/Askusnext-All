@@ -5,6 +5,28 @@ import AddToCall from './AddToCall';
 import { useChat } from './ChatProvider';
 import { formatDuration, initials } from './utils';
 
+/**
+ * One person's sound, apart from their picture. A voice call also carries an empty picture line (for sharing a screen), and
+ * a video element holding both waits for the first picture before it plays anything: the person was never heard.
+ */
+export function Sound({ stream }: { stream: MediaStream }) {
+  const ref = useRef<HTMLAudioElement>(null);
+  const tracks = stream.getAudioTracks();
+  const key = tracks.map((t) => t.id).join();
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !tracks.length) return;
+    el.srcObject = new MediaStream(tracks);
+    // A browser that blocks sound until the page is touched plays it at the next click or key.
+    const play = () => { void el.play()?.then(stop, () => undefined); };
+    const stop = () => ['pointerdown', 'keydown'].forEach((e) => window.removeEventListener(e, play));
+    ['pointerdown', 'keydown'].forEach((e) => window.addEventListener(e, play));
+    play();
+    return () => { stop(); el.srcObject = null; };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <audio ref={ref} autoPlay />;
+}
+
 function Tile({ name, stream, muted, mirror, audioOn, videoOn, link, screen }: {
   name: string; stream: MediaStream | null; muted?: boolean; mirror?: boolean; audioOn: boolean; videoOn: boolean; screen?: boolean; link?: 'connecting' | 'connected' | 'failed';
 }) {
@@ -16,8 +38,8 @@ function Tile({ name, stream, muted, mirror, audioOn, videoOn, link, screen }: {
   const showVideo = Boolean(stream && videoOn && stream.getVideoTracks().length > 0);
   return (
     <div className={`call-tile${showVideo ? '' : ' no-video'}${screen ? ' is-screen' : ''}`}>
-      {/* Always rendered, so the sound of an audio-only person still plays. */}
-      <video ref={ref} autoPlay playsInline muted={muted} className={mirror ? 'is-mirror' : undefined} />
+      {!muted && stream && <Sound stream={stream} />}
+      <video ref={ref} autoPlay playsInline muted className={mirror ? 'is-mirror' : undefined} />
       {!showVideo && <span className="call-avatar" aria-hidden>{initials(name)}</span>}
       <div className="call-tile-name">
         {!audioOn && <AudioMutedOutlined aria-label="Muted" />}
