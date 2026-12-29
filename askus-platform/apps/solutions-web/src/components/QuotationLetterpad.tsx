@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import './PremiumIntimationDoc.css';
-import { QUOTE_GST_PERCENT, quotePremium, quoteSections, splitAddons, isPaymentLink, upiLink, type UpiPayee } from '../lib/quotes';
+import { AUTO_TP_ADDON, QUOTE_GST_PERCENT, quotePremium, quoteSections, splitAddons, isPaymentLink, upiLink, type UpiPayee } from '../lib/quotes';
 import type { QuoteRow } from '../types';
 
 const inr = (n?: number | null) => (n == null ? '—' : `₹${Math.round(n).toLocaleString('en-IN')}`);
@@ -39,7 +39,8 @@ function Breakdown({ r, pay, label, paying, onPay, goodsCarriage }: { r: QuoteRo
   const odGst = Math.round(((r.odPremium ?? 0) * QUOTE_GST_PERCENT) / 100);
   const gst = { OD: odGst, TP: p.gst - odGst }; // the two sides add up to exactly the GST on the whole premium
   const side = (title: string, key: 'OD' | 'TP') => {
-    const s = splitAddons(r, key);
+    // What was told apart only for its GST stays inside the premium line.
+    const s = splitAddons({ ...r, addons: r.addons?.filter((a) => a.label !== AUTO_TP_ADDON) }, key);
     const line = (label: string, value: number, i?: number) => (
       <tr key={`${label}${i ?? ''}`}><td>{label}</td><td className="pi-r">{inr(value)}</td></tr>
     );

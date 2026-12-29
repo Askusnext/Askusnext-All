@@ -9,14 +9,32 @@ export const GOODS_CARRIAGE_TP_GST_PERCENT = 5;
 /** Where a policy is booked. Older quotes may hold other text, which is still shown as it is. */
 export const BOOKED_VIA_OPTIONS = ['Own Portal', 'PB Partners Offline', 'PB Partners - Activity Points', 'Other'];
 
-/** A saved row as the Internal Quotes sheet now edits it: "PB Partners" goes by its new name, and the only add-ons are a Goods Carrying vehicle's TP ones, which its GST needs. */
-export function toCurrentRow({ addons, ...r }: QuoteRow, goodsCarriage = false): QuoteRow {
-  const tpAddons = goodsCarriage ? (addons ?? []).filter((a) => a.side === 'TP') : [];
-  return {
-    ...r,
-    ...(r.partner?.trim().toLowerCase() === 'pb partners' ? { partner: 'PB Partners Offline' } : {}),
-    ...(tpAddons.length ? { addons: tpAddons } : {}),
-  };
+/** Marks the part of a TP premium that carries 18% GST (see withTpAddons). For the GST only: it is never shown as an add-on. */
+export const AUTO_TP_ADDON = 'LL / NFPP & other TP covers';
+
+/**
+ * The basic TP premium the government sets for a goods vehicle (public carrier, not a three-wheeler), by GVW in kg:
+ * notified from 01-06-2022 and still in force in December 2026. Update it when new rates are notified.
+ */
+const GOODS_TP_RATES: [upToKg: number, rate: number][] = [[7500, 16049], [12000, 27186], [20000, 35313], [40000, 43950], [Infinity, 44242]];
+/** More than this above the set rate is not add-ons but another kind of vehicle, or new rates. */
+const MAX_AUTO_TP_ADDONS = 2000;
+
+/**
+ * A Goods Carrying row with the part of its TP premium that carries 18% GST (LL to Paid Driver, NFPP Liability...) told
+ * apart from the basic TP (5%). The basic TP is fixed by the GVW, so it is whatever comes on top of that.
+ */
+export function withTpAddons(r: QuoteRow, goodsCarriage: boolean, gvw?: string | null): QuoteRow {
+  if (!goodsCarriage) return r;
+  const kg = Number(/^\s*(\d+(?:\.\d+)?)\s*(?:kgs?\.?)?\s*$/i.exec((gvw ?? '').replace(/,/g, ''))?.[1]);
+  const rate = kg > 0 ? GOODS_TP_RATES.find(([upTo]) => kg <= upTo)?.[1] : undefined;
+  const extra = rate != null ? Math.round((r.tpPremium ?? 0) - rate) : 0;
+  return extra > 0 && extra <= MAX_AUTO_TP_ADDONS ? { ...r, addons: [{ label: AUTO_TP_ADDON, amount: extra, side: 'TP' }] } : r;
+}
+
+/** A saved row as the Internal Quotes sheet now edits it: "PB Partners" goes by its new name, and there are no add-ons. */
+export function toCurrentRow({ addons: _addons, ...r }: QuoteRow): QuoteRow {
+  return r.partner?.trim().toLowerCase() === 'pb partners' ? { ...r, partner: 'PB Partners Offline' } : r;
 }
 
 /**
@@ -216,15 +234,6 @@ export function splitAddons(r: Pick<QuoteRow, 'odPremium' | 'tpPremium' | 'addon
   const addons = (r.addons ?? []).filter((a) => a.side === side);
   const total = (side === 'OD' ? r.odPremium : r.tpPremium) ?? 0;
   return { addons, total, basic: total - addons.reduce((s, a) => s + a.amount, 0) };
-}
-
-/** Add-ons are part of the premium, so they can never come to more than it. Mirrors the backend. */
-export const tpAddonsTooHigh = (r: Pick<QuoteRow, 'odPremium' | 'tpPremium' | 'addons'>) => splitAddons(r, 'TP').basic < 0;
-
-/** The add-ons worth saving: lines left without an amount are dropped, and a nameless one still counts. */
-export function filledAddons(r: Pick<QuoteRow, 'addons'>) {
-  const addons = (r.addons ?? []).map((a) => ({ ...a, label: a.label.trim() || 'Other add-on' })).filter((a) => a.amount > 0);
-  return addons.length ? addons : undefined;
 }
 
 export interface UpiPayee { id: string; name: string }

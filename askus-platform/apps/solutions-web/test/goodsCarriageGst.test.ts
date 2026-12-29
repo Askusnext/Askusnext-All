@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calcQuote, filledAddons, quotePremium, toCurrentRow, tpAddonsTooHigh } from '../src/lib/quotes';
+import { calcQuote, quotePremium, toCurrentRow, withTpAddons } from '../src/lib/quotes';
 import type { QuoteRow } from '../src/types';
 
 describe('a Goods Carrying commercial vehicle\'s GST', () => {
@@ -20,15 +20,18 @@ describe('a Goods Carrying commercial vehicle\'s GST', () => {
       addons: [{ label: 'Legal Liability to Paid Driver', amount: 100, side: 'TP' }, { label: 'NFPP Liability', amount: 75, side: 'TP' }],
     };
     expect(quotePremium(gcv, true)).toMatchObject({ gst: 1997, total: 32725 });
-    // Reopened after saving, the add-ons and so the total are still there; once removed, the whole TP is basic again.
-    expect(quotePremium(toCurrentRow(gcv, true), true)).toMatchObject({ total: 32725 });
-    expect(quotePremium({ ...gcv, addons: undefined }, true)).toMatchObject({ total: 32702 });
   });
 
-  it('drops unfinished add-on lines and notices add-ons above the TP premium', () => {
-    expect(filledAddons({ addons: [{ label: ' NFPP Liability ', amount: 75, side: 'TP' }, { label: 'LL to Paid Driver', amount: 0, side: 'TP' }, { label: '', amount: 5, side: 'TP' }] }))
-      .toEqual([{ label: 'NFPP Liability', amount: 75, side: 'TP' }, { label: 'Other add-on', amount: 5, side: 'TP' }]);
-    expect(filledAddons({ addons: [] })).toBeUndefined();
-    expect(tpAddonsTooHigh({ tpPremium: 100, addons: [{ label: 'x', amount: 101, side: 'TP' }] })).toBe(true);
+  it('works the TP add-ons out from the GVW, so the total matches the insurer without typing them in', () => {
+    const row: QuoteRow = { insurer: 'Test Insurer', odPremium: 3367, tpPremium: 27361 };
+    for (const gvw of ['9950', '9,950 kg']) expect(calcQuote(withTpAddons(row, true, gvw), false, true)).toMatchObject({ policyAmount: 32725 });
+    // Exactly the set rate, another vehicle's rate, no usable GVW or not a goods vehicle: nothing is split off.
+    expect(withTpAddons({ ...row, tpPremium: 27186 }, true, '9950').addons).toBeUndefined();
+    expect(withTpAddons(row, true, '7500').addons).toBeUndefined();
+    expect(withTpAddons(row, true, '25000').addons).toBeUndefined();
+    expect(withTpAddons(row, true, '').addons).toBeUndefined();
+    expect(withTpAddons(row, false, '9950').addons).toBeUndefined();
+    // Worked out afresh on reopening, so a changed TP or GVW is followed.
+    expect(toCurrentRow(withTpAddons(row, true, '9950'))).not.toHaveProperty('addons');
   });
 });
