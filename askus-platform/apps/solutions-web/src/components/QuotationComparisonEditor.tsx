@@ -1,14 +1,14 @@
 import { useRef, useState } from 'react';
 import { saveOver } from '../lib/saveOver';
-import { AutoComplete, Button, Checkbox, Input, InputNumber, Modal, Select, Tooltip, message } from 'antd';
+import { AutoComplete, Button, Checkbox, Input, InputNumber, Modal, Popover, Select, Tooltip, message } from 'antd';
 import { DeleteOutlined, PlusOutlined, SaveOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { api } from '../api/mockApi';
 import { COVERS } from './InsuranceCoverFields';
 import { insurerOptions } from '../lib/insurers';
-import { bookedViaPatch, BOOKED_VIA_OPTIONS, calcQuote, changeCover, hidesField, isAutoQuote, isBlankQuote, isPaymentLink, isThirdParty, marginProblem, quoteKey, toCurrentRow } from '../lib/quotes';
+import { bookedViaPatch, BOOKED_VIA_OPTIONS, calcQuote, changeCover, filledAddons, hidesField, isAutoQuote, isBlankQuote, isPaymentLink, isThirdParty, marginProblem, quoteKey, splitAddons, toCurrentRow, tpAddonsTooHigh } from '../lib/quotes';
 import { useAppSelector } from '../store';
-import type { QuoteRow, QuotationComparisonData, Ticket } from '../types';
+import type { QuoteAddon, QuoteRow, QuotationComparisonData, Ticket } from '../types';
 
 /** Blank rows a new comparison starts with, for convenience; any number of insurers (one or more) can be saved. */
 const STARTING_ROWS = 4;
@@ -49,6 +49,42 @@ const ALL_COLUMNS: { title: string; key: NumKey | TextKey; num?: boolean; pct?: 
 const columnsFor = (superAdmin: boolean) => (superAdmin ? ALL_COLUMNS : ALL_COLUMNS.filter((c) => c.key !== 'margin'));
 const inr = (n?: number) => (n == null ? '—' : `₹${Math.round(n).toLocaleString('en-IN')}`);
 
+/** The usual covers an insurer adds to a goods vehicle's basic TP; any other name can be typed. */
+const TP_ADDONS = ['LL to Paid Driver', 'NFPP Liability', 'PA Owner Driver'];
+
+/** The add-ons inside a Goods Carrying vehicle's TP premium, added only when the quote has them: they carry 18% GST, the basic TP 5%. */
+function TpAddons({ r, name, onChange }: { r: QuoteRow; name: string; onChange: (addons?: QuoteAddon[]) => void }) {
+  const { addons, basic } = splitAddons(r, 'TP');
+  const sum = addons.reduce((s, a) => s + a.amount, 0);
+  const tooHigh = tpAddonsTooHigh(r);
+  const change = (next: QuoteAddon[]) => onChange(next.length ? next : undefined);
+  const patch = (i: number, p: Partial<QuoteAddon>) => change(addons.map((a, ai) => (ai === i ? { ...a, ...p } : a)));
+  const add = () => change([...addons, { label: TP_ADDONS.find((l) => !addons.some((a) => a.label === l)) ?? '', amount: 0, side: 'TP' }]);
+  return (
+    <Popover trigger="click" placement="bottom" title="Add-ons included in the TP premium" onOpenChange={(open) => { if (open && !addons.length) add(); }}
+      content={(
+        <div style={{ width: 300 }}>
+          {addons.map((a, i) => (
+            <div key={i} style={{ display: 'flex', gap: 6, marginBottom: 6 }}>
+              <AutoComplete size="small" style={{ flex: 1, minWidth: 0 }} aria-label={`Add-on ${i + 1} name`} placeholder="Add-on" maxLength={40}
+                options={TP_ADDONS.map((value) => ({ value }))} value={a.label} onChange={(v) => patch(i, { label: v ?? '' })} />
+              <InputNumber size="small" min={0} style={{ width: 90 }} aria-label={`Add-on ${i + 1} amount`} placeholder="₹" value={a.amount || null} onChange={(v) => patch(i, { amount: v ?? 0 })} />
+              <Button size="small" type="text" danger icon={<DeleteOutlined />} aria-label={`Remove add-on ${i + 1}`} onClick={() => change(addons.filter((_, ai) => ai !== i))} />
+            </div>
+          ))}
+          <Button size="small" icon={<PlusOutlined />} disabled={addons.length >= 10} onClick={add}>Add</Button>
+          <div style={{ marginTop: 8, fontSize: 12, color: tooHigh ? '#b91c1c' : '#475569' }}>
+            {tooHigh ? 'The add-ons are more than the TP premium.' : `Basic TP ${inr(basic)} at 5% GST, add-ons ${inr(sum)} at 18%.`}
+          </div>
+        </div>
+      )}>
+      <Button size="small" type="link" danger={tooHigh} style={{ padding: 0, fontSize: 12 }} aria-label={`TP add-ons ${name}`}>
+        {sum ? `Add-ons ${inr(sum)}` : '+ Add-ons'}
+      </Button>
+    </Popover>
+  );
+}
+
 /**
  * Askus's own comparison of the quotes gathered for this vehicle: one row per insurance company, with the
  * commission, our margin and the discount passed on to the customer. For staff only; it is never sent to the customer.
@@ -61,7 +97,7 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
   // A Goods Carrying commercial vehicle's TP premium is taxed at the lower GST rate (see quotePremium).
   const goodsCarriage = ticket.insuranceDetails?.vehicleUsage === 'Goods Carrying';
   const [data, setData] = useState<QuotationComparisonData>(() => {
-    const rows = (saved?.rows ?? []).map(toCurrentRow);
+    const rows = (saved?.rows ?? []).map((r) => toCurrentRow(r, goodsCarriage));
     return {
       quoteDate: saved?.quoteDate ?? dayjs().format('DD-MM-YYYY'),
       ccGvw: saved?.ccGvw ?? '',
@@ -128,7 +164,9 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
     if (duplicate) { message.error('The same insurance company is entered twice with the same Booked Via. Choose a different Booked Via for one of them.'); return; }
     if (companies < 1) { message.error('Add at least one insurance company.'); return; }
     if (marginIssue) { message.error(`${marginIssue.r.insurer}: ${marginIssue.problem}.`); return; }
-    const rows = filled.map((row) => calcQuote({ ...row, insurer: row.insurer.trim(), paymentLink: row.paymentLink?.trim() || undefined }, referred, goodsCarriage));
+    const badAddons = goodsCarriage && filled.find(tpAddonsTooHigh);
+    if (badAddons) { message.error(`${badAddons.insurer}: the TP add-ons are more than the TP premium.`); return; }
+    const rows = filled.map((row) => calcQuote({ ...row, addons: filledAddons(row), insurer: row.insurer.trim(), paymentLink: row.paymentLink?.trim() || undefined }, referred, goodsCarriage));
     const badLink = rows.find((row) => row.paymentLink && !isPaymentLink(row.paymentLink));
     if (badLink) { message.error(`${badLink.insurer}: the payment link must start with https:// or upi://pay.`); return; }
     let r;
@@ -211,6 +249,7 @@ export default function QuotationComparisonEditor({ ticket, onSaved }: { ticket:
                           value={(r[c.key as TextKey] as string | undefined) ?? ''}
                           onChange={(e) => setRow(i, { [c.key]: e.target.value } as Partial<QuoteRow>)} />
                       )}
+                      {c.key === 'tpPremium' && goodsCarriage && <TpAddons r={r} name={r.insurer || String(n + 1)} onChange={(addons) => setRow(i, { addons })} />}
                     </td>
                   ))}
                   <td style={{ ...cell, minWidth: 220 }}>

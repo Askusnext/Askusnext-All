@@ -9,9 +9,14 @@ export const GOODS_CARRIAGE_TP_GST_PERCENT = 5;
 /** Where a policy is booked. Older quotes may hold other text, which is still shown as it is. */
 export const BOOKED_VIA_OPTIONS = ['Own Portal', 'PB Partners Offline', 'PB Partners - Activity Points', 'Other'];
 
-/** A saved row as the Internal Quotes sheet now edits it: "PB Partners" goes by its new name, and there are no add-ons. */
-export function toCurrentRow({ addons: _addons, ...r }: QuoteRow): QuoteRow {
-  return r.partner?.trim().toLowerCase() === 'pb partners' ? { ...r, partner: 'PB Partners Offline' } : r;
+/** A saved row as the Internal Quotes sheet now edits it: "PB Partners" goes by its new name, and the only add-ons are a Goods Carrying vehicle's TP ones, which its GST needs. */
+export function toCurrentRow({ addons, ...r }: QuoteRow, goodsCarriage = false): QuoteRow {
+  const tpAddons = goodsCarriage ? (addons ?? []).filter((a) => a.side === 'TP') : [];
+  return {
+    ...r,
+    ...(r.partner?.trim().toLowerCase() === 'pb partners' ? { partner: 'PB Partners Offline' } : {}),
+    ...(tpAddons.length ? { addons: tpAddons } : {}),
+  };
 }
 
 /**
@@ -211,6 +216,15 @@ export function splitAddons(r: Pick<QuoteRow, 'odPremium' | 'tpPremium' | 'addon
   const addons = (r.addons ?? []).filter((a) => a.side === side);
   const total = (side === 'OD' ? r.odPremium : r.tpPremium) ?? 0;
   return { addons, total, basic: total - addons.reduce((s, a) => s + a.amount, 0) };
+}
+
+/** Add-ons are part of the premium, so they can never come to more than it. Mirrors the backend. */
+export const tpAddonsTooHigh = (r: Pick<QuoteRow, 'odPremium' | 'tpPremium' | 'addons'>) => splitAddons(r, 'TP').basic < 0;
+
+/** The add-ons worth saving: lines left without an amount are dropped, and a nameless one still counts. */
+export function filledAddons(r: Pick<QuoteRow, 'addons'>) {
+  const addons = (r.addons ?? []).map((a) => ({ ...a, label: a.label.trim() || 'Other add-on' })).filter((a) => a.amount > 0);
+  return addons.length ? addons : undefined;
 }
 
 export interface UpiPayee { id: string; name: string }

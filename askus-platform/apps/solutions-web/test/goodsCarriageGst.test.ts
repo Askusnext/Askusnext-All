@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calcQuote, quotePremium } from '../src/lib/quotes';
+import { calcQuote, filledAddons, quotePremium, toCurrentRow, tpAddonsTooHigh } from '../src/lib/quotes';
 import type { QuoteRow } from '../src/types';
 
 describe('a Goods Carrying commercial vehicle\'s GST', () => {
@@ -20,5 +20,15 @@ describe('a Goods Carrying commercial vehicle\'s GST', () => {
       addons: [{ label: 'Legal Liability to Paid Driver', amount: 100, side: 'TP' }, { label: 'NFPP Liability', amount: 75, side: 'TP' }],
     };
     expect(quotePremium(gcv, true)).toMatchObject({ gst: 1997, total: 32725 });
+    // Reopened after saving, the add-ons and so the total are still there; once removed, the whole TP is basic again.
+    expect(quotePremium(toCurrentRow(gcv, true), true)).toMatchObject({ total: 32725 });
+    expect(quotePremium({ ...gcv, addons: undefined }, true)).toMatchObject({ total: 32702 });
+  });
+
+  it('drops unfinished add-on lines and notices add-ons above the TP premium', () => {
+    expect(filledAddons({ addons: [{ label: ' NFPP Liability ', amount: 75, side: 'TP' }, { label: 'LL to Paid Driver', amount: 0, side: 'TP' }, { label: '', amount: 5, side: 'TP' }] }))
+      .toEqual([{ label: 'NFPP Liability', amount: 75, side: 'TP' }, { label: 'Other add-on', amount: 5, side: 'TP' }]);
+    expect(filledAddons({ addons: [] })).toBeUndefined();
+    expect(tpAddonsTooHigh({ tpPremium: 100, addons: [{ label: 'x', amount: 101, side: 'TP' }] })).toBe(true);
   });
 });
