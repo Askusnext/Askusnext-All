@@ -38,6 +38,8 @@ export interface NewPolicy {
   referralPartnerId?: string;
   referralPartnerName?: string;
   referralCommission?: number;
+  /** 'discount': the partner's share was kept back from what the customer paid, so less came in and nothing is sent. Otherwise it is paid to them. */
+  referralGiven?: 'discount' | 'sent';
   referralMode?: string;
   referralReference?: string;
   referralPaidOn?: string;
@@ -113,7 +115,8 @@ export function missingPayouts(p?: NewPolicy | null, docs: { type: string }[] = 
   } else if (v.hasCashback) paid('Cashback', v.cashbackAmount, v.cashbackMode, v.cashbackReference, v.cashbackPaidOn, 'CashbackProof');
   if (v.isReferral) {
     if (!v.referralPartnerId) miss.push('Referral partner');
-    if (!noReferralDue(v)) paid('Commission', v.referralCommission, v.referralMode, v.referralReference, v.referralPaidOn, 'CommissionProof');
+    if (v.referralGiven === 'discount') { if (!noReferralDue(v) && !v.referralCommission) miss.push('Commission amount'); }
+    else if (!noReferralDue(v)) paid('Commission', v.referralCommission, v.referralMode, v.referralReference, v.referralPaidOn, 'CommissionProof');
   }
   return miss;
 }

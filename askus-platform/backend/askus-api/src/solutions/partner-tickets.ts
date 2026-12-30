@@ -37,7 +37,7 @@ export const partnerMayAttach = (type: ITicketDocument['type']) => partnerMaySee
 
 const QUOTE_FIELDS = ['insurer', 'policyType', 'idv', 'odPremium', 'tpPremium', 'addons', 'policyAmount', 'offer', 'payable', 'paymentLink'];
 const POLICY_FIELDS: (keyof NewPolicy)[] = ['insurer', 'policyNumber', 'coverType', 'startDate', 'expiryDate', 'idv', 'ncbPercent', 'netPremium', 'gst', 'totalPremium', 'customerPayMode'];
-const REFERRAL_FIELDS: (keyof NewPolicy)[] = ['isReferral', 'referralPartnerId', 'referralPartnerName', 'referralCommission', 'referralMode', 'referralReference', 'referralPaidOn'];
+const REFERRAL_FIELDS: (keyof NewPolicy)[] = ['isReferral', 'referralPartnerId', 'referralPartnerName', 'referralCommission', 'referralGiven', 'referralMode', 'referralReference', 'referralPaidOn'];
 const pick = (o: object, keys: string[]) => Object.fromEntries(Object.entries(o).filter(([k]) => keys.includes(k)));
 
 type Shown = Pick<Ticket, 'quotationComparison' | 'premiumIntimation' | 'newPolicy' | 'cashback' | 'payment' | 'documents' | 'referredById' | 'referredByName' | 'createdById' | 'internalNotes' | 'activityLog'>;

@@ -166,7 +166,7 @@ export class DashboardService {
     const period = asked ? periodOf(asked) : undefined;
     const scope = await this.hierarchy.staffScope(user);
     const tickets = await this.tickets.createQueryBuilder('t')
-      .select(['t.id', 't.ticketNumber', 't.ticketType', 't.status', 't.customerName', 't.vehicleRegNo', 't.createdAt', 't.referredById', 't.referredByName', 't.newPolicy', 't.cashback'])
+      .select(['t.id', 't.ticketNumber', 't.ticketType', 't.status', 't.customerName', 't.vehicleRegNo', 't.createdAt', 't.referredById', 't.referredByName', 't.newPolicy', 't.cashback', 't.resolvedAt', 't.closedAt'])
       .where('t.isDraft = false')
       // Nothing is owed for a customer who did not go ahead.
       .andWhere(`t.status <> 'Lost'`)

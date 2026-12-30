@@ -273,6 +273,17 @@ describe('new policy details', () => {
     await waitFor(() => expect(screen.getByText('₹400 given in all')).toBeTruthy());
   });
 
+  it('shows the profit left from the total commission, and lets the referral be taken off the payment', async () => {
+    render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ referredById: 'p1', payment: { amount: 0, paymentStatus: 'Pending', collectedAmount: 6101 },
+      newPolicy: { ...full, netPremium: 5509, gst: 991.62, totalPremium: 6500.62, totalCommission: 937, cashbackGiven: 'discount', cashbackAmount: 100, isReferral: true, referralCommission: 300 } })} />);
+    await waitFor(() => expect(screen.getByText('Profit ₹537')).toBeTruthy());
+    expect(screen.getByText(/Payment pending: ₹299.62/)).toBeTruthy();
+    fireEvent.click(screen.getAllByRole('radio', { name: 'Taken off the payment' }).at(-1)!);
+    await waitFor(() => expect(screen.getByText('No balance pending')).toBeTruthy());
+    expect(screen.getByText('Referral (taken off)')).toBeTruthy();
+    expect(screen.getByText('Profit ₹537')).toBeTruthy();
+  });
+
   it('asks for no referral payment when the total commission is 100 or less', async () => {
     render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ referredById: 'p1', payment: { amount: 0, paymentStatus: 'Pending', collectedAmount: 100 }, newPolicy: { totalPremium: 100, totalCommission: 100 } })} />);
     await waitFor(() => expect(screen.getByText(/No referral commission up to ₹100/)).toBeTruthy());

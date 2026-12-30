@@ -6,7 +6,7 @@ export const PAYMENT_COLLECTION_TYPES = ['Insurance', 'NewInsurance', 'CCSwipe',
 
 /**
  * What the customer still owes: total (the issued premium for insurance, else the tracked amount)
- * less any cashback taken off it, less what has been collected so far.
+ * less any cashback and referral commission taken off it, less what has been collected so far.
  */
 export function paymentBalance(ticketType: string, payment: Partial<ITicketPayment> | null | undefined, newPolicy: NewPolicy | null | undefined) {
   const insurance = ticketType === 'Insurance' || ticketType === 'NewInsurance';
@@ -17,8 +17,10 @@ export function paymentBalance(ticketType: string, payment: Partial<ITicketPayme
   const paise = (n: number) => Math.round(n * 100);
   // Cashback sent to the customer afterwards does not lower what they pay; taking it off as well would give it twice.
   const discount = insurance && newPolicy?.cashbackGiven === 'sent' ? 0 : cashback;
-  const net = Math.max(paise(total) - paise(discount), 0);
-  return { total, cashback, netPayable: net / 100, collected, remaining: Math.max(net - paise(collected), 0) / 100 };
+  // The partner's share only when it was kept back from the customer's payment; it comes out of our commission, not the premium.
+  const referral = insurance && newPolicy?.isReferral && newPolicy.referralGiven === 'discount' ? Number(newPolicy.referralCommission ?? 0) : 0;
+  const net = Math.max(paise(total) - paise(discount) - paise(referral), 0);
+  return { total, cashback, referral, netPayable: net / 100, collected, remaining: Math.max(net - paise(collected), 0) / 100 };
 }
 
 /** The amounts received. A total entered before receipts were listed counts as one receipt. */

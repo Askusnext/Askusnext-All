@@ -8,7 +8,7 @@ const NEW_POLICY: AmountSpec = {
   staffPayerName: ['Paid by Askus employee', 'text'], staffRepaid: ['Customer\'s money received by the employee', 'text'], staffRepaidMode: ['Customer paid the employee by', 'text'],
   cashbackAmount: ['Customer cashback'], cashbackGiven: ['Customer cashback given', 'text'], cashbackMode: ['Customer cashback payment mode', 'text'],
   cashbackReference: ['Customer cashback reference', 'text'], cashbackPaidOn: ['Customer cashback paid on', 'text'],
-  referralCommission: ['Referral commission'], referralPartnerName: ['Referral partner', 'text'], referralMode: ['Referral commission payment mode', 'text'],
+  referralCommission: ['Referral commission'], referralGiven: ['Referral commission given', 'text'], referralPartnerName: ['Referral partner', 'text'], referralMode: ['Referral commission payment mode', 'text'],
   referralReference: ['Referral commission reference', 'text'], referralPaidOn: ['Referral commission paid on', 'text'],
 };
 /** Unticking "Cashback given" or the referral takes its amount away, even if the form still remembers it. */
@@ -16,8 +16,9 @@ const inForce = (p: NewPolicy | null | undefined) => p && {
   ...p,
   staffRepaid: p.paidByStaff && p.staffRepaid != null ? (p.staffRepaid ? 'Yes' : 'No') : undefined,
   cashbackGiven: p.cashbackGiven && (p.cashbackGiven === 'sent' ? 'Sent separately' : 'Taken off the payment'),
+  referralGiven: p.referralGiven && (p.referralGiven === 'sent' ? 'Paid separately' : 'Taken off the payment'),
   ...(p.hasCashback ? {} : { cashbackAmount: undefined, cashbackGiven: undefined, cashbackMode: undefined, cashbackReference: undefined, cashbackPaidOn: undefined }),
-  ...(p.isReferral ? {} : { referralCommission: undefined, referralPartnerName: undefined, referralMode: undefined, referralReference: undefined, referralPaidOn: undefined }),
+  ...(p.isReferral ? {} : { referralCommission: undefined, referralGiven: undefined, referralPartnerName: undefined, referralMode: undefined, referralReference: undefined, referralPaidOn: undefined }),
 };
 
 export const PAYMENT_AMOUNTS: AmountSpec = {

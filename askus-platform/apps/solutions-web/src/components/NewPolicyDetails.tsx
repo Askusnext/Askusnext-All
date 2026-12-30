@@ -87,6 +87,7 @@ function initialValues(t: Ticket): FormValues {
     isReferral: !!t.referredById || !!saved?.isReferral,
     referralPartnerId: t.referredById ?? saved?.referralPartnerId,
     referralCommission: pick('referralCommission'),
+    referralGiven: pick('referralGiven', 'sent'),
     referralMode: pick('referralMode'),
     referralReference: pick('referralReference'),
     referralPaidOn: day(saved?.referralPaidOn),
@@ -242,6 +243,12 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
   const toCustomer = typed?.hasCashback ? typed.cashbackAmount ?? 0 : 0;
   const toPartner = typed?.isReferral ? typed.referralCommission ?? 0 : 0;
   const rs = (n: number) => `₹${n.toLocaleString('en-IN')}`;
+  // Both come out of the total commission; what is left is ours.
+  const profit = !beyond && typed?.totalCommission != null && toCustomer + toPartner > 0 && (
+    <div style={{ marginTop: 8, padding: '8px 12px', borderRadius: 8, background: '#f0fdf4', border: '1px solid #bbf7d0', color: '#166534' }}>
+      Total commission {rs(typed.totalCommission)}{toCustomer > 0 && ` − cashback ${rs(toCustomer)}`}{toPartner > 0 && ` − referral ${rs(toPartner)}`} = <b>Profit {rs(Math.round((typed.totalCommission - toCustomer - toPartner) * 100) / 100)}</b>
+    </div>
+  );
   const givenTotal = toCustomer > 0 && toPartner > 0 && (
     <div style={{ marginTop: 4, padding: '8px 12px', borderRadius: 8, background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e3a8a' }}>
       Customer {rs(toCustomer)} + Askus Partner {rs(toPartner)} = <b>{rs(toCustomer + toPartner)} given in all</b>. Enter only each one's own share.
@@ -336,6 +343,7 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
           </Item>
         )} />}
         {hasCashback && loss}
+        {!isReferral && profit}
       </Card>
 
       <Card tone="purple" icon="📄" title="Customer policy copy and payment"
@@ -385,9 +393,17 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
                 tooltip={ticket.referredById ? 'Taken from this work item.' : 'Only partners already registered in the portal are listed.'}>
                 <PartnerSelect disabled={!!ticket.referredById} />
               </Item>
+            )}
+            unpaid={typed?.referralGiven === 'discount'}
+            after={typed && noReferralDue(typed) ? undefined : (
+              <Item name="referralGiven" label="How is the partner paid?" rules={[{ required: true, message: 'Choose one' }]} style={{ ...item, gridColumn: '1 / -1' }}
+                extra={typed?.referralGiven === 'discount' ? 'The payment came in less this amount as well. Do not pay it to the partner again.' : 'You pay the partner separately. The customer\'s payment is not reduced.'}>
+                <Radio.Group options={[{ value: 'discount', label: 'Taken off the payment' }, { value: 'sent', label: 'Paid separately' }]} />
+              </Item>
             )} />
         )}
         {givenTotal}
+        {isReferral && profit}
       </Card>
 
       {!hasCashback && loss}

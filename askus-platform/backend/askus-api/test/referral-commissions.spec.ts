@@ -34,3 +34,10 @@ it('never promises a partner an amount nobody has entered', () => {
 it('uses the same slab as the web app', () => {
   expect([0, 50, 100, 101, 150, 500, 1000, 2500, 4000, 4001, 50000].map(referralCommission)).toEqual([0, 0, 0, 20, 30, 100, 200, 500, 800, 800, 1000]);
 });
+it('counts a share kept back from the payment as paid on the day the work was finished', () => {
+  const kept = { referralCommission: 300, referralGiven: 'discount' };
+  const list = [ticket('open', { newPolicy: kept }), ticket('done', { status: 'Resolved', resolvedAt: new Date('2026-12-30T12:00:00+05:30'), newPolicy: kept })];
+  expect(summariseReferrals(list)).toMatchObject({ paid: 300, pending: 300 });
+  expect(summariseReferrals(list, { period: periodOf('2026-12') })).toMatchObject({ paid: 300 });
+  expect(summariseReferrals(list, { period: periodOf('2026-11') })).toMatchObject({ paid: 0, pending: 300 });
+});

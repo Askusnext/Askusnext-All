@@ -112,7 +112,7 @@ export default function PaymentCollected({ ticket, onSaved, details, saveDetails
   );
 
   const pending = balance.remaining > 0;
-  const figures = [['Total', balance.total], [balance.cashback > 0 && insurance && policy?.cashbackGiven === 'sent' ? 'Cashback (sent separately)' : 'Cashback', balance.cashback], ['Net payable', balance.netPayable], ['Collected', balance.collected]] as const;
+  const figures = [['Total', balance.total], [balance.cashback > 0 && insurance && policy?.cashbackGiven === 'sent' ? 'Cashback (sent separately)' : 'Cashback', balance.cashback], ...(balance.referral > 0 ? [['Referral (taken off)', balance.referral] as const] : []), ['Net payable', balance.netPayable], ['Collected', balance.collected]] as const;
 
   return (
     <div style={{ marginBottom: 16, border: '1px solid #e2e8f0', borderRadius: 12, overflow: 'hidden' }}>

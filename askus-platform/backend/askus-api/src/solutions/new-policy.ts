@@ -48,6 +48,8 @@ export interface NewPolicy {
   referralPartnerId?: string;
   referralPartnerName?: string;
   referralCommission?: number;
+  /** 'discount': the partner's share was kept back from what the customer paid, so less came in and nothing is sent. Otherwise it is paid to them. */
+  referralGiven?: 'discount' | 'sent';
   referralMode?: string;
   referralReference?: string;
   referralPaidOn?: string;
@@ -89,6 +91,7 @@ export function parseNewPolicy(input: unknown, savedReferral?: number): NewPolic
   if (src.overlapOk === true) out.overlapOk = true;
   if (typeof src.hasCashback === 'boolean') out.hasCashback = src.hasCashback;
   if (src.cashbackGiven === 'discount' || src.cashbackGiven === 'sent') out.cashbackGiven = src.cashbackGiven;
+  if (src.referralGiven === 'discount' || src.referralGiven === 'sent') out.referralGiven = src.referralGiven;
   if (typeof src.isReferral === 'boolean') out.isReferral = src.isReferral;
   for (const [k, max] of [['cashbackAmount', 10_000_000], ['referralCommission', 10_000_000], ['totalCommission', 10_000_000]] as const) {
     const raw = src[k];
@@ -125,6 +128,7 @@ export function parseNewPolicy(input: unknown, savedReferral?: number): NewPolic
   }
   // Taken off the payment: nothing was sent, so there is no payment to describe.
   if (out.cashbackGiven === 'discount') { delete out.cashbackMode; delete out.cashbackReference; delete out.cashbackPaidOn; }
+  if (out.referralGiven === 'discount') { delete out.referralMode; delete out.referralReference; delete out.referralPaidOn; }
   if (typeof src.referralPartnerId === 'string' && /^[0-9a-f-]{36}$/i.test(src.referralPartnerId)) out.referralPartnerId = src.referralPartnerId;
   if (typeof src.referralPartnerName === 'string') out.referralPartnerName = src.referralPartnerName.slice(0, 120);
   if (out.startDate && out.expiryDate && out.expiryDate <= out.startDate) throw new BadRequestException('The expiry date must be after the start date.');
@@ -249,7 +253,8 @@ export function missingNewPolicy(p: NewPolicy | null | undefined, docs: { type: 
   } else if (v.hasCashback) paid(v.cashbackAmount, v.cashbackMode, v.cashbackReference, v.cashbackPaidOn, 'CashbackProof', 'Cashback');
   if (v.isReferral) {
     if (!v.referralPartnerId) miss.push('Referral partner');
-    if (!noReferralDue(v)) paid(v.referralCommission, v.referralMode, v.referralReference, v.referralPaidOn, 'CommissionProof', 'Commission');
+    if (v.referralGiven === 'discount') { if (!noReferralDue(v) && !v.referralCommission) miss.push('Commission amount'); }
+    else if (!noReferralDue(v)) paid(v.referralCommission, v.referralMode, v.referralReference, v.referralPaidOn, 'CommissionProof', 'Commission');
   }
   return miss;
 }
@@ -264,6 +269,6 @@ export function cashbackFromNewPolicy(p: NewPolicy | null | undefined): Cashback
     customerAmount, partnerAmount,
     partnerName: partnerAmount > 0 ? v.referralPartnerName ?? null : null,
     customerPayment: customerAmount > 0 && v.cashbackGiven !== 'discount' ? pay(v.cashbackMode, v.cashbackReference, v.cashbackPaidOn) : null,
-    partnerPayment: partnerAmount > 0 ? pay(v.referralMode, v.referralReference, v.referralPaidOn) : null,
+    partnerPayment: partnerAmount > 0 && v.referralGiven !== 'discount' ? pay(v.referralMode, v.referralReference, v.referralPaidOn) : null,
   };
 }

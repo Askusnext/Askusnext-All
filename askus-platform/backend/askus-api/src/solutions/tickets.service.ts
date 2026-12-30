@@ -845,7 +845,8 @@ export class TicketsService {
       }
       // For insurance the cashback and referral commission come from the New Policy Details, which is where they are entered.
       changes.cashback = requireCashback(body.cashback ?? ((changes.ticketType ?? ticket.ticketType) === 'Insurance' ? cashbackFromNewPolicy(issuedPolicy) : undefined), issuedPolicy?.referralCommission,
-        (changes.ticketType ?? ticket.ticketType) === 'Insurance' && issuedPolicy?.cashbackGiven === 'discount');
+        (changes.ticketType ?? ticket.ticketType) === 'Insurance' && issuedPolicy?.cashbackGiven === 'discount',
+        (changes.ticketType ?? ticket.ticketType) === 'Insurance' && issuedPolicy?.referralGiven === 'discount');
     }
     // Finished work has an owner: the renewal reminders go to them. Staff finishing work nobody has takes it as theirs.
     const ends = moved && (changes.status === 'Resolved' || changes.status === 'Closed');

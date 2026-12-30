@@ -1,3 +1,4 @@
+import { paymentBalance } from '../src/solutions/payment-balance';
 import { requireCashback } from '../src/solutions/cashback';
 import { BadRequestException } from '@nestjs/common';
 import { assertPolicyDetails, cashbackFromNewPolicy, policyProblems, missingNewPolicy as missing, parseNewPolicy, withReferral } from '../src/solutions/new-policy';
@@ -82,6 +83,17 @@ describe('new policy details', () => {
   it('a referral needs the partner, the commission and how it was paid', () => {
     const r = parseNewPolicy({ ...full, totalCommission: 2000, isReferral: true });
     expect(missingNewPolicy(r)).toEqual(['Referral partner', 'Commission amount', 'Commission payment mode', 'Commission paid on']);
+  });
+  it('a referral commission kept back from the payment needs no payment details, and lowers what is to be collected', () => {
+    const p = parseNewPolicy({ ...full, totalPremium: 6500.62, netPremium: 5509, gst: 991.62, totalCommission: 937, hasCashback: true, cashbackGiven: 'discount', cashbackAmount: 100,
+      isReferral: true, referralPartnerId: '00000000-0000-4000-8000-000000000001', referralPartnerName: 'Prabhu', referralCommission: 300, referralGiven: 'discount', referralMode: 'Cash', referralPaidOn: '2026-12-20' })!;
+    expect(p).not.toHaveProperty('referralPaidOn');
+    expect(missingNewPolicy(p)).toEqual([]);
+    expect(requireCashback(cashbackFromNewPolicy(p), 300, true, true)).toMatchObject({ customerAmount: 100, partnerAmount: 300, partnerPayment: null });
+    expect(paymentBalance('Insurance', { collectedAmount: 6101 }, p)).toMatchObject({ netPayable: 6100.62, referral: 300, remaining: 0 });
+    // Paid separately, or not said: the customer still owes it.
+    for (const referralGiven of ['sent', undefined] as const) expect(paymentBalance('Insurance', { collectedAmount: 6101 }, { ...p, referralGiven })).toMatchObject({ netPayable: 6400.62, referral: 0, remaining: 299.62 });
+    expect(missingNewPolicy({ ...p, referralGiven: 'sent' })).toEqual(['Commission payment mode', 'Commission paid on']);
   });
   it('does not accept a referral commission of zero', () => {
     const paid = { ...full, totalCommission: 2000, isReferral: true, referralPartnerId: '00000000-0000-4000-8000-000000000001', referralMode: 'Cash', referralPaidOn: '2026-12-20' };

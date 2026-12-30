@@ -1,6 +1,7 @@
 import type { Period } from './period';
 import { noReferralDue } from './new-policy';
 import { referralCommission } from './quotation-comparison';
+import { istDate } from './renewal-calendar';
 import type { Ticket } from './solutions.entities';
 
 export interface ReferralItem {
@@ -12,7 +13,7 @@ export interface ReferralItem {
   paid: boolean; paidOn: string | null; mode: string | null; reference: string | null;
 }
 export interface ReferralPartner { id: string | null; name: string; total: number; paid: number; pending: number; items: ReferralItem[] }
-type Source = Pick<Ticket, 'id' | 'ticketNumber' | 'ticketType' | 'status' | 'customerName' | 'vehicleRegNo' | 'createdAt' | 'referredById' | 'referredByName' | 'newPolicy' | 'cashback'>;
+type Source = Pick<Ticket, 'id' | 'ticketNumber' | 'ticketType' | 'status' | 'customerName' | 'vehicleRegNo' | 'createdAt' | 'referredById' | 'referredByName' | 'newPolicy' | 'cashback'> & Partial<Pick<Ticket, 'resolvedAt' | 'closedAt'>>;
 
 /** Which partner a work item came through: the item's own referral, else the one in its New Policy Details. */
 export function referrerOf(t: Partial<Pick<Source, 'referredById' | 'referredByName' | 'newPolicy'>>): { id: string | null; name: string } | null {
@@ -31,6 +32,11 @@ export const referralAmount = (t: Pick<Source, 'newPolicy' | 'cashback'>) => Num
 /** What is owed on one work item. Null when it was closed with nothing to pay the partner, or the commission is too small to share. */
 function owed(t: Source, estimates: boolean): Pick<ReferralItem, 'amount' | 'estimated' | 'paid' | 'paidOn' | 'mode' | 'reference'> | null {
   const p = t.newPolicy;
+  if (p?.referralCommission && p.referralGiven === 'discount') {
+    // Kept back from the customer's payment: settled once the work item is finished, which is when all of that money is in.
+    const on = ['Resolved', 'Closed'].includes(t.status) ? t.resolvedAt ?? t.closedAt ?? t.createdAt : null;
+    return { amount: p.referralCommission, estimated: false, paid: !!on, paidOn: on && istDate(new Date(on)), mode: on && 'Taken off the payment', reference: null };
+  }
   if (p?.referralCommission) {
     return { amount: p.referralCommission, estimated: false, paid: !!p.referralPaidOn, paidOn: p.referralPaidOn ?? null, mode: p.referralMode ?? null, reference: p.referralReference ?? null };
   }
