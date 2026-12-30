@@ -7,7 +7,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTickets } from '../hooks';
 import { apiClient } from '../api/api';
 import { activityApi, type StaffMember } from '../api/activity';
-import { isAdminRole } from '../access';
+import { canUseDocuments, isAdminRole } from '../access';
 import { useAppSelector } from '../store';
 import { StatusBadge, PriorityTag, ExpiryTag, STATUS_OPTIONS, STATUS_COLOR } from '../components/shared';
 import type { TicketStatus, Priority } from '../types';
@@ -18,7 +18,8 @@ import { WORK_ITEM_TYPES, typeLabel } from '../components/workItemTypes';
 
 export default function TicketsPage() {
   const navigate = useNavigate();
-  const isAdmin = isAdminRole(useAppSelector((s) => s.auth.user?.role));
+  const role = useAppSelector((s) => s.auth.user?.role);
+  const isAdmin = isAdminRole(role);
   // Dashboard tiles link here with ?type= and ?status= to open a pre-filtered list.
   const [params] = useSearchParams();
   const initialType = params.get('type') || 'all';
@@ -55,7 +56,8 @@ export default function TicketsPage() {
         </div>
         <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
           <Button onClick={() => navigate('/tickets/drafts')}>Drafts</Button>
-          {isAdmin && <MonthlyExcelButton />}
+          {/* Staff only, as on the server: an Employee's file holds their own work items. */}
+          {canUseDocuments(role) && <MonthlyExcelButton title={isAdmin ? undefined : 'My work items created in'} />}
           {isCcTab ? (
             <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate(`/tickets/new?type=${activeTab}`)}>
               New {typeLabel(activeTab)} work item

@@ -50,9 +50,9 @@ export class TicketReportsController {
     return this.reports.ticketVolume(user, month ? periodOf(month) : lastMonths(int(months, 6)));
   }
 
-  /** One month's work items as an Excel file. Admins only: it carries customers' details and our commission. */
-  @Roles(Role.Admin)
-  @Permissions('reports')
+  /** One month's work items as an Excel file. An Admin gets all of them; an Employee only those they created or are assigned. Never an Askus Partner: it carries our commission. */
+  @Roles(Role.Employee)
+  @Permissions('tickets')
   @Get('reports/work-items.xlsx')
   async workItems(@CurrentUser() user: AuthUser, @Res() res: Response, @Query('month') month?: string) {
     sendExcel(res, `work-items-${needMonth(month)}.xlsx`, await this.reports.monthlyWorkbook(user, needMonth(month)));
