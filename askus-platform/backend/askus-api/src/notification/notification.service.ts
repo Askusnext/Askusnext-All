@@ -15,6 +15,9 @@ const env = (k: string) => process.env[k]?.trim() || undefined;
 // WhatsApp OTP goes out through the Meta WhatsApp Cloud API when WHATSAPP_TOKEN, WHATSAPP_PHONE_ID and
 // WHATSAPP_OTP_TEMPLATE (an approved "Authentication" template) are set. The token and phone id are the same
 // ones the leads module already uses.
+/** Enough to find a message in the log again, without anyone's full mobile number being written there. */
+const hidden = (to: string) => to.replace(/\d(?=\d{4})/g, '*');
+
 // Push (FCM/APNs) plugs in here later.
 @Injectable()
 export class NotificationService {
@@ -48,7 +51,7 @@ export class NotificationService {
     }
     if (process.env.NODE_ENV === 'production') {
       // Never log the message body in production: it can contain an OTP.
-      this.logger.warn(`No ${n.channel} provider configured; dropping message to ${n.to}`);
+      this.logger.warn(`No ${n.channel} provider configured; dropping message to ${hidden(n.to)}`);
       return false;
     }
     this.logger.debug(`[DEV ${n.channel}] ${n.to}: ${n.message}`);
@@ -79,10 +82,10 @@ export class NotificationService {
       } catch {
         /* non-JSON body: rely on the HTTP status */
       }
-      if (failed) this.logger.error(`MSG91 rejected SMS to ${to}: ${res.status} ${text.slice(0, 300)}`);
+      if (failed) this.logger.error(`MSG91 rejected SMS to ${hidden(to)}: ${res.status} ${text.slice(0, 300)}`);
       return !failed;
     } catch (err) {
-      this.logger.error(`SMS send to ${to} failed: ${(err as Error).message}`);
+      this.logger.error(`SMS send to ${hidden(to)} failed: ${(err as Error).message}`);
       return false;
     }
   }
@@ -96,7 +99,7 @@ export class NotificationService {
     if (!n.otp) return false;
     if (!this.whatsappConfigured()) {
       if (process.env.NODE_ENV === 'production') {
-        this.logger.warn(`WhatsApp is not configured; not sending to ${n.to}`);
+        this.logger.warn(`WhatsApp is not configured; not sending to ${hidden(n.to)}`);
         return false;
       }
       this.logger.debug(`[DEV whatsapp] ${n.to}: ${n.message}`);
@@ -135,12 +138,12 @@ export class NotificationService {
       }
       if (!res.ok || !body.messages?.length) {
         // Provider code and message only (never the request body, which holds the OTP).
-        this.logger.error(`WhatsApp rejected message to ${n.to}: ${res.status} code=${body.error?.code ?? '?'} ${(body.error?.message ?? text).slice(0, 300)}`);
+        this.logger.error(`WhatsApp rejected message to ${hidden(n.to)}: ${res.status} code=${body.error?.code ?? '?'} ${(body.error?.message ?? text).slice(0, 300)}`);
         return false;
       }
       return true;
     } catch (err) {
-      this.logger.error(`WhatsApp send to ${n.to} failed: ${(err as Error).message}`);
+      this.logger.error(`WhatsApp send to ${hidden(n.to)} failed: ${(err as Error).message}`);
       return false;
     }
   }

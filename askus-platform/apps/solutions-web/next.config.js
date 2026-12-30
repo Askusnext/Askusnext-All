@@ -5,7 +5,10 @@ const nextConfig = {
   reactStrictMode: true,
   // Static export only for production builds (Cloudflare). In dev, the export
   // check rejects client-side routes like /home on a hard load.
-  ...(process.env.NODE_ENV === 'production' ? { output: 'export' } : {}),
+  ...(process.env.NODE_ENV === 'production' ? { output: 'export' } : {
+    // Askus Khata has a dev server of its own (npm run dev -w @askus/khata-web). A build puts it into out/khata instead.
+    rewrites: async () => ['/khata', '/khata/:path*'].map((source) => ({ source, destination: `http://localhost:3006${source}` })),
+  }),
   eslint: { ignoreDuringBuilds: true },
   typescript: { ignoreBuildErrors: true },
   webpack: (config) => {

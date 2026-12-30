@@ -4,11 +4,11 @@ import { Modal } from 'antd';
 import {
 	AppstoreOutlined, BankOutlined, BarChartOutlined, CalendarOutlined, CheckSquareOutlined, ClockCircleOutlined, CloseOutlined, DownOutlined, FieldTimeOutlined, FolderOpenOutlined, FunnelPlotOutlined, HistoryOutlined, LayoutOutlined,
 	ContactsOutlined, LogoutOutlined, MenuOutlined, MessageOutlined, PercentageOutlined, FundOutlined, RiseOutlined, GiftOutlined, TrophyOutlined, ProfileOutlined, RightOutlined, SafetyOutlined, SyncOutlined, TableOutlined, TeamOutlined, UserOutlined, WalletOutlined,
-	AppstoreAddOutlined,
+	AppstoreAddOutlined, ShopOutlined,
 } from '@ant-design/icons';
 import { logout, useAppDispatch, useAppSelector } from '../store';
 import { STAFF_KEYS, clearSession } from '../api/session';
-import { NAV_ITEMS, canOpen, canUseChat, homePath, roleLabel } from '../access';
+import { NAV_ITEMS, canOpen, canUseChat, canUseKhata, homePath, roleLabel } from '../access';
 import { ERP_MODULES, flatNav, moduleForPath, moduleHome, visibleNav, type ErpModule, type ModuleNavItem } from '../erp/modules';
 import { clearCollectionCache } from '../erp/store';
 import PresenceGate from './PresenceGate';
@@ -257,6 +257,15 @@ export default function AppLayout() {
 							{c.id === moduleId && <span className="app-tile-badge">You are here</span>}
 						</button>
 					))}
+					{/* A website of its own (apps/khata-web) on the same address. It goes on with this login, so nobody signs in twice. */}
+					{canUseKhata(user?.role) && (
+						<a className="app-tile tone-teal" href="/khata/app?from=erp">
+							<span className="app-tile-icon" aria-hidden><ShopOutlined /></span>
+							<strong>Askus Khata</strong>
+							<span className="app-tile-desc">Shop accounts: who owes you, bills and stock.</span>
+							<span className="app-tile-who">For: Shops</span>
+						</a>
+					)}
 				</div>
 			</Modal>
 			<CallOverlay />
