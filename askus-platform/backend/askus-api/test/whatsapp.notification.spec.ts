@@ -138,6 +138,7 @@ describe('sending a code on WhatsApp', () => {
     await new NotificationService().send(wa('+919876543210', '735190'));
     expect(lines.length).toBeGreaterThan(0);
     expect(lines.join('\n')).not.toContain('735190');
+    expect(lines.join('\n')).not.toContain('9876543210'); // nor the full mobile number
   });
 
   it('refuses without a code', async () => {

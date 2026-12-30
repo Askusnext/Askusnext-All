@@ -276,6 +276,7 @@ export class IdentityService implements OnApplicationBootstrap {
       roles: user.roles,
       permissions: user.permissions ?? [],
       name: user.fullName ?? user.email ?? user.mobile ?? 'User',
+      sid: familyId, // which sign-in this is; Askus Khata checks that it has not been signed out
     });
     const refreshToken = randomBytes(48).toString('base64url');
     await this.sessions.save(

@@ -1,7 +1,7 @@
 import { Controller, Get } from '@nestjs/common';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, RouterModule } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
@@ -14,6 +14,9 @@ import { CustomerModule } from './customer/customer.module';
 import { DocumentsModule } from './documents/documents.module';
 import { IdentityModule } from './identity/identity.module';
 import { InsuranceModule } from './insurance/insurance.module';
+import { KHATA_MIGRATIONS } from './khata/common/migrations';
+import { requestFrom, requestLimit } from './khata/http';
+import { KhataModule } from './khata/khata.module';
 import { LoansModule } from './loans/loans.module';
 import { NotificationModule } from './notification/notification.module';
 import { OrganicModule } from './organic/organic.module';
@@ -37,7 +40,8 @@ class HealthController {
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     ThrottlerModule.forRoot({
-      throttlers: [{ ttl: 60_000, limit: 120 }],
+      throttlers: [{ ttl: 60_000, limit: requestLimit }],
+      getTracker: requestFrom,
       // Test-only escape hatch: it is ignored in production, so it can never switch rate limiting off there.
       skipIf: () => process.env.NODE_ENV !== 'production' && process.env.DISABLE_RATE_LIMIT === 'true',
     }),
@@ -52,6 +56,7 @@ class HealthController {
         uuidExtension: 'pgcrypto' as const,
         // Dev only; use migrations in production.
         synchronize: config.get('NODE_ENV') !== 'production',
+        migrations: KHATA_MIGRATIONS, // KhataModule runs them, and only outside production
       }),
     }),
     IdentityModule,
@@ -72,6 +77,8 @@ class HealthController {
     PettyCashModule,
     CompanyContactsModule,
     ChatModule,
+    KhataModule,
+    RouterModule.register([{ path: 'khata', module: KhataModule }]),
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

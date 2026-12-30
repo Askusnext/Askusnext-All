@@ -1,0 +1,17 @@
+/** Short answers to common questions. Kept here once, so the website and the app always say the same thing. */
+export const HELP: { topic: string; q: string; a: string }[] = [
+  { topic: 'Khata', q: 'How do I add a customer and what they owe?', a: 'Open Khata and choose Add customer. If they already owe you money, fill in the opening balance. After that, use You gave when you give goods on credit or money, and You got when they pay.' },
+  { topic: 'Khata', q: 'I entered a wrong amount. Can I change it?', a: 'Yes. Open the customer, choose the entry and change or delete it. The old amount stays in the history, so nothing is ever lost.' },
+  { topic: 'Khata', q: 'How do I bring my customers from another app or a sheet?', a: 'In Khata choose Import from a file. Pick a CSV file or a contacts file (VCF), check the list, and save. Numbers you already have are left out.' },
+  { topic: 'Khata', q: 'Can my customer see their own account?', a: 'Yes. Every customer has a private link that shows only their entries. Send it from their page. You can put a PIN on it, or reset the link so the old one stops working.' },
+  { topic: 'Reminders', q: 'How do I remind many people at once?', a: 'Open Reminders, tick the people, and send. WhatsApp opens for one person at a time with the message ready.' },
+  { topic: 'Bills', q: 'How do I make a GST bill?', a: 'Put your GSTIN and state in Settings first. Then make a bill in Bills. GST is split into CGST and SGST for your own state, and becomes IGST for another state.' },
+  { topic: 'Bills', q: 'How do I read a supplier\'s bill from its photo?', a: 'In Bills start a purchase and choose Read from a photo. Lay the bill flat in good light. The words are read on your own phone or computer. Check every line against the paper before you save, more so if it is written by hand.' },
+  { topic: 'Bills', q: 'How do coupons work?', a: 'Make one in Settings under Coupons, with a percentage or an amount. Type its code on a bill, or let buyers use it in your online shop. You can set a last day, a smallest bill, and how many times it works.' },
+  { topic: 'Items', q: 'How do I add an item in different sizes or colours?', a: 'In Items choose Add with sizes or colours. Name what differs, such as Size and Colour, and fill in one line for each. Every one has its own stock, price and barcode.' },
+  { topic: 'Items', q: 'How do I scan barcodes?', a: 'On a bill choose Scan and hold the barcode in front of the camera. A scanner machine works too: click in the item box and scan. For items without a barcode, make one in Items and print labels.' },
+  { topic: 'Team', q: 'How do I let my staff work without seeing everything?', a: 'In Settings, open Team and add their mobile number. Choose Staff, Manager, or make a role of your own and tick what it may do.' },
+  { topic: 'Team', q: 'How do approvals work?', a: 'In Settings under Approvals, set how much discount, or how large a return or purchase, needs your yes. When someone goes over it, they can ask. You get a notification, see the whole bill, and approve or reject it.' },
+  { topic: 'Safety', q: 'Someone lost their phone. What do I do?', a: 'In Settings, open Team and remove them; they are out at once. For your own phone, sign in on another device and choose Log out everywhere else.' },
+  { topic: 'Safety', q: 'Can I take my records out?', a: 'Yes, any time and on any plan. In Reports open Downloads and choose Make the file. It has all your records in one Excel file.' },
+];
