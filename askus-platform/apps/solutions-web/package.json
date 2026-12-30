@@ -8,7 +8,8 @@
     "start": "next start -p 3005",
     "test": "vitest run",
     "predev": "node scripts/build-reader.mjs",
-    "prebuild": "node scripts/build-reader.mjs"
+    "prebuild": "node scripts/build-reader.mjs",
+    "postbuild": "node scripts/add-khata.mjs"
   },
   "dependencies": {
     "@ant-design/cssinjs": "^1.21.1",
