@@ -11,6 +11,7 @@ import {
 import CalendarPage from './CalendarPage';
 import CalendarJump, { CustomDates } from '../components/CalendarJump';
 import { addDays, daysIn, MAX_DAYS_PER_CALL } from '../lib/calendarDates';
+import { parseRenewalTitle, type RenewalTitle } from '../lib/renewalTitle';
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong');
 const IST = 'Asia/Kolkata';
@@ -43,6 +44,24 @@ const STATUS_CODE: Record<string, { code: string; color: string }> = {
 
 type Detail = { person: string; ownerId: string; date: string; cell: DayCell | undefined };
 
+/** A renewal in a day: just the vehicle number, and the rest once it is clicked. */
+function RenewalBlock({ renewal, time }: { renewal: RenewalTitle; time: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <button type="button" aria-expanded={open} onClick={(e) => { e.stopPropagation(); setOpen(!open); }} // not the day's own click, which opens the whole day
+      style={{ font: 'inherit', fontSize: 13, textAlign: 'left', width: '100%', padding: '1px 6px', border: 0, borderLeft: '3px solid #13c2c2', borderRadius: 4, background: '#f0f5ff', color: 'inherit', cursor: 'pointer', overflowWrap: 'anywhere' }}>
+      <strong>{renewal.vehicle}</strong>
+      {open && (
+        <span style={{ display: 'block', paddingBottom: 3 }}>
+          {renewal.customer}<br />
+          {renewal.what} · {time}
+          {renewal.expires && <><br />Policy expires {renewal.expires}</>}
+        </span>
+      )}
+    </button>
+  );
+}
+
 /** What one day holds, as small blocks. Approved leave is solid, pending leave is a lighter dashed block. */
 function CellBlocks({ cell, compact }: { cell: DayCell | undefined; compact?: boolean }) {
   if (!cell) return null;
@@ -63,12 +82,15 @@ function CellBlocks({ cell, compact }: { cell: DayCell | undefined; compact?: bo
           {STATUS_CODE[cell.status.status].code}
         </Tag>
       )}
-      {meetings.slice(0, compact ? 1 : 3).map((m) => (
+      {meetings.slice(0, compact ? 1 : 3).map((m) => {
+        const renewal = compact ? null : parseRenewalTitle(m.title);
+        return renewal ? <RenewalBlock key={m.id} renewal={renewal} time={timeOf(m.start)} /> : (
         <div key={m.id} style={{ fontSize: 13, padding: '1px 6px', borderRadius: 4, background: m.private ? '#f0f0f0' : '#f0f5ff', borderLeft: `3px solid ${m.source === 'synced' ? '#2f54eb' : '#13c2c2'}`, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {m.meetingLink && <VideoCameraOutlined style={{ marginRight: 4 }} />}
           {compact ? `${meetings.length} mtg` : `${timeOf(m.start)} ${m.title}`}
         </div>
-      ))}
+        );
+      })}
       {!compact && meetings.length > 3 && <Typography.Text type="secondary" style={{ fontSize: 13 }}>+{meetings.length - 3} more</Typography.Text>}
     </div>
   );
@@ -431,11 +453,11 @@ function MyCalendar({ staff }: { staff: { userId: string; name: string }[] | nul
         <Spin spinning={loading}>
           <div style={{ overflowX: 'auto' }}>
             <div className={`cal-grid ${mode === 'Week' ? 'cal-week' : 'cal-month'}`} style={{ minWidth: 700 }}>
-              <div className="cal-names" style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4, marginBottom: 4 }}>
+              <div className="cal-names" style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 4, marginBottom: 4 }}>
                 {WEEKDAYS.map((w) => <Typography.Text key={w} type="secondary" style={{ textAlign: 'center', fontSize: 14 }}>{w}</Typography.Text>)}
               </div>
               {weeks.map((wk) => (
-                <div key={wk[0]} className="cal-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4, marginBottom: 4 }}>
+                <div key={wk[0]} className="cal-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 4, marginBottom: 4 }}>
                   {wk.map((d, i) => {
                     const faded = mode === 'Month' ? d.slice(0, 7) !== anchor.slice(0, 7) : mode === 'Custom' && (d < custom.from || d > custom.to);
                     return (

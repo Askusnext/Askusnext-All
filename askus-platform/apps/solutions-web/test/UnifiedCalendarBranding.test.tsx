@@ -16,6 +16,8 @@ vi.mock('../src/store', () => ({
 vi.mock('../src/views/CalendarPage', () => ({ default: () => null }));
 
 import UnifiedCalendarPage from '../src/views/UnifiedCalendarPage';
+import { addDays } from '../src/lib/calendarDates';
+import { parseRenewalTitle } from '../src/lib/renewalTitle';
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -59,5 +61,34 @@ describe('rebranded calendar teams', () => {
     await user.click(screen.getByText('Sample person (Employee)', { selector: '.ant-select-item-option-content' }));
     await user.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(api.setMember).toHaveBeenCalledWith('Alphaa Loans', 'staff-1', true));
+  });
+});
+
+describe('renewals on the calendar', () => {
+  it('shows only the vehicle number, and the rest when it is clicked', async () => {
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+    const meeting = { id: 'm1', title: 'Start renewal (policy expires 26/12/2027): TN40AC7434 — GARUDAN CONSTRUCTION BLOCKS', start: `${day}T10:00:00+05:30`, end: `${day}T10:30:00+05:30`,
+      source: 'manual', private: false, ownerId: 'admin', attendees: [], editable: false, meetingLink: null, recurring: false };
+    api.myEvents.mockResolvedValue({
+      providers: { google: { configured: false }, microsoft: { configured: false } }, connections: [], days: Array.from({ length: 7 }, (_, i) => addDays(day, i)),
+      cells: { [day]: { leave: null, status: null, meetings: [meeting, { ...meeting, id: 'm2', title: 'Office: weekly — review' }] } },
+    });
+    const user = userEvent.setup();
+    render(<UnifiedCalendarPage />);
+    const block = (await screen.findByText('TN40AC7434', {}, { timeout: 5000 })).closest('button')!;
+    expect(block.textContent).toBe('TN40AC7434');
+    expect(screen.queryByText(/GARUDAN/)).toBeNull();
+    expect(screen.getByText(/10:00 Office: weekly — review/)).toBeTruthy(); // other meetings read as before
+    await user.click(block);
+    expect(block.textContent).toMatch(/GARUDAN CONSTRUCTION BLOCKS.*Start renewal · 10:00.*Policy expires 26\/12\/2027/);
+    expect(screen.queryByRole('dialog')).toBeNull(); // the day itself did not open
+    await user.click(block);
+    expect(screen.queryByText(/GARUDAN/)).toBeNull();
+  });
+
+  it('knows every renewal title the server writes', () => {
+    expect(parseRenewalTitle('Renewal follow-up (policy expires 01/02/2027): TN01AB1234 — Mani')).toEqual({ what: 'Renewal follow-up', expires: '01/02/2027', vehicle: 'TN01AB1234', customer: 'Mani' });
+    expect(parseRenewalTitle('Renewal due: TN01AB1234 — Mani')).toEqual({ what: 'Renewal due', expires: null, vehicle: 'TN01AB1234', customer: 'Mani' });
+    expect(parseRenewalTitle('Busy')).toBeNull();
   });
 });
