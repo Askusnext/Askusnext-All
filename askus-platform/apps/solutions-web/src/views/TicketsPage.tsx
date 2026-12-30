@@ -26,8 +26,9 @@ export default function TicketsPage() {
   const [activeTab, setActiveTab] = useState<string>(initialType);
   const [filters, setFilters] = useState({ search:'', status: params.get('status') || '', priority:'', insurer:'', ticketType: initialType === 'all' ? '' : initialType, createdById:'', assignedToId:'', activityDate:'', page:1, pageSize:20 });
   // Daily Activity is listed only on its own tab, never mixed into All Work Items.
+  // Closed work is left out until it is searched for (or the status "Closed" is chosen); the server decides which.
   const { data, loading, refetch } = useTickets(
-    activeTab === 'all' && !filters.ticketType ? { ...filters, excludeType: 'DailyActivity' } : filters
+    { ...filters, hideClosed: true, ...(activeTab === 'all' && !filters.ticketType ? { excludeType: 'DailyActivity' } : {}) }
   );
   const set = (k: string, v: string) => setFilters(f => ({ ...f, [k]: v, page:1 }));
   // Tabs and the "Work item type" select both drive the same server-side filter, so every tab's
@@ -89,7 +90,7 @@ export default function TicketsPage() {
 
       <Card style={{ marginBottom:14, borderRadius:10 }} styles={{ body:{ padding:'12px 16px' } }}>
         <div className="m-filters" style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
-          <Input.Search placeholder={daily ? 'Search task title, description or notes…' : 'Search reg. no., owner, work item…'} style={{ flex:1, minWidth:200 }} allowClear
+          <Input.Search placeholder={daily ? 'Search task title, description or notes…' : 'Vehicle number, owner or work item no. (finds closed ones too)'} style={{ flex:1, minWidth:200 }} allowClear
             onSearch={v => set('search', v)} />
           {daily && (
             <DatePicker placeholder="Activity date" format="DD/MM/YYYY" style={{ width:160 }} onChange={d => set('activityDate', d ? d.format('YYYY-MM-DD') : '')} />
@@ -120,6 +121,11 @@ export default function TicketsPage() {
               options={staff.map(p => ({ value: p.id, label: p.name }))} />
           )}
         </div>
+        {!daily && (
+          <div style={{ marginTop:8, fontSize:13, color:'#64748b' }}>
+            Closed work items are not listed here. To open one, search its vehicle number.
+          </div>
+        )}
         {daily && (
           <div style={{ marginTop:8, fontSize:13, color:'#64748b' }}>
             Completed activities from earlier weeks leave this list every Sunday. Search, pick an activity date or choose the status "Closed" to find them.

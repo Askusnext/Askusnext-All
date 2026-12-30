@@ -212,3 +212,22 @@ it('escalates to the Admin above, and says who could not be told', async () => {
   expect(await escalation.escalate(id, 'Again', actor)).toEqual({ told: [], missed: ['Owner'] });
   expect(owner.id).toBeTruthy();
 });
+
+describe('closed work in the work item list', () => {
+  it('leaves the list, and comes back when its vehicle number is searched, however it is typed', async () => {
+    const [open, closed, daily] = [await make('TN77ZZ0001'), await make('TN77ZZ0002'), await make('TN77ZZ0003')];
+    await db.getRepository(Ticket).update({ id: closed }, { status: 'Closed', closedAt: new Date() });
+    await db.getRepository(Ticket).update({ id: daily }, { status: 'Closed', closedAt: new Date(), ticketType: 'DailyActivity' });
+    const list = async (q: Any = {}, who = employee) => (await service.findAll(who, { hideClosed: 'true', pageSize: '100', ...q })).data.map((t: Any) => t.id);
+    const plain = await list();
+    expect(plain).toContain(open);
+    expect(plain).toContain(daily); // completed daily activities keep their own weekly rule
+    expect(plain).not.toContain(closed);
+    expect(await list({}, user)).not.toContain(closed);
+    for (const search of ['TN77ZZ0002', 'tn 77 zz 0002', 'TN-77-ZZ-0002', '0002']) expect(await list({ search })).toContain(closed);
+    expect(await list({ search: 'TN 77 ZZ 0002' })).not.toContain(open);
+    expect(await list({ status: 'Closed' })).toContain(closed);
+    expect(await list({ search: 'nobody by this name' })).toEqual([]); // no digits: not taken for a vehicle number
+    expect(await list({ hideClosed: undefined })).toContain(closed); // the board still shows them
+  });
+});

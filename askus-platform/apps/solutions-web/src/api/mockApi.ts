@@ -497,7 +497,7 @@ const mockImpl = {
     return months;
   },
 
-  getTickets: async (params: { search?: string; status?: string; priority?: string; insurer?: string; ticketType?: string; excludeType?: string; page?: number; pageSize?: number; assignedToId?: string; createdById?: string; drafts?: boolean }): Promise<PaginatedResponse<Ticket>> => {
+  getTickets: async (params: { search?: string; status?: string; priority?: string; insurer?: string; ticketType?: string; excludeType?: string; page?: number; pageSize?: number; assignedToId?: string; createdById?: string; drafts?: boolean; hideClosed?: boolean }): Promise<PaginatedResponse<Ticket>> => {
     await delay(350);
     let result = [...tickets];
     result = params.drafts
@@ -512,6 +512,7 @@ const mockImpl = {
         t.vehicleName.toLowerCase().includes(q)
       );
     }
+    if (params.hideClosed && !params.search && !params.status) result = result.filter(t => t.status !== 'Closed' || t.ticketType === 'DailyActivity');
     if (params.status)   result = result.filter(t => t.status === params.status);
     if (params.priority) result = result.filter(t => t.priority === params.priority);
     if (params.insurer)  result = result.filter(t => t.policy.insurer === params.insurer);

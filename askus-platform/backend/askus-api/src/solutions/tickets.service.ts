@@ -225,7 +225,7 @@ export class TicketsService {
 
   async findAll(user: AuthUser, query: {
     search?: string; status?: string; priority?: string; insurer?: string;
-    ticketType?: string; excludeType?: string; assignedToId?: string; createdById?: string; page?: string; pageSize?: string; drafts?: string; activityDate?: string;
+    ticketType?: string; excludeType?: string; assignedToId?: string; createdById?: string; page?: string; pageSize?: string; drafts?: string; activityDate?: string; hideClosed?: string;
   }) {
     const page = Math.max(1, parseInt(query.page || '1', 10) || 1);
     const pageSize = Math.min(100, Math.max(1, parseInt(query.pageSize || '20', 10) || 20));
@@ -248,16 +248,24 @@ export class TicketsService {
     if (query.createdById) qb.andWhere('t.createdById = :creator', { creator: query.createdById });
     if (query.insurer) qb.andWhere(`t.policy ->> 'insurer' = :insurer`, { insurer: query.insurer });
     if (query.search) {
+      // A vehicle number is found however it is typed: "TN 09 AB 1234", "tn-09-ab-1234" or "TN09AB1234".
+      const typed = query.search.replace(/[^A-Za-z0-9]/g, '');
+      const plate = /\d/.test(typed) ? typed : '';
       // Daily activities are found by what was done: the task title, its description and the notes.
       qb.andWhere(
         `(t.customerName ILIKE :search OR t.vehicleRegNo ILIKE :search OR t.ticketNumber ILIKE :search OR t.title ILIKE :search
           OR t.internalNotes ILIKE :search OR t.dailyActivityTicketData ->> 'taskTitle' ILIKE :search
           OR t.dailyActivityTicketData ->> 'taskDescription' ILIKE :search OR t.dailyActivityTicketData ->> 'managerNotes' ILIKE :search
-          OR t.dailyActivityTicketData ->> 'blockers' ILIKE :search)`,
-        { search: `%${query.search}%` },
+          OR t.dailyActivityTicketData ->> 'blockers' ILIKE :search
+          OR (:plate <> '' AND REGEXP_REPLACE(t.vehicleRegNo, '[^A-Za-z0-9]', '', 'g') ILIKE :plateLike))`,
+        { search: `%${query.search}%`, plate, plateLike: `%${plate}%` },
       );
     }
     if (query.activityDate) qb.andWhere(`t.dailyActivityTicketData ->> 'activityDate' = :activityDate`, { activityDate: query.activityDate });
+    // The work item list leaves closed work out until someone looks for it. Daily activities have their own rule, below.
+    if (query.hideClosed === 'true' && !query.search && !query.status && query.drafts !== 'true') {
+      qb.andWhere(`(t.status <> 'Closed' OR t.ticketType = 'DailyActivity')`);
+    }
     // Every Sunday the previous weeks' completed daily activities leave the list (searching or filtering brings them back).
     if (hidesOldCompleted(query)) {
       qb.andWhere(`(t.status <> 'Closed' OR t.closedAt IS NULL OR t.closedAt >= :weekStart)`, { weekStart: completedCutoff() });

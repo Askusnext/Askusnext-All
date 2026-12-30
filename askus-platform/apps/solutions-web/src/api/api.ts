@@ -132,7 +132,7 @@ export const apiClient = {
   // ── Tickets ────────────────────────────────────────────────────────────────
   getTickets: (params: {
     search?: string; status?: string; priority?: string;
-    insurer?: string; ticketType?: string; excludeType?: string; createdById?: string; assignedToId?: string; page?: number; pageSize?: number; drafts?: boolean; activityDate?: string;
+    insurer?: string; ticketType?: string; excludeType?: string; createdById?: string; assignedToId?: string; page?: number; pageSize?: number; drafts?: boolean; activityDate?: string; hideClosed?: boolean;
   }) => {
     const q = new URLSearchParams();
     if (params.search)   q.set('search',   params.search);
@@ -147,6 +147,7 @@ export const apiClient = {
     if (params.pageSize) q.set('pageSize', String(params.pageSize));
     if (params.drafts)   q.set('drafts',   'true');
     if (params.activityDate) q.set('activityDate', params.activityDate);
+    if (params.hideClosed) q.set('hideClosed', 'true');
     return get<PaginatedResponse<Ticket>>(`/tickets?${q.toString()}`);
   },
 
