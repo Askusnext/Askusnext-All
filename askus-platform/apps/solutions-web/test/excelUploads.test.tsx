@@ -9,6 +9,8 @@ import { fileMime, isExcelName, openLocalFile } from '../src/lib/fileTypes';
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const file = (name: string, type = '') => new File(['x'], name, { type });
 afterEach(cleanup);
+// The picture list makes a small preview, which jsdom cannot.
+Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined });
 
 describe('Excel uploads', () => {
   it('goes by the name, as a computer without Office gives no type', () => {
