@@ -22,6 +22,7 @@ describe('details that cannot be right', () => {
     [{ totalPremium: 5000 }, 'add up to ₹11,800, not ₹5,000'], [{ ncbPercent: 37 }, 'not 37%'], [{ expiryDate: '2026-12-21' }, 'too short'],
     [{ expiryDate: '2099-12-19' }, 'longer than 5 years'], [{ cashbackPaidOn: '2099-01-01' }, 'cashback was paid cannot be in the future'],
     [{ referralPaidOn: '2099-01-01' }, 'referral commission was paid cannot be in the future'],
+    [{ staffRepaidOn: '2099-01-01' }, 'customer paid the employee cannot be in the future'],
   ])('refuses %j', (more, text) => expect(problems(more)[0]).toContain(text));
   it('refuses a start before the old policy ends, unless someone checked the policy copy', () => {
     expect(problems({}, '2026-12-30')).toEqual(['The new policy starts on 20/12/2026, but the old one runs until 30/12/2026. Check the policy copy: it should start on 31/12/2026.']);
@@ -132,8 +133,15 @@ describe('new policy details', () => {
     expect(missingNewPolicy(by({ staffPayerId: id, staffRepaid: false }))).toEqual(['Money received from the customer']);
     expect(missingNewPolicy(by({ staffPayerId: id, staffRepaid: true }))).toEqual(['How the customer paid the employee']);
     const upi = by({ staffPayerId: id, staffRepaid: true, staffRepaidMode: 'UPI' });
-    expect(missingNewPolicy(upi)).toEqual(['Customer payment screenshot']);
-    expect(missingNewPolicy(upi, [...copy, { type: 'PaymentProof' }])).toEqual([]);
+    expect(missingNewPolicy(upi)).toEqual(['Date the customer paid the employee', 'Customer payment link / reference', 'Customer payment screenshot']);
+    const sent = { staffPayerId: id, staffRepaid: true, staffRepaidMode: 'UPI', staffRepaidOn: '2026-12-20', staffRepaidReference: ' 672418095367 ' };
+    expect(missingNewPolicy(by(sent), [...copy, { type: 'PaymentProof' }])).toEqual([]); // the UPI ID may be left empty
+    expect(by({ ...sent, staffRepaidUpiId: ' mani@okaxis ' })).toMatchObject({ staffRepaidUpiId: 'mani@okaxis', staffRepaidReference: '672418095367' });
+    expect(() => by({ ...sent, staffRepaidUpiId: 'mani' })).toThrow('UPI ID is not valid');
+    // Only what goes with the way it was paid is kept, and nothing at all when no employee paid.
+    expect(by({ ...sent, staffRepaidMode: 'NEFT', staffRepaidUpiId: 'mani@okaxis' })).not.toHaveProperty('staffRepaidUpiId');
+    expect(by({ ...sent, staffRepaidMode: 'Cash' })).not.toHaveProperty('staffRepaidReference');
+    expect(parseNewPolicy({ ...full, ...sent, paidByStaff: false })).toEqual({ ...parseNewPolicy(full), paidByStaff: false });
     expect(missingNewPolicy(by({ staffPayerId: id, staffRepaid: true, staffRepaidMode: 'Cash' }))).toEqual([]);
     expect(() => by({ staffRepaid: true, staffRepaidMode: 'Barter' })).toThrow(BadRequestException);
     expect(parseNewPolicy({ ...full, paidByStaff: false, staffPayerId: id, staffRepaid: true, staffPayerName: 'x' })).toEqual({ ...parseNewPolicy(full), paidByStaff: false });

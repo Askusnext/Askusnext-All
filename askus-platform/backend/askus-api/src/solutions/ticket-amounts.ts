@@ -6,6 +6,7 @@ import { bookedVia, companyKey, quoteKey, type QuotationComparisonData, type Quo
 const NEW_POLICY: AmountSpec = {
   idv: ['IDV'], ncbPercent: ['NCB', 'percent'], netPremium: ['Net premium'], gst: ['GST'], totalPremium: ['Total premium'], totalCommission: ['Total commission'],
   staffPayerName: ['Paid by Askus employee', 'text'], staffRepaid: ['Customer\'s money received by the employee', 'text'], staffRepaidMode: ['Customer paid the employee by', 'text'],
+  staffRepaidUpiId: ['Customer\'s UPI ID', 'text'], staffRepaidReference: ['Customer\'s payment to the employee, reference', 'text'], staffRepaidOn: ['Customer paid the employee on', 'text'],
   cashbackAmount: ['Customer cashback'], cashbackGiven: ['Customer cashback given', 'text'], cashbackMode: ['Customer cashback payment mode', 'text'],
   cashbackReference: ['Customer cashback reference', 'text'], cashbackPaidOn: ['Customer cashback paid on', 'text'],
   referralCommission: ['Referral commission'], referralGiven: ['Referral commission given', 'text'], referralPartnerName: ['Referral partner', 'text'], referralMode: ['Referral commission payment mode', 'text'],

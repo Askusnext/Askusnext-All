@@ -5,7 +5,7 @@ import dayjs, { type Dayjs } from 'dayjs';
 import type { QuoteRow, Ticket } from '../types';
 import { api } from '../api/mockApi';
 import { GENERAL_INSURERS } from '../lib/insurers';
-import { CUSTOMER_PAY_MODES, NCB_STEPS, PAY_MODES, fromQuote, givenBeyondCommission, missingNewPolicy, needsProof, noReferralDue, quotedInsurers, quoteFor, policyProblems, quoteLabel, quotesOf, wholeYears, withReferral, type NewPolicy } from '../lib/newPolicy';
+import { CUSTOMER_PAY_MODES, NCB_STEPS, PAY_MODES, UPI_ID, fromQuote, givenBeyondCommission, missingNewPolicy, needsProof, noReferralDue, quotedInsurers, quoteFor, policyProblems, quoteLabel, quotesOf, wholeYears, withReferral, type NewPolicy } from '../lib/newPolicy';
 import { saveOver } from '../lib/saveOver';
 import { previousExpiryOf } from '../lib/policyExpiry';
 import { COVERS } from './InsuranceCoverFields';
@@ -43,7 +43,7 @@ function Card({ tone, icon, title, extra, children }: { tone: string; icon: stri
   );
 }
 
-type DateKeys = 'startDate' | 'expiryDate' | 'cashbackPaidOn' | 'referralPaidOn';
+type DateKeys = 'startDate' | 'expiryDate' | 'cashbackPaidOn' | 'referralPaidOn' | 'staffRepaidOn';
 type FormValues = Omit<NewPolicy, DateKeys> & Partial<Record<DateKeys, Dayjs>>;
 
 /** What the form starts with: what was saved, else what the work item already knows (chosen insurer, cover, quote premium, referral). */
@@ -76,6 +76,9 @@ function initialValues(t: Ticket): FormValues {
     staffPayerId: pick('staffPayerId'),
     staffRepaid: pick('staffRepaid'),
     staffRepaidMode: pick('staffRepaidMode'),
+    staffRepaidUpiId: pick('staffRepaidUpiId'),
+    staffRepaidReference: pick('staffRepaidReference'),
+    staffRepaidOn: day(saved?.staffRepaidOn),
     hasCashback: pick('hasCashback', false),
     cashbackAmount: pick('cashbackAmount'),
     // Older details that describe a payment do not say whether it was also taken off: staff have to choose.
@@ -99,7 +102,7 @@ function initialValues(t: Ticket): FormValues {
 const toNewPolicy = (v: FormValues): NewPolicy => {
   const fmt = (d?: Dayjs) => d?.format(DATE);
   return {
-    ...v, startDate: fmt(v.startDate), expiryDate: fmt(v.expiryDate), cashbackPaidOn: fmt(v.cashbackPaidOn), referralPaidOn: fmt(v.referralPaidOn),
+    ...v, startDate: fmt(v.startDate), expiryDate: fmt(v.expiryDate), cashbackPaidOn: fmt(v.cashbackPaidOn), referralPaidOn: fmt(v.referralPaidOn), staffRepaidOn: fmt(v.staffRepaidOn),
     hasCashback: !!v.hasCashback, isReferral: !!v.isReferral,
   };
 };
@@ -374,11 +377,22 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
                 <Select options={CUSTOMER_PAY_MODES.map((m) => ({ value: m, label: m }))} placeholder="Select mode" />
               </Item>
             )}
-            {staffRepaid && needsProof(staffRepaidMode) && (
-              <Item label="Customer payment screenshot" required style={item}>
-                <DocBox ticket={ticket} kind="PaymentProof" onChanged={onSaved} short hint="" />
+          </div>
+        )}
+        {paidByStaff && staffRepaid && needsProof(staffRepaidMode) && (
+          <div style={grid}>
+            {staffRepaidMode === 'UPI' && (
+              <Item name="staffRepaidUpiId" label="Customer's UPI ID" normalize={(v: string) => v.trim()} rules={[{ pattern: UPI_ID, message: 'It looks like name@bank' }]} style={item}>
+                <Input maxLength={100} placeholder="name@bank (optional)" />
               </Item>
             )}
+            <Item name="staffRepaidOn" label="Customer paid on" rules={req} style={item}><DatePicker style={full} format="DD/MM/YYYY" disabledDate={(d) => d.isAfter(dayjs(), 'day')} /></Item>
+            <Item name="staffRepaidReference" label={refLabel(staffRepaidMode)} rules={req} style={item}>
+              <Input maxLength={300} placeholder={staffRepaidMode === 'Online payment link' ? 'https://…' : undefined} />
+            </Item>
+            <Item label="Customer payment screenshot" required style={item}>
+              <DocBox ticket={ticket} kind="PaymentProof" onChanged={onSaved} short hint="" />
+            </Item>
           </div>
         )}
       </Card>

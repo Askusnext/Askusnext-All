@@ -6,6 +6,8 @@ import type { Cashback } from './cashback';
 export const PAY_MODES = ['UPI', 'Bank Transfer', 'Cheque', 'Cash', 'Online payment link'] as const;
 /** How the customer paid for the policy. */
 export const CUSTOMER_PAY_MODES = ['UPI', 'NEFT', 'Card', 'Cheque', 'Cash', 'Online payment link'] as const;
+/** name@bank, the way UPI IDs are written. */
+const UPI_ID = /^[\w.-]{2,}@[a-z][a-z0-9.-]+$/i;
 const needsProof = (mode?: string) => !!mode && mode !== 'Cash' && mode !== 'Cheque';
 
 /** The policy the insurer actually issued: filled in when the work is done, and needed before an insurance item can close. */
@@ -41,8 +43,12 @@ export interface NewPolicy {
   staffPayerId?: string;
   staffPayerName?: string;
   staffRepaid?: boolean;
-  /** How the customer paid that money. */
+  /** How the customer paid that money, and the proof of it when it was not cash or a cheque. */
   staffRepaidMode?: string;
+  /** The UPI ID it came from; only for UPI, and may be left empty. */
+  staffRepaidUpiId?: string;
+  staffRepaidReference?: string;
+  staffRepaidOn?: string;
   /** The customer came through an Askus Partner, who is owed a commission. */
   isReferral?: boolean;
   referralPartnerId?: string;
@@ -113,6 +119,17 @@ export function parseNewPolicy(input: unknown, savedReferral?: number): NewPolic
       if (!(CUSTOMER_PAY_MODES as readonly unknown[]).includes(src.staffRepaidMode)) throw new BadRequestException('Choose how the customer paid the employee from the list.');
       out.staffRepaidMode = src.staffRepaidMode as string;
     }
+    // Cash and cheque have no online payment to describe.
+    if (needsProof(out.staffRepaidMode)) {
+      const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+      const upi = out.staffRepaidMode === 'UPI' ? text(src.staffRepaidUpiId) : '';
+      if (upi && (upi.length > 100 || !UPI_ID.test(upi))) throw new BadRequestException('The customer\'s UPI ID is not valid. It looks like name@bank.');
+      if (upi) out.staffRepaidUpiId = upi;
+      const reference = text(src.staffRepaidReference);
+      if (reference) out.staffRepaidReference = reference.slice(0, 300);
+      const on = text(src.staffRepaidOn).slice(0, 10);
+      if (on) { if (!isDate(on)) throw new BadRequestException('The payment date is not valid.'); out.staffRepaidOn = on; }
+    }
   }
   for (const k of ['cashbackMode', 'referralMode'] as const) {
     const v = typeof src[k] === 'string' ? (src[k] as string) : '';
@@ -161,6 +178,7 @@ export function policyProblems(p: NewPolicy, today: string, previousExpiry?: str
   if (start && expiry && expiry > inYears(start, LONGEST_YEARS)) out.push({ keys: ['startDate', 'expiryDate'], text: `A policy from ${shown(start)} to ${shown(expiry)} is longer than ${LONGEST_YEARS} years. Check both dates.` });
   if (p.cashbackPaidOn && p.cashbackPaidOn > today) out.push({ keys: ['cashbackPaidOn'], text: 'The date the cashback was paid cannot be in the future.' });
   if (p.referralPaidOn && p.referralPaidOn > today) out.push({ keys: ['referralPaidOn'], text: 'The date the referral commission was paid cannot be in the future.' });
+  if (p.staffRepaidOn && p.staffRepaidOn > today) out.push({ keys: ['staffRepaidOn'], text: 'The date the customer paid the employee cannot be in the future.' });
   if (start && previousExpiry && start <= previousExpiry && !p.overlapOk) {
     out.push({ keys: ['startDate', 'overlapOk'], text: `The new policy starts on ${shown(start)}, but the old one runs until ${shown(previousExpiry)}. Check the policy copy: it should start on ${shown(dayAfter(previousExpiry, 1))}.` });
   }
@@ -201,7 +219,11 @@ export function missingRepayment(p: NewPolicy | null | undefined, docs: { type: 
   if (!p.staffPayerId) miss.push('Employee who paid');
   if (!p.staffRepaid) return [...miss, 'Money received from the customer'];
   if (!p.staffRepaidMode) miss.push('How the customer paid the employee');
-  if (needsProof(p.staffRepaidMode) && !docs.some((d) => d.type === 'PaymentProof')) miss.push('Customer payment screenshot');
+  if (needsProof(p.staffRepaidMode)) {
+    if (!p.staffRepaidOn) miss.push('Date the customer paid the employee');
+    if (!p.staffRepaidReference) miss.push('Customer payment link / reference');
+    if (!docs.some((d) => d.type === 'PaymentProof')) miss.push('Customer payment screenshot');
+  }
   return miss;
 }
 

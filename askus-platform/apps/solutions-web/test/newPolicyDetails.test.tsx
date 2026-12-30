@@ -85,10 +85,19 @@ describe('new policy details', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Yes' }));
     await waitFor(() => expect(screen.queryByText(/cannot be resolved or closed/)).toBeNull());
     await waitFor(() => expect(screen.getByText('How did the customer pay the employee?')).toBeTruthy());
+    // Paid online: the same proof as any other payment. Nothing of it for cash.
+    for (const label of ["Customer's UPI ID", 'Customer paid on', 'UTR / transaction ID']) expect(screen.getByText(label)).toBeTruthy();
     expect(paid().disabled).toBe(true);
+    cleanup();
+    render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ ...collected, newPolicy: { ...details, staffRepaid: true, staffRepaidMode: 'Cash' } })} />);
+    await waitFor(() => expect(paid().disabled).toBe(false));
+    expect(screen.queryByText('Customer paid on')).toBeNull();
     cleanup();
     render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ ...collected, documents: [{ type: 'PaymentProof' }], newPolicy: { ...details, staffRepaid: true } })} />);
     await waitFor(() => expect(screen.getByText('file PaymentProof')).toBeTruthy());
+    expect(paid().disabled).toBe(true); // the screenshot alone is not enough
+    cleanup();
+    render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ ...collected, documents: [{ type: 'PaymentProof' }], newPolicy: { ...details, staffRepaid: true, staffRepaidOn: '2026-12-20', staffRepaidReference: '672418095367' } })} />);
     await waitFor(() => expect(paid().disabled).toBe(false));
   }, 20_000);
 

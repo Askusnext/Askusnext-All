@@ -24,8 +24,12 @@ export interface NewPolicy {
   staffPayerId?: string;
   staffPayerName?: string;
   staffRepaid?: boolean;
-  /** How the customer paid that money. */
+  /** How the customer paid that money, and the proof of it when it was not cash or a cheque. */
   staffRepaidMode?: string;
+  /** The UPI ID it came from; only for UPI, and may be left empty. */
+  staffRepaidUpiId?: string;
+  staffRepaidReference?: string;
+  staffRepaidOn?: string;
   hasCashback?: boolean;
   /** One way only: taken off what the customer pays, or the customer pays in full and it is sent to them. Not known on older details. */
   cashbackGiven?: 'discount' | 'sent';
@@ -49,6 +53,8 @@ export interface NewPolicy {
 export const PAY_MODES = ['UPI', 'Bank Transfer', 'Cheque', 'Cash', 'Online payment link'];
 /** How the customer can pay for the policy. */
 export const CUSTOMER_PAY_MODES = ['UPI', 'NEFT', 'Card', 'Cheque', 'Cash', 'Online payment link'];
+/** name@bank, the way UPI IDs are written. */
+export const UPI_ID = /^[\w.-]{2,}@[a-z][a-z0-9.-]+$/i;
 export const needsProof = (mode?: string) => !!mode && mode !== 'Cash' && mode !== 'Cheque';
 
 /** The steps the No Claim Bonus goes up in. */
@@ -77,6 +83,7 @@ export function policyProblems(p: NewPolicy, today: string, previousExpiry?: str
   if (start && expiry && expiry > inYears(start, LONGEST_YEARS)) out.push({ keys: ['startDate', 'expiryDate'], text: `A policy from ${shown(start)} to ${shown(expiry)} is longer than ${LONGEST_YEARS} years. Check both dates.` });
   if (p.cashbackPaidOn && p.cashbackPaidOn > today) out.push({ keys: ['cashbackPaidOn'], text: 'The date the cashback was paid cannot be in the future.' });
   if (p.referralPaidOn && p.referralPaidOn > today) out.push({ keys: ['referralPaidOn'], text: 'The date the referral commission was paid cannot be in the future.' });
+  if (p.staffRepaidOn && p.staffRepaidOn > today) out.push({ keys: ['staffRepaidOn'], text: 'The date the customer paid the employee cannot be in the future.' });
   if (start && previousExpiry && start <= previousExpiry && !p.overlapOk) {
     out.push({ keys: ['startDate', 'overlapOk'], text: `The new policy starts on ${shown(start)}, but the old one runs until ${shown(previousExpiry)}. Check the policy copy: it should start on ${shown(dayAfter(previousExpiry, 1))}.` });
   }
@@ -128,7 +135,11 @@ export function missingRepayment(p?: NewPolicy | null, docs: { type: string }[] 
   if (!p.staffPayerId) miss.push('Employee who paid');
   if (!p.staffRepaid) return [...miss, 'Money received from the customer'];
   if (!p.staffRepaidMode) miss.push('How the customer paid the employee');
-  if (needsProof(p.staffRepaidMode) && !docs.some((d) => d.type === 'PaymentProof')) miss.push('Customer payment screenshot');
+  if (needsProof(p.staffRepaidMode)) {
+    if (!p.staffRepaidOn) miss.push('Date the customer paid the employee');
+    if (!p.staffRepaidReference) miss.push('Customer payment link / reference');
+    if (!docs.some((d) => d.type === 'PaymentProof')) miss.push('Customer payment screenshot');
+  }
   return miss;
 }
 
