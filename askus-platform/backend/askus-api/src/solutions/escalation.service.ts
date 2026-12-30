@@ -18,14 +18,14 @@ export class EscalationService {
     private readonly notify: LeadsNotifyService,
   ) {}
 
-  /** The Admin this person reports to, else the Super Admins. A Super Admin's own escalation goes to whoever does the work. */
+  /** The Admin this person reports to, and always the Super Admins. A Super Admin's own escalation goes to whoever does the work. */
   async above(user: AuthUser, assignedToId: string | null): Promise<User[]> {
     const usable = (list: (User | null)[]) => list.filter((u): u is User => !!u?.isActive && u.id !== user.id);
     if (user.roles.includes(Role.SuperAdmin)) return usable([assignedToId ? await this.users.findOneBy({ id: assignedToId }) : null]);
     const me = await this.users.findOneBy({ id: user.id });
     const admin = usable([me?.reportingAdminId ? await this.users.findOneBy({ id: me.reportingAdminId }) : null]);
-    if (admin.length) return admin;
-    return usable(await this.users.createQueryBuilder('u').where(`u.isActive = true AND u.roles ~ '(^|,)SUPER_ADMIN(,|$)'`).getMany());
+    const supers = usable(await this.users.createQueryBuilder('u').where(`u.isActive = true AND u.roles ~ '(^|,)SUPER_ADMIN(,|$)'`).getMany());
+    return [...admin, ...supers.filter((s) => !admin.some((a) => a.id === s.id))];
   }
 
   async escalate(id: string, reason: string, user: AuthUser) {

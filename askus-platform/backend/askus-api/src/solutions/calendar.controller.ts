@@ -60,10 +60,10 @@ export class CalendarController {
     private readonly db: DataSource,
   ) {}
 
-  /** The caller's renewals due within the next month, for the reminder shown in the app. */
+  /** The caller's renewals (everyone's for a Super Admin) due within the next month, for the reminder shown in the app. */
   @Get('renewal-reminders')
   renewalReminders(@CurrentUser() user: AuthUser) {
-    return renewalsDue(this.db.manager, user.id);
+    return renewalsDue(this.db.manager, user.id, user.roles.includes(Role.SuperAdmin));
   }
 
   @Get('connections')

@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { IsBoolean, IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
-import { AccessGuard, JwtAuthGuard, Permissions, Roles } from '../common/access';
+import { AccessGuard, type AuthUser, CurrentUser, JwtAuthGuard, Permissions, Roles } from '../common/access';
 import { Role } from '../common/roles';
 import { KBCategory } from './solutions.entities';
 import { KbService } from './kb.service';
@@ -75,8 +75,8 @@ export class KbController {
   @Roles(Role.Employee)
   @Permissions('kb')
   @Post()
-  create(@Body() dto: CreateArticleDto) {
-    return this.kb.create(dto);
+  create(@Body() dto: CreateArticleDto, @CurrentUser() user: AuthUser) {
+    return this.kb.create(user, dto);
   }
 
   @ApiBearerAuth()
@@ -84,8 +84,8 @@ export class KbController {
   @Roles(Role.Employee)
   @Permissions('kb')
   @Put(':id')
-  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateArticleDto) {
-    return this.kb.update(id, dto);
+  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateArticleDto, @CurrentUser() user: AuthUser) {
+    return this.kb.update(user, id, dto);
   }
 
   @ApiBearerAuth()
@@ -93,7 +93,7 @@ export class KbController {
   @Roles(Role.Employee)
   @Permissions('kb')
   @Delete(':id')
-  remove(@Param('id', ParseUUIDPipe) id: string) {
-    return this.kb.remove(id);
+  remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+    return this.kb.remove(user, id);
   }
 }

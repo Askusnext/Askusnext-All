@@ -12,6 +12,7 @@ import { DataSource } from 'typeorm';
 import { Role } from '../src/common/roles';
 import { User } from '../src/identity/identity.entities';
 import { Meeting, MeetingAttendee, TeamMember } from '../src/solutions/calendar.entities';
+import { LeadsService } from '../src/solutions/leads.service';
 import { Ticket } from '../src/solutions/solutions.entities';
 
 require('dotenv').config({ path: join(__dirname, '..', '.env') });
@@ -236,5 +237,30 @@ describe('renewal follow-up', () => {
     await make('TKT-R2', { vehicleRegNo: 'TN 40 P 2156', resolvedAt: new Date('2027-12-01T12:00:00+05:30') });
     expect(await on('2027-11-30')).toHaveLength(1);
     expect(await on('2027-12-01')).toHaveLength(0);
+  });
+});
+
+describe('what the Super Admin gets to know', () => {
+  it('sees changes to staff accounts, business records and articles in Activity', async () => {
+    const seen = async () => (await call('sa', 'GET', '/activity')).body.items.map((i: any) => `${i.actorName}: ${i.summary}`) as string[];
+    expect((await call('sa', 'PUT', `/users/${id('emp2')}/permissions`, { permissions: ['tickets'] })).status).toBe(200);
+    expect((await call('sa', 'DELETE', `/users/${id('outsider')}`)).status).toBe(200);
+    const article = await call('admin', 'POST', '/kb', { title: 'How to renew', body: 'Call them.' });
+    expect(article.status).toBe(201);
+    expect((await call('admin', 'DELETE', `/kb/${article.body.id}`)).status).toBe(200);
+    expect(await seen()).toEqual(expect.arrayContaining([
+      'Sam Super: Changed the permissions of Eli Employee (permissions: tickets)', 'Sam Super: Deactivated the account of Omar Outsider',
+      'Alice Admin: Added the knowledge base article "How to renew"', 'Alice Admin: Deleted the knowledge base article "How to renew"',
+    ]));
+    const branch = await call('admin', 'POST', '/business/branches', { name: 'Salem' });
+    expect(branch.status).toBe(201);
+    expect(await seen()).toContainEqual(expect.stringMatching(/^Alice Admin: .*Salem.*: added$/));
+    // An Employee does not see them.
+    expect(JSON.stringify((await call('emp1', 'GET', '/activity')).body)).not.toContain('Deactivated');
+  });
+
+  it('is told about a late lead as well as the person holding it', async () => {
+    const told = await (app.get(LeadsService) as any).alertRecipients({ vertical: 'insurance', claimedById: id('emp1') });
+    expect(told.map((u: any) => u.id)).toEqual([id('emp1'), id('sa')]);
   });
 });

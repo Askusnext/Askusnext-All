@@ -487,6 +487,7 @@ export class UsersService {
   async deactivate(actor: AuthUser, id: string) {
     await this.getManaged(actor, id);
     await this.users.update({ id }, { isActive: false });
+    await this.audit.log({ actorId: actor.id, action: 'staff.deactivate', resource: `user:${id}` });
     // A disabled Admin's reports become unassigned (audited), and a disabled person leaves their Admin's team.
     await this.hierarchy.clearLinks(actor.id, { adminId: id }, 'Admin deactivated');
     await this.hierarchy.clearLinks(actor.id, { subjectId: id }, 'Staff member deactivated');

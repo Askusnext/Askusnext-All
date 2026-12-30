@@ -40,7 +40,7 @@ export const fullList = (items: RenewalListItem[], day: string) => [
 /**
  * Every day, from one month before the policy expires until they renew or say no, the insurance customers who have not renewed
  * with us (from eleven months after resolving, for older work items without an expiry date):
- * the whole list to every Employee, and to each Askus Partner only the customers they referred. By email, SMS and WhatsApp.
+ * the whole list to every Employee and Super Admin, and to each Askus Partner only the customers they referred. By email, SMS and WhatsApp.
  */
 @Injectable()
 export class RenewalListService implements OnModuleInit {
@@ -85,8 +85,8 @@ export class RenewalListService implements OnModuleInit {
     const all = await this.dueOn(day);
     if (!all.length) return 0;
     let reached = 0;
-    for (const u of await this.users.find({ where: [Role.Employee, Role.Agent].map((r) => ({ isActive: true, roles: Like(`%${r}%`) as never })), order: { createdAt: 'ASC' } })) {
-      const items = u.roles.includes(Role.Employee) ? all : u.roles.includes(Role.Agent) ? all.filter((r) => r.partnerId === u.id) : [];
+    for (const u of await this.users.find({ where: [Role.SuperAdmin, Role.Employee, Role.Agent].map((r) => ({ isActive: true, roles: Like(`%${r}%`) as never })), order: { createdAt: 'ASC' } })) {
+      const items = u.roles.includes(Role.Employee) || u.roles.includes(Role.SuperAdmin) ? all : u.roles.includes(Role.Agent) ? all.filter((r) => r.partnerId === u.id) : [];
       if (!items.length || (!u.email && !u.mobile)) continue;
       // Claimed before sending: the unique day per person keeps two servers from both sending it.
       const claim = await this.sends.createQueryBuilder().insert().values({ userId: u.id, day, items: items.length }).orIgnore().returning('id').execute();

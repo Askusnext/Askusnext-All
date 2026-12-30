@@ -192,7 +192,7 @@ describe('policy details and finished work', () => {
   });
 });
 
-it('escalates to the Admin above, and says who could not be told', async () => {
+it('escalates to the Admin above and the Super Admin, and says who could not be told', async () => {
   const users = db.getRepository(User);
   const add = async (fullName: string, role: Role, more: Any = {}) => (await users.save({ fullName, email: `${fullName}@example.test`, roles: [role], isActive: true, ...more } as Any)) as Any;
   const boss = await add('Boss', Role.Admin);
@@ -203,7 +203,7 @@ it('escalates to the Admin above, and says who could not be told', async () => {
   const told: string[] = [];
   let works = true;
   const escalation = new EscalationService(users, service, { tellStaff: async (to: Any, _s: string, text: string) => { told.push(`${to.email}: ${text.split('\n')[0]}`); return works; } } as never);
-  expect(await escalation.escalate(id, 'Customer is angry', actor)).toEqual({ told: ['Boss'], missed: [] });
+  expect(await escalation.escalate(id, 'Customer is angry', actor)).toEqual({ told: ['Boss', 'Owner'], missed: [] });
   expect(told[0]).toMatch(/^Boss@example.test: Evelyn escalated TKT-\d+: Customer is angry$/);
   expect(await row(id)).toMatchObject({ priority: 'Critical' });
   expect(((await service.findOne(id, user)) as Any).comments.at(-1).body).toBe('Escalated: Customer is angry');

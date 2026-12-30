@@ -1,6 +1,8 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { ActivityService } from '../activity/activity.service';
+import type { AuthUser } from '../common/access';
 import { KBArticle, KBCategory } from './solutions.entities';
 
 const slugify = (title: string) =>
@@ -8,7 +10,11 @@ const slugify = (title: string) =>
 
 @Injectable()
 export class KbService {
-  constructor(@InjectRepository(KBArticle) private readonly articles: Repository<KBArticle>) {}
+  constructor(@InjectRepository(KBArticle) private readonly articles: Repository<KBArticle>, private readonly activity: ActivityService) {}
+
+  private log(user: AuthUser, did: string, a: KBArticle) {
+    return this.activity.log(user, { module: 'documents', action: `kb.${did.toLowerCase()}`, entityType: 'kb_article', entityId: a.id, entityLabel: a.title, summary: `${did} the knowledge base article "${a.title}"` });
+  }
 
   findPublished(category?: string, search?: string) {
     const qb = this.articles.createQueryBuilder('a').where('a.published = true');
@@ -27,11 +33,11 @@ export class KbService {
     return article;
   }
 
-  async create(body: { title: string; category?: KBCategory; body: string; published?: boolean }) {
+  async create(user: AuthUser, body: { title: string; category?: KBCategory; body: string; published?: boolean }) {
     if (!body.title || !body.body) throw new BadRequestException('Title and body are required');
     let slug = slugify(body.title);
     if (await this.articles.findOne({ where: { slug } })) slug = `${slug}-${Date.now().toString(36)}`;
-    return this.articles.save(
+    const saved = await this.articles.save(
       this.articles.create({
         title: body.title,
         slug,
@@ -40,20 +46,26 @@ export class KbService {
         published: body.published ?? true,
       }),
     );
+    await this.log(user, 'Added', saved);
+    return saved;
   }
 
-  async update(id: string, body: Partial<{ title: string; category: KBCategory; body: string; published: boolean }>) {
+  async update(user: AuthUser, id: string, body: Partial<{ title: string; category: KBCategory; body: string; published: boolean }>) {
     const article = await this.articles.findOne({ where: { id } });
     if (!article) throw new NotFoundException('Not found');
     if (body.title) article.title = body.title;
     if (body.category) article.category = body.category;
     if (body.body) article.body = body.body;
     if (body.published !== undefined) article.published = body.published;
-    return this.articles.save(article);
+    const saved = await this.articles.save(article);
+    await this.log(user, 'Changed', saved);
+    return saved;
   }
 
-  async remove(id: string) {
+  async remove(user: AuthUser, id: string) {
+    const article = await this.articles.findOne({ where: { id } });
     await this.articles.delete({ id });
+    if (article) await this.log(user, 'Deleted', article);
     return { message: 'Article deleted' };
   }
 }

@@ -143,11 +143,11 @@ export function followUpEnds(start: string, state: RenewalState | undefined, tod
   return last < start ? start : last;
 }
 
-/** This person's renewals falling due within the notice period, and those already expired that nobody has renewed, soonest first. */
-export async function renewalsDue(m: EntityManager, userId: string) {
+/** This person's renewals (everyone's for a Super Admin, `all`) falling due within the notice period, and those already expired that nobody has renewed, soonest first. */
+export async function renewalsDue(m: EntityManager, userId: string, all = false) {
   const from = new Date(`${todayIst()}T00:00:00+05:30`);
   const to = new Date(from.getTime() + (RENEWAL_NOTICE_DAYS + 1) * 86_400_000 - 1);
-  const rows = await m.getRepository(Meeting).find({ where: { userId, externalId: Like(`${RENEWAL_PREFIX}%`), startTime: LessThanOrEqual(to) }, order: { startTime: 'ASC' } });
+  const rows = await m.getRepository(Meeting).find({ where: { ...(all ? {} : { userId }), externalId: Like(`${RENEWAL_PREFIX}%`), startTime: LessThanOrEqual(to) }, order: { startTime: 'ASC' } });
   const past = rows.filter((r) => r.startTime < from);
   const states = await renewalStates(m, past.map(renewalRef));
   return rows.filter((r) => r.startTime >= from || states.get(renewalRef(r))?.open).map((r) => ({ id: r.id, title: r.title, date: new Date(r.startTime.getTime() + 5.5 * 3_600_000).toISOString().slice(0, 10) }));

@@ -58,7 +58,7 @@ beforeAll(async () => {
   const notify = { sendList: async (to: Any, subject: string, full: string, short: Any) => { sent.push({ to: to.email, subject, full, ...short }); return outcome; } };
   lists = new RenewalListService(db.getRepository(Ticket), db.getRepository(User), db.getRepository(RenewalListSend), notify as never);
   const add = (fullName: string, roles: Role[], more = {}) => db.getRepository(User).save(db.getRepository(User).create({ fullName, email: `${fullName}@example.test`, roles, ...more } as Any)) as Any;
-  people = { eve: await add('eve', [Role.Employee]), ravi: await add('ravi', [Role.Employee]), gone: await add('gone', [Role.Employee], { isActive: false }), admin: await add('admin', [Role.Admin]),
+  people = { eve: await add('eve', [Role.Employee]), ravi: await add('ravi', [Role.Employee]), gone: await add('gone', [Role.Employee], { isActive: false }), admin: await add('admin', [Role.Admin]), sam: await add('sam', [Role.SuperAdmin]),
     p1: await add('p1', [Role.Agent]), p2: await add('p2', [Role.Agent]), cust: await add('cust', [Role.Customer]) };
 }, 60_000);
 beforeEach(async () => { sent.length = 0; outcome = { email: 'sent', sms: 'sent', whatsapp: 'sent' }; await db.query('TRUNCATE solutions.tickets, solutions.meetings, solutions.meeting_attendees, solutions.renewal_list_sends CASCADE'); });
@@ -111,6 +111,8 @@ it('shows the follow-up every day until the renewal is done, and keeps reminding
   expect(await state()).toEqual({ doneOn: null, open: true, expiry: past });
   expect(followUpEnds('2026-01-01', await state(), today)).toBe(today);
   expect(await renewalsDue(db.manager, people.eve.id)).toHaveLength(1);
+  expect(await renewalsDue(db.manager, people.sam.id)).toHaveLength(0);
+  expect(await renewalsDue(db.manager, people.sam.id, true)).toHaveLength(1); // a Super Admin is told about everyone's
   await finished('TN01AA0021', today);
   expect(await state()).toMatchObject({ doneOn: today, open: false });
   expect(await renewalsDue(db.manager, people.eve.id)).toEqual([]);
@@ -135,20 +137,21 @@ it('without an expiry date, lists a customer from eleven months after resolving,
   expect((await lists.dueOn(today)).map((r) => r.ticketId)).toEqual([last, first]);
 });
 
-it('sends the whole list to every employee and a partner\'s own to the partner, once a day, every day', async () => {
+it('sends the whole list to every employee and Super Admin, and a partner\'s own to the partner, once a day, every day', async () => {
   await finished('TN01AA0001', '2026-01-10', { referredById: people.p1.id, referredByName: 'p1' });
   await finished('TN01AA0002', '2026-01-11');
   expect(await lists.sendToday(new Date('2026-12-26T09:00:00+05:30'))).toBe(0);
   const [a, b] = await Promise.all([lists.sendToday(noon('2026-12-26')), lists.sendToday(noon('2026-12-26'))]);
-  expect(a + b).toBe(3);
-  expect(sent.map((s) => s.to).sort()).toEqual(['eve@example.test', 'p1@example.test', 'ravi@example.test']);
+  expect(a + b).toBe(4);
+  expect(sent.map((s) => s.to).sort()).toEqual(['eve@example.test', 'p1@example.test', 'ravi@example.test', 'sam@example.test']);
   const to = (who: string) => sent.find((s) => s.to === `${who}@example.test`);
   expect(to('eve').full).toContain('TN01AA0002');
+  expect(to('sam').full).toBe(to('eve').full);
   expect(to('p1').full).toContain('TN01AA0001');
   expect(to('p1').full + to('p1').sms + to('p1').whatsapp).not.toContain('TN01AA0002');
   expect(to('eve').whatsapp).not.toContain('\n');
   expect(await lists.sendToday(noon('2026-12-26'))).toBe(0);
-  expect(await lists.sendToday(noon('2026-12-27'))).toBe(3);
+  expect(await lists.sendToday(noon('2026-12-27'))).toBe(4);
 });
 
 it('tries again when every channel failed, but not when some got through', async () => {
@@ -156,9 +159,9 @@ it('tries again when every channel failed, but not when some got through', async
   outcome = { email: 'failed', sms: 'not set up', whatsapp: 'not set up' };
   expect(await lists.sendToday(noon('2026-12-26'))).toBe(0);
   outcome = { email: 'sent', sms: 'not set up', whatsapp: 'not set up' };
-  expect(await lists.sendToday(noon('2026-12-26'))).toBe(2);
-  expect((await db.getRepository(RenewalListSend).find()).map((s) => s.result)).toEqual(Array(2).fill('email: sent, sms: not set up, whatsapp: not set up'));
-  expect(sent).toHaveLength(4);
+  expect(await lists.sendToday(noon('2026-12-26'))).toBe(3);
+  expect((await db.getRepository(RenewalListSend).find()).map((s) => s.result)).toEqual(Array(3).fill('email: sent, sms: not set up, whatsapp: not set up'));
+  expect(sent).toHaveLength(6);
 });
 
 it('fits the phone text to its limit and says how many are left out', () => {

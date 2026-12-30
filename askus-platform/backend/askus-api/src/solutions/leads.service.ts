@@ -546,13 +546,19 @@ export class LeadsService implements OnModuleInit {
     return late.length;
   }
 
+  /** Whoever holds the lead, else the Admins of its team; and always the Super Admins. */
   private async alertRecipients(l: Lead): Promise<User[]> {
+    const supers = (await this.users.find({ where: { isActive: true } })).filter((u) => u.roles.includes(Role.SuperAdmin));
+    const first = await this.alertFirst(l);
+    return [...first, ...supers.filter((s) => !first.some((u) => u.id === s.id))];
+  }
+
+  private async alertFirst(l: Lead): Promise<User[]> {
     if (l.claimedById) { const u = await this.users.findOneBy({ id: l.claimedById }); if (u) return [u]; }
     const team: Team = l.vertical === 'insurance' ? 'Alphaa Insurance' : 'Alphaa Loans';
     const ids = (await this.members.find({ where: { team } })).map((m) => m.userId);
     const staff = ids.length ? await this.users.find({ where: { id: In(ids) } }) : [];
-    const admins = staff.filter((u) => u.roles.includes(Role.Admin));
-    return admins.length ? admins : (await this.users.find()).filter((u) => u.roles.includes(Role.SuperAdmin));
+    return staff.filter((u) => u.roles.includes(Role.Admin));
   }
 
   // ───────────────────────── renewal reminders ─────────────────────────

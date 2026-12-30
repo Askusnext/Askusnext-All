@@ -54,7 +54,7 @@ export class RenewalReminderService implements OnModuleInit {
     // Past its date, only what nobody has renewed yet.
     const states = await renewalStates(this.meetings.manager, entries.filter((m) => m.startTime < from).map(renewalRef));
     const due = entries.filter((m) => m.startTime >= from || states.get(renewalRef(m))?.open);
-    // An Employee already gets these every day in the follow-up list.
+    // An Employee and a Super Admin already get these every day in the follow-up list.
     const listed = new Set(due.length ? (await this.lists.dueOn(today)).map((r) => `${RENEWAL_PREFIX}${r.ticketId}`) : []);
     let sent = 0;
     for (const m of due) {
@@ -64,7 +64,7 @@ export class RenewalReminderService implements OnModuleInit {
       if (!key || m.lastReminder === key) continue;
       const owner = await this.users.findOneBy({ id: m.userId });
       if (!owner) continue;
-      if (owner.roles.includes(Role.Employee) && listed.has(m.externalId!)) continue;
+      if ((owner.roles.includes(Role.Employee) || owner.roles.includes(Role.SuperAdmin)) && listed.has(m.externalId!)) continue;
       // Marked before sending, in one conditional update, so two servers never both send it.
       const claimed = await this.meetings.update(
         [{ id: m.id, lastReminder: IsNull() }, { id: m.id, lastReminder: Not(key) }] as never,
