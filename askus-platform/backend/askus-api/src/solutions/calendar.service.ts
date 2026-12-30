@@ -15,6 +15,7 @@ import {
 import {
   ActivityFeedItem, CalendarConnection, CalendarProvider, Meeting, MeetingAttendee, MeetingScope, TEAMS, Team, TeamMember,
 } from './calendar.entities';
+import { followUpEnds, isDailyRenewal, RENEWAL_PARTNER_PREFIX, RENEWAL_START_PREFIX, renewalRef, renewalStates } from './renewal-calendar';
 import { AttendanceRecord, LeaveRequest } from './leave.entities';
 import { LeaveService } from './leave.service';
 import { MonitoringService } from './monitoring.service';
@@ -458,6 +459,7 @@ export class CalendarService implements OnModuleInit {
       this.meetingsFor(userIds, lo, hi),
       this.attendance.recordsFor(userIds, from, to),
     ]);
+    const states = await renewalStates(this.db.manager, meetings.filter((x) => isDailyRenewal(x.meeting)).map((x) => renewalRef(x.meeting)));
     const rows = new Map<string, Partial<ActivityFeedItem>>();
     const add = (userId: string, type: ActivityFeedItem['type'], refId: string, date: string) => {
       if (date >= from && date <= to) rows.set(`${userId}|${type}|${refId}|${date}`, { userId, type, refId, date });
@@ -465,7 +467,10 @@ export class CalendarService implements OnModuleInit {
     for (const l of leaves) for (const d of datesBetween(l.fromDate, l.toDate)) add(l.userId, 'leave', l.id, d);
     for (const { meeting, people } of meetings) {
       const last = meeting.endTime > meeting.startTime ? new Date(meeting.endTime.getTime() - 1) : meeting.startTime;
-      for (const d of datesBetween(istDay(meeting.startTime), istDay(last))) for (const u of people) if (userIds.includes(u)) add(u, 'meeting', meeting.id, d);
+      const first = istDay(meeting.startTime);
+      // A renewal follow-up shows every day until the customer has renewed.
+      const end = isDailyRenewal(meeting) ? followUpEnds(first, states.get(renewalRef(meeting))) : istDay(last);
+      for (const d of datesBetween(first > from ? first : from, end < to ? end : to)) for (const u of people) if (userIds.includes(u)) add(u, 'meeting', meeting.id, d);
     }
     for (const r of recs) add(r.userId, 'status', r.id, r.date);
 
@@ -479,7 +484,7 @@ export class CalendarService implements OnModuleInit {
   /** Meetings in a window that any of these people own or are invited to, with who each one is for. */
   private async meetingsFor(userIds: string[], lo: Date, hi: Date) {
     const list = await this.meetings.createQueryBuilder('m')
-      .where('m.startTime < :hi AND m.endTime >= :lo', { hi, lo })
+      .where(`m.startTime < :hi AND (m.endTime >= :lo OR m.externalId LIKE '${RENEWAL_START_PREFIX}%' OR m.externalId LIKE '${RENEWAL_PARTNER_PREFIX}%')`, { hi, lo })
       .andWhere(new Brackets((q) => q.where('m.userId IN (:...ids)', { ids: userIds })
         .orWhere('m.id IN (SELECT meeting_id FROM solutions.meeting_attendees WHERE employee_id IN (:...ids))', { ids: userIds })))
       .getMany();
@@ -532,11 +537,14 @@ export class CalendarService implements OnModuleInit {
         seen.add(key);
         // A private meeting shows as "Busy" to everyone except its owner and the people invited to it (Admins and the Super Admin included).
         const hide = m.visibilityScope === 'private' && m.userId !== viewer.id && !att.some((a) => a.meetingId === m.id && a.employeeId === viewer.id);
+        // Shown at its usual time on each of its days. It is one entry, so it is not moved or removed from one of them.
+        const daily = isDailyRenewal(m);
+        const shift = daily ? dayStart(r.date).getTime() - dayStart(istDay(m.startTime)).getTime() : 0;
         c.meetings.push({
-          id: m.id, title: hide ? 'Busy' : m.title, start: m.startTime.toISOString(), end: m.endTime.toISOString(), source: m.source,
+          id: m.id, title: hide ? 'Busy' : m.title, start: new Date(m.startTime.getTime() + shift).toISOString(), end: new Date(m.endTime.getTime() + shift).toISOString(), source: m.source,
           private: m.visibilityScope === 'private', ownerId: m.userId,
           attendees: hide ? [] : att.filter((a) => a.meetingId === m.id).slice(0, 30).map((a) => ({ name: a.name, email: a.email })),
-          editable: m.source === 'manual' && (m.userId === viewer.id || isSuper(viewer) || isAdmin(viewer)),
+          editable: !daily && m.source === 'manual' && (m.userId === viewer.id || isSuper(viewer) || isAdmin(viewer)),
           meetingLink: hide ? null : m.meetingLink,
           recurring: !!m.recurrenceId,
         });

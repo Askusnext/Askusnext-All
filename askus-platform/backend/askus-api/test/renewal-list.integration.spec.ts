@@ -5,7 +5,7 @@ import { Client } from 'pg';
 import { DataSource } from 'typeorm';
 import { Meeting, MeetingAttendee, RenewalListSend } from '../src/solutions/calendar.entities';
 import { RenewalListService, shortList } from '../src/solutions/renewal-list.service';
-import { addMonths, istDate, renewalStartDate } from '../src/solutions/renewal-calendar';
+import { addMonths, followUpEnds, istDate, renewalsDue, renewalStartDate, renewalStates } from '../src/solutions/renewal-calendar';
 import { AuthUser } from '../src/common/access';
 import { ensureSchemas } from '../src/common/ensure-schemas';
 import { Role } from '../src/common/roles';
@@ -90,20 +90,42 @@ it('puts a reminder on every employee\'s calendar one month before the policy ex
   expect((await db.getRepository(MeetingAttendee).find()).map((a) => [a.meetingId, a.employeeId, a.email])).toEqual([[by('renewal-start:')[0].id, people.ravi.id, null]]);
 });
 
-it('goes by the policy expiry rather than the day of resolving, for one month', async () => {
+it('goes by the policy expiry rather than the day of resolving, every day until they renew', async () => {
   const policy = (expiryDate: string) => ({ newPolicy: { insurer: 'Digit', expiryDate }, policy: { expiryDate } });
   const id = await finished('TN01AA0011', '2026-12-30', policy('2027-12-16'));
   await finished('TN01AA0012', '2026-12-30', policy('2029-12-16')); // three years: nothing to renew next year
   const due = async (day: string) => (await lists.dueOn(day)).map((r) => r.ticketId);
-  expect([await due('2027-11-15'), await due('2027-11-16'), await due('2027-12-15'), await due('2027-12-16')]).toEqual([[], [id], [id], []]);
+  expect([await due('2027-11-15'), await due('2027-11-16'), await due('2027-12-15'), await due('2027-12-16'), await due('2028-02-01')]).toEqual([[], [id], [id], [id], [id]]);
+  await finished('TN01AA0013', '2028-02-02', { ...policy('2029-02-01'), vehicleRegNo: 'TN 01 AA 0011' }); // renewed: the next one is a month before the new expiry
+  expect([await due('2028-02-03'), await due('2029-01-01')]).toEqual([[], []]);
+  expect(await due('2029-01-02')).toHaveLength(1);
 });
 
-it('without an expiry date, lists a customer from eleven months after resolving, for one month, until they renew', async () => {
+it('shows the follow-up every day until the renewal is done, and keeps reminding about an expired one', async () => {
+  const past = istDate(new Date(Date.now() - 10 * 86_400_000));
+  const id = await finished('TN01AA0021', '2025-12-30', { newPolicy: { insurer: 'Digit', expiryDate: past }, policy: { expiryDate: past } });
+  const start = noon(past);
+  await db.getRepository(Meeting).save(db.getRepository(Meeting).create({ userId: people.eve.id, title: 'Renewal due: TN01AA0021', startTime: start, endTime: start, source: 'manual', externalId: `renewal:${id}` }));
+  const state = async () => (await renewalStates(db.manager, [id])).get(id);
+  const today = istDate(new Date());
+  expect(await state()).toEqual({ doneOn: null, open: true, expiry: past });
+  expect(followUpEnds('2026-01-01', await state(), today)).toBe(today);
+  expect(await renewalsDue(db.manager, people.eve.id)).toHaveLength(1);
+  await finished('TN01AA0021', today);
+  expect(await state()).toMatchObject({ doneOn: today, open: false });
+  expect(await renewalsDue(db.manager, people.eve.id)).toEqual([]);
+  // Before the expiry it runs to the expiry; once renewed, to the day before; a deleted work item leaves only the first day.
+  expect(followUpEnds('2027-11-16', { doneOn: null, open: true, expiry: '2027-12-16' }, '2027-11-20')).toBe('2027-12-16');
+  expect(followUpEnds('2027-11-16', { doneOn: '2027-12-01', open: false, expiry: '2027-12-16' }, '2027-12-05')).toBe('2027-11-30');
+  expect(followUpEnds('2027-11-16', undefined)).toBe('2027-11-16');
+});
+
+it('without an expiry date, lists a customer from eleven months after resolving, until they renew', async () => {
   const today = '2026-12-26';
   await finished('TN01AA0001', '2026-01-27'); // eleven months are up tomorrow
   const first = await finished('TN01AA0002', '2026-01-26');
   const last = await finished('TN01AA0003', '2025-12-27');
-  await finished('TN01AA0004', '2025-12-26'); // the month is over
+  await finished('TN01AA0004', '2025-12-26', { vehicleRegNo: null }); // no vehicle number: stops after the month
   await finished('TN01AA0005', '2026-01-10', { status: 'Reopened' });
   await finished('TN01AA0006', '2026-01-10');
   expect((await lists.dueOn(today)).map((r) => r.vehicle)).toEqual(['TN01AA0003', 'TN01AA0006', 'TN01AA0002']);

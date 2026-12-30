@@ -7,7 +7,7 @@ import { RenewalListSend } from './calendar.entities';
 import { plainVehicleNo } from './insurance-duplicates';
 import { LeadsNotifyService } from './leads-notify.service';
 import { policyExpiry, policyExpirySql } from './policy-expiry';
-import { FOLLOW_UP_AFTER_MONTHS, istDate, RENEWAL_NOTICE_DAYS } from './renewal-calendar';
+import { FINISHED_LATER, FOLLOW_UP_AFTER_MONTHS, istDate, RENEWAL_NOTICE_DAYS } from './renewal-calendar';
 import { Ticket } from './solutions.entities';
 
 /** The list goes out from this hour, and is not started after the second one (India time). */
@@ -33,13 +33,13 @@ export function shortList(items: RenewalListItem[], max: number): string {
 
 export const fullList = (items: RenewalListItem[], day: string) => [
   `Renewals to follow up on ${dmy(day)}: ${items.length}`, '',
-  ...items.map((r, i) => `${i + 1}. ${line(r)}\n   ${r.insurer || 'Insurer not recorded'}, policy expires ${dmy(r.expiry)}${r.partner ? `, referred by ${r.partner}` : ''}`), '',
-  'Please call these customers about renewing their insurance. You will get this list every day until they renew or their month is over.', '— AskUs',
+  ...items.map((r, i) => `${i + 1}. ${line(r)}\n   ${r.insurer || 'Insurer not recorded'}, policy ${r.expiry && r.expiry < day ? 'EXPIRED' : 'expires'} ${dmy(r.expiry)}${r.partner ? `, referred by ${r.partner}` : ''}`), '',
+  'Please call these customers about renewing their insurance. You will get this list every day until they renew, or their renewal work item is marked Lost / Not interested.', '— AskUs',
 ].join('\n');
 
 /**
- * Every day, the insurance customers whose policy expires within a month and who have not renewed with us (eleven to twelve
- * months after resolving, for older work items without an expiry date):
+ * Every day, from one month before the policy expires until they renew or say no, the insurance customers who have not renewed
+ * with us (from eleven months after resolving, for older work items without an expiry date):
  * the whole list to every Employee, and to each Askus Partner only the customers they referred. By email, SMS and WhatsApp.
  */
 @Injectable()
@@ -65,10 +65,11 @@ export class RenewalListService implements OnModuleInit {
     const from = `(CASE WHEN ${expiry} ~ '^\\d{4}-\\d{2}-\\d{2}$' THEN ${expiry}::date - ${RENEWAL_NOTICE_DAYS} ELSE ${resolved} END)`;
     const rows = await this.tickets.createQueryBuilder('t')
       .where(`t.ticketType = 'Insurance' AND t.isDraft = false AND t.status IN ('Resolved','Closed')`)
-      .andWhere(`:day::date >= ${from} AND :day::date < (${from} + interval '1 month')::date`, { day, after: FOLLOW_UP_AFTER_MONTHS })
+      // Without a vehicle number nothing can tell that they renewed, so those stop after the month.
+      .andWhere(`:day::date >= ${from} AND (${plainVehicleNo('t.vehicle_reg_no')} <> '' OR :day::date < (${from} + interval '1 month')::date)
+        AND COALESCE(t.policy ->> 'insuranceStatus', '') <> 'Cancelled'`, { day, after: FOLLOW_UP_AFTER_MONTHS })
       // Renewed, or not interested: a later insurance work item of the same vehicle is finished too.
-      .andWhere(`NOT EXISTS (SELECT 1 FROM solutions.tickets n WHERE n.deleted_at IS NULL AND n.is_draft = false AND n.ticket_type = 'Insurance' AND n.status IN ('Resolved','Closed','Lost')
-        AND n.created_at > t.created_at AND ${plainVehicleNo('t.vehicle_reg_no')} <> '' AND ${plainVehicleNo('n.vehicle_reg_no')} = ${plainVehicleNo('t.vehicle_reg_no')})`)
+      .andWhere(`NOT EXISTS (SELECT 1 ${FINISHED_LATER})`)
       .orderBy('COALESCE(t.resolved_at, t.closed_at)', 'ASC').getMany();
     return rows.map((t) => ({
       ticketId: t.id, vehicle: t.vehicleRegNo || t.ticketNumber, customer: t.customerName, mobile: t.customerMobile,

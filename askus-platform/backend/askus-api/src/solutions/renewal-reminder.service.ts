@@ -1,12 +1,12 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Between, IsNull, Like, Not, Repository } from 'typeorm';
+import { IsNull, LessThanOrEqual, Like, Not, Repository } from 'typeorm';
 import { User } from '../identity/identity.entities';
 import { Meeting } from './calendar.entities';
 import { LeadsNotifyService } from './leads-notify.service';
 import { RenewalListService } from './renewal-list.service';
 import { Role } from '../common/roles';
-import { RENEWAL_NOTICE_DAYS, RENEWAL_PREFIX } from './renewal-calendar';
+import { RENEWAL_NOTICE_DAYS, RENEWAL_PREFIX, renewalRef, renewalStates } from './renewal-calendar';
 
 const DAY_MS = 86_400_000;
 const IST_MS = 5.5 * 3_600_000;
@@ -19,14 +19,12 @@ const NIGHT = 20;
 
 /**
  * Which reminder is due at this moment, `left` days before a renewal; null when none is.
- * 30 and 15 days: once each. From 7 days: daily. The last 3 days (and the day itself): morning and afternoon.
+ * Every day from 30 days before, and on after the expiry until it is renewed. The last 3 days (and the day itself): morning and afternoon.
  */
 export function reminderDue(left: number, now: Date): string | null {
   const hour = new Date(now.getTime() + IST_MS).getUTCHours();
-  if (left < 0 || left > RENEWAL_NOTICE_DAYS || hour < MORNING || hour >= NIGHT) return null;
-  if (left > 15) return '30';
-  if (left > 7) return '15';
-  const slot = left <= 3 && hour >= AFTERNOON ? 2 : 1;
+  if (left > RENEWAL_NOTICE_DAYS || hour < MORNING || hour >= NIGHT) return null;
+  const slot = left >= 0 && left <= 3 && hour >= AFTERNOON ? 2 : 1;
   return `${istDay(now)}#${slot}`;
 }
 
@@ -52,7 +50,10 @@ export class RenewalReminderService implements OnModuleInit {
     const today = istDay(now);
     const from = new Date(`${today}T00:00:00+05:30`);
     const to = new Date(from.getTime() + (RENEWAL_NOTICE_DAYS + 1) * DAY_MS - 1);
-    const due = await this.meetings.find({ where: { externalId: Like(`${RENEWAL_PREFIX}%`), startTime: Between(from, to) } });
+    const entries = await this.meetings.find({ where: { externalId: Like(`${RENEWAL_PREFIX}%`), startTime: LessThanOrEqual(to) } });
+    // Past its date, only what nobody has renewed yet.
+    const states = await renewalStates(this.meetings.manager, entries.filter((m) => m.startTime < from).map(renewalRef));
+    const due = entries.filter((m) => m.startTime >= from || states.get(renewalRef(m))?.open);
     // An Employee already gets these every day in the follow-up list.
     const listed = new Set(due.length ? (await this.lists.dueOn(today)).map((r) => `${RENEWAL_PREFIX}${r.ticketId}`) : []);
     let sent = 0;
@@ -70,7 +71,7 @@ export class RenewalReminderService implements OnModuleInit {
         { lastReminder: key },
       );
       if (!claimed.affected) continue;
-      const when = left === 0 ? 'today' : `in ${left} day${left > 1 ? 's' : ''}`;
+      const when = left === 0 ? 'today' : left < 0 ? `${-left} day${left < -1 ? 's' : ''} ago, not renewed yet` : `in ${left} day${left > 1 ? 's' : ''}`;
       const text = `${m.title} on ${date.split('-').reverse().join('/')} (${when}). Please follow up with the customer. — AskUs`;
       const delivered = await this.notify.tellStaff({ email: owner.email, phone: owner.mobile }, `Renewal due ${when}`, text);
       // Nothing went out (no channel set up, or all failed): leave it to be tried again.

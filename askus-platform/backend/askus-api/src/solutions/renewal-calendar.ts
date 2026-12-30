@@ -1,8 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
-import { Between, EntityManager, In, Like } from 'typeorm';
+import { EntityManager, In, LessThanOrEqual, Like } from 'typeorm';
 import { Role } from '../common/roles';
 import { User } from '../identity/identity.entities';
 import { Meeting, MeetingAttendee } from './calendar.entities';
+import { plainVehicleNo } from './insurance-duplicates';
+import { policyExpirySql } from './policy-expiry';
 
 /** How long before a renewal date the reminder starts showing. */
 export const RENEWAL_NOTICE_DAYS = 30;
@@ -66,7 +68,7 @@ export async function addRenewalStartToCalendar(m: EntityManager, entry: { refId
   }));
 }
 
-/** Without a policy expiry date to go by, the follow-up starts this many months after the work item was resolved. It runs every day for one month. */
+/** Without a policy expiry date to go by, the follow-up starts this many months after the work item was resolved. It runs every day until the customer renews. */
 export const FOLLOW_UP_AFTER_MONTHS = 11;
 export const RENEWAL_PARTNER_PREFIX = 'renewal-partner:';
 
@@ -103,10 +105,50 @@ export async function addFollowUpToCalendar(m: EntityManager, entry: { refId: st
   if (entry.partnerId) await make(entry.partnerId, RENEWAL_PARTNER_PREFIX);
 }
 
-/** This person's renewals falling due within the notice period, soonest first. */
+/** Follow-up entries are stored once and shown on every day from their start until the renewal is done. */
+export const isDailyRenewal = (m: Pick<Meeting, 'externalId'>) => !!m.externalId && [RENEWAL_START_PREFIX, RENEWAL_PARTNER_PREFIX].some((p) => m.externalId!.startsWith(p));
+/** The work item a renewal entry is about. */
+export const renewalRef = (m: Pick<Meeting, 'externalId'>) => m.externalId?.split(':')[1] ?? '';
+
+/** SQL: the later insurance work items of `t`'s vehicle that are finished. One of them means `t` was renewed, or the customer said no. */
+export const FINISHED_LATER = `FROM solutions.tickets n WHERE n.deleted_at IS NULL AND n.is_draft = false AND n.ticket_type = 'Insurance' AND n.status IN ('Resolved','Closed','Lost')
+  AND n.created_at > t.created_at AND ${plainVehicleNo('t.vehicle_reg_no')} <> '' AND ${plainVehicleNo('n.vehicle_reg_no')} = ${plainVehicleNo('t.vehicle_reg_no')}`;
+
+export interface RenewalState {
+  /** When the renewal was finished (or the customer said no); null while it is not. */
+  doneOn: string | null;
+  /** Still to be renewed. False too when nothing could ever tell that it was: no vehicle number, a cancelled policy, a deleted work item. */
+  open: boolean;
+  expiry: string;
+}
+/** How far the renewal of each of these work items has got. A deleted one is left out. */
+export async function renewalStates(m: EntityManager, ticketIds: string[]): Promise<Map<string, RenewalState>> {
+  const ids = [...new Set(ticketIds.filter((id) => UUID.test(id)))];
+  if (!ids.length) return new Map();
+  const rows: { id: string; expiry: string; done: Date | null; trackable: boolean }[] = await m.query(
+    `SELECT t.id, ${policyExpirySql('t')} AS expiry, (SELECT MIN(COALESCE(n.resolved_at, n.closed_at, n.updated_at)) ${FINISHED_LATER}) AS done,
+       (${plainVehicleNo('t.vehicle_reg_no')} <> '' AND t.status <> 'Lost' AND COALESCE(t.policy ->> 'insuranceStatus', '') <> 'Cancelled') AS trackable
+     FROM solutions.tickets t WHERE t.deleted_at IS NULL AND t.id = ANY($1::uuid[])`, [ids]);
+  return new Map(rows.map((r) => [r.id, { doneOn: r.done ? istDate(new Date(r.done)) : null, open: r.trackable && !r.done, expiry: r.expiry }]));
+}
+
+/** The last day a follow-up entry shows: up to the expiry, and on past it to today while nobody has renewed; the day before it was renewed. */
+export function followUpEnds(start: string, state: RenewalState | undefined, today = todayIst()): string {
+  if (!state) return start;
+  let last = state.open && today > state.expiry ? today : state.expiry;
+  if (state.doneOn) {
+    const before = new Date(Date.parse(state.doneOn) - 86_400_000).toISOString().slice(0, 10);
+    if (before < last) last = before;
+  }
+  return last < start ? start : last;
+}
+
+/** This person's renewals falling due within the notice period, and those already expired that nobody has renewed, soonest first. */
 export async function renewalsDue(m: EntityManager, userId: string) {
   const from = new Date(`${todayIst()}T00:00:00+05:30`);
   const to = new Date(from.getTime() + (RENEWAL_NOTICE_DAYS + 1) * 86_400_000 - 1);
-  const rows = await m.getRepository(Meeting).find({ where: { userId, externalId: Like(`${RENEWAL_PREFIX}%`), startTime: Between(from, to) }, order: { startTime: 'ASC' } });
-  return rows.map((r) => ({ id: r.id, title: r.title, date: new Date(r.startTime.getTime() + 5.5 * 3_600_000).toISOString().slice(0, 10) }));
+  const rows = await m.getRepository(Meeting).find({ where: { userId, externalId: Like(`${RENEWAL_PREFIX}%`), startTime: LessThanOrEqual(to) }, order: { startTime: 'ASC' } });
+  const past = rows.filter((r) => r.startTime < from);
+  const states = await renewalStates(m, past.map(renewalRef));
+  return rows.filter((r) => r.startTime >= from || states.get(renewalRef(r))?.open).map((r) => ({ id: r.id, title: r.title, date: new Date(r.startTime.getTime() + 5.5 * 3_600_000).toISOString().slice(0, 10) }));
 }

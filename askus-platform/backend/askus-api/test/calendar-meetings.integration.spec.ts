@@ -12,6 +12,7 @@ import { DataSource } from 'typeorm';
 import { Role } from '../src/common/roles';
 import { User } from '../src/identity/identity.entities';
 import { Meeting, MeetingAttendee, TeamMember } from '../src/solutions/calendar.entities';
+import { Ticket } from '../src/solutions/solutions.entities';
 
 require('dotenv').config({ path: join(__dirname, '..', '.env') });
 
@@ -214,5 +215,23 @@ describe('adding a video link to a repeating meeting', () => {
     expect((await call('emp1', 'PUT', `/meetings/${ids[2]}`, { meetingLink: 'https://evil.example/x' })).status).toBe(403);
     // and the 60-minute cap holds when editing times too
     expect((await call('admin', 'PUT', `/meetings/${ids[3]}`, { startTime: `${days[3]}T19:00:00+05:30`, endTime: `${days[3]}T21:00:00+05:30` })).status).toBe(400);
+  });
+});
+
+describe('renewal follow-up', () => {
+  it('shows on every day from one month before the expiry until the vehicle is renewed', async () => {
+    const tickets = db.getRepository(Ticket);
+    const make = (ticketNumber: string, more: object) => tickets.save(tickets.create({ ticketNumber, title: 'Car', status: 'Resolved', ticketType: 'Insurance', customerName: 'Mani', customerMobile: '9000000001', vehicleRegNo: 'TN40P2156', ...more } as any)) as any;
+    const old = await make('TKT-R1', { policy: { expiryDate: '2027-12-16' } });
+    const start = new Date('2027-11-16T10:00:00+05:30');
+    await db.getRepository(Meeting).save(db.getRepository(Meeting).create({ userId: id('emp1'), title: 'Renewal follow-up', startTime: start, endTime: new Date(start.getTime() + 1_800_000), source: 'manual', externalId: `renewal-start:${old.id}` }));
+    const on = async (day: string) => titled(await mine('emp1', day), 'Renewal follow-up');
+    expect(await on('2027-11-15')).toHaveLength(0);
+    expect(await on('2027-11-16')).toHaveLength(1);
+    expect(await on('2027-12-01')).toMatchObject([{ start: '2027-12-01T04:30:00.000Z', editable: false }]);
+    expect(await on('2027-12-16')).toHaveLength(1);
+    await make('TKT-R2', { vehicleRegNo: 'TN 40 P 2156', resolvedAt: new Date('2027-12-01T12:00:00+05:30') });
+    expect(await on('2027-11-30')).toHaveLength(1);
+    expect(await on('2027-12-01')).toHaveLength(0);
   });
 });
