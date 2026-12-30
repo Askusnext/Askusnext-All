@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Button, Image, Input, Popconfirm, Tooltip, message as toast } from 'antd';
-import { CheckOutlined, DeleteOutlined, DownloadOutlined, EditOutlined, EyeOutlined, FileOutlined, FilePdfOutlined, FileWordOutlined, PhoneOutlined, PlayCircleFilled, VideoCameraOutlined } from '@ant-design/icons';
+import { CheckOutlined, DeleteOutlined, DownloadOutlined, EditOutlined, EyeOutlined, FileExcelOutlined, FileOutlined, FilePdfOutlined, FileWordOutlined, PhoneOutlined, PlayCircleFilled, VideoCameraOutlined } from '@ant-design/icons';
 import { chatApi, formatBytes, type ChatMessage } from '../api/chat';
+import { isExcelName } from '../lib/fileTypes';
 import { PersonAvatar } from './Avatar';
 import { callLine, stampLabel, timeLabel, type Receipt } from './utils';
 
@@ -46,7 +47,7 @@ export function FileCard({ m }: { m: ChatMessage }) {
     try { window.open(await chatApi.attachmentUrl(m.id), '_blank', 'noopener,noreferrer'); } catch (e) { toast.error(errText(e)); } finally { setBusy(false); }
   };
   const ext = (a.fileName.split('.').pop() ?? '').toLowerCase();
-  const icon = ext === 'pdf' ? <FilePdfOutlined className="is-pdf" /> : ext === 'doc' || ext === 'docx' ? <FileWordOutlined className="is-word" /> : <FileOutlined />;
+  const icon = ext === 'pdf' ? <FilePdfOutlined className="is-pdf" /> : ext === 'doc' || ext === 'docx' ? <FileWordOutlined className="is-word" /> : isExcelName(a.fileName) ? <FileExcelOutlined className="is-excel" /> : <FileOutlined />;
   return (
     <div className="chat-file">
       <span className="chat-file-icon" aria-hidden>{icon}</span>

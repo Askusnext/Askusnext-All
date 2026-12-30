@@ -3,9 +3,10 @@ import { Button, Form, Upload, message } from 'antd';
 import { UploadOutlined } from '@ant-design/icons';
 import type { UploadFile } from 'antd/es/upload/interface';
 import { MAX_FILE_BYTES } from '../api/workItemFiles';
+import { EXCEL_ACCEPT, EXCEL_TYPES, fileMime, isExcelName } from '../lib/fileTypes';
 
-const DOC_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
-const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const DOC_TYPES = ['application/pdf', 'image/jpeg', 'image/png', ...EXCEL_TYPES];
+const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp', ...EXCEL_TYPES];
 
 interface Props {
   name: string;
@@ -22,14 +23,16 @@ interface Props {
 /** A form field that keeps the chosen files until the work item has been created. */
 export default function FileField({ name, label, min = 0, max = 1, photos, style, aside }: Props) {
   const types = photos ? PHOTO_TYPES : DOC_TYPES;
+  // A set number of photos means photos: an Excel file may be added, but is not one of them.
+  const counted = (files?: UploadFile[]) => (photos && min > 1 ? (files ?? []).filter((f) => !isExcelName(f.name)) : files ?? []).length;
   const upload = (
       <Upload
         multiple={max > 1}
         maxCount={max}
-        accept={photos ? '.jpg,.jpeg,.png,.webp' : '.pdf,.jpg,.jpeg,.png'}
+        accept={`${photos ? '.jpg,.jpeg,.png,.webp' : '.pdf,.jpg,.jpeg,.png'},${EXCEL_ACCEPT}`}
         listType={photos ? 'picture' : 'text'}
         beforeUpload={(file) => {
-          if (!types.includes(file.type)) { message.error(`${file.name}: this file type is not allowed`); return Upload.LIST_IGNORE; }
+          if (!types.includes(fileMime(file))) { message.error(`${file.name}: this file type is not allowed`); return Upload.LIST_IGNORE; }
           if (file.size > MAX_FILE_BYTES) { message.error(`${file.name} is larger than 10 MB`); return Upload.LIST_IGNORE; }
           return false;
         }}
@@ -47,11 +50,11 @@ export default function FileField({ name, label, min = 0, max = 1, photos, style
       valuePropName="fileList"
       getValueFromEvent={(e) => e?.fileList}
       rules={[{
-        validator: (_, files?: UploadFile[]) => ((files?.length ?? 0) >= min
+        validator: (_, files?: UploadFile[]) => (counted(files) >= min
           ? Promise.resolve()
-          : Promise.reject(new Error(min > 1 ? `Add at least ${min} ${photos ? 'photos' : 'files'} (${files?.length ?? 0} added)` : 'Required'))),
+          : Promise.reject(new Error(min > 1 ? `Add at least ${min} ${photos ? 'photos' : 'files'} (${counted(files)} added)` : 'Required'))),
       }]}
-      extra={photos ? `JPG, PNG or WEBP, up to 10 MB each${min ? `. At least ${min} photos.` : ''}` : 'PDF, JPG or PNG, up to 10 MB'}
+      extra={photos ? `JPG, PNG, WEBP or Excel, up to 10 MB each${min ? `. At least ${min} photos.` : ''}` : 'PDF, JPG, PNG or Excel, up to 10 MB'}
       style={style}
     >
       {upload}

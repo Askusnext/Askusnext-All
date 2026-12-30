@@ -13,6 +13,7 @@ import { STATUS_OPTIONS, statusLabel, WorkflowSteps, StatusBadge, PriorityTag, I
 import type { Ticket, TicketStatus } from '../types';
 import { askComment } from '../components/askComment';
 import { typeLabel } from '../components/workItemTypes';
+import { EXCEL_ACCEPT, isExcelName } from '../lib/fileTypes';
 import { FILE_KIND_LABEL, MIN_EXPIRED_PHOTOS, openWorkItemFile, uploadWorkItemFile, type WorkItemFileKind } from '../api/workItemFiles';
 import DeleteWorkItemButton from '../components/DeleteWorkItemButton';
 import PaymentLinkPanel from '../components/PaymentLinkPanel';
@@ -71,7 +72,7 @@ export default function TicketDetailPage() {
     : ticket.ticketType === 'CCBillPayment' || ticket.ticketType === 'CCSwipe' ? ['Aadhaar', 'CardImage', 'Other'] : ['Other'];
   // Quotations used to be saved as an internal PDF too; it is no longer made, and older ones are not listed.
   const documents = ticket.documents.filter((d) => d.type !== 'QuotationComparison');
-  const photoCount = ticket.documents.filter(d => d.type === 'VehiclePhoto').length;
+  const photoCount = ticket.documents.filter(d => d.type === 'VehiclePhoto' && !isExcelName(d.fileName)).length;
   const quote = ticket.newInsuranceTicketData;
   const policyExpired = isPolicyExpired(isInsurance ? ticket.policy.expiryDate : quote?.previousExpiry);
   const details = ticket.insuranceDetails;
@@ -325,11 +326,11 @@ export default function TicketDetailPage() {
           <div className="td-uploads">
             {fileKinds.map(type => (
               <Upload key={type} multiple={['VehiclePhoto', 'CardImage', 'Other'].includes(type)} beforeUpload={file => { queueUpload(file, type); return false; }}
-                showUploadList={false} accept={type === 'VehiclePhoto' || type === 'CardImage' ? '.jpg,.jpeg,.png,.webp' : '.pdf,.jpg,.jpeg,.png,.doc,.docx'}>
+                showUploadList={false} accept={`${type === 'VehiclePhoto' || type === 'CardImage' ? '.jpg,.jpeg,.png,.webp' : '.pdf,.jpg,.jpeg,.png,.doc,.docx'},${EXCEL_ACCEPT}`}>
                 <div className="td-drop">
                   <UploadOutlined />
                   <b>{type === 'Other' ? 'Other image / document' : FILE_KIND_LABEL[type]}</b>
-                  <small>{type === 'VehiclePhoto' || type === 'CardImage' ? 'JPG, PNG, WEBP' : 'PDF, JPG, PNG, DOC'} · max 10 MB</small>
+                  <small>{type === 'VehiclePhoto' || type === 'CardImage' ? 'JPG, PNG, WEBP, Excel' : 'PDF, JPG, PNG, DOC, Excel'} · max 10 MB</small>
                 </div>
               </Upload>
             ))}

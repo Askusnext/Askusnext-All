@@ -1,6 +1,7 @@
 import { receiptsOf } from '../lib/paymentBalance';
 import dayjs from 'dayjs';
 import { calcQuote } from '../lib/quotes';
+import { fileMime } from '../lib/fileTypes';
 import { putFile, trackUpload } from '../lib/uploadProgress';
 import { policyExpiry } from '../lib/policyExpiry';
 import type { EditBase, PolicySummary, VehicleTicket, Ticket, DashboardKPIs, PaginatedResponse, User, UserRole, OTPResponse, AuthResponse, TicketStatus, Priority, PolicyType, InsuranceStatus, PaymentStatus, PremiumIntimationData, PremiumIntimationInput, QuotationComparisonData } from '../types';
@@ -86,8 +87,8 @@ const stripPassword = (u: ManagedUser): ManagedUser => ({ ...u, password: undefi
 
 async function uploadToStorage(file: File, getUrl: (type: string, size: number) => Promise<{ key: string; uploadUrl: string }>, label: string) {
   return trackUpload(file.name, async (onProgress) => {
-    const { key, uploadUrl } = await getUrl(file.type, file.size);
-    await putFile(uploadUrl, file, file.type, onProgress, `${label} upload failed`);
+    const { key, uploadUrl } = await getUrl(fileMime(file), file.size);
+    await putFile(uploadUrl, file, fileMime(file), onProgress, `${label} upload failed`);
     return key;
   });
 }

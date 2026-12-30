@@ -14,6 +14,7 @@ import { PERMISSION_OPTIONS, type UserRole } from '../types';
 import { useAppSelector } from '../store';
 import { presenceApi } from '../api/presence';
 import { roleLabel } from '../access';
+import { EXCEL_TYPES, fileMime } from '../lib/fileTypes';
 import { inr, roleChoice, savedRole, tierFor, type RoleChoice } from '../lib/partnerPlan';
 
 const { Title, Text } = Typography;
@@ -60,13 +61,13 @@ function PartnerPlan() {
     </Form.Item>
   );
 }
-const AADHAAR_TYPES = ['image/jpeg', 'image/png', 'application/pdf'];
+const AADHAAR_TYPES = ['image/jpeg', 'image/png', 'application/pdf', ...EXCEL_TYPES];
 const AADHAAR_MAX_BYTES = 5 * 1024 * 1024;
 const PAN_PATTERN = /^[A-Za-z]{5}\d{4}[A-Za-z]$/;
 
 // Same type/size rules as Aadhaar; returning false keeps the file local until the form is saved.
 const beforeDocUpload = (label: string) => (file: File) => {
-  if (!AADHAAR_TYPES.includes(file.type)) { message.error(`${label} must be a JPG, PNG or PDF`); return Upload.LIST_IGNORE; }
+  if (!AADHAAR_TYPES.includes(fileMime(file))) { message.error(`${label} must be a JPG, PNG, PDF or Excel file`); return Upload.LIST_IGNORE; }
   if (file.size > AADHAAR_MAX_BYTES) { message.error('File must be 5 MB or smaller'); return Upload.LIST_IGNORE; }
   return false;
 };
@@ -600,9 +601,9 @@ export default function UserManagementPage() {
                 label={editing?.hasAadhaar ? 'Replace Aadhaar front page' : 'Aadhaar front page'}
                 valuePropName="fileList"
                 getValueFromEvent={(e) => e?.fileList}
-                extra="JPG, PNG or PDF, up to 5 MB. Stored privately; only Admins can view it."
+                extra="JPG, PNG, PDF or Excel, up to 5 MB. Stored privately; only Admins can view it."
               >
-                <Upload maxCount={1} accept=".jpg,.jpeg,.png,.pdf" beforeUpload={beforeDocUpload('Aadhaar front')}>
+                <Upload maxCount={1} accept=".jpg,.jpeg,.png,.pdf,.xls,.xlsx" beforeUpload={beforeDocUpload('Aadhaar front')}>
                   <Button icon={<UploadOutlined />}>Select file</Button>
                 </Upload>
               </Form.Item>
@@ -612,9 +613,9 @@ export default function UserManagementPage() {
                 label={editing?.hasAadhaar ? 'Replace Aadhaar back page' : 'Aadhaar back page'}
                 valuePropName="fileList"
                 getValueFromEvent={(e) => e?.fileList}
-                extra="JPG, PNG or PDF, up to 5 MB. Stored privately; only Admins can view it."
+                extra="JPG, PNG, PDF or Excel, up to 5 MB. Stored privately; only Admins can view it."
               >
-                <Upload maxCount={1} accept=".jpg,.jpeg,.png,.pdf" beforeUpload={beforeDocUpload('Aadhaar back')}>
+                <Upload maxCount={1} accept=".jpg,.jpeg,.png,.pdf,.xls,.xlsx" beforeUpload={beforeDocUpload('Aadhaar back')}>
                   <Button icon={<UploadOutlined />}>Select file</Button>
                 </Upload>
               </Form.Item>
@@ -637,9 +638,9 @@ export default function UserManagementPage() {
             label={editing && editing.hasPan ? 'Replace PAN front image' : 'PAN front image'}
             valuePropName="fileList"
             getValueFromEvent={(e) => e?.fileList}
-            extra="JPG, PNG or PDF, up to 5 MB. Stored privately; only Admins can view it."
+            extra="JPG, PNG, PDF or Excel, up to 5 MB. Stored privately; only Admins can view it."
           >
-            <Upload maxCount={1} accept=".jpg,.jpeg,.png,.pdf" beforeUpload={beforeDocUpload('PAN front')}>
+            <Upload maxCount={1} accept=".jpg,.jpeg,.png,.pdf,.xls,.xlsx" beforeUpload={beforeDocUpload('PAN front')}>
               <Button icon={<UploadOutlined />}>Select file</Button>
             </Upload>
           </Form.Item>
@@ -649,9 +650,9 @@ export default function UserManagementPage() {
             label={editing && editing.hasPan ? 'Replace PAN back image' : 'PAN back image'}
             valuePropName="fileList"
             getValueFromEvent={(e) => e?.fileList}
-            extra="JPG, PNG or PDF, up to 5 MB. Stored privately; only Admins can view it."
+            extra="JPG, PNG, PDF or Excel, up to 5 MB. Stored privately; only Admins can view it."
           >
-            <Upload maxCount={1} accept=".jpg,.jpeg,.png,.pdf" beforeUpload={beforeDocUpload('PAN back')}>
+            <Upload maxCount={1} accept=".jpg,.jpeg,.png,.pdf,.xls,.xlsx" beforeUpload={beforeDocUpload('PAN back')}>
               <Button icon={<UploadOutlined />}>Select file</Button>
             </Upload>
           </Form.Item>

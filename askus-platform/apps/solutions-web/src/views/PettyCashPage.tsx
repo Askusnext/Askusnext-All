@@ -10,6 +10,7 @@ import {
   PETTY_CASH_CATEGORIES, RECEIPT_ACCEPT, checkReceipt, inr, pettyCashApi,
   type PettyCashEntry, type PettyCashInput, type PettyCashSummary, type PettyCashType,
 } from '../api/pettyCash';
+import { openLocalFile } from '../lib/fileTypes';
 
 const { Title, Text } = Typography;
 const { RangePicker } = DatePicker;
@@ -102,7 +103,7 @@ function EntryModal({ open, entry, onClose, onSaved }: { open: boolean; entry: P
         </Form.Item>
         <Form.Item name="party" label="Paid to / Received from"><Input maxLength={120} placeholder="Name of vendor or person" /></Form.Item>
         <Form.Item name="remarks" label="Remarks"><Input.TextArea rows={2} maxLength={2000} /></Form.Item>
-        <Form.Item label="Receipt (PDF, JPG, PNG — optional)">
+        <Form.Item label="Receipt (PDF, JPG, PNG, Excel — optional)">
           <Upload
             accept={RECEIPT_ACCEPT} maxCount={1} fileList={uploadFile} showUploadList={{ showRemoveIcon: true }}
             beforeUpload={(f) => {
@@ -158,10 +159,10 @@ export default function PettyCashPage() {
     }
   };
 
-  const openReceipt = async (id: string) => {
+  const openReceipt = async (id: string, fileName: string) => {
     try {
       const url = await pettyCashApi.receiptUrl(id);
-      window.open(url, '_blank');
+      openLocalFile(url, fileName);
       setTimeout(() => URL.revokeObjectURL(url), 30_000);
     } catch (e) {
       message.error(errText(e));
@@ -179,7 +180,7 @@ export default function PettyCashPage() {
     { title: 'Balance', dataIndex: 'runningBalance', width: 130, align: 'right', render: inr },
     {
       title: 'Receipt', width: 80, align: 'center',
-      render: (_, r) => (r.hasReceipt ? <Button type="text" icon={<PaperClipOutlined />} onClick={() => void openReceipt(r.id)} /> : '—'),
+      render: (_, r) => (r.hasReceipt ? <Button type="text" icon={<PaperClipOutlined />} onClick={() => void openReceipt(r.id, r.receiptFileName ?? 'receipt')} /> : '—'),
     },
     {
       title: '', width: 110, align: 'right',

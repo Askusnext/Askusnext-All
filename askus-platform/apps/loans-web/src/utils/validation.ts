@@ -28,10 +28,22 @@ const ALLOWED_MIME_TYPES = [
   'application/pdf',
   'image/jpeg',
   'image/jpg',
-  'image/png'
+  'image/png',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 ]
 
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024 // 5 MB
+
+export const isExcelName = (name?: string) => /\.xlsx?$/i.test(name ?? '')
+
+/** A browser cannot show Excel on the page, so it is downloaded under its own name instead of previewed. */
+export function downloadFile(url: string, fileName: string) {
+  const a = document.createElement('a')
+  a.href = url
+  a.download = fileName
+  a.click()
+}
 
 export function validateUploadFile(file: File): { valid: boolean; error?: string } {
   if (!file) {
@@ -43,12 +55,13 @@ export function validateUploadFile(file: File): { valid: boolean; error?: string
     file.name.toLowerCase().endsWith('.pdf') ||
     file.name.toLowerCase().endsWith('.jpg') ||
     file.name.toLowerCase().endsWith('.jpeg') ||
-    file.name.toLowerCase().endsWith('.png')
+    file.name.toLowerCase().endsWith('.png') ||
+    isExcelName(file.name)
 
   if (!isTypeAllowed) {
     return {
       valid: false,
-      error: 'Invalid file format. Only PDF, JPG, and PNG files are accepted.'
+      error: 'Invalid file format. Only PDF, JPG, PNG and Excel files are accepted.'
     }
   }
 

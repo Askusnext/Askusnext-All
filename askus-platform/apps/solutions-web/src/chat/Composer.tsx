@@ -126,7 +126,7 @@ export default function Composer({ conversationId, onSent, incoming, suggestions
           <Popover content={emojiGrid} trigger="click" open={emojiOpen} onOpenChange={setEmojiOpen} placement="topRight" arrow={false} overlayClassName="chat-emoji-pop">
             <button type="button" className="chat-tool" aria-label="Emoji"><SmileOutlined /></button>
           </Popover>
-          <button type="button" className="chat-tool" onClick={() => fileInput.current?.click()} aria-label="Attach a picture, video, PDF or Word file"><PaperClipOutlined /></button>
+          <button type="button" className="chat-tool" onClick={() => fileInput.current?.click()} aria-label="Attach a picture, video, PDF, Word or Excel file"><PaperClipOutlined /></button>
           <button type="button" className="chat-tool is-send" onClick={() => void send()} disabled={!canSend || busy} aria-label="Send"><SendOutlined /></button>
         </div>
       </div>

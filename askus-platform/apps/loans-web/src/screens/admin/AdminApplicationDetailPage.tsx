@@ -19,6 +19,7 @@ import { formatINR, formatDateTime } from '../../utils/formatters'
 import { useAuth } from '../../contexts/AuthContext'
 import { useToast } from '../../contexts/ToastContext'
 import { getApplicationDocumentUrl } from '../../services/api/storageService'
+import { downloadFile, isExcelName } from '../../utils/validation'
 import type { LoanApplication, ApplicationStatus } from '../../types'
 
 export const AdminApplicationDetailPage: React.FC = () => {
@@ -269,7 +270,11 @@ export const AdminApplicationDetailPage: React.FC = () => {
                             <button
                               type="button"
                               onClick={async () => {
-                                try { setPreviewUrl(doc.storageKey ? await getApplicationDocumentUrl(application.id, doc.id) : doc.fileUrl || null) }
+                                try {
+                                  const url = doc.storageKey ? await getApplicationDocumentUrl(application.id, doc.id) : doc.fileUrl || null
+                                  if (url && doc.fileName && isExcelName(doc.fileName)) downloadFile(url, doc.fileName)
+                                  else setPreviewUrl(url)
+                                }
                                 catch (error) { showToast({ type: 'error', title: 'Could not open document', message: error instanceof Error ? error.message : 'Please try again.' }) }
                               }}
                               className="p-2 rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-300 transition"

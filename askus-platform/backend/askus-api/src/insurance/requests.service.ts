@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import { ActivityService } from '../activity/activity.service';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser, seesOnlyAssigned } from '../common/access';
+import { XLS_MIME, XLSX_MIME } from '../common/excel';
 import { Role } from '../common/roles';
 import { User } from '../identity/identity.entities';
 import { StorageService } from '../storage/storage.service';
@@ -12,8 +13,8 @@ import { DocRef, InsuranceRequest, RequestStatus } from './insurance.entities';
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const CASHBACK = { car: 500, bike: 300, auto: 2000, commercial: 11000 } as const;
 const MOBILE = /^[6-9]\d{9}$/;
-const MIME: Record<string, string> = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
-const KEY = /^insurance\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/doc_\d\.(pdf|jpg|png|webp)$/i;
+const MIME: Record<string, string> = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', xls: XLS_MIME, xlsx: XLSX_MIME };
+const KEY = /^insurance\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/doc_\d\.(pdf|jpg|png|webp|xlsx?)$/i;
 
 const str = (v: unknown, max = 200) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const nationalMobile = (v: string) => v.replace(/[\s-]/g, '').replace(/^(\+91|0)(?=\d{10}$)/, '');
@@ -210,7 +211,7 @@ export class RequestsService {
   signUpload(user: AuthUser, body: { requestId: string; index: number; extension: string; size: number }, baseUrl: string) {
     const ext = body.extension.toLowerCase();
     const contentType = MIME[ext];
-    if (!contentType) throw new BadRequestException('Upload a photo or a PDF.');
+    if (!contentType) throw new BadRequestException('Upload a photo, a PDF or an Excel file.');
     if (body.size < 1 || body.size > MAX_UPLOAD_BYTES) throw new BadRequestException('Files must be under 10 MB.');
     const key = `insurance/${user.id}/${body.requestId}/doc_${body.index}.${ext === 'jpeg' ? 'jpg' : ext}`;
     const url = this.storage.configured

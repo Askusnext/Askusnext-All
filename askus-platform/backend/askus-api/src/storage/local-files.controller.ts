@@ -4,12 +4,13 @@ import type { Request, Response } from 'express';
 import { promises as fs } from 'fs';
 import { dirname, join } from 'path';
 import { ANY_CHAT_KEY, MAX_ATTACHMENT_BYTES } from '../chat/chat.access';
+import { EXCEL_TYPES } from '../common/excel';
 import { StorageService } from './storage.service';
 
 const MAX_BYTES = 10 * 1024 * 1024;
 
 // Only the insurance, work item and team chat file layouts are accepted here, so nothing else can be written or read through this door.
-const KEY = /^(?:insurance\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/doc_\d|ticket-docs\/[0-9a-f-]{36}\/[0-9a-f-]{36})\.(pdf|jpg|png|webp)$/i;
+const KEY = /^(?:insurance\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/doc_\d|ticket-docs\/[0-9a-f-]{36}\/[0-9a-f-]{36})\.(pdf|jpg|png|webp|docx?|xlsx?)$/i;
 
 const TYPES: Record<string, { mime: string; magic: (b: Buffer) => boolean }> = {
   pdf: { mime: 'application/pdf', magic: (b) => b.subarray(0, 4).toString('latin1') === '%PDF' },
@@ -23,6 +24,7 @@ const TYPES: Record<string, { mime: string; magic: (b: Buffer) => boolean }> = {
   webm: { mime: 'video/webm', magic: (b) => b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3 },
   doc: { mime: 'application/msword', magic: (b) => b[0] === 0xd0 && b[1] === 0xcf && b[2] === 0x11 && b[3] === 0xe0 },
   docx: { mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', magic: (b) => b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04 },
+  ...EXCEL_TYPES,
 };
 
 /**

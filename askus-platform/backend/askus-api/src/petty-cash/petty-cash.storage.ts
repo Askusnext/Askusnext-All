@@ -5,7 +5,7 @@ import { dirname, join } from 'path';
 import { Readable } from 'stream';
 import { StorageService } from '../storage/storage.service';
 
-const KEY = /^petty-cash\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(pdf|jpe?g|png|webp)$/;
+const KEY = /^petty-cash\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(pdf|jpe?g|png|webp|xlsx?)$/;
 
 /**
  * Receipt images/PDFs attached to a petty cash entry. They go to the private R2 bucket when R2_* is set, otherwise

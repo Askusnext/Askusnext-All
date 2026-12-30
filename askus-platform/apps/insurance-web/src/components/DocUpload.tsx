@@ -15,7 +15,7 @@ export default function DocUpload({ onNeedSignIn }: { onNeedSignIn: () => void }
   const [drag, setDrag] = useState(false)
   const [preparing, setPreparing] = useState(0)
 
-  /** Any photo format or a PDF: HEIC, TIFF and other formats are turned into JPEG here, big photos are made smaller. */
+  /** Any photo format, a PDF or Excel: HEIC, TIFF and other formats are turned into JPEG here, big photos are made smaller. */
   async function add(list: FileList | File[]) {
     const next = Array.from(list)
     setMsg(null)
@@ -85,7 +85,7 @@ export default function DocUpload({ onNeedSignIn }: { onNeedSignIn: () => void }
         >
           <Ic n="files" />
           <span><b>Click to choose files</b> or drag &amp; drop</span>
-          <small>RC, Aadhaar, previous policy copy — a photo in any format (JPG, PNG, HEIC, WebP…) or a PDF up to 10MB</small>
+          <small>RC, Aadhaar, previous policy copy — a photo in any format (JPG, PNG, HEIC, WebP…), a PDF or an Excel file up to 10MB</small>
           <input type="file" multiple accept={ACCEPT} hidden onChange={(e) => { if (e.target.files) void add(e.target.files); e.target.value = '' }} />
         </label>
         {files.length > 0 && (

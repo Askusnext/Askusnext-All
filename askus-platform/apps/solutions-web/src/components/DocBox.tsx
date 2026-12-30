@@ -3,6 +3,7 @@ import { DeleteOutlined, UploadOutlined } from '@ant-design/icons';
 import type { Ticket } from '../types';
 import { api } from '../api/mockApi';
 import { FILE_KIND_LABEL, MAX_FILE_BYTES, openWorkItemFile, uploadWorkItemFile, type WorkItemFileKind } from '../api/workItemFiles';
+import { EXCEL_ACCEPT } from '../lib/fileTypes';
 
 /** The files of one kind on this work item, with an upload button. They are saved at once, apart from the form. */
 export default function DocBox({ ticket, kind, onChanged, hint, short }: { ticket: Ticket; kind: WorkItemFileKind; onChanged: () => void; hint?: string; short?: boolean }) {
@@ -28,10 +29,10 @@ export default function DocBox({ ticket, kind, onChanged, hint, short }: { ticke
           }} />
         </div>
       ))}
-      <Upload showUploadList={false} accept=".pdf,.jpg,.jpeg,.png" beforeUpload={(f) => { void add(f); return false; }}>
+      <Upload showUploadList={false} accept={`.pdf,.jpg,.jpeg,.png,${EXCEL_ACCEPT}`} beforeUpload={(f) => { void add(f); return false; }}>
         <Button icon={<UploadOutlined />}>{docs.length ? 'Add another file' : short ? (kind === 'PolicyCopy' ? 'Upload policy copy' : 'Upload screenshot') : `Upload ${FILE_KIND_LABEL[kind]}`}</Button>
       </Upload>
-      {hint !== '' && <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>{hint ?? 'PDF, JPG or PNG, up to 10 MB'}</div>}
+      {hint !== '' && <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>{hint ?? 'PDF, JPG, PNG or Excel, up to 10 MB'}</div>}
     </div>
   );
 }

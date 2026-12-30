@@ -1095,7 +1095,7 @@ export const ApplicationWizard: React.FC<ApplicationWizardProps> = ({
               </div>
 
               {/* Document upload items */}
-              <p className="text-[11px] text-slate-500">Accepted formats: PDF, JPG, PNG. Maximum 5 MB per file. Uploaded file names and storage IDs are recorded with the application; the browser does not store file contents.</p>
+              <p className="text-[11px] text-slate-500">Accepted formats: PDF, JPG, PNG, Excel. Maximum 5 MB per file. Uploaded file names and storage IDs are recorded with the application; the browser does not store file contents.</p>
               <div className="space-y-4">
                 {documents.map((doc) => {
                   const hasFile = Boolean(doc.storageKey || doc.fileUrl)
@@ -1154,7 +1154,7 @@ export const ApplicationWizard: React.FC<ApplicationWizardProps> = ({
                               <span>{isUploading ? 'Uploading...' : 'Upload File'}</span>
                               <input
                                 type="file"
-                                accept=".pdf,.jpg,.jpeg,.png"
+                                accept=".pdf,.jpg,.jpeg,.png,.xls,.xlsx"
                                 className="hidden"
                                 onChange={(e) => {
                                   const f = e.target.files?.[0]

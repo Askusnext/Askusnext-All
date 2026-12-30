@@ -35,7 +35,7 @@ interface StepDef {
   address?: boolean
 }
 
-const ALL_FORMATS = ['pdf', 'png', 'jpeg', 'jpg']
+const ALL_FORMATS = ['pdf', 'png', 'jpeg', 'jpg', 'xls', 'xlsx']
 
 const STEPS: StepDef[] = [
   {
@@ -52,13 +52,13 @@ const STEPS: StepDef[] = [
     id: 'bank',
     title: 'Bank Statement',
     subtitle: 'Last 3/6 Months Bank Statement',
-    formats: ['pdf'],
+    formats: ['pdf', 'xls', 'xlsx'],
     slots: [{ id: 'bank_statement', label: 'Bank Statement' }],
   },
   {
     id: 'address',
     title: 'Address Proof',
-    formats: ['png', 'jpeg', 'jpg', 'pdf'],
+    formats: ['png', 'jpeg', 'jpg', 'pdf', 'xls', 'xlsx'],
     address: true,
     slots: [
       { id: 'aadhaar_front', label: 'Aadhaar Card Front' },
@@ -69,7 +69,7 @@ const STEPS: StepDef[] = [
   {
     id: 'pan',
     title: 'PAN CARD',
-    formats: ['png', 'jpeg', 'jpg', 'pdf'],
+    formats: ['png', 'jpeg', 'jpg', 'pdf', 'xls', 'xlsx'],
     slots: [{ id: 'pan_card', label: 'PAN Card' }],
   },
 ]

@@ -879,18 +879,18 @@ export default function TicketFormPage() {
               </Form.Item>
             </div>
 
-            {/* Documents — every kind of work item can carry images, PDFs or Word docs, not only Insurance/Loans. */}
+            {/* Documents — every kind of work item can carry images, PDFs, Word or Excel files, not only Insurance/Loans. */}
             {!isEdit && !collectsDocumentsInline(ticketType) && (
             <div className="tf-card tone-pink" style={card}>
               <SectionTitle icon="📎">Documents (optional)</SectionTitle>
               <Form.Item name="docOther" valuePropName="fileList" getValueFromEvent={(e) => (Array.isArray(e) ? e : e?.fileList)} noStyle>
-                <Upload multiple beforeUpload={() => false} accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" listType="text">
+                <Upload multiple beforeUpload={() => false} accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx" listType="text">
                   <button type="button" className="action-button tf-ghost" style={ghostBtn}>
-                    <UploadOutlined style={{ marginRight: 6 }} />Upload image, PDF or Word doc
+                    <UploadOutlined style={{ marginRight: 6 }} />Upload image, PDF, Word or Excel
                   </button>
                 </Upload>
               </Form.Item>
-              <div style={{ ...fl, marginTop: 8 }}>Images (JPG/PNG), PDFs and Word docs (DOC/DOCX), up to 10 MB each. Optional — more can be added later from its Documents tab.</div>
+              <div style={{ ...fl, marginTop: 8 }}>Images (JPG/PNG), PDFs, Word (DOC/DOCX) and Excel (XLS/XLSX), up to 10 MB each. Optional — more can be added later from its Documents tab.</div>
             </div>
             )}
 

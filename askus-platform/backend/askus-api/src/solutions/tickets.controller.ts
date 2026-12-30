@@ -25,7 +25,7 @@ import { SENT_VIA, SENT_WHAT, type SentVia, type SentWhat } from './ticket-amoun
 const UPLOADS_DIR = join(__dirname, '..', '..', 'uploads');
 if (!existsSync(UPLOADS_DIR)) mkdirSync(UPLOADS_DIR, { recursive: true });
 
-const ALLOWED_EXT = ['.pdf', '.jpg', '.jpeg', '.png'];
+const ALLOWED_EXT = ['.pdf', '.jpg', '.jpeg', '.png', '.xls', '.xlsx'];
 
 class ReceiptDto {
   @IsNumber({ maxDecimalPlaces: 2 })
@@ -405,7 +405,7 @@ export class TicketsController {
       fileFilter: (_req, file, cb) =>
         ALLOWED_EXT.includes(extname(file.originalname).toLowerCase())
           ? cb(null, true)
-          : cb(new BadRequestException('Only PDF, JPG and PNG files are allowed'), false),
+          : cb(new BadRequestException('Only PDF, JPG, PNG and Excel files are allowed'), false),
       limits: { fileSize: 10 * 1024 * 1024 },
     }),
   )

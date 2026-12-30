@@ -91,7 +91,7 @@
 .chat-video-poster em { font-style: normal; font-size: 13px; opacity: .7; }
 .chat-file { display: flex; align-items: center; gap: 10px; min-width: 260px; padding: 4px 2px; }
 .chat-file-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 6px; background: #fff; border: 1px solid var(--tm-line); font-size: 22px; color: #616161; }
-.chat-file-icon .is-pdf { color: #dc2626; } .chat-file-icon .is-word { color: #2b579a; }
+.chat-file-icon .is-pdf { color: #dc2626; } .chat-file-icon .is-word { color: #2b579a; } .chat-file-icon .is-excel { color: #15803d; }
 .chat-file-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .chat-file-text strong { font-size: 15px; font-weight: 600; color: #242424; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-file-text em { font-style: normal; font-size: 14px; color: #616161; }

@@ -1,4 +1,5 @@
 import { putFile, trackUpload } from '../lib/uploadProgress';
+import { fileMime } from '../lib/fileTypes';
 import { BASE, STAFF_KEYS, authFetch } from './session';
 
 /** Team chat for staff (Super Admin, Admin, Employee). Shapes mirror backend/askus-api/src/chat/chat.service.ts. */
@@ -38,13 +39,16 @@ export const ATTACHMENT_EXT: Record<string, TypeRule> = {
   pdf: { mime: 'application/pdf', kind: 'file', maxMb: 25, label: 'document' },
   doc: { mime: 'application/msword', kind: 'file', maxMb: 25, label: 'document' },
   docx: { mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', kind: 'file', maxMb: 25, label: 'document' },
+  xls: { mime: 'application/vnd.ms-excel', kind: 'file', maxMb: 25, label: 'document' },
+  xlsx: { mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', kind: 'file', maxMb: 25, label: 'document' },
 };
 const BY_MIME = new Map(Object.values(ATTACHMENT_EXT).map((r) => [r.mime, r] as const));
 export const ATTACH_ACCEPT = Object.keys(ATTACHMENT_EXT).map((e) => `.${e}`).join(',');
 
 /** The content type to send for a file: the browser's own when it is an allowed one, else from the extension. */
 export function attachmentMime(file: Pick<File, 'name' | 'type'>): string | null {
-  if (BY_MIME.has(file.type)) return file.type;
+  const type = fileMime(file);
+  if (BY_MIME.has(type)) return type;
   const ext = (file.name.split('.').pop() ?? '').toLowerCase();
   return ATTACHMENT_EXT[ext]?.mime ?? null;
 }
@@ -53,7 +57,7 @@ export function attachmentMime(file: Pick<File, 'name' | 'type'>): string | null
 export function checkAttachment(file: Pick<File, 'name' | 'type' | 'size'>): string | null {
   const mime = attachmentMime(file);
   const rule = mime ? BY_MIME.get(mime) : undefined;
-  if (!rule) return 'Only pictures (JPG, PNG, WebP, GIF), videos (MP4, WebM, MOV), PDF and Word files can be shared.';
+  if (!rule) return 'Only pictures (JPG, PNG, WebP, GIF), videos (MP4, WebM, MOV), PDF, Word and Excel files can be shared.';
   if (!file.size) return `${file.name} is empty.`;
   if (file.size > rule.maxMb * MB) return `${file.name} is larger than ${rule.maxMb} MB (the limit for a ${rule.label}).`;
   return null;

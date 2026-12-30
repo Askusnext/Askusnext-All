@@ -1,5 +1,6 @@
 import { STAFF_KEYS, authFetch, authFileUrl } from './session';
 import { putFile, trackUpload } from '../lib/uploadProgress';
+import { fileMime } from '../lib/fileTypes';
 
 /** Documents and photos of a work item. They go to private storage and are opened through short-lived links. */
 export type WorkItemFileKind = 'Insurance' | 'RC' | 'Aadhaar' | 'PAN' | 'VehiclePhoto' | 'SalarySlip' | 'BankStatement' | 'ITR' | 'IncomeProof' | 'CardImage' | 'PremiumIntimation' | 'PremiumIntimationCustomer' | 'QuotationComparison' | 'QuotationCustomer' | 'PolicyCopy' | 'PaymentProof' | 'CashbackProof' | 'CommissionProof' | 'Other';
@@ -16,10 +17,11 @@ export const MIN_EXPIRED_PHOTOS = 12;
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 export async function uploadWorkItemFile(ticketId: string, file: File, kind: WorkItemFileKind) {
+  const contentType = fileMime(file);
   await trackUpload(file.name, async (onProgress) => {
     const { key, uploadUrl } = await authFetch<{ key: string; uploadUrl: string }>(STAFF_KEYS, `/tickets/${ticketId}/files/upload-url`,
-      { method: 'POST', body: { kind, contentType: file.type, size: file.size } });
-    await putFile(uploadUrl, file, file.type, onProgress, `Could not upload ${file.name}`);
+      { method: 'POST', body: { kind, contentType, size: file.size } });
+    await putFile(uploadUrl, file, contentType, onProgress, `Could not upload ${file.name}`);
     await authFetch(STAFF_KEYS, `/tickets/${ticketId}/files`, { method: 'POST', body: { kind, key, fileName: file.name, size: file.size } });
   });
 }

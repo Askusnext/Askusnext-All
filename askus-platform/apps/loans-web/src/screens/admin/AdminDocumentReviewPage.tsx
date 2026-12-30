@@ -11,6 +11,7 @@ import {
 import { useAuth } from '../../contexts/AuthContext'
 import { useToast } from '../../contexts/ToastContext'
 import { getApplicationDocumentUrl } from '../../services/api/storageService'
+import { downloadFile, isExcelName } from '../../utils/validation'
 import type { ApplicationDocument } from '../../types'
 
 interface QueueItem {
@@ -187,7 +188,11 @@ export const AdminDocumentReviewPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={async () => {
-                          try { setPreviewUrl(item.doc.storageKey ? await getApplicationDocumentUrl(item.appId, item.doc.id) : item.doc.fileUrl || null) }
+                          try {
+                            const url = item.doc.storageKey ? await getApplicationDocumentUrl(item.appId, item.doc.id) : item.doc.fileUrl || null
+                            if (url && item.doc.fileName && isExcelName(item.doc.fileName)) downloadFile(url, item.doc.fileName)
+                            else setPreviewUrl(url)
+                          }
                           catch (error) { showToast({ type: 'error', title: 'Could not open document', message: error instanceof Error ? error.message : 'Please try again.' }) }
                         }}
                         className="p-2 rounded-xl border border-slate-700 bg-slate-850 hover:bg-slate-800 text-slate-300"

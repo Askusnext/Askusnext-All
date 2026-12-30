@@ -2,6 +2,7 @@
  * Staff API client for the central AskUs API (NestJS + PostgreSQL).
  */
 import { putFile, trackUpload } from '../lib/uploadProgress';
+import { fileMime } from '../lib/fileTypes';
 import type { EditBase, PolicySummary, VehicleTicket,
   Ticket, DashboardKPIs, PartnerPerformance, PaginatedResponse, AuthResponse, User, PremiumIntimationData, PremiumIntimationInput,
   QuotationComparisonData, CollectionReport, ReferralReport, PartnerEarnings, StaffPerformance, CompanyPerformance, CompanyEntry, CompanyEntryInput,
@@ -36,9 +37,9 @@ export const accessRequestApi = {
   async uploadAadhaar(token: string, file: File): Promise<string> {
     return trackUpload(file.name, async (onProgress) => {
       const { key, uploadUrl } = await bearerJson<{ key: string; uploadUrl: string }>(
-        token, '/users/access-request/aadhaar-upload-url', { contentType: file.type, size: file.size },
+        token, '/users/access-request/aadhaar-upload-url', { contentType: fileMime(file), size: file.size },
       );
-      await putFile(uploadUrl, file, file.type, onProgress, 'Aadhaar upload failed. Please try again.');
+      await putFile(uploadUrl, file, fileMime(file), onProgress, 'Aadhaar upload failed. Please try again.');
       return key;
     });
   },

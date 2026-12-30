@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'crypto';
 import { Repository } from 'typeorm';
 import { AuthUser } from '../common/access';
+import { EXCEL_EXT } from '../common/excel';
 import { normalizeIdentifier } from '../common/identifier';
 import { PERMISSIONS, Role } from '../common/roles';
 import { AuditService } from '../audit/audit.service';
@@ -21,11 +22,14 @@ const FROM_TMS: Record<StaffRole, Role> = {
   Agent: Role.Agent,
 };
 
-const AADHAAR_TYPES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'application/pdf': 'pdf' };
+const AADHAAR_TYPES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'application/pdf': 'pdf', ...EXCEL_EXT };
 const AADHAAR_MAX_BYTES = 5 * 1024 * 1024;
-const AADHAAR_KEY = /^aadhaar\/[0-9a-f-]{36}\.(jpg|png|pdf)$/;
+const AADHAAR_KEY = /^aadhaar\/[0-9a-f-]{36}\.(jpg|png|pdf|xlsx?)$/;
 const PAN_NUMBER = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
-const PAN_KEY = /^pan\/[0-9a-f-]{36}\.(jpg|png|pdf)$/;
+const PAN_KEY = /^pan\/[0-9a-f-]{36}\.(jpg|png|pdf|xlsx?)$/;
+
+/** Keeps the extension, so a downloaded Excel file opens in Excel. */
+const idFileName = (what: string, id: string, key: string) => `${what}-${id}.${key.split('.').pop()}`;
 
 const maskPan = (n: string) => `${n.slice(0, 2)}******${n.slice(-2)}`;
 
@@ -123,7 +127,7 @@ export class UsersService {
 
   private documentUploadUrl(prefix: 'aadhaar' | 'pan', label: string, body: { contentType: string; size: number }) {
     const ext = AADHAAR_TYPES[body.contentType];
-    if (!ext) throw new BadRequestException(`${label} must be a JPG, PNG or PDF`);
+    if (!ext) throw new BadRequestException(`${label} must be a JPG, PNG, PDF or Excel file`);
     if (body.size > AADHAAR_MAX_BYTES) throw new BadRequestException(`${label} file must be 5 MB or smaller`);
     const key = `${prefix}/${randomUUID()}.${ext}`;
     return { key, uploadUrl: this.storage.signUpload(key, body.contentType, body.size) };
@@ -134,8 +138,8 @@ export class UsersService {
     if (!user.aadhaarKey) throw new NotFoundException('No Aadhaar uploaded');
     await this.audit.log({ actorId: actor.id, action: 'staff.aadhaar.view', resource: `user:${id}` });
     return {
-      frontUrl: this.storage.signDownload(user.aadhaarKey, `aadhaar-front-${id}`),
-      backUrl: user.aadhaarBackKey ? this.storage.signDownload(user.aadhaarBackKey, `aadhaar-back-${id}`) : null,
+      frontUrl: this.storage.signDownload(user.aadhaarKey, idFileName('aadhaar-front', id, user.aadhaarKey)),
+      backUrl: user.aadhaarBackKey ? this.storage.signDownload(user.aadhaarBackKey, idFileName('aadhaar-back', id, user.aadhaarBackKey)) : null,
     };
   }
 
@@ -158,8 +162,8 @@ export class UsersService {
     await this.audit.log({ actorId: actor.id, action: 'staff.pan.view', resource: `user:${id}` });
     return {
       panNumber: user.panNumber,
-      url: user.panKey ? this.storage.signDownload(user.panKey, `pan-front-${id}`) : null,
-      backUrl: user.panBackKey ? this.storage.signDownload(user.panBackKey, `pan-back-${id}`) : null,
+      url: user.panKey ? this.storage.signDownload(user.panKey, idFileName('pan-front', id, user.panKey)) : null,
+      backUrl: user.panBackKey ? this.storage.signDownload(user.panBackKey, idFileName('pan-back', id, user.panBackKey)) : null,
     };
   }
 

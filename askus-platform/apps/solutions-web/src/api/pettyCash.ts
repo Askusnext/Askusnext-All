@@ -56,13 +56,13 @@ export interface PettyCashInput {
 
 export const PETTY_CASH_CATEGORIES = ['Stationery', 'Tea / Snacks', 'Conveyance', 'Courier', 'Maintenance', 'Printing', 'Top-up', 'Reimbursement', 'Insurance Cash', 'Miscellaneous', 'Other'];
 
-export const RECEIPT_ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp';
+export const RECEIPT_ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,.xls,.xlsx';
 export const MAX_RECEIPT_MB = 10;
 
 /** Checked again by the server; this only saves a wasted upload. */
 export function checkReceipt(file: File): string | null {
   const ext = (file.name.split('.').pop() ?? '').toLowerCase();
-  if (!['pdf', 'jpg', 'jpeg', 'png', 'webp'].includes(ext)) return 'Only PDF, JPG, PNG and WEBP receipts can be attached.';
+  if (!['pdf', 'jpg', 'jpeg', 'png', 'webp', 'xls', 'xlsx'].includes(ext)) return 'Only PDF, JPG, PNG, WEBP and Excel receipts can be attached.';
   if (file.size > MAX_RECEIPT_MB * 1024 * 1024) return `${file.name} is larger than ${MAX_RECEIPT_MB} MB.`;
   return null;
 }

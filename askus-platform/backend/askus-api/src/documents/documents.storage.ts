@@ -5,7 +5,7 @@ import { dirname, join } from 'path';
 import { Readable } from 'stream';
 import { StorageService } from '../storage/storage.service';
 
-const KEY = /^doc-library\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(pdf|docx?|mp4|mov|webm)$/;
+const KEY = /^doc-library\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(pdf|docx?|xlsx?|mp4|mov|webm)$/;
 
 export interface StoredRead {
   stream: Readable;

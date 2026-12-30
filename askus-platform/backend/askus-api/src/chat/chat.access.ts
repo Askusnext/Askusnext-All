@@ -1,5 +1,6 @@
 import { createHmac } from 'crypto';
 import type { AuthUser } from '../common/access';
+import { XLS_MIME, XLSX_MIME } from '../common/excel';
 import { toTmsRole } from '../solutions/tms-role';
 import type { AttachmentKind } from './chat.entities';
 
@@ -23,7 +24,7 @@ export const MAX_CALL_PARTICIPANTS = 6;
 
 interface TypeRule { ext: string; kind: AttachmentKind; maxBytes: number }
 
-/** What may be shared in a chat: pictures, short videos, PDFs and Word files. */
+/** What may be shared in a chat: pictures, short videos, PDFs, Word and Excel files. */
 export const ATTACHMENT_TYPES: Record<string, TypeRule> = {
   'image/jpeg': { ext: 'jpg', kind: 'image', maxBytes: 15 * MB },
   'image/png': { ext: 'png', kind: 'image', maxBytes: 15 * MB },
@@ -35,6 +36,8 @@ export const ATTACHMENT_TYPES: Record<string, TypeRule> = {
   'application/pdf': { ext: 'pdf', kind: 'file', maxBytes: 25 * MB },
   'application/msword': { ext: 'doc', kind: 'file', maxBytes: 25 * MB },
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': { ext: 'docx', kind: 'file', maxBytes: 25 * MB },
+  [XLS_MIME]: { ext: 'xls', kind: 'file', maxBytes: 25 * MB },
+  [XLSX_MIME]: { ext: 'xlsx', kind: 'file', maxBytes: 25 * MB },
 };
 
 export const ATTACHMENT_EXTS = [...new Set(Object.values(ATTACHMENT_TYPES).map((t) => t.ext))];
@@ -44,7 +47,7 @@ export const MAX_ATTACHMENT_BYTES = Math.max(...Object.values(ATTACHMENT_TYPES).
 
 export function attachmentRule(contentType: string, size: number): { rule: TypeRule } | { error: string } {
   const rule = ATTACHMENT_TYPES[contentType];
-  if (!rule) return { error: 'Only pictures, videos, PDF and Word files can be shared.' };
+  if (!rule) return { error: 'Only pictures, videos, PDF, Word and Excel files can be shared.' };
   if (!Number.isInteger(size) || size < 1) return { error: 'The file is empty.' };
   if (size > rule.maxBytes) return { error: `That file is too large (the limit is ${Math.round(rule.maxBytes / MB)} MB for this type).` };
   return { rule };

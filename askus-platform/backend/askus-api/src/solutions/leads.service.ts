@@ -426,8 +426,8 @@ export class LeadsService implements OnModuleInit {
     if (k === 'payment_copy' && !unpaidIssued && !['QuoteShared', 'PaymentPending', 'PaymentUploaded'].includes(lead.status)) throw new ConflictException('A payment copy can be added once the quote has been shared.');
     if (k === 'issued_copy' && !['PaymentUploaded', 'Issued'].includes(lead.status)) throw new ConflictException('Upload the issued copy once the payment is recorded.');
 
-    const type = sniffType(file.buffer);
-    if (!type) throw new BadRequestException('Only PDF, JPG and PNG files are accepted.');
+    const type = sniffType(file.buffer, file.originalname);
+    if (!type) throw new BadRequestException('Only PDF, JPG, PNG and Excel files are accepted.');
     const storageKey = `${randomUUID()}.enc`;
     await writeFile(join(SECURE_DIR, storageKey), encryptBuffer(file.buffer), { mode: 0o600 });
     const doc = await this.docs.save(this.docs.create({ leadId: id, kind: k, fileName: file.originalname.replace(/[^\w.\- ()]/g, '_').slice(0, 120), mimeType: type.mime, sizeBytes: file.size, storageKey, uploadedById: user.id, uploadedByName: user.name }));

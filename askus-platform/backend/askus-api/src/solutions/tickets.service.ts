@@ -5,6 +5,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'crypto';
 import { Brackets, EntityManager, Repository, In, LessThan } from 'typeorm';
 import { AuthUser } from '../common/access';
+import { EXCEL_EXT } from '../common/excel';
 import { User } from '../identity/identity.entities';
 import { CounterService } from './counter.service';
 import { IActivityLog, SolutionsCustomer, SolutionsVehicle, TICKET_STATUSES, Ticket, TicketStatus, ITicketDocument, ITicketPayment } from './solutions.entities';
@@ -60,6 +61,7 @@ const EMPTY_POLICY = {
 const FILE_TYPES: Record<string, string> = {
   'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp',
   'application/msword': 'doc', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  ...EXCEL_EXT,
 };
 
 /** Documents a customer may be sent a link to, and how long that link works (7 days is the most R2 allows). */
@@ -1233,7 +1235,7 @@ export class TicketsService {
     const { ticket } = await this.load(id, user);
     if (isPartnerOnly(user) && !partnerMayAttach(body.kind)) throw new ForbiddenException('Only the Askus team can attach this document.');
     // Only a key issued for this work item, and not already attached.
-    if (!new RegExp(`^ticket-docs/${ticket.id}/[0-9a-f-]{36}\\.(pdf|jpg|png|webp|doc|docx)$`).test(body.key)) throw new BadRequestException('That file reference is not valid.');
+    if (!new RegExp(`^ticket-docs/${ticket.id}/[0-9a-f-]{36}\\.(pdf|jpg|png|webp|docx?|xlsx?)$`).test(body.key)) throw new BadRequestException('That file reference is not valid.');
     if ((ticket.documents ?? []).some((d) => d.storageKey === body.key)) throw new BadRequestException('That file is already attached.');
     const doc: ITicketDocument = { id: randomUUID(), type: body.kind, fileName: body.fileName.slice(0, 160), fileUrl: '', storageKey: body.key, fileSizeBytes: body.size, uploadedAt: new Date().toISOString() };
     await this.tickets.manager.transaction(async (m) => {

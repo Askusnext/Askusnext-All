@@ -15,6 +15,7 @@ import {
 import { askComment } from '../components/askComment';
 import { noteLeadSent } from '../api/sent';
 import { insurerOptions } from '../lib/insurers';
+import { openLocalFile } from '../lib/fileTypes';
 import { askClose, cashbackText } from '../components/askClose';
 
 const asNum = (v: string | number | null) => (v === null || v === '' ? null : Number(v));
@@ -55,9 +56,9 @@ function NewLeadModal({ open, verticals, onClose, onCreated }: { open: boolean; 
       {created ? (
         <Space direction="vertical" style={{ width: '100%' }}>
           <Alert type="success" showIcon message={`Ticket ${created.ticketNumber} is in the ${created.vertical === 'insurance' ? 'Insurance' : 'Loan'} pool`} description="An admin will claim it. You'll be notified at every stage, so there's no need to chase." />
-          <Typography.Text strong>Attach documents (PDF, JPG or PNG, up to 10 MB)</Typography.Text>
+          <Typography.Text strong>Attach documents (PDF, JPG, PNG or Excel, up to 10 MB)</Typography.Text>
           {docKinds.map((k) => (
-            <Upload key={k} showUploadList={false} accept=".pdf,.jpg,.jpeg,.png" customRequest={async ({ file, onSuccess, onError }) => {
+            <Upload key={k} showUploadList={false} accept=".pdf,.jpg,.jpeg,.png,.xls,.xlsx" customRequest={async ({ file, onSuccess, onError }) => {
               try { await leadsApi.upload(created.id, k, file as File); setUploaded((u) => [...u, DOC_LABEL[k]]); onSuccess?.('ok'); message.success(`${DOC_LABEL[k]} uploaded`); } catch (e) { onError?.(e as Error); message.error(errText(e)); }
             }}>
               <Button icon={<UploadOutlined />}>{DOC_LABEL[k]}</Button>
@@ -119,11 +120,11 @@ function LeadDrawer({ id, onClose, onChanged }: { id: string | null; onClose: ()
     setBusy(true);
     try { setLead(await fn()); if (ok) message.success(ok); onChanged(); } catch (e) { message.error(errText(e)); } finally { setBusy(false); }
   };
-  const open = async (docId: string) => {
-    try { const url = await leadsApi.openDocument(id as string, docId); window.open(url, '_blank', 'noopener'); } catch (e) { message.error(errText(e)); }
+  const open = async (docId: string, fileName: string) => {
+    try { const url = await leadsApi.openDocument(id as string, docId); openLocalFile(url, fileName); } catch (e) { message.error(errText(e)); }
   };
   const uploadBtn = (kind: DocKind, label: string, amount?: number | null) => (
-    <Upload showUploadList={false} accept=".pdf,.jpg,.jpeg,.png" disabled={busy} customRequest={async ({ file, onSuccess }) => { await run(() => leadsApi.upload(id as string, kind, file as File, amount ?? undefined), `${label} uploaded`); onSuccess?.('ok'); }}>
+    <Upload showUploadList={false} accept=".pdf,.jpg,.jpeg,.png,.xls,.xlsx" disabled={busy} customRequest={async ({ file, onSuccess }) => { await run(() => leadsApi.upload(id as string, kind, file as File, amount ?? undefined), `${label} uploaded`); onSuccess?.('ok'); }}>
       <Button icon={<UploadOutlined />} loading={busy}>{label}</Button>
     </Upload>
   );
@@ -245,7 +246,7 @@ function LeadDrawer({ id, onClose, onChanged }: { id: string | null; onClose: ()
                 { title: 'File', dataIndex: 'fileName' },
                 { title: 'By', dataIndex: 'uploadedByName' },
                 { title: 'When', dataIndex: 'createdAt', render: when },
-                { title: '', render: (_, d) => <Button size="small" icon={<DownloadOutlined />} onClick={() => open(d.id)}>Open</Button> },
+                { title: '', render: (_, d) => <Button size="small" icon={<DownloadOutlined />} onClick={() => open(d.id, d.fileName)}>Open</Button> },
               ]} />
             )}
             <Typography.Text type="secondary" style={{ fontSize: 13 }}>Stored encrypted. Every time someone opens a document it is recorded.</Typography.Text>

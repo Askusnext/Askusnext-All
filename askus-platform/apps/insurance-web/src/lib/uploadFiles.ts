@@ -1,25 +1,27 @@
 /**
- * Accepts a photo in any format, or a PDF, and returns a file that every part of the site can use:
- *  - JPG, PNG, WebP and PDF are kept as they are (only the file name's extension is corrected).
+ * Accepts a photo in any format, a PDF or an Excel file, and returns a file that every part of the site can use:
+ *  - JPG, PNG, WebP, PDF and Excel are kept as they are (only the file name's extension is corrected).
  *  - Any other image (iPhone HEIC/HEIF, AVIF, TIFF scans, BMP, GIF, SVG, ...) is turned into a JPEG on this device,
  *    so the reader can read it, it stores like any photo, and our team can open it in any browser.
  *  - Very large photos are made smaller (sharp enough to read, at most 3200px on the long side) instead of being refused.
  * The type is worked out from the file's first bytes, not only its name, because phones often send odd names and types.
  */
 
-/** For <input type="file" accept>: every image type plus PDF (the extensions help pickers that ignore image/*). */
-export const ACCEPT = 'image/*,.heic,.heif,.avif,.webp,.tif,.tiff,.bmp,.gif,.jfif,.jpg,.jpeg,.png,application/pdf,.pdf'
+/** For <input type="file" accept>: every image type plus PDF and Excel (the extensions help pickers that ignore image/*). */
+export const ACCEPT = 'image/*,.heic,.heif,.avif,.webp,.tif,.tiff,.bmp,.gif,.jfif,.jpg,.jpeg,.png,application/pdf,.pdf,.xls,.xlsx'
 
-/** Largest file we store (Cloudinary's limit). Photos above it are made smaller; PDFs above it are refused. */
+/** Largest file we store (Cloudinary's limit). Photos above it are made smaller; PDFs and Excel files above it are refused. */
 export const MAX_UPLOAD = 10 * 1024 * 1024
 /** Largest file we try to open at all (memory on phones). */
 const MAX_INPUT = 60 * 1024 * 1024
 const MAX_SIDE = 3200
 
-type Kind = 'pdf' | 'jpeg' | 'png' | 'webp' | 'heic' | 'avif' | 'tiff' | 'gif' | 'bmp' | 'ico' | 'svg' | 'image' | 'other'
+type Kind = 'pdf' | 'xls' | 'xlsx' | 'jpeg' | 'png' | 'webp' | 'heic' | 'avif' | 'tiff' | 'gif' | 'bmp' | 'ico' | 'svg' | 'image' | 'other'
 const KEEP: Partial<Record<Kind, { ext: string; mime: string }>> = {
   pdf: { ext: 'pdf', mime: 'application/pdf' }, jpeg: { ext: 'jpg', mime: 'image/jpeg' },
   png: { ext: 'png', mime: 'image/png' }, webp: { ext: 'webp', mime: 'image/webp' },
+  xls: { ext: 'xls', mime: 'application/vnd.ms-excel' },
+  xlsx: { ext: 'xlsx', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
 }
 
 export type Prepared = { ok: true; file: File; converted: boolean } | { ok: false; error: string }
@@ -33,6 +35,9 @@ async function sniff(file: File): Promise<Kind> {
   if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'jpeg'
   if (b[0] === 0x89 && ascii(b, 1, 4) === 'PNG') return 'png'
   if (ascii(b, 0, 4) === 'RIFF' && ascii(b, 8, 12) === 'WEBP') return 'webp'
+  // Word and zip files start the same way, so the name has to say Excel too
+  if (b[0] === 0x50 && b[1] === 0x4b && b[2] === 3 && b[3] === 4) return /\.xlsx$/i.test(file.name) ? 'xlsx' : 'other'
+  if (b[0] === 0xd0 && b[1] === 0xcf && b[2] === 0x11 && b[3] === 0xe0) return /\.xls$/i.test(file.name) ? 'xls' : 'other'
   if (ascii(b, 0, 4) === 'GIF8') return 'gif'
   if (ascii(b, 0, 2) === 'BM') return 'bmp'
   if ((b[0] === 0x49 && b[1] === 0x49 && b[2] === 0x2a && b[3] === 0) || (b[0] === 0x4d && b[1] === 0x4d && b[2] === 0 && b[3] === 0x2a)) return 'tiff'
@@ -164,8 +169,10 @@ export async function prepareUpload(file: File): Promise<Prepared> {
   if (!file.size) return { ok: false, error: `${name} is empty. Please pick the file again.` }
   if (file.size > MAX_INPUT) return { ok: false, error: `${name} is too large (over 60 MB).` }
   const kind = await sniff(file)
-  if (kind === 'other') return { ok: false, error: `${name}: please upload a photo (any image type) or a PDF.` }
+  if (kind === 'other') return { ok: false, error: `${name}: please upload a photo (any image type), a PDF or an Excel file (.xls, .xlsx).` }
   if (kind === 'pdf' && file.size > MAX_UPLOAD) return { ok: false, error: `${name} is over 10 MB. Please upload a smaller PDF, or photos of the pages.` }
+
+  if ((kind === 'xls' || kind === 'xlsx') && file.size > MAX_UPLOAD) return { ok: false, error: `${name} is over 10 MB. Please upload a smaller Excel file.` }
 
   const keep = KEEP[kind]
   if (keep && file.size <= MAX_UPLOAD) {

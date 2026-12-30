@@ -329,6 +329,8 @@ describe('sharing files', () => {
     ['video/mp4', 'clip.mp4', mp4, 'video'],
     ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'notes.docx', docx, 'file'],
     ['application/msword', 'old.doc', doc, 'file'],
+    ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'rates.xlsx', docx, 'file'],
+    ['application/vnd.ms-excel', 'rates.xls', Buffer.concat([Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]), Buffer.alloc(64)]), 'file'],
   ])('%s goes up, is sent, and the other person can open it', async (type, fileName, bytes, kind) => {
     const { u, put } = await upload('emp1', type, bytes);
     expect(u.status).toBe(200);

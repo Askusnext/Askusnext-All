@@ -12,6 +12,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { fetchUserApplications } from '../../services/api/loansApi'
 import { formatFileSize } from '../../utils/formatters'
 import { getApplicationDocumentUrl } from '../../services/api/storageService'
+import { downloadFile, isExcelName } from '../../utils/validation'
 import { useToast } from '../../contexts/ToastContext'
 import type { ApplicationDocument } from '../../types'
 
@@ -112,7 +113,11 @@ export const MyDocumentsPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={async () => {
-                          try { setPreviewUrl(doc.storageKey ? await getApplicationDocumentUrl(appId, doc.id) : doc.fileUrl || null) }
+                          try {
+                            const url = doc.storageKey ? await getApplicationDocumentUrl(appId, doc.id) : doc.fileUrl || null
+                            if (url && doc.fileName && isExcelName(doc.fileName)) downloadFile(url, doc.fileName)
+                            else setPreviewUrl(url)
+                          }
                           catch (error) { showToast({ type: 'error', title: 'Could not open document', message: error instanceof Error ? error.message : 'Please try again.' }) }
                         }}
                         className="rounded-xl border border-slate-300 hover:bg-slate-100 p-2 text-slate-700 transition"

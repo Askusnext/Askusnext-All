@@ -163,7 +163,7 @@ export default function OfflineModal({ type, onClose }: { type: OfflineType; onC
     setList((p) => [...p, ...entries])
     for (const e of entries) {
       void (async () => {
-        // HEIC, TIFF and other formats become a JPEG here; JPG, PNG, WebP and PDF stay as they are
+        // HEIC, TIFF and other formats become a JPEG here; JPG, PNG, WebP, PDF and Excel stay as they are
         const prepared = await prepareUpload(e.file)
         if (!prepared.ok) {
           setList((p) => p.filter((x) => x.id !== e.id))
@@ -189,7 +189,7 @@ export default function OfflineModal({ type, onClose }: { type: OfflineType; onC
   async function continueFromEntry() {
     const bad = validateStep(1, f)
     if (bad) return setError(bad)
-    if (!f.isNew && !rcFiles.length) return setError('Upload your RC (a photo or PDF) to continue.')
+    if (!f.isNew && !rcFiles.length) return setError('Upload your RC (a photo, PDF or Excel file) to continue.')
     if (reading) return setError('One moment, we are still reading your documents.')
     setError(null)
     if (user && !f.isNew) {

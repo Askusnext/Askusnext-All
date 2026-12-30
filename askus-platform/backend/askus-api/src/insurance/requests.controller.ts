@@ -44,7 +44,7 @@ class DocumentRequestDto {
 class SignUploadDto {
   @IsUUID() requestId: string;
   @IsInt() @Min(0) @Max(9) index: number;
-  @IsIn(['pdf', 'jpg', 'jpeg', 'png', 'webp']) extension: string;
+  @IsIn(['pdf', 'jpg', 'jpeg', 'png', 'webp', 'xls', 'xlsx']) extension: string;
   @IsInt() @Min(1) @Max(MAX_UPLOAD_BYTES) size: number;
 }
 

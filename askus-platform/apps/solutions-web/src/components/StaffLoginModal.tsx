@@ -6,6 +6,7 @@ import { NotStaffError, accessRequestApi } from '../api/api';
 import type { Me } from '../api/session';
 import { useAppDispatch, loginSuccess } from '../store';
 import type { AuthResponse } from '../types';
+import { EXCEL_TYPES, fileMime } from '../lib/fileTypes';
 import Brand from './Brand';
 
 type Mode = 'otp' | 'password';
@@ -143,7 +144,7 @@ function OtpBoxes({ digits, onChange, disabled, firstRef }: {
 }
 
 
-const AADHAAR_TYPES = ['image/jpeg', 'image/png', 'application/pdf'];
+const AADHAAR_TYPES = ['image/jpeg', 'image/png', 'application/pdf', ...EXCEL_TYPES];
 const AADHAAR_MAX = 5 * 1024 * 1024;
 
 // Shown when the one-time code was valid but the number/email has no staff role yet.
@@ -168,7 +169,7 @@ function AccessRequestPanel({ token, me, signedInWith, onDone }: { token: string
   const pick = (f: File | undefined) => {
     setError('');
     if (!f) return setFile(null);
-    if (!AADHAAR_TYPES.includes(f.type)) return setError('Aadhaar must be a JPG, PNG or PDF file');
+    if (!AADHAAR_TYPES.includes(fileMime(f))) return setError('Aadhaar must be a JPG, PNG, PDF or Excel file');
     if (f.size > AADHAAR_MAX) return setError('Aadhaar file must be 5 MB or smaller');
     setFile(f);
   };
@@ -263,10 +264,10 @@ function AccessRequestPanel({ token, me, signedInWith, onDone }: { token: string
 
         <span className="slm-label">Aadhaar image <span className="slm-opt">optional</span></span>
         <label className={`slm-drop${file ? ' has' : ''}`}>
-          <input type="file" accept=".jpg,.jpeg,.png,.pdf" onChange={(e) => pick(e.target.files?.[0])} />
+          <input type="file" accept=".jpg,.jpeg,.png,.pdf,.xls,.xlsx" onChange={(e) => pick(e.target.files?.[0])} />
           <span className="slm-drop-ico">{Icon.upload}</span>
           <span className="slm-drop-text">
-            {file ? <><strong>{file.name}</strong><em>{(file.size / 1024).toFixed(0)} KB · click to replace</em></> : <><strong>Upload a photo or PDF</strong><em>JPG, PNG or PDF, up to 5 MB. Stored privately.</em></>}
+            {file ? <><strong>{file.name}</strong><em>{(file.size / 1024).toFixed(0)} KB · click to replace</em></> : <><strong>Upload a photo, PDF or Excel</strong><em>JPG, PNG, PDF or Excel, up to 5 MB. Stored privately.</em></>}
           </span>
         </label>
 
