@@ -8,7 +8,7 @@ import { ActivityService } from '../activity/activity.service';
 import type { AuthUser } from '../common/access';
 import { canEditDocument, canManageDocuments, canUseDocuments, documentRights } from './documents.access';
 import { DocFolder, DocItem, DocItemVersion } from './documents.entities';
-import { detectFileType, FILE_TYPES, MAX_DIRECT_VIDEO_BYTES, parseRange, textToHtml, wordToHtml } from './documents.files';
+import { detectFileType, excelToHtml, FILE_TYPES, MAX_DIRECT_VIDEO_BYTES, parseRange, textToHtml, wordToHtml } from './documents.files';
 import { DocumentsStorage } from './documents.storage';
 
 export interface UploadedTemp {
@@ -176,7 +176,7 @@ export class DocumentsService {
     this.assertStaff(user);
     const item = await this.itemOrFail(id, true);
     if (item.kind === 'note') return { html: textToHtml(item.body ?? '') };
-    if (item.format !== 'doc' && item.format !== 'docx') throw new BadRequestException('This document has no text preview.');
+    if (!['doc', 'docx', 'xls', 'xlsx'].includes(item.format ?? '')) throw new BadRequestException('This document has no text preview.');
     return { html: item.previewHtml ?? null };
   }
 
@@ -323,7 +323,8 @@ export class DocumentsService {
   private async storeUpload(itemId: string, file: UploadedTemp) {
     const type = detectFileType(file.originalname, await this.head(file.path), file.size);
     const key = `doc-library/${itemId}/${randomUUID()}.${type.ext}`;
-    const previewHtml = type.ext === 'doc' || type.ext === 'docx' ? await wordToHtml(file.path, type.ext) : null;
+    const previewHtml = type.ext === 'doc' || type.ext === 'docx' ? await wordToHtml(file.path, type.ext)
+      : type.ext === 'xls' || type.ext === 'xlsx' ? await excelToHtml(file.path, type.ext, file.size) : null;
     await this.files.put(key, file.path, type.mime, file.size);
     return {
       kind: type.kind, format: type.ext, mimeType: type.mime, fileName: file.originalname.slice(0, 200), sizeBytes: file.size, storageKey: key, previewHtml,
@@ -470,7 +471,7 @@ export class DocumentsService {
     const stored = await this.storeUpload(id, file);
     if (stored.kind !== item.kind) {
       await this.files.remove(stored.storageKey).catch(() => undefined);
-      throw new BadRequestException(item.kind === 'video' ? 'Replace a video with another video.' : 'Replace a document with a PDF or Word file.');
+      throw new BadRequestException(item.kind === 'video' ? 'Replace a video with another video.' : 'Replace a document with a PDF, Word or Excel file.');
     }
     const version = item.version + 1;
     await this.db.transaction(async (m) => {

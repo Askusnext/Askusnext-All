@@ -4,7 +4,7 @@ import { Alert, Breadcrumb, Button, Card, Descriptions, Empty, Form, Input, Moda
 import { DeleteOutlined, DownloadOutlined, EditOutlined, HomeOutlined, LockOutlined, UploadOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { useAppSelector } from '../store';
-import { ACCEPT, checkFile, documentsApi, formatSize, kindLabel, type DocItemDetail } from '../api/documents';
+import { ACCEPT, checkFile, documentsApi, formatSize, isExcel, kindLabel, type DocItemDetail } from '../api/documents';
 import { PdfCanvas, ProtectedDocView } from '../components/ProtectedDocView';
 import { DocIcon, EditDetailsModal, NoteModal } from './DocumentsPage';
 import '../styles/documents.css';
@@ -67,11 +67,11 @@ function Content({ item, viewer }: { item: DocItemDetail; viewer: string }) {
 
   if (html === undefined) return <Skeleton active paragraph={{ rows: 8 }} />;
   if (!html) {
-    return <Empty description="A preview of this file could not be made. An Admin can download it, or upload it again as .docx or PDF." />;
+    return <Empty description={`A preview of this file could not be made. An Admin can download it, or upload it again as ${isExcel(item) ? '.xlsx' : '.docx'} or PDF.`} />;
   }
   return (
     <ProtectedDocView locked={locked} viewer={viewer}>
-      {/* The server builds this HTML from the Word file or note and strips scripts, handlers and unsafe links. */}
+      {/* The server builds this HTML from the Word or Excel file or note and strips scripts, handlers and unsafe links. */}
       <article className="docs-text" dangerouslySetInnerHTML={{ __html: html }} />
     </ProtectedDocView>
   );
@@ -92,7 +92,7 @@ function NewVersionModal({ open, item, onClose, onSaved }: { open: boolean; item
     } catch (e) { message.error(errText(e)); setProgress(null); }
   };
   const busy = progress !== null;
-  const accept = item.kind === 'video' ? '.mp4,.webm,.mov' : '.pdf,.doc,.docx';
+  const accept = item.kind === 'video' ? '.mp4,.webm,.mov' : '.pdf,.doc,.docx,.xls,.xlsx';
   return (
     <Modal open={open} title="Upload a new version" okText="Upload" onOk={save} okButtonProps={{ disabled: !file, loading: busy }} onCancel={() => !busy && onClose()} destroyOnClose>
       <Paragraph type="secondary">The current file stays in the history{item.canDownload ? '' : ' (Admins can still get it)'}.</Paragraph>

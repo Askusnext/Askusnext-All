@@ -5,12 +5,12 @@ import {
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
-  DeleteOutlined, DownloadOutlined, EditOutlined, FileAddOutlined, FilePdfOutlined, FileTextOutlined, FileWordOutlined, FolderAddOutlined,
+  DeleteOutlined, DownloadOutlined, EditOutlined, FileAddOutlined, FileExcelOutlined, FilePdfOutlined, FileTextOutlined, FileWordOutlined, FolderAddOutlined,
   FolderFilled, HomeOutlined, InboxOutlined, MoreOutlined, PlaySquareOutlined, SearchOutlined, UploadOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import {
-  ACCEPT, MAX_DOC_MB, MAX_VIDEO_MB, checkFile, documentsApi, formatSize, kindLabel,
+  ACCEPT, MAX_DOC_MB, MAX_VIDEO_MB, checkFile, documentsApi, formatSize, isExcel, kindLabel,
   type DocFolder, type DocItem, type DocKind, type Listing,
 } from '../api/documents';
 import '../styles/documents.css';
@@ -28,6 +28,7 @@ export function DocIcon({ item, size = 18 }: { item: Pick<DocItem, 'kind' | 'for
   if (item.kind === 'video') return <PlaySquareOutlined style={{ ...style, color: '#7c3aed' }} />;
   if (item.kind === 'note') return <FileTextOutlined style={{ ...style, color: '#0f766e' }} />;
   if (item.format === 'pdf') return <FilePdfOutlined style={{ ...style, color: '#dc2626' }} />;
+  if (isExcel(item)) return <FileExcelOutlined style={{ ...style, color: '#15803d' }} />;
   return <FileWordOutlined style={{ ...style, color: '#2563eb' }} />;
 }
 
@@ -97,7 +98,7 @@ function UploadModal({ open, folderId, onClose, onSaved }: { open: boolean; fold
         }}>
         <p className="ant-upload-drag-icon"><InboxOutlined /></p>
         <p className="ant-upload-text">{file ? file.name : 'Click or drag a file here'}</p>
-        <p className="ant-upload-hint">{file ? formatSize(file.size) : `PDF or Word (.doc, .docx) up to ${MAX_DOC_MB} MB · Video (.mp4, .webm, .mov) up to ${Math.ceil(MAX_VIDEO_MB / 1024)} GB`}</p>
+        <p className="ant-upload-hint">{file ? formatSize(file.size) : `PDF, Word (.doc, .docx) or Excel (.xls, .xlsx) up to ${MAX_DOC_MB} MB · Video (.mp4, .webm, .mov) up to ${Math.ceil(MAX_VIDEO_MB / 1024)} GB`}</p>
       </Upload.Dragger>
       <Form form={form} layout="vertical" requiredMark={false} style={{ marginTop: 16 }}>
         <Form.Item name="title" label="Title" rules={[{ max: 200 }]}><Input placeholder="Taken from the file name if left empty" /></Form.Item>
@@ -337,7 +338,7 @@ export default function DocumentsPage() {
       <div className="docs-tools">
         <Input allowClear prefix={<SearchOutlined />} placeholder="Search all documents and folders by name" value={search} onChange={(e) => setSearch(e.target.value)} style={{ maxWidth: 420 }} aria-label="Search documents" />
         <Segmented<KindFilter> value={kind} onChange={setKind} options={[
-          { value: 'all', label: 'All' }, { value: 'file', label: 'PDF & Word' }, { value: 'video', label: 'Videos' }, { value: 'note', label: 'Notes' },
+          { value: 'all', label: 'All' }, { value: 'file', label: 'PDF, Word & Excel' }, { value: 'video', label: 'Videos' }, { value: 'note', label: 'Notes' },
         ]} />
       </div>
 

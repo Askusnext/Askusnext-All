@@ -2,7 +2,7 @@ import { Column, CreateDateColumn, Entity, Index, ManyToOne, JoinColumn, Primary
 
 const SCHEMA = 'solutions';
 
-/** What a document is: an uploaded file (PDF / Word), a video, or a note written in the app. */
+/** What a document is: an uploaded file (PDF / Word / Excel), a video, or a note written in the app. */
 export type DocItemKind = 'file' | 'video' | 'note';
 
 /** A folder of the staff Documents library. Folders nest; a folder with no parent sits at the top level. */
@@ -70,7 +70,7 @@ export class DocItem {
   @Column({ type: 'varchar', length: 10 })
   kind: DocItemKind;
 
-  /** File extension: pdf, doc, docx, mp4, webm, mov. Null for notes. */
+  /** File extension: pdf, doc, docx, xls, xlsx, mp4, webm, mov. Null for notes. */
   @Column({ type: 'varchar', length: 10, nullable: true })
   format: string | null;
 

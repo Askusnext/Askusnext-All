@@ -16,6 +16,9 @@
 .docs-text { max-width: 860px; margin: 0 auto; line-height: 1.7; font-size: 15px; color: #202124; }
 .docs-text table { border-collapse: collapse; margin: 12px 0; }
 .docs-text td, .docs-text th { border: 1px solid #dbe5f4; padding: 6px 10px; }
+.docs-sheet { overflow-x: auto; }
+.docs-sheet td { white-space: nowrap; }
+.docs-text:has(.docs-sheet) { max-width: none; }
 .docs-text img { max-width: 100%; }
 .docs-pdf { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .docs-pdf-page { box-shadow: 0 1px 4px rgba(15, 23, 42, 0.18); background: #fff; max-width: 100%; }

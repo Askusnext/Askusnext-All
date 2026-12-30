@@ -1,5 +1,9 @@
 import { canEditDocument, canManageDocuments, canUseDocuments, docRole, documentRights } from '../src/documents/documents.access';
-import { cleanHtml, detectFileType, MAX_DIRECT_VIDEO_BYTES, parseRange, textToHtml } from '../src/documents/documents.files';
+import { join } from 'path';
+import { tmpdir } from 'os';
+import { rmSync } from 'fs';
+import ExcelJS from 'exceljs';
+import { cleanHtml, detectFileType, excelToHtml, MAX_DIRECT_VIDEO_BYTES, parseRange, textToHtml } from '../src/documents/documents.files';
 import { Role } from '../src/common/roles';
 
 const u = (role: Role, id = 'me') => ({ id, roles: [role] });
@@ -43,14 +47,37 @@ describe('document files', () => {
   const zip = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0, 0]);
   const mp4 = Buffer.from([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6d, 0x70, 0x34, 0x32]);
 
-  it('accepts PDF, Word and video, checking the content and the size', () => {
+  it('accepts PDF, Word, Excel and video, checking the content and the size', () => {
     expect(detectFileType('Guide.PDF', pdf, 100).kind).toBe('file');
     expect(detectFileType('a.docx', zip, 100).ext).toBe('docx');
+    expect(detectFileType('rates.XLSX', zip, 100)).toMatchObject({ ext: 'xlsx', kind: 'file' });
+    expect(detectFileType('old.xls', Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]), 100).kind).toBe('file');
+    expect(() => detectFileType('fake.xlsx', pdf, 100)).toThrow('does not match');
     expect(detectFileType('clip.mp4', mp4, 100).kind).toBe('video');
     expect(() => detectFileType('fake.pdf', zip, 100)).toThrow('does not match');
     expect(() => detectFileType('run.exe', pdf, 100)).toThrow('Only PDF');
     expect(() => detectFileType('big.pdf', pdf, 51 * 1024 * 1024)).toThrow('larger than 50 MB');
     expect(detectFileType('big.mp4', mp4, 400 * 1024 * 1024).kind).toBe('video');
+  });
+
+  it('shows the visible sheets of an Excel file as plain tables', async () => {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Rates');
+    ws.addRow(['Insurer', 'Share', 'From', 'Total', 'Secret']);
+    ws.addRow(['<b>Digit</b>', 0.125, new Date('2026-12-30T00:00:00Z'), { formula: '1+2', result: 3 }, 'hidden column']);
+    ws.getCell('B2').numFmt = '0.00%';
+    ws.getColumn(5).hidden = true;
+    wb.addWorksheet('Private', { state: 'hidden' }).addRow(['hidden sheet']);
+    const path = join(tmpdir(), `askus-excel-${process.pid}.xlsx`);
+    await wb.xlsx.writeFile(path);
+    try {
+      const html = await excelToHtml(path, 'xlsx', 1000);
+      expect(html).toContain('<h3>Rates</h3>');
+      expect(html).toContain('<tr><td>&lt;b&gt;Digit&lt;/b&gt;</td><td>12.5%</td><td>30/12/2026</td><td>3</td></tr>');
+      expect(html).not.toMatch(/hidden|Private|Secret/);
+      expect(await excelToHtml(path, 'xlsx', 11 * 1024 * 1024)).toBeNull();
+      expect(await excelToHtml(path, 'xls', 1000)).toBeNull();
+    } finally { rmSync(path, { force: true }); }
   });
 
   it('cleans Word HTML: no scripts, handlers or javascript links', () => {

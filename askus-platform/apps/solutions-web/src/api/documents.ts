@@ -1,7 +1,7 @@
 import { putFile, sendWithProgress, trackUpload } from '../lib/uploadProgress';
 import { BASE, STAFF_KEYS, authFetch, authFileUrl } from './session';
 
-/** Staff Documents library: folders, PDF / Word files, videos and notes. Only staff can reach any of it. */
+/** Staff Documents library: folders, PDF / Word / Excel files, videos and notes. Only staff can reach any of it. */
 export type DocKind = 'file' | 'video' | 'note';
 
 export interface DocRights {
@@ -72,7 +72,7 @@ export interface Listing {
   rights: { canManage: boolean };
 }
 
-export const ACCEPT = '.pdf,.doc,.docx,.mp4,.webm,.mov';
+export const ACCEPT = '.pdf,.doc,.docx,.xls,.xlsx,.mp4,.webm,.mov';
 export const MAX_DOC_MB = 50;
 // 5 GB less 5 MB, the most storage takes in one upload.
 export const MAX_VIDEO_MB = 5 * 1024 - 5;
@@ -84,7 +84,7 @@ const isVideo = (name: string) => /\.(mp4|webm|mov)$/i.test(name);
 export function checkFile(file: File): string | null {
   const ext = (file.name.split('.').pop() ?? '').toLowerCase();
   const video = ['mp4', 'webm', 'mov'].includes(ext);
-  if (!video && !['pdf', 'doc', 'docx'].includes(ext)) return 'Only PDF, Word (.doc, .docx) and video (.mp4, .webm, .mov) files can be added.';
+  if (!video && !['pdf', 'doc', 'docx', 'xls', 'xlsx'].includes(ext)) return 'Only PDF, Word (.doc, .docx), Excel (.xls, .xlsx) and video (.mp4, .webm, .mov) files can be added.';
   const max = video ? MAX_VIDEO_MB : MAX_DOC_MB;
   if (file.size > max * 1024 * 1024) return `${file.name} is larger than ${video ? '5 GB' : `${max} MB`}.`;
   return null;
@@ -197,5 +197,6 @@ export const formatSize = (bytes?: number | null) => {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 };
 
+export const isExcel = (item: Pick<DocItem, 'format'>) => item.format === 'xls' || item.format === 'xlsx';
 export const kindLabel = (item: Pick<DocItem, 'kind' | 'format'>) =>
-  item.kind === 'video' ? 'Video' : item.kind === 'note' ? 'Note' : item.format === 'pdf' ? 'PDF' : 'Word';
+  item.kind === 'video' ? 'Video' : item.kind === 'note' ? 'Note' : item.format === 'pdf' ? 'PDF' : isExcel(item) ? 'Excel' : 'Word';

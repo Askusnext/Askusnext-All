@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import ExcelJS from 'exceljs';
 import type { DocItemKind } from './documents.entities';
 
 export const MAX_DOCUMENT_BYTES = 50 * 1024 * 1024;
@@ -22,6 +23,8 @@ export const FILE_TYPES: Record<string, FileType> = {
   pdf: { kind: 'file', mime: 'application/pdf', magic: (b) => b.subarray(0, 5).toString('latin1') === '%PDF-' },
   docx: { kind: 'file', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', magic: zip },
   doc: { kind: 'file', mime: 'application/msword', magic: ole },
+  xlsx: { kind: 'file', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', magic: zip },
+  xls: { kind: 'file', mime: 'application/vnd.ms-excel', magic: ole },
   mp4: { kind: 'video', mime: 'video/mp4', magic: ftyp },
   mov: { kind: 'video', mime: 'video/quicktime', magic: ftyp },
   webm: { kind: 'video', mime: 'video/webm', magic: (b) => b.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3])) },
@@ -33,7 +36,7 @@ export const ACCEPTED_EXTENSIONS = Object.keys(FILE_TYPES);
 export function detectFileType(fileName: string, head: Buffer, size: number, maxVideo = MAX_VIDEO_BYTES) {
   const ext = (fileName.split('.').pop() ?? '').toLowerCase();
   const type = FILE_TYPES[ext];
-  if (!type) throw new BadRequestException('Only PDF, Word (.doc, .docx) and video (.mp4, .webm, .mov) files can be added.');
+  if (!type) throw new BadRequestException('Only PDF, Word (.doc, .docx), Excel (.xls, .xlsx) and video (.mp4, .webm, .mov) files can be added.');
   if (!type.magic(head)) throw new BadRequestException('The file content does not match its type.');
   const max = type.kind === 'video' ? maxVideo : MAX_DOCUMENT_BYTES;
   if (size > max) throw new BadRequestException(`The file is larger than ${max / 1024 / 1024} MB.`);
@@ -76,6 +79,56 @@ export async function wordToHtml(path: string, ext: 'doc' | 'docx'): Promise<str
     const WordExtractor = require('word-extractor');
     const doc = await new WordExtractor().extract(path);
     return textToHtml(String(doc.getBody() ?? ''));
+  } catch {
+    return null;
+  }
+}
+
+/** The preview shows this much of a workbook; the file itself is kept whole. */
+const PREVIEW_SHEETS = 20;
+const PREVIEW_ROWS = 1000;
+const PREVIEW_COLUMNS = 50;
+/** A bigger workbook is stored without a preview: reading it could use up the server's memory. */
+const MAX_PREVIEW_XLSX_BYTES = 10 * 1024 * 1024;
+
+/** What a cell shows, as plain text: a formula's result, a date as dd/mm/yyyy. */
+function cellText(value: unknown, numFmt?: string): string {
+  if (value == null) return '';
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? '' : value.toISOString().slice(0, 10).split('-').reverse().join('/');
+  if (typeof value === 'number') return /%/.test(numFmt ?? '') ? `${Number((value * 100).toFixed(2))}%` : String(Number(value.toFixed(6)));
+  if (typeof value !== 'object') return String(value);
+  const v = value as { richText?: { text: string }[]; formula?: string; sharedFormula?: string; result?: unknown; text?: unknown; error?: string };
+  if (v.richText) return v.richText.map((t) => t.text).join('');
+  if (v.formula || v.sharedFormula) return cellText(v.result, numFmt);
+  return v.error ?? cellText(v.text);
+}
+
+/** Read-only tables of an Excel file's visible sheets, made once when it is uploaded. Null when it cannot be read (and for the old .xls). */
+export async function excelToHtml(path: string, ext: 'xls' | 'xlsx', size: number): Promise<string | null> {
+  if (ext !== 'xlsx' || size > MAX_PREVIEW_XLSX_BYTES) return null;
+  try {
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.readFile(path);
+    const visible = wb.worksheets.filter((ws) => ws.state === 'visible');
+    const parts = visible.slice(0, PREVIEW_SHEETS).map((ws) => {
+      const columns = Array.from({ length: Math.min(ws.columnCount, PREVIEW_COLUMNS) }, (_, i) => i + 1).filter((c) => !ws.getColumn(c).hidden);
+      const rows: string[] = [];
+      for (let n = 1; n <= Math.min(ws.rowCount, PREVIEW_ROWS); n += 1) {
+        const row = ws.getRow(n);
+        if (row.hidden) continue;
+        const cells = columns.map((c) => {
+          const cell = row.getCell(c);
+          // A merged area shows its text once, in its first cell.
+          return cell.isMerged && cell.master !== cell ? '' : cellText(cell.value, cell.numFmt);
+        });
+        if (cells.some(Boolean)) rows.push(`<tr>${cells.map((t) => `<td>${escapeHtml(t)}</td>`).join('')}</tr>`);
+      }
+      const cut = ws.rowCount > PREVIEW_ROWS || ws.columnCount > PREVIEW_COLUMNS;
+      return `<h3>${escapeHtml(ws.name)}</h3>${rows.length ? `<div class="docs-sheet"><table><tbody>${rows.join('')}</tbody></table></div>` : '<p>This sheet is empty.</p>'}`
+        + (cut ? `<p>Only the first ${PREVIEW_ROWS} rows and ${PREVIEW_COLUMNS} columns are shown here.</p>` : '');
+    });
+    if (visible.length > PREVIEW_SHEETS) parts.push(`<p>Only the first ${PREVIEW_SHEETS} sheets are shown here.</p>`);
+    return parts.join('\n') || null;
   } catch {
     return null;
   }
