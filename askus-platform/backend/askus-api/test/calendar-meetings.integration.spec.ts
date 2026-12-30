@@ -230,6 +230,9 @@ describe('renewal follow-up', () => {
     expect(await on('2027-11-16')).toHaveLength(1);
     expect(await on('2027-12-01')).toMatchObject([{ start: '2027-12-01T04:30:00.000Z', editable: false }]);
     expect(await on('2027-12-16')).toHaveLength(1);
+    // Admins see it as well, though it was made for an employee; staff it was not shared with do not.
+    const seenBy = async (who: string) => titled(await mine(who, '2027-12-01'), 'Renewal follow-up').length;
+    expect([await seenBy('admin'), await seenBy('sa'), await seenBy('agent')]).toEqual([1, 1, 0]);
     await make('TKT-R2', { vehicleRegNo: 'TN 40 P 2156', resolvedAt: new Date('2027-12-01T12:00:00+05:30') });
     expect(await on('2027-11-30')).toHaveLength(1);
     expect(await on('2027-12-01')).toHaveLength(0);

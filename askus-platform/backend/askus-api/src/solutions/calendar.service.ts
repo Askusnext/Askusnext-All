@@ -483,16 +483,23 @@ export class CalendarService implements OnModuleInit {
 
   /** Meetings in a window that any of these people own or are invited to, with who each one is for. */
   private async meetingsFor(userIds: string[], lo: Date, hi: Date) {
+    // Admins look after every work item, so each renewal follow-up is on their calendar too, whoever it was made for.
+    const admins = (userIds.length ? await this.db.getRepository(User).find({ where: { id: In(userIds) } }) : [])
+      .filter((u) => u.roles.includes(Role.Admin) || u.roles.includes(Role.SuperAdmin)).map((u) => u.id);
+    const forAdmins = (m: Meeting) => !!m.externalId?.startsWith(RENEWAL_START_PREFIX);
     const list = await this.meetings.createQueryBuilder('m')
       .where(`m.startTime < :hi AND (m.endTime >= :lo OR m.externalId LIKE '${RENEWAL_START_PREFIX}%' OR m.externalId LIKE '${RENEWAL_PARTNER_PREFIX}%')`, { hi, lo })
-      .andWhere(new Brackets((q) => q.where('m.userId IN (:...ids)', { ids: userIds })
-        .orWhere('m.id IN (SELECT meeting_id FROM solutions.meeting_attendees WHERE employee_id IN (:...ids))', { ids: userIds })))
+      .andWhere(new Brackets((q) => {
+        q.where('m.userId IN (:...ids)', { ids: userIds })
+          .orWhere('m.id IN (SELECT meeting_id FROM solutions.meeting_attendees WHERE employee_id IN (:...ids))', { ids: userIds });
+        if (admins.length) q.orWhere(`m.externalId LIKE '${RENEWAL_START_PREFIX}%'`);
+      }))
       .getMany();
     const att = list.length ? await this.attendees.find({ where: { meetingId: In(list.map((m) => m.id)) } }) : [];
     return list.map((meeting) => ({
       meeting,
       attendees: att.filter((a) => a.meetingId === meeting.id),
-      people: [...new Set([meeting.userId, ...att.filter((a) => a.meetingId === meeting.id && a.employeeId).map((a) => a.employeeId as string)])],
+      people: [...new Set([meeting.userId, ...att.filter((a) => a.meetingId === meeting.id && a.employeeId).map((a) => a.employeeId as string), ...(forAdmins(meeting) ? admins : [])])],
     }));
   }
 
