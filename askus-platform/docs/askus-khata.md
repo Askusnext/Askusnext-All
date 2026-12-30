@@ -40,6 +40,11 @@ npm run dev -w @askus/solutions-web        # ERP, port 3005
 npm run dev -w @askus/khata-web            # Khata, port 3006, also shown at http://localhost:3005/khata
 ```
 
+Before the first start, make two settings files. Git ignores both.
+
+- `backend/askus-api/.env`: a copy of `.env.example`. Set `DATABASE_URL` to port 5440 and `DUMMY_OTP_CODE=123456`. For a first staff login, put one email and one mobile in `SUPER_ADMIN_IDENTIFIER`.
+- `apps/solutions-web/.env.local`: a copy of its `.env.example`. Without it the ERP runs on pretend data and never asks the server.
+
 The server makes the Khata tables by itself when it starts, except with `NODE_ENV=production`. There, `npm run migration:run` does it before each release. With `DUMMY_OTP_CODE=123456` every login code is 123456 on your own computer. `node scripts/khata-demo.mjs` in `backend/askus-api` fills a demo shop.
 
 Server tests need a Postgres they may create databases in. Each file makes one of its own, called `askus_khata_<name>_test`:
