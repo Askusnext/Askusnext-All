@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  Alert, Breadcrumb, Button, Dropdown, Empty, Form, Input, Modal, Progress, Segmented, Space, Table, Tag, Tooltip, Typography, Upload, message,
+  Alert, Breadcrumb, Button, Dropdown, Empty, Form, Input, Modal, Segmented, Space, Table, Tag, Tooltip, Typography, message,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
@@ -64,50 +64,31 @@ function FolderModal({ open, folder, parentId, onClose, onSaved }: {
   );
 }
 
-function UploadModal({ open, folderId, onClose, onSaved }: { open: boolean; folderId: string | null; onClose: () => void; onSaved: (id: string) => void }) {
-  const [form] = Form.useForm<{ title?: string; description?: string }>();
-  const [file, setFile] = useState<File | null>(null);
-  const [progress, setProgress] = useState<number | null>(null);
+/** Calls `onFiles` when files are dropped anywhere in the window; true while they are being dragged over it. */
+function useFileDrop(onFiles: (files: File[]) => void) {
+  const [over, setOver] = useState(false);
+  const latest = useRef(onFiles);
+  latest.current = onFiles;
   useEffect(() => {
-    if (open) { form.resetFields(); setFile(null); setProgress(null); }
-  }, [open, form]);
-  const save = async () => {
-    if (!file) { message.warning('Choose a file first'); return; }
-    const v = await form.validateFields();
-    setProgress(0);
-    try {
-      const item = await documentsApi.upload(file, { ...v, folderId }, setProgress);
-      message.success('Uploaded');
-      onSaved(item.id);
-    } catch (e) {
-      message.error(errText(e));
-      setProgress(null);
-    }
-  };
-  const busy = progress !== null;
-  return (
-    <Modal open={open} title="Upload a document or video" okText="Upload" onOk={save} okButtonProps={{ disabled: !file, loading: busy }}
-      onCancel={() => !busy && onClose()} closable={!busy} maskClosable={!busy} destroyOnClose>
-      <Upload.Dragger accept={ACCEPT} multiple={false} showUploadList={false} disabled={busy}
-        beforeUpload={(f) => {
-          const problem = checkFile(f);
-          if (problem) { message.error(problem); return Upload.LIST_IGNORE; }
-          setFile(f);
-          if (!form.getFieldValue('title')) form.setFieldsValue({ title: f.name.replace(/\.[^.]+$/, '') });
-          return false;
-        }}>
-        <p className="ant-upload-drag-icon"><InboxOutlined /></p>
-        <p className="ant-upload-text">{file ? file.name : 'Click or drag a file here'}</p>
-        <p className="ant-upload-hint">{file ? formatSize(file.size) : `PDF, Word (.doc, .docx) or Excel (.xls, .xlsx) up to ${MAX_DOC_MB} MB · Video (.mp4, .webm, .mov) up to ${Math.ceil(MAX_VIDEO_MB / 1024)} GB`}</p>
-      </Upload.Dragger>
-      <Form form={form} layout="vertical" requiredMark={false} style={{ marginTop: 16 }}>
-        <Form.Item name="title" label="Title" rules={[{ max: 200 }]}><Input placeholder="Taken from the file name if left empty" /></Form.Item>
-        <Form.Item name="description" label="Short description (optional)" rules={[{ max: 1000 }]}><Input.TextArea rows={2} /></Form.Item>
-      </Form>
-      {busy && <Progress percent={progress} status={progress === 100 ? 'active' : undefined} />}
-      {progress === 100 && <Text type="secondary">Processing the file…</Text>}
-    </Modal>
-  );
+    const hasFiles = (e: DragEvent) => Boolean(e.dataTransfer?.types.includes('Files'));
+    const drag = (e: DragEvent) => { if (hasFiles(e)) { e.preventDefault(); setOver(true); } }; // without this the browser opens the file instead
+    const leave = (e: DragEvent) => { if (!e.relatedTarget) setOver(false); }; // out of the window, not onto another part of the page
+    const drop = (e: DragEvent) => {
+      setOver(false);
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      latest.current(Array.from(e.dataTransfer?.files ?? []));
+    };
+    window.addEventListener('dragover', drag);
+    window.addEventListener('dragleave', leave);
+    window.addEventListener('drop', drop);
+    return () => {
+      window.removeEventListener('dragover', drag);
+      window.removeEventListener('dragleave', leave);
+      window.removeEventListener('drop', drop);
+    };
+  }, []);
+  return over;
 }
 
 export function NoteModal({ open, folderId, note, onClose, onSaved }: {
@@ -180,7 +161,6 @@ export default function DocumentsPage() {
   const [kind, setKind] = useState<KindFilter>('all');
   const [results, setResults] = useState<{ folders: DocFolder[]; items: DocItem[] } | null>(null);
   const [folderModal, setFolderModal] = useState<{ open: boolean; folder: DocFolder | null }>({ open: false, folder: null });
-  const [uploadOpen, setUploadOpen] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
   const [editItem, setEditItem] = useState<DocItem | null>(null);
   const [tick, setTick] = useState(0);
@@ -194,6 +174,23 @@ export default function DocumentsPage() {
     } catch (e) { setError(errText(e)); } finally { setLoading(false); }
   }, [folderId]);
   useEffect(() => { void load(); }, [load]);
+  const latestLoad = useRef(load);
+  latestLoad.current = load;
+
+  // Files go straight into the open folder, one after another; the progress alert shows each one.
+  const picker = useRef<HTMLInputElement>(null);
+  const uploadFiles = async (files: File[]) => {
+    let done = 0;
+    for (const file of files) {
+      const problem = checkFile(file);
+      if (problem) { message.error(files.length > 1 ? `${file.name}: ${problem}` : problem); continue; }
+      try { await documentsApi.upload(file, { folderId }); done += 1; } catch (e) { message.error(`${file.name}: ${errText(e)}`); }
+    }
+    if (!done) return;
+    message.success(done === 1 ? 'Uploaded' : `${done} files uploaded`);
+    void latestLoad.current(); // whichever folder is open by now
+  };
+  const dragging = useFileDrop((files) => void uploadFiles(files));
 
   // Typing searches the whole library; the type filter alone narrows the open folder.
   const term = search.trim();
@@ -326,7 +323,9 @@ export default function DocumentsPage() {
         <Space wrap>
           <Button icon={<FolderAddOutlined />} onClick={() => setFolderModal({ open: true, folder: null })}>New folder</Button>
           <Button icon={<FileAddOutlined />} onClick={() => setNoteOpen(true)}>New note</Button>
-          <Button type="primary" icon={<UploadOutlined />} onClick={() => setUploadOpen(true)}>Upload</Button>
+          <Button type="primary" icon={<UploadOutlined />} onClick={() => picker.current?.click()}>Upload</Button>
+          <input ref={picker} type="file" multiple hidden accept={ACCEPT} aria-label="Choose files to upload"
+            onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ''; void uploadFiles(files); }} />
         </Space>
       </div>
 
@@ -348,11 +347,15 @@ export default function DocumentsPage() {
 
       <Table<Row> rowKey="key" columns={columns} dataSource={rows} loading={loading} pagination={rows.length > 50 ? { pageSize: 50, showSizeChanger: false } : false}
         onRow={(r) => ({ onDoubleClick: () => (r.type === 'folder' ? openFolder(r.folder.id) : navigate(`/documents/item/${r.item.id}`)) })}
-        locale={{ emptyText: <Empty description={results ? 'Nothing matches' : 'This folder is empty. Create a folder or upload a document.'} /> }} scroll={{ x: 640 }} />
+        locale={{ emptyText: <Empty description={results ? 'Nothing matches' : 'This folder is empty. Drag files here to upload them.'} /> }} scroll={{ x: 640 }} />
+      <button type="button" className="docs-drop" onClick={() => picker.current?.click()}>
+        <InboxOutlined /> <span><b>Drag files here</b> or click to choose</span>
+        <small>PDF, Word or Excel up to {MAX_DOC_MB} MB · Video up to {Math.ceil(MAX_VIDEO_MB / 1024)} GB</small>
+      </button>
+      {dragging && <div className="docs-dropping" role="status"><InboxOutlined /> Drop to upload to “{listing?.folder?.name ?? 'All documents'}”</div>}
 
       <FolderModal open={folderModal.open} folder={folderModal.folder} parentId={folderId} onClose={() => setFolderModal({ open: false, folder: null })}
         onSaved={() => { setFolderModal({ open: false, folder: null }); void load(); }} />
-      <UploadModal open={uploadOpen} folderId={folderId} onClose={() => setUploadOpen(false)} onSaved={(id) => { setUploadOpen(false); navigate(`/documents/item/${id}`); }} />
       <NoteModal open={noteOpen} folderId={folderId} onClose={() => setNoteOpen(false)} onSaved={(id) => { setNoteOpen(false); navigate(`/documents/item/${id}`); }} />
       <EditDetailsModal open={Boolean(editItem)} item={editItem} onClose={() => setEditItem(null)} onSaved={() => { setEditItem(null); void load(); }} />
     </div>
