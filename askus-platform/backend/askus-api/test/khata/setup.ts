@@ -25,7 +25,7 @@ export async function start(name: string, env: Record<string, string> = {}) {
   const url = new URL(ADMIN);
   url.pathname = `/${db}`;
   for (const k of [...REAL, ...Object.keys(process.env).filter((k) => k.startsWith('KHATA_'))]) process.env[k] = '';
-  Object.assign(process.env, { NODE_ENV: 'test', DATABASE_URL: url.toString(), DATABASE_SSL: 'false', JWT_SECRET: 'test', OTP_SECRET: 'test', DUMMY_OTP_CODE: '123456', DISABLE_RATE_LIMIT: 'true', KHATA_WEB_URL: 'http://web', KHATA_WORKER: 'off', BUSINESS_DEMO_SEED: 'false', ...env });
+  Object.assign(process.env, { NODE_ENV: 'test', DATABASE_URL: url.toString(), DATABASE_SSL: 'false', JWT_SECRET: 'test', OTP_SECRET: 'test', DUMMY_OTP_CODE: '123456', DISABLE_RATE_LIMIT: 'true', CORS_ORIGINS: 'http://localhost:3005', KHATA_WEB_URL: 'http://web', KHATA_WORKER: 'off', BUSINESS_DEMO_SEED: 'false', ...env });
   const { ensureSchemas } = await import('../../src/common/ensure-schemas');
   await ensureSchemas(url.toString(), false);
   const { AppModule } = await import('../../src/app.module');
