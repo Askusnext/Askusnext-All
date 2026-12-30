@@ -265,6 +265,14 @@ describe('new policy details', () => {
     expect(commission()).toBe('300');
   });
 
+  it('adds the cashback and the referral commission up, so one amount typed into both boxes is noticed', async () => {
+    render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ referredById: 'p1', newPolicy: { ...full, totalCommission: 937, isReferral: true, cashbackAmount: 400, referralCommission: 400 } })} />);
+    await waitFor(() => expect(screen.getByText('₹800 given in all')).toBeTruthy());
+    fireEvent.change(screen.getByLabelText('Cashback (INR)'), { target: { value: '100' } });
+    fireEvent.change(screen.getByLabelText('Commission (INR)'), { target: { value: '300' } });
+    await waitFor(() => expect(screen.getByText('₹400 given in all')).toBeTruthy());
+  });
+
   it('asks for no referral payment when the total commission is 100 or less', async () => {
     render(<NewPolicyDetails onSaved={vi.fn()} ticket={ticket({ referredById: 'p1', payment: { amount: 0, paymentStatus: 'Pending', collectedAmount: 100 }, newPolicy: { totalPremium: 100, totalCommission: 100 } })} />);
     await waitFor(() => expect(screen.getByText(/No referral commission up to ₹100/)).toBeTruthy());

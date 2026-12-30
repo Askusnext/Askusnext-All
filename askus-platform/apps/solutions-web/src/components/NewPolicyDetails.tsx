@@ -238,6 +238,15 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
       Cashback and referral commission together are ₹{beyond.toLocaleString('en-IN')} more than the total commission of ₹{typed?.totalCommission?.toLocaleString('en-IN')}. Lower them to save.
     </div>
   );
+  // Each box holds only its own amount; the sum shows at once when the whole amount was typed into both.
+  const toCustomer = typed?.hasCashback ? typed.cashbackAmount ?? 0 : 0;
+  const toPartner = typed?.isReferral ? typed.referralCommission ?? 0 : 0;
+  const rs = (n: number) => `₹${n.toLocaleString('en-IN')}`;
+  const givenTotal = toCustomer > 0 && toPartner > 0 && (
+    <div style={{ marginTop: 4, padding: '8px 12px', borderRadius: 8, background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e3a8a' }}>
+      Customer {rs(toCustomer)} + Askus Partner {rs(toPartner)} = <b>{rs(toCustomer + toPartner)} given in all</b>. Enter only each one's own share.
+    </div>
+  );
   const store = async () => {
     const newPolicy = toNewPolicy(form.getFieldsValue());
     const t = await saveOver((overwrite) => api.updateTicket(ticket.id, { newPolicy, ...base.current, ...(overwrite ? { overwrite } : {}) } as Partial<Ticket>));
@@ -378,6 +387,7 @@ export default function NewPolicyDetails({ ticket, onSaved }: { ticket: Ticket; 
               </Item>
             )} />
         )}
+        {givenTotal}
       </Card>
 
       {!hasCashback && loss}

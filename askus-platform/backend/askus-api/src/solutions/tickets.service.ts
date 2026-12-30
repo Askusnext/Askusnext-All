@@ -892,7 +892,7 @@ export class TicketsService {
         await addRenewalStartToCalendar(m, { ...who, expiry: issued.expiryDate, title: `Start renewal (policy expires ${issued.expiryDate.split('-').reverse().join('/')}): ${what}` });
       }
       if (renewal) {
-        await addFollowUpToCalendar(m, { refId: ticket.id, ownerId: ticket.assignedToId, actorId: user.id, partnerId: ticket.referredById, resolvedAt: ticket.resolvedAt ?? new Date(),
+        await addFollowUpToCalendar(m, { refId: ticket.id, ownerId: ticket.assignedToId, actorId: user.id, partnerId: ticket.referredById, expiry: renewal,
           title: `Renewal follow-up (policy expires ${renewal.split('-').reverse().join('/')}): ${ticket.vehicleRegNo ?? ticket.ticketNumber} — ${ticket.customerName}` });
         await addRenewalToCalendar(m, {
           refId: ticket.id, ownerId: ticket.assignedToId, actorId: user.id, date: renewal,

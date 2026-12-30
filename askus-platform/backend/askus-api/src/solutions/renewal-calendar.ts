@@ -66,7 +66,7 @@ export async function addRenewalStartToCalendar(m: EntityManager, entry: { refId
   }));
 }
 
-/** The follow-up starts this many months after an insurance work item was resolved, and runs every day for one month. */
+/** Without a policy expiry date to go by, the follow-up starts this many months after the work item was resolved. It runs every day for one month. */
 export const FOLLOW_UP_AFTER_MONTHS = 11;
 export const RENEWAL_PARTNER_PREFIX = 'renewal-partner:';
 
@@ -79,18 +79,18 @@ export function addMonths(day: string, months: number): string {
 export const istDate = (d: Date) => new Date(d.getTime() + 5.5 * 3_600_000).toISOString().slice(0, 10);
 
 /**
- * Once an insurance work item is resolved: an entry eleven months later on the calendar of every Employee and of whoever looks
- * after it, and a separate one for the Askus Partner who referred the customer, so neither sees the other's name.
+ * Once an insurance work item is resolved: an entry one month before the policy expires, whatever day the work was resolved,
+ * on the calendar of every Employee and of whoever looks after it, and a separate one for the Askus Partner who referred the customer, so neither sees the other's name.
  * It takes the place of the "Start renewal" entry made while the work was still open.
  */
-export async function addFollowUpToCalendar(m: EntityManager, entry: { refId: string; ownerId: string | null | undefined; actorId: string; partnerId: string | null | undefined; resolvedAt: Date; title: string }) {
+export async function addFollowUpToCalendar(m: EntityManager, entry: { refId: string; ownerId: string | null | undefined; actorId: string; partnerId: string | null | undefined; expiry: string; title: string }) {
   const meetings = m.getRepository(Meeting);
   const old = await meetings.find({ where: { externalId: In([`${RENEWAL_START_PREFIX}${entry.refId}`, `${RENEWAL_PARTNER_PREFIX}${entry.refId}`]) } });
   if (old.length) {
     await m.getRepository(MeetingAttendee).delete({ meetingId: In(old.map((x) => x.id)) });
     await meetings.remove(old);
   }
-  const start = new Date(`${addMonths(istDate(entry.resolvedAt), FOLLOW_UP_AFTER_MONTHS)}T10:00:00+05:30`);
+  const start = new Date(`${renewalStartDate(entry.expiry)}T10:00:00+05:30`);
   const make = (userId: string, prefix: string) => meetings.save(meetings.create({
     userId, title: entry.title.slice(0, 300), startTime: start, endTime: new Date(start.getTime() + 30 * 60_000),
     source: 'manual', visibilityScope: 'team', provider: null, externalId: `${prefix}${entry.refId}`, createdBy: entry.actorId, meetingLink: null, recurrenceId: null,

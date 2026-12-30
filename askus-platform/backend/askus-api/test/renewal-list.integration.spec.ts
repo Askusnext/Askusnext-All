@@ -1,11 +1,11 @@
-/** Eleven months after resolving: the calendar entry, and the daily list. Runs on its own Postgres database, dropped and recreated on every run. */
+/** One month before the policy expires: the calendar entry, and the daily list. Runs on its own Postgres database, dropped and recreated on every run. */
 import 'reflect-metadata';
 import { join } from 'path';
 import { Client } from 'pg';
 import { DataSource } from 'typeorm';
 import { Meeting, MeetingAttendee, RenewalListSend } from '../src/solutions/calendar.entities';
 import { RenewalListService, shortList } from '../src/solutions/renewal-list.service';
-import { addMonths, istDate } from '../src/solutions/renewal-calendar';
+import { addMonths, istDate, renewalStartDate } from '../src/solutions/renewal-calendar';
 import { AuthUser } from '../src/common/access';
 import { ensureSchemas } from '../src/common/ensure-schemas';
 import { Role } from '../src/common/roles';
@@ -75,14 +75,14 @@ it('adds eleven months, keeping to the end of a shorter month', () => {
   expect([addMonths('2026-12-26', 11), addMonths('2026-03-31', 11), addMonths('2027-03-31', 11)]).toEqual(['2027-11-26', '2027-02-28', '2028-02-29']);
 });
 
-it('puts a reminder on every employee\'s calendar eleven months after resolving, and a separate one on the partner\'s', async () => {
+it('puts a reminder on every employee\'s calendar one month before the policy expires, and a separate one on the partner\'s', async () => {
   const id = await ticket('TN01AA0001', { assignedToId: people.eve.id, referredById: people.p1.id, referredByName: 'p1' });
-  const expiry = addMonths(istDate(new Date()), 12);
+  const expiry = addMonths(istDate(new Date(Date.now() - 13 * 86_400_000)), 12); // the policy began 13 days before the work was resolved
   await service.update(id, { newPolicy: { insurer: 'Digit', policyNumber: 'P1', expiryDate: expiry, totalPremium: 100 } }, user);
   await service.update(id, { status: 'Resolved', note: 'done', payment: { amount: 100, collectedAmount: 100, paymentStatus: 'Paid', collected: true } }, user);
   const all = await db.getRepository(Meeting).find();
   const by = (prefix: string) => all.filter((m) => m.externalId === `${prefix}${id}`);
-  const day = addMonths(istDate(new Date()), 11);
+  const day = renewalStartDate(expiry);
   expect(by('renewal-start:')).toHaveLength(1);
   expect(by('renewal-start:')[0]).toMatchObject({ userId: people.eve.id });
   expect(istDate(by('renewal-start:')[0].startTime)).toBe(day);
@@ -90,7 +90,15 @@ it('puts a reminder on every employee\'s calendar eleven months after resolving,
   expect((await db.getRepository(MeetingAttendee).find()).map((a) => [a.meetingId, a.employeeId, a.email])).toEqual([[by('renewal-start:')[0].id, people.ravi.id, null]]);
 });
 
-it('lists a customer from eleven months after resolving, for one month, until they renew', async () => {
+it('goes by the policy expiry rather than the day of resolving, for one month', async () => {
+  const policy = (expiryDate: string) => ({ newPolicy: { insurer: 'Digit', expiryDate }, policy: { expiryDate } });
+  const id = await finished('TN01AA0011', '2026-12-30', policy('2027-12-16'));
+  await finished('TN01AA0012', '2026-12-30', policy('2029-12-16')); // three years: nothing to renew next year
+  const due = async (day: string) => (await lists.dueOn(day)).map((r) => r.ticketId);
+  expect([await due('2027-11-15'), await due('2027-11-16'), await due('2027-12-15'), await due('2027-12-16')]).toEqual([[], [id], [id], []]);
+});
+
+it('without an expiry date, lists a customer from eleven months after resolving, for one month, until they renew', async () => {
   const today = '2026-12-26';
   await finished('TN01AA0001', '2026-01-27'); // eleven months are up tomorrow
   const first = await finished('TN01AA0002', '2026-01-26');

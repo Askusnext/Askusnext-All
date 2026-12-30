@@ -6,8 +6,8 @@ import { User } from '../identity/identity.entities';
 import { RenewalListSend } from './calendar.entities';
 import { plainVehicleNo } from './insurance-duplicates';
 import { LeadsNotifyService } from './leads-notify.service';
-import { policyExpiry } from './policy-expiry';
-import { FOLLOW_UP_AFTER_MONTHS, istDate } from './renewal-calendar';
+import { policyExpiry, policyExpirySql } from './policy-expiry';
+import { FOLLOW_UP_AFTER_MONTHS, istDate, RENEWAL_NOTICE_DAYS } from './renewal-calendar';
 import { Ticket } from './solutions.entities';
 
 /** The list goes out from this hour, and is not started after the second one (India time). */
@@ -38,7 +38,8 @@ export const fullList = (items: RenewalListItem[], day: string) => [
 ].join('\n');
 
 /**
- * Every day, the insurance customers whose work item was resolved eleven to twelve months ago and who have not renewed with us:
+ * Every day, the insurance customers whose policy expires within a month and who have not renewed with us (eleven to twelve
+ * months after resolving, for older work items without an expiry date):
  * the whole list to every Employee, and to each Askus Partner only the customers they referred. By email, SMS and WhatsApp.
  */
 @Injectable()
@@ -59,7 +60,9 @@ export class RenewalListService implements OnModuleInit {
   }
 
   async dueOn(day: string): Promise<RenewalListItem[]> {
-    const from = `((COALESCE(t.resolved_at, t.closed_at) AT TIME ZONE 'Asia/Kolkata')::date + make_interval(months => :after))::date`;
+    const expiry = policyExpirySql('t');
+    const resolved = `((COALESCE(t.resolved_at, t.closed_at) AT TIME ZONE 'Asia/Kolkata')::date + make_interval(months => :after))::date`;
+    const from = `(CASE WHEN ${expiry} ~ '^\\d{4}-\\d{2}-\\d{2}$' THEN ${expiry}::date - ${RENEWAL_NOTICE_DAYS} ELSE ${resolved} END)`;
     const rows = await this.tickets.createQueryBuilder('t')
       .where(`t.ticketType = 'Insurance' AND t.isDraft = false AND t.status IN ('Resolved','Closed')`)
       .andWhere(`:day::date >= ${from} AND :day::date < (${from} + interval '1 month')::date`, { day, after: FOLLOW_UP_AFTER_MONTHS })
