@@ -1,3 +1,4 @@
+import { dateParts } from '../lib/calendarDates';
 import { STAFF_KEYS, authFetch } from './session';
 
 /** Unified calendar: synced + manual meetings, leave and status, scoped by role on the server. */
@@ -89,7 +90,11 @@ const range = (from: string, to: string, team?: string) => `from=${from}&to=${to
 
 export const calendarApi = {
   renewalReminders: () => call<{ id: string; title: string; date: string }[]>('/calendar/renewal-reminders'),
-  myEvents: (from: string, to: string) => call<MyEvents>(`/calendar/my-events?${range(from, to)}`),
+  /** Any stretch of days: a long one is fetched in parts and put together. */
+  myEvents: async (from: string, to: string): Promise<MyEvents> => {
+    const parts = await Promise.all(dateParts(from, to).map(([a, b]) => call<MyEvents>(`/calendar/my-events?${range(a, b)}`)));
+    return { ...parts[0], to, days: parts.flatMap((p) => p.days), cells: Object.assign({}, ...parts.map((p) => p.cells)) };
+  },
   teamView: (from: string, to: string, team?: string) => call<Grid>(`/calendar/team-view?${range(from, to, team)}`),
   orgView: (from: string, to: string, team?: string) => call<Grid>(`/calendar/org-view?${range(from, to, team)}`),
   connect: (provider: CalendarProvider) => call<{ authUrl: string }>('/calendar/connect', 'POST', { provider }),

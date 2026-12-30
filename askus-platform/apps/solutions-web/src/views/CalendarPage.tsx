@@ -7,6 +7,7 @@ import {
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useExpiryAlerts } from '../hooks';
+import CalendarJump from '../components/CalendarJump';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 const DAYS_HEADER = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
@@ -321,6 +322,12 @@ export default function CalendarPage() {
     setSelected(null);
   };
 
+  const goTo = (d: string, pick: boolean) => {
+    const [y, m] = d.split('-').map(Number);
+    setYear(y); setMonth(m - 1); setMiniYear(y); setMiniMonth(m - 1);
+    setSelected(pick ? d : null);
+  };
+
   const daysInMonth   = getDaysInMonth(year, month);
   const firstDay      = getFirstDay(year, month);
   const prevMonthDays = getDaysInMonth(year, month === 0 ? 11 : month - 1);
@@ -436,7 +443,7 @@ export default function CalendarPage() {
           flexShrink: 0, gap: 12,
         }}>
           {/* Left: nav + today + title */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
             <div style={{ display: 'flex', gap: 4 }}>
               <Button size="small" icon={<LeftOutlined />} onClick={prevMonth} />
               <Button size="small" icon={<RightOutlined />} onClick={nextMonth} />
@@ -446,6 +453,7 @@ export default function CalendarPage() {
               {MONTHS[month]}{' '}
               <span style={{ color: '#111827', fontWeight: 400 }}>{year}</span>
             </span>
+            <CalendarJump size="small" value={selected?.startsWith(toKey(year, month, 1).slice(0, 7)) ? selected : toKey(year, month, 1)} onDate={(d) => goTo(d, true)} onMonths={(d) => goTo(d, false)} />
           </div>
 
           {/* Right: Day / Week / Month / Year switcher */}

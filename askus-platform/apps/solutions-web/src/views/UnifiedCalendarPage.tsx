@@ -9,6 +9,8 @@ import {
   type CalendarProvider, type DayCell, type Grid, type GridRow, type MeetingItem, type MyEvents, type NowState, type RepeatKind, type TeamsView,
 } from '../api/calendar';
 import CalendarPage from './CalendarPage';
+import CalendarJump, { CustomDates } from '../components/CalendarJump';
+import { addDays, daysIn, MAX_DAYS_PER_CALL } from '../lib/calendarDates';
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong');
 const IST = 'Asia/Kolkata';
@@ -17,12 +19,14 @@ const IST = 'Asia/Kolkata';
 const todayIst = () => new Intl.DateTimeFormat('en-CA', { timeZone: IST }).format(new Date());
 const toUtc = (d: string) => new Date(`${d}T00:00:00Z`);
 const fmt = (d: Date) => d.toISOString().slice(0, 10);
-const addDays = (d: string, n: number) => fmt(new Date(toUtc(d).getTime() + n * 86_400_000));
 const mondayOf = (d: string) => addDays(d, -((toUtc(d).getUTCDay() + 6) % 7));
 const monthStart = (d: string) => `${d.slice(0, 7)}-01`;
 const monthEnd = (d: string) => fmt(new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7), 0)));
 const timeOf = (iso: string) => new Intl.DateTimeFormat('en-IN', { timeZone: IST, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso));
 const dayLabel = (d: string, long = false) => new Intl.DateTimeFormat('en-IN', { timeZone: 'UTC', weekday: long ? 'long' : 'short', day: 'numeric', month: long ? 'long' : 'short' }).format(toUtc(d));
+/** Two days as a heading; the year is given when it is not this one. */
+const rangeLabel = (from: string, to: string) => `${dayLabel(from)}${from.slice(0, 4) !== to.slice(0, 4) ? ` ${from.slice(0, 4)}` : ''} – ${dayLabel(to)}${to.slice(0, 4) !== todayIst().slice(0, 4) || from.slice(0, 4) !== to.slice(0, 4) ? ` ${to.slice(0, 4)}` : ''}`;
+const monthDay = (d: string) => new Intl.DateTimeFormat('en-IN', { timeZone: 'UTC', day: 'numeric', month: 'short', year: '2-digit' }).format(toUtc(d));
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 const NOW_TAG: Record<NowState, { label: string; color: string }> = {
@@ -361,8 +365,9 @@ function DayModal({ detail, onClose, onChanged, onAdd }: { detail: Detail | null
 
 function MyCalendar({ staff }: { staff: { userId: string; name: string }[] | null }) {
   const me = useAppSelector((s) => s.auth.user);
-  const [mode, setMode] = useState<'Week' | 'Month'>('Week');
+  const [mode, setMode] = useState<'Week' | 'Month' | 'Custom'>('Week');
   const [anchor, setAnchor] = useState(todayIst());
+  const [custom, setCustom] = useState({ from: '', to: '' });
   const [data, setData] = useState<MyEvents | null>(null);
   const [loading, setLoading] = useState(true);
   const [detail, setDetail] = useState<Detail | null>(null);
@@ -370,8 +375,9 @@ function MyCalendar({ staff }: { staff: { userId: string; name: string }[] | nul
 
   const { from, to } = useMemo(() => {
     if (mode === 'Week') { const m = mondayOf(anchor); return { from: m, to: addDays(m, 6) }; }
+    if (mode === 'Custom') return { from: mondayOf(custom.from), to: addDays(mondayOf(custom.to), 6) };
     return { from: mondayOf(monthStart(anchor)), to: addDays(mondayOf(monthEnd(anchor)), 6) };
-  }, [mode, anchor]);
+  }, [mode, anchor, custom]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -387,9 +393,19 @@ function MyCalendar({ staff }: { staff: { userId: string; name: string }[] | nul
     if (q.get('connected') || q.get('calendar_error')) window.history.replaceState(null, '', window.location.pathname);
   }, []);
 
-  const step = (n: number) => setAnchor(mode === 'Week' ? addDays(anchor, 7 * n) : addDays(monthStart(anchor), n > 0 ? 32 : -1));
+  const step = (n: number) => {
+    if (mode === 'Custom') { const by = n * daysIn(custom.from, custom.to); setCustom({ from: addDays(custom.from, by), to: addDays(custom.to, by) }); return; }
+    setAnchor(mode === 'Week' ? addDays(anchor, 7 * n) : addDays(monthStart(anchor), n > 0 ? 32 : -1));
+  };
+  const chooseMode = (next: 'Week' | 'Month' | 'Custom') => {
+    // Custom starts from the days on the screen; leaving it goes to where they begin.
+    if (next === 'Custom') setCustom(mode === 'Week' ? { from, to } : { from: monthStart(anchor), to: monthEnd(anchor) });
+    else if (mode === 'Custom') setAnchor(custom.from);
+    setMode(next);
+  };
+  const goTo = (d: string, next = mode === 'Custom' ? 'Week' as const : mode) => { setAnchor(d); setMode(next); };
   const today = todayIst();
-  const label = mode === 'Week' ? `${dayLabel(from)} – ${dayLabel(to)}` : new Intl.DateTimeFormat('en-IN', { timeZone: 'UTC', month: 'long', year: 'numeric' }).format(toUtc(monthStart(anchor)));
+  const label = mode === 'Week' ? rangeLabel(from, to) : mode === 'Custom' ? rangeLabel(custom.from, custom.to) : new Intl.DateTimeFormat('en-IN', { timeZone: 'UTC', month: 'long', year: 'numeric' }).format(toUtc(monthStart(anchor)));
   const weeks = data ? Array.from({ length: data.days.length / 7 }, (_, i) => data.days.slice(i * 7, i * 7 + 7)) : [];
   const myName = me?.name || 'Me';
 
@@ -398,14 +414,17 @@ function MyCalendar({ staff }: { staff: { userId: string; name: string }[] | nul
       {data && <ConnectCard data={data} reload={load} />}
       <Card size="small">
         <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-          <Space>
-            <Button icon={<LeftOutlined />} onClick={() => step(-1)} />
-            <Button onClick={() => setAnchor(today)}>Today</Button>
-            <Button icon={<RightOutlined />} onClick={() => step(1)} />
+          <Space wrap>
+            <Button aria-label="Earlier" icon={<LeftOutlined />} onClick={() => step(-1)} />
+            <Button onClick={() => goTo(today)}>Today</Button>
+            <Button aria-label="Later" icon={<RightOutlined />} onClick={() => step(1)} />
             <Typography.Text strong>{label}</Typography.Text>
           </Space>
-          <Space>
-            <Segmented options={['Week', 'Month']} value={mode} onChange={(v) => setMode(v as 'Week' | 'Month')} />
+          <Space wrap>
+            {mode === 'Custom'
+              ? <CustomDates from={custom.from} to={custom.to} maxDays={366} onChange={(a, b) => setCustom({ from: a, to: b })} />
+              : <CalendarJump value={anchor} onDate={(d) => goTo(d)} onMonths={(d) => goTo(d, 'Month')} />}
+            <Segmented options={['Week', 'Month', 'Custom']} value={mode} onChange={(v) => chooseMode(v as 'Week' | 'Month' | 'Custom')} />
             <Button type="primary" icon={<PlusOutlined />} onClick={() => setAdding(today)}>Add meeting</Button>
           </Space>
         </div>
@@ -418,11 +437,11 @@ function MyCalendar({ staff }: { staff: { userId: string; name: string }[] | nul
               {weeks.map((wk) => (
                 <div key={wk[0]} className="cal-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4, marginBottom: 4 }}>
                   {wk.map((d, i) => {
-                    const faded = mode === 'Month' && d.slice(0, 7) !== anchor.slice(0, 7);
+                    const faded = mode === 'Month' ? d.slice(0, 7) !== anchor.slice(0, 7) : mode === 'Custom' && (d < custom.from || d > custom.to);
                     return (
                       <div key={d} className="cal-day" data-weekday={WEEKDAYS[i]} onClick={() => setDetail({ person: myName, ownerId: me?.id ?? '', date: d, cell: data?.cells[d] })}
                         style={{ minHeight: mode === 'Week' ? 150 : 92, padding: 6, border: d === today ? '2px solid #1677ff' : '1px solid #f0f0f0', borderRadius: 6, cursor: 'pointer', opacity: faded ? 0.45 : 1 }}>
-                        <Typography.Text strong={d === today} style={{ fontSize: 14 }}>{+d.slice(8)}</Typography.Text>
+                        <Typography.Text strong={d === today} style={{ fontSize: 14 }}>{mode === 'Custom' && (d === from || d.endsWith('-01')) ? monthDay(d) : +d.slice(8)}</Typography.Text>
                         <CellBlocks cell={data?.cells[d]} />
                       </div>
                     );
@@ -451,6 +470,7 @@ function MyCalendar({ staff }: { staff: { userId: string; name: string }[] | nul
 function GridView({ kind, staff }: { kind: 'team' | 'org'; staff: { userId: string; name: string }[] | null }) {
   const [team, setTeam] = useState<string | undefined>();
   const [anchor, setAnchor] = useState(mondayOf(todayIst()));
+  const [length, setLength] = useState(7);
   const [grid, setGrid] = useState<Grid | null>(null);
   const [loading, setLoading] = useState(true);
   const [detail, setDetail] = useState<Detail | null>(null);
@@ -458,7 +478,9 @@ function GridView({ kind, staff }: { kind: 'team' | 'org'; staff: { userId: stri
   const [teamOptions, setTeamOptions] = useState<string[]>([]);
 
   const from = anchor;
-  const to = addDays(anchor, 6);
+  const to = addDays(anchor, length - 1);
+  const show = (a: string, b: string) => { setAnchor(a); setLength(daysIn(a, b)); };
+  const showWeek = (d: string) => show(mondayOf(d), addDays(mondayOf(d), 6));
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -495,10 +517,12 @@ function GridView({ kind, staff }: { kind: 'team' | 'org'; staff: { userId: stri
     <Space direction="vertical" size="middle" style={{ width: '100%' }}>
       <Card size="small">
         <Space wrap>
-          <Button icon={<LeftOutlined />} onClick={() => setAnchor(addDays(anchor, -7))} />
-          <Button onClick={() => setAnchor(mondayOf(today))}>This week</Button>
-          <Button icon={<RightOutlined />} onClick={() => setAnchor(addDays(anchor, 7))} />
-          <Typography.Text strong>{dayLabel(from)} – {dayLabel(to)}</Typography.Text>
+          <Button aria-label="Earlier" icon={<LeftOutlined />} onClick={() => setAnchor(addDays(anchor, -length))} />
+          <Button onClick={() => showWeek(today)}>This week</Button>
+          <Button aria-label="Later" icon={<RightOutlined />} onClick={() => setAnchor(addDays(anchor, length))} />
+          <Typography.Text strong>{rangeLabel(from, to)}</Typography.Text>
+          <CalendarJump value={anchor} onDate={showWeek} onMonths={(d) => show(monthStart(d), monthEnd(d))} />
+          <CustomDates from={from} to={to} maxDays={MAX_DAYS_PER_CALL} onChange={show} />
           <Select allowClear placeholder={kind === 'org' ? 'All teams / ventures' : 'All my teams'} style={{ minWidth: 200 }} value={team} onChange={setTeam}
             options={teamOptions.map((t) => ({ value: t, label: teamLabel(t) }))} />
           <Button icon={<ReloadOutlined />} onClick={load} />
