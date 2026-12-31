@@ -7,7 +7,9 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTickets } from '../hooks';
 import { apiClient } from '../api/api';
 import { activityApi, type StaffMember } from '../api/activity';
-import { canUseDocuments, isAdminRole } from '../access';
+import { NAV_ITEMS, canOpen, canUseDocuments, isAdminRole } from '../access';
+import AttendancePage from './AttendancePage';
+import PendingWorkPage from './PendingWorkPage';
 import { useAppSelector } from '../store';
 import { StatusBadge, PriorityTag, ExpiryTag, STATUS_OPTIONS, STATUS_COLOR } from '../components/shared';
 import type { TicketStatus, Priority } from '../types';
@@ -20,11 +22,15 @@ export default function TicketsPage() {
   const navigate = useNavigate();
   const role = useAppSelector((s) => s.auth.user?.role);
   const isAdmin = isAdminRole(role);
+  const user = useAppSelector((s) => s.auth.user);
+  // Attendance and Pending Work are tabs here too, each with its own page instead of the list.
+  const pages = NAV_ITEMS.filter((i) => i.workItemsTab && canOpen(user, i)).map((i) => i.workItemsTab);
   // Dashboard tiles link here with ?type= and ?status= to open a pre-filtered list.
-  const [params] = useSearchParams();
-  const initialType = params.get('type') || 'all';
+  const [params, setParams] = useSearchParams();
+  const asked = params.get('type') || 'all';
+  const initialType = ['PendingWork', 'Attendance'].includes(asked) && !pages.includes(asked) ? 'all' : asked;
   const [activeTab, setActiveTab] = useState<string>(initialType);
-  const [filters, setFilters] = useState({ search:'', status: params.get('status') || '', priority:'', insurer:'', ticketType: initialType === 'all' ? '' : initialType, createdById:'', assignedToId:'', activityDate:'', page:1, pageSize:20 });
+  const [filters, setFilters] = useState({ search:'', status: params.get('status') || '', priority:'', insurer:'', ticketType: initialType === 'all' || pages.includes(initialType) ? '' : initialType, createdById:'', assignedToId:'', activityDate:'', page:1, pageSize:20 });
   // Daily Activity is listed only on its own tab, never mixed into All Work Items.
   // Closed work is left out until it is searched for (or the status "Closed" is chosen); the server decides which.
   const { data, loading, refetch } = useTickets(
@@ -33,7 +39,11 @@ export default function TicketsPage() {
   const set = (k: string, v: string) => setFilters(f => ({ ...f, [k]: v, page:1 }));
   // Tabs and the "Work item type" select both drive the same server-side filter, so every tab's
   // count and pagination come straight from the backend instead of being re-filtered client-side.
-  const selectTab = (key: string) => { setActiveTab(key); set('ticketType', key === 'all' ? '' : key); if (key !== 'DailyActivity') set('activityDate', ''); };
+  const showTab = (key: string) => { setActiveTab(key); set('ticketType', key === 'all' || pages.includes(key) ? '' : key); if (key !== 'DailyActivity') set('activityDate', ''); };
+  // The tab is kept in the address, so a link opens it and Back returns to it.
+  const selectTab = (key: string) => { showTab(key); setParams(key === 'all' ? {} : { type: key }, { replace: true }); };
+  useEffect(() => { if (initialType !== activeTab) showTab(initialType); }, [initialType]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ownPage = pages.includes(activeTab);
   const daily = activeTab === 'DailyActivity';
   // These two are created only from their own tab, not from the global "New work item" menu.
   const isCcTab = activeTab === 'CCBillPayment' || activeTab === 'CCSwipe';
@@ -53,7 +63,7 @@ export default function TicketsPage() {
       <div style={{ display:'flex', justifyContent:'space-between', flexWrap:'wrap', gap:12, marginBottom:16 }}>
         <div>
           <h2 style={{ margin:0 }}>Work Items</h2>
-          <p style={{ margin:0, color:'#111827', fontSize:15 }}>{data?.total ?? 0} work items</p>
+          {!ownPage && <p style={{ margin:0, color:'#111827', fontSize:15 }}>{data?.total ?? 0} work items</p>}
         </div>
         <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
           <Button onClick={() => navigate('/tickets/drafts')}>Drafts</Button>
@@ -83,11 +93,16 @@ export default function TicketsPage() {
             { key: 'General', label: '📌 General', children: null },
             { key: 'DailyActivity', label: '📅 Daily Activity', children: null },
             { key: 'Support', label: '🛠️ Support', children: null },
+            ...(pages.includes('PendingWork') ? [{ key: 'PendingWork', label: '✅ Pending Work', children: null }] : []),
+            ...(pages.includes('Attendance') ? [{ key: 'Attendance', label: '🕘 Attendance', children: null }] : []),
           ]}
           style={{ padding: '0 20px' }}
         />
       </Card>
 
+      {activeTab === 'PendingWork' && ownPage && <PendingWorkPage />}
+      {activeTab === 'Attendance' && ownPage && <AttendancePage />}
+      {!ownPage && <>
       <Card style={{ marginBottom:14, borderRadius:10 }} styles={{ body:{ padding:'12px 16px' } }}>
         <div className="m-filters" style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
           <Input.Search placeholder={daily ? 'Search task title, description or notes…' : 'Vehicle number, owner or work item no. (finds closed ones too)'} style={{ flex:1, minWidth:200 }} allowClear
@@ -199,6 +214,7 @@ export default function TicketsPage() {
           </div>
         </div>
       </Card>
+      </>}
     </div>
   );
 }

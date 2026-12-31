@@ -5,12 +5,12 @@ import { leaveApi, type TodayStatus } from '../api/leave';
 import { pendingWorkApi, type PendingWork } from '../api/pendingWork';
 import { ATTENDANCE_CHANGED } from '../lib/location';
 import AttendanceReminder, { attendanceDue, attendanceStep } from './AttendanceReminder';
-import PendingWorkList, { sectionsOf } from './PendingWorkList';
+import PendingWorkList, { leftToDo } from './PendingWorkList';
 
 const HIDE_KEY = 'askus_daily_work_hidden';
 const CHECK_EVERY_MS = 5 * 60_000;
 const todayIst = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-const hasWork = (w: PendingWork | null) => !!w && (({ pending, open, followUps }) => pending.length + open.length + followUps.length > 0)(sectionsOf(w));
+const hasWork = (w: PendingWork | null) => !!w && leftToDo(w) > 0;
 
 /**
  * The person's attendance and pending work, in a large popup each time the portal is opened. "Don't show this again today" keeps
@@ -71,7 +71,7 @@ export default function DailyWorkPopup({ userId, name, work: wantsWork, attendan
           {work ? <Checkbox checked={hide} onChange={(e) => setHide(e.target.checked)}>Don&apos;t show this again today</Checkbox> : <span />}
           <span style={{ display: 'flex', gap: 8 }}>
             <Button onClick={close}>Close</Button>
-            {work && <Button type="primary" onClick={() => { close(); navigate('/pending-work'); }}>Go to Pending Work</Button>}
+            {work && <Button type="primary" onClick={() => { close(); navigate('/tickets?type=PendingWork'); }}>Go to Pending Work</Button>}
           </span>
         </div>
       )}>

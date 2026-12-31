@@ -40,7 +40,7 @@ beforeAll(async () => {
   await admin.end();
   await ensureSchemas(at(TEST_DB), false);
   db = await new DataSource({ type: 'postgres', url: at(TEST_DB), namingStrategy: new SnakeNamingStrategy(), uuidExtension: 'pgcrypto', entities: [join(__dirname, '../src/**/*.entit*.ts')], synchronize: true }).initialize();
-  work = new PendingWorkService(db.getRepository(Ticket), db.getRepository(FollowUpDone), new RenewalListService(db.getRepository(Ticket), null as never, null as never, null as never), new TicketAccessService(null as never));
+  work = new PendingWorkService(db.getRepository(Ticket), db.getRepository(FollowUpDone), new RenewalListService(db.getRepository(Ticket), null as never, null as never, null as never), new TicketAccessService({ find: async ({ where }: Any) => (where.userId === person(5).id ? [{ team: 'Alphaa Loans' }] : []) } as never));
 }, 120_000);
 beforeEach(() => db.query('TRUNCATE solutions.tickets, solutions.meetings, solutions.follow_up_done CASCADE'));
 afterAll(async () => { await db?.destroy(); });
@@ -100,6 +100,21 @@ it('adds the renewals of their own leads, and not one of a removed work item', a
   expect((await work.mine(eve)).followUps).toMatchObject([{ id: lead, vehicle: 'TN01AA0006', customer: 'Kala', openId: null }]);
   expect((await work.mine(ravi)).followUps).toEqual([]);
   expect(await db.getRepository(Meeting).count()).toBe(2);
+});
+
+it('gives the resolved work to whoever may close it, saying what is missing', async () => {
+  const resolved = (more: Any) => add({ status: 'Resolved', assignedToId: eve.id, assignedToName: 'Eve', ...more });
+  const loan = await resolved({ ticketType: 'Loans', resolvedAt: new Date('2026-12-02'), payment: { amount: 0, paymentStatus: 'Pending', collected: true } });
+  const car = await resolved({ ticketType: 'Insurance', resolvedAt: new Date('2026-12-01'), newPolicy: { totalPremium: 100 }, payment: { amount: 100, collectedAmount: 100, paymentStatus: 'Paid', collected: true } });
+  const general = await resolved({ resolvedAt: new Date('2026-12-03') });
+  await resolved({ isDraft: true });
+  await add({ status: 'Closed' });
+  const all = (await work.mine(sam)).toClose;
+  expect(all.map((i) => [i.id, i.assignedTo])).toEqual([[car, 'Eve'], [loan, 'Eve'], [general, 'Eve']]);
+  expect(all[0].blocker).toMatch(/^Fill in the New Policy Details before closing: /);
+  expect(all[2].blocker).toBeNull();
+  expect((await work.mine(person(5, Role.Admin))).toClose.map((i) => i.id)).toEqual([loan, general]); // the Loans team's Admin
+  for (const u of [eve, person(4, Role.Agent)]) expect((await work.mine(u)).toClose).toEqual([]);
 });
 
 it('gives an Askus Partner only their own customers, without what staff keep to themselves', async () => {

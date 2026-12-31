@@ -9,8 +9,12 @@ const dmy = (d: string) => d.slice(0, 10).split('-').reverse().join('/');
 const istDay = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 
-/** The work split the way it is shown: started and not finished, given but not started, and renewal customers still to call today. */
+/** How many things are left to do. */
+export const leftToDo = (w: PendingWork) => { const s = sectionsOf(w); return s.toClose.length + s.pending.length + s.open.length + s.followUps.length; };
+
+/** The work split the way it is shown: resolved work to close (Admins), started and not finished, given but not started, and renewal customers still to call today. */
 export const sectionsOf = (w: PendingWork) => ({
+  toClose: w.toClose,
   pending: w.items.filter((i) => i.status !== 'Open'),
   open: w.items.filter((i) => i.status === 'Open'),
   followUps: w.followUps.filter((f) => !f.done),
@@ -55,19 +59,21 @@ interface Props {
 
 /** One person's pending work with its details; the vehicle number comes first. */
 export default function PendingWorkList({ work, onItem, onFollowUp, busyId, onOpen }: Props) {
-  const { pending, open, followUps, called } = sectionsOf(work);
+  const { toClose, pending, open, followUps, called } = sectionsOf(work);
   const item = (i: PendingItem) => {
-    const age = daysBetween(istDay(i.createdAt), work.day);
+    const resolved = i.status === 'Resolved';
+    const age = daysBetween(istDay((resolved && i.resolvedAt) || i.createdAt), work.day);
     return (
       <Row key={i.id} name={i.ticketNumber} tick={onItem && { done: false, busy: busyId === i.id, onChange: () => onItem(i) }}>
         <div><strong>{i.vehicle || i.title}</strong> · <Link to={`/tickets/${i.id}`} onClick={onOpen}>{i.ticketNumber}</Link> <StatusBadge status={i.status} ticketType={i.ticketType} /> <PriorityTag priority={i.priority} /></div>
         {(i.customer || i.mobile) && <div>{i.customer}{i.customer && i.mobile && ' · '}<Phone mobile={i.mobile} /></div>}
         <div>{typeLabel(i.ticketType)}{i.vehicle && i.title ? ` · ${i.title}` : ''}{i.vehicleName ? ` · ${i.vehicleName}` : ''}{i.insurer ? ` · ${i.insurer}` : ''}</div>
         <div>
-          <Tag color={age >= 3 ? 'red' : 'default'}>{age <= 0 ? 'Opened today' : `Open for ${age} day${age > 1 ? 's' : ''}`}</Tag>
+          <Tag color={age >= 3 ? 'red' : 'default'}>{age <= 0 ? `${resolved ? 'Resolved' : 'Opened'} today` : resolved ? `Resolved ${age} day${age > 1 ? 's' : ''} ago` : `Open for ${age} day${age > 1 ? 's' : ''}`}</Tag>
           {i.expiry && <Expiry date={i.expiry} day={work.day} />}
           {i.dueDate && istDay(i.dueDate) !== i.expiry && <Tag>Due {dmy(istDay(i.dueDate))}</Tag>}
         </div>
+        {resolved && <div>Handled by {i.assignedTo || 'nobody yet'}</div>}
         {i.notes && <Typography.Paragraph type="secondary" ellipsis={{ rows: 2 }} style={{ margin: 0 }}>{i.notes}</Typography.Paragraph>}
         {i.blocker && <span style={{ color: '#b45309' }}>Still to do: {i.blocker}</span>}
       </Row>
@@ -83,6 +89,7 @@ export default function PendingWorkList({ work, onItem, onFollowUp, busyId, onOp
   );
   return (
     <>
+      <Section title="Resolved: waiting for you to close" count={toClose.length} color="purple">{toClose.map(item)}</Section>
       <Section title="Pending work" count={pending.length} color="gold">{pending.map(item)}</Section>
       <Section title="Insurance follow-ups for today" count={followUps.length} color="volcano">{followUps.map(followUp)}</Section>
       <Section title={work.canComplete ? 'Open work items assigned to you' : 'Your open work items'} count={open.length} color="blue">{open.map(item)}</Section>

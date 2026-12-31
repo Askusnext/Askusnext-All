@@ -4,10 +4,10 @@ import { ReloadOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import api from '../api/api';
 import { pendingWorkApi, type FollowUp, type PendingItem, type PendingWork } from '../api/pendingWork';
-import { askExpiry, suggestExpiry } from '../components/askClose';
+import { askClose, askExpiry, suggestExpiry, type Cashback } from '../components/askClose';
 import { askComment } from '../components/askComment';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
-import PendingWorkList, { sectionsOf } from '../components/PendingWorkList';
+import PendingWorkList, { leftToDo } from '../components/PendingWorkList';
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong');
 
@@ -26,26 +26,33 @@ export default function PendingWorkPage() {
   useLiveRefresh(() => { if (!busyId) void load(); });
 
   const complete = async (i: PendingItem) => {
+    const closing = i.status === 'Resolved'; // an Admin finishing it for good
     // Money still to come in, or details missing: the server would refuse, so say what is left instead.
     if (i.blocker) {
-      Modal.confirm({ title: `${i.vehicle || i.ticketNumber} cannot be completed yet`, content: i.blocker, okText: 'Open work item', cancelText: 'Close', onOk: () => navigate(`/tickets/${i.id}`) });
+      Modal.confirm({ title: `${i.vehicle || i.ticketNumber} cannot be ${closing ? 'closed' : 'completed'} yet`, content: i.blocker, okText: 'Open work item', cancelText: 'Close', onOk: () => navigate(`/tickets/${i.id}`) });
       return;
     }
     let note = '';
     let renewalDate: string | undefined;
-    if (i.ticketType === 'Insurance') {
+    let cashback: Cashback | undefined;
+    if (closing && !['General', 'DailyActivity'].includes(i.ticketType)) {
+      const insurance = i.ticketType === 'Insurance';
+      const entered = await askClose(`Close ${i.vehicle || i.ticketNumber}`, insurance ? i.newExpiry ?? i.expiry ?? '' : undefined, i.referredBy, !insurance);
+      if (!entered) return;
+      ({ note, renewalDate, cashback } = entered);
+    } else if (i.ticketType === 'Insurance') {
       const entered = await askExpiry(`Complete ${i.vehicle || i.ticketNumber}`, i.newExpiry || suggestExpiry(i.expiry ?? ''));
       if (!entered) return;
       ({ note, renewalDate } = entered);
     } else if (i.ticketType !== 'DailyActivity') {
-      const entered = await askComment(`Complete ${i.ticketNumber}: ${i.title}`, 2000, true, 'Completed');
+      const entered = await askComment(`${closing ? 'Close' : 'Complete'} ${i.ticketNumber}: ${i.title}`, 2000, true, closing ? 'Close ticket' : 'Completed');
       if (entered === null) return;
-      note = entered || 'Completed';
+      note = entered || (closing ? 'Closed' : 'Completed');
     }
     setBusyId(i.id);
     try {
-      await api.updateTicketStatus(i.id, 'Resolved', note, undefined, renewalDate);
-      message.success(`${i.ticketNumber} completed`);
+      await api.updateTicketStatus(i.id, closing ? 'Closed' : 'Resolved', note, cashback, renewalDate);
+      message.success(`${i.ticketNumber} ${closing ? 'closed' : 'completed'}`);
     } catch (e) { message.error(errText(e)); }
     await load();
     setBusyId(null);
@@ -58,7 +65,7 @@ export default function PendingWorkPage() {
     setBusyId(null);
   };
 
-  const left = work && (({ pending, open, followUps }) => pending.length + open.length + followUps.length)(sectionsOf(work));
+  const left = work && leftToDo(work);
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 16 }}>

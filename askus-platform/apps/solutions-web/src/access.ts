@@ -22,18 +22,20 @@ export const canUseDocuments = (role?: UserRole | string) => role === 'SuperAdmi
 /** Team chat and calls: the same people as the Documents library (never Agents / business partners or customers). */
 export const canUseChat = canUseDocuments;
 
-export const NAV_ITEMS: { to: string; label: string; permission?: Permission; adminOnly?: boolean; staffOnly?: boolean; superAdminOnly?: boolean; partnerOrAdmin?: boolean }[] = [
+export const NAV_ITEMS: { to: string; label: string; permission?: Permission; adminOnly?: boolean; staffOnly?: boolean; superAdminOnly?: boolean; partnerOrAdmin?: boolean;
+  /** A tab of the Work Items page, not in the side menu of anyone who can open that page. */
+  workItemsTab?: string }[] = [
   { to: '/dashboard', label: 'Dashboard', permission: 'reports' },
   { to: '/board', label: 'Board', permission: 'tickets' },
   { to: '/tickets', label: 'Work Items', permission: 'tickets' },
   // Each person's own to-do list; the server gives an Askus Partner only their own customers.
-  { to: '/pending-work', label: 'Pending Work', permission: 'tickets' },
+  { to: '/pending-work', label: 'Pending Work', permission: 'tickets', workItemsTab: 'PendingWork' },
   { to: '/analytics', label: 'Analytics', adminOnly: true },
   // What each employee and partner did in a month: an Admin's team, everyone for a Super Admin.
   { to: '/performance', label: 'Performance', adminOnly: true },
   { to: '/calendar', label: 'Calendar' },
   { to: '/timesheet', label: 'Timesheet', permission: 'timesheet' },
-  { to: '/attendance', label: 'Attendance', permission: 'timesheet' },
+  { to: '/attendance', label: 'Attendance', permission: 'timesheet', workItemsTab: 'Attendance' },
   // Tracked hours and live location, for managers only.
   { to: '/work-hours', label: 'Work hours', adminOnly: true },
   // Browser presence of the people a manager is allowed to see; Employees and Agents never get this page.
@@ -64,6 +66,9 @@ export const isFieldStaff = (role?: UserRole) => role === 'Employee' || role ===
 
 export const canOpen = (user: Session, item: (typeof NAV_ITEMS)[number]) =>
   item.partnerOrAdmin && !isAdminRole(user?.role) && user?.role !== 'Agent' ? false : item.superAdminOnly ? isSuperAdminRole(user?.role) : item.staffOnly ? canUseDocuments(user?.role) : item.adminOnly ? isAdminRole(user?.role) : hasPermission(user, item.permission);
+
+/** What the side menu lists. */
+export const menuItems = (user: Session) => NAV_ITEMS.filter((i) => canOpen(user, i) && !(i.workItemsTab && hasPermission(user, 'tickets')));
 
 // First page the user is allowed to see; null when nothing has been granted yet.
 export const homePath = (user: Session) => NAV_ITEMS.find((i) => canOpen(user, i))?.to ?? null;

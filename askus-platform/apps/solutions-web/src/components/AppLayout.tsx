@@ -4,11 +4,11 @@ import { Modal } from 'antd';
 import {
 	AppstoreOutlined, BankOutlined, BarChartOutlined, CalendarOutlined, CheckSquareOutlined, ClockCircleOutlined, CloseOutlined, DownOutlined, FieldTimeOutlined, FolderOpenOutlined, FunnelPlotOutlined, HistoryOutlined, LayoutOutlined,
 	ContactsOutlined, LogoutOutlined, MenuOutlined, MessageOutlined, PercentageOutlined, FundOutlined, RiseOutlined, GiftOutlined, TrophyOutlined, ProfileOutlined, RightOutlined, SafetyOutlined, SyncOutlined, TableOutlined, TeamOutlined, UserOutlined, WalletOutlined,
-	AppstoreAddOutlined, CarryOutOutlined,
+	AppstoreAddOutlined,
 } from '@ant-design/icons';
 import { logout, useAppDispatch, useAppSelector } from '../store';
 import { STAFF_KEYS, clearSession } from '../api/session';
-import { NAV_ITEMS, canOpen, canUseChat, homePath, isSuperAdminRole, roleLabel } from '../access';
+import { NAV_ITEMS, menuItems, canOpen, canUseChat, homePath, isSuperAdminRole, roleLabel } from '../access';
 import { ERP_MODULES, flatNav, moduleForPath, moduleHome, visibleNav, type ErpModule, type ModuleNavItem } from '../erp/modules';
 import { clearCollectionCache } from '../erp/store';
 import PresenceGate from './PresenceGate';
@@ -27,7 +27,6 @@ const NAV_ICONS: Record<string, ReactNode> = {
 	'/dashboard': <AppstoreOutlined />,
 	'/board': <LayoutOutlined />,
 	'/tickets': <ProfileOutlined />,
-	'/pending-work': <CarryOutOutlined />,
 	'/analytics': <BarChartOutlined />,
 	'/calendar': <CalendarOutlined />,
 	'/timesheet': <FieldTimeOutlined />,
@@ -201,7 +200,7 @@ export default function AppLayout() {
 									<span className="workspace-nav-text">{item.label}</span>
 								</NavLink>
 							)))
-							: visibleItems.map((item) => (
+							: menuItems(user).map((item) => (
 								<NavLink key={item.to} to={item.to} onClick={() => setMenuOpen(false)}>
 									<span className="workspace-nav-icon" aria-hidden>{NAV_ICONS[item.to]}</span>
 									<span className="workspace-nav-text">{item.label}</span>

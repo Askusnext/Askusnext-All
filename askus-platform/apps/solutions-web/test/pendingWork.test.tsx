@@ -11,12 +11,12 @@ vi.mock('../src/api/attendance', () => ({ attendanceApi: { me: mocks.me } }));
 vi.mock('../src/lib/location', () => ({ ATTENDANCE_CHANGED: 'att', getFix: async () => ({ lat: 1, lng: 2 }) }));
 import DailyWorkPopup from '../src/components/DailyWorkPopup';
 import PendingWorkPage from '../src/views/PendingWorkPage';
-import { NAV_ITEMS, canOpen } from '../src/access';
+import { NAV_ITEMS, canOpen, menuItems } from '../src/access';
 
 const item = (id: string, more = {}) => ({ id, ticketNumber: `TKT-${id}`, title: `Job ${id}`, ticketType: 'General', status: 'Open', priority: 'Medium', customer: 'Mani', mobile: '9000000001', vehicle: null, vehicleName: null, insurer: null,
   expiry: null, newExpiry: null, dueDate: null, notes: null, createdAt: '2026-12-26T05:00:00Z', blocker: null, ...more });
 const follow = { id: 'f1', vehicle: 'TN40P2156', customer: 'Kala', mobile: '9000000002', insurer: 'Digit', expiry: '2027-01-05', partner: 'Raj', openId: 't9', handledBy: null, done: false };
-const work = (more = {}) => ({ day: '2026-12-31', canComplete: true, items: [item('1'), item('2', { status: 'InProgress', ticketType: 'Insurance', vehicle: 'TN01AB1234', blocker: 'Payment pending: ₹600 remaining.' })], followUps: [follow], ...more });
+const work = (more = {}) => ({ day: '2026-12-31', canComplete: true, toClose: [], items: [item('1'), item('2', { status: 'InProgress', ticketType: 'Insurance', vehicle: 'TN01AB1234', blocker: 'Payment pending: ₹600 remaining.' })], followUps: [follow], ...more });
 
 beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_API_BASE_URL', 'http://x');
@@ -59,7 +59,7 @@ it('opens with all the details, every time, until it is hidden for the day', asy
 });
 
 it('stays away when nothing is left to do', async () => {
-  mocks.mine.mockResolvedValue({ day: '2026-12-31', canComplete: true, items: [], followUps: [{ ...follow, done: true }] });
+  mocks.mine.mockResolvedValue({ day: '2026-12-31', canComplete: true, toClose: [], items: [], followUps: [{ ...follow, done: true }] });
   popup();
   await waitFor(() => expect(mocks.mine).toHaveBeenCalled());
   await new Promise((r) => setTimeout(r, 50));
@@ -153,6 +153,31 @@ it('ticks a follow-up off for today, and can put it back', async () => {
   await waitFor(() => expect((screen.getByLabelText('Completed: TN40P2156') as HTMLInputElement).disabled).toBe(false));
   fireEvent.click(screen.getByLabelText('Completed: TN40P2156'));
   await waitFor(() => expect(mocks.followUp).toHaveBeenLastCalledWith('f1', false));
+});
+
+it('gives an Admin the resolved work to close, asking what closing needs', async () => {
+  const done = { status: 'Resolved', resolvedAt: '2026-12-28T05:00:00Z', assignedTo: 'Ravi' };
+  mocks.mine.mockResolvedValue(work({ items: [], followUps: [], toClose: [item('7', done), item('8', { ...done, ticketType: 'Insurance', vehicle: 'TN01AB9999', blocker: 'Fill in the New Policy Details' }), item('9', { ...done, ticketType: 'Loans' })] }));
+  page();
+  expect(await screen.findByText('Resolved: waiting for you to close')).toBeTruthy();
+  expect(document.body.textContent).toMatch(/TKT-7.*Resolved 3 days ago.*Handled by Ravi/);
+  fireEvent.click(screen.getByLabelText('Completed: TKT-8'));
+  expect(await screen.findByText('TN01AB9999 cannot be closed yet')).toBeTruthy();
+  Modal.destroyAll();
+  fireEvent.click(screen.getByLabelText('Completed: TKT-7'));
+  fireEvent.click((await screen.findByText('Close ticket')).closest('button')!);
+  await waitFor(() => expect(mocks.updateTicketStatus).toHaveBeenCalledWith('7', 'Closed', 'Closed', undefined, undefined));
+  await waitFor(() => expect((screen.getByLabelText('Completed: TKT-9') as HTMLInputElement).disabled).toBe(false));
+  Modal.destroyAll();
+  fireEvent.click(screen.getByLabelText('Completed: TKT-9'));
+  expect(await screen.findByText('Close TKT-9')).toBeTruthy(); // the closing form, with its cashback questions
+});
+
+it('is in Work Items, and in the side menu only for people without that page', () => {
+  const menu = (permissions: string[]) => menuItems({ role: 'Employee', permissions }).map((i) => i.to);
+  expect(menu(['tickets', 'timesheet'])).not.toContain('/attendance');
+  expect(menu(['tickets', 'timesheet'])).not.toContain('/pending-work');
+  expect(menu(['timesheet'])).toContain('/attendance');
 });
 
 it('is for everyone who works on tickets, Askus Partners too', () => {
