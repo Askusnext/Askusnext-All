@@ -6,14 +6,15 @@ import { leaveApi, type TodayStatus } from '../api/leave';
 import { ATTENDANCE_CHANGED, getFix } from '../lib/location';
 import TrackingConsentNotice from './TrackingConsentNotice';
 
-const OFF_DAY = ['WeekOff', 'Holiday', 'OnLeave'];
+export const OFF_DAY = ['WeekOff', 'Holiday', 'OnLeave'];
 const istTime = () => new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
 
 /** What the person still has to do about today's attendance; null once it is all marked, or on a day off. */
 export const attendanceStep = (t: TodayStatus | null): 'in' | 'out' | null =>
   !t ? null : t.canCheckOut ? 'out' : t.canCheckIn && !OFF_DAY.includes(t.status ?? '') ? 'in' : null;
+export const shiftIsOver = (t: TodayStatus) => istTime() >= t.shiftEnd;
 /** Worth interrupting for: not checked in yet, or the shift is over and they have not checked out. */
-export const attendanceDue = (t: TodayStatus | null) => attendanceStep(t) === 'in' || (attendanceStep(t) === 'out' && istTime() >= t!.shiftEnd);
+export const attendanceDue = (t: TodayStatus | null) => attendanceStep(t) === 'in' || (attendanceStep(t) === 'out' && shiftIsOver(t!));
 
 /** One button only: Check in until that is done, then Check out, then nothing. */
 export default function AttendanceReminder({ today, onChanged }: { today: TodayStatus; onChanged: () => void }) {

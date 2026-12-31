@@ -4,9 +4,6 @@ import { ReloadOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import api from '../api/api';
 import { pendingWorkApi, type FollowUp, type PendingItem, type PendingWork } from '../api/pendingWork';
-import { leaveApi, type TodayStatus } from '../api/leave';
-import { ATTENDANCE_CHANGED } from '../lib/location';
-import AttendanceReminder from '../components/AttendanceReminder';
 import { askClose, askExpiry, suggestExpiry, type Cashback } from '../components/askClose';
 import { askComment } from '../components/askComment';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
@@ -14,26 +11,19 @@ import PendingWorkList, { leftToDo } from '../components/PendingWorkList';
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong');
 
-/** Everything the signed-in person still has to do. Ticking an item completes it, and it leaves the list. Check in or Check out is on top until it is marked. */
-export default function PendingWorkPage({ attendance = false }: { attendance?: boolean }) {
+/** Everything the signed-in person still has to do. Ticking an item completes it, and it leaves the list. */
+export default function PendingWorkPage() {
   const navigate = useNavigate();
   const [work, setWork] = useState<PendingWork | null>(null);
   const [error, setError] = useState('');
-  const [today, setToday] = useState<TodayStatus | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try { setWork(await pendingWorkApi.mine()); setError(''); } catch (e) { setError(errText(e)); }
   }, []);
   useEffect(() => { void load(); }, [load]);
-  const loadToday = useCallback(() => { if (attendance) leaveApi.today().then(setToday).catch(() => undefined); }, [attendance]);
-  useEffect(() => {
-    loadToday();
-    window.addEventListener(ATTENDANCE_CHANGED, loadToday); // marked in the daily popup or on the Attendance tab
-    return () => window.removeEventListener(ATTENDANCE_CHANGED, loadToday);
-  }, [loadToday]);
   // Work completed anywhere else (its own page, the board, by someone else) leaves this list by itself.
-  useLiveRefresh(() => { loadToday(); if (!busyId) void load(); });
+  useLiveRefresh(() => { if (!busyId) void load(); });
 
   const complete = async (i: PendingItem) => {
     const closing = i.status === 'Resolved'; // an Admin finishing it for good
@@ -85,7 +75,6 @@ export default function PendingWorkPage({ attendance = false }: { attendance?: b
         </div>
         <Button style={{ flexShrink: 0 }} icon={<ReloadOutlined />} aria-label="Refresh" onClick={() => void load()} />
       </div>
-      {today && <AttendanceReminder today={today} onChanged={loadToday} />}
       {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
       {!work && !error && <Spin size="large" style={{ display: 'block', margin: '80px auto' }} />}
       {left === 0 && <Empty description="Nothing pending. All done!" style={{ margin: '40px 0' }} />}

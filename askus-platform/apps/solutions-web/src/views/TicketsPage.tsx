@@ -8,7 +8,6 @@ import { useTickets } from '../hooks';
 import { apiClient } from '../api/api';
 import { activityApi, type StaffMember } from '../api/activity';
 import { NAV_ITEMS, canOpen, canUseDocuments, isAdminRole } from '../access';
-import AttendancePage from './AttendancePage';
 import PendingWorkPage from './PendingWorkPage';
 import { useAppSelector } from '../store';
 import { StatusBadge, PriorityTag, ExpiryTag, STATUS_OPTIONS, STATUS_COLOR } from '../components/shared';
@@ -23,7 +22,7 @@ export default function TicketsPage() {
   const role = useAppSelector((s) => s.auth.user?.role);
   const isAdmin = isAdminRole(role);
   const user = useAppSelector((s) => s.auth.user);
-  // Attendance and Pending Work are tabs here too, each with its own page instead of the list.
+  // Pending Work is a tab here too, with its own page instead of the list.
   const pages = NAV_ITEMS.filter((i) => i.workItemsTab && canOpen(user, i)).map((i) => i.workItemsTab);
   // Dashboard tiles link here with ?type= and ?status= to open a pre-filtered list.
   const [params, setParams] = useSearchParams();
@@ -95,14 +94,12 @@ export default function TicketsPage() {
             { key: 'DailyActivity', label: '📅 Daily Activity', children: null },
             { key: 'Support', label: '🛠️ Support', children: null },
             ...(pages.includes('PendingWork') ? [{ key: 'PendingWork', label: '✅ Pending Work', children: null }] : []),
-            ...(pages.includes('Attendance') ? [{ key: 'Attendance', label: '🕘 Attendance', children: null }] : []),
           ]}
           style={{ padding: '0 20px' }}
         />
       </Card>
 
-      {activeTab === 'PendingWork' && ownPage && <PendingWorkPage attendance={pages.includes('Attendance')} />}
-      {activeTab === 'Attendance' && ownPage && <AttendancePage />}
+      {activeTab === 'PendingWork' && ownPage && <PendingWorkPage />}
       {!ownPage && <>
       <Card style={{ marginBottom:14, borderRadius:10 }} styles={{ body:{ padding:'12px 16px' } }}>
         <div className="m-filters" style={{ display:'flex', gap:8, flexWrap:'wrap' }}>

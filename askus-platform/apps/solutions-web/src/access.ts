@@ -35,7 +35,7 @@ export const NAV_ITEMS: { to: string; label: string; permission?: Permission; ad
   { to: '/performance', label: 'Performance', adminOnly: true },
   { to: '/calendar', label: 'Calendar' },
   { to: '/timesheet', label: 'Timesheet', permission: 'timesheet' },
-  { to: '/attendance', label: 'Attendance', permission: 'timesheet', workItemsTab: 'Attendance' },
+  { to: '/attendance', label: 'Attendance', permission: 'timesheet' },
   // Tracked hours and live location, for managers only.
   { to: '/work-hours', label: 'Work hours', adminOnly: true },
   // Browser presence of the people a manager is allowed to see; Employees and Agents never get this page.

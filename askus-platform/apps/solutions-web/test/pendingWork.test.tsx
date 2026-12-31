@@ -3,9 +3,9 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter } from 'react-router-dom';
 import { Modal } from 'antd';
 
-const mocks = vi.hoisted(() => ({ mine: vi.fn(), followUp: vi.fn(), updateTicketStatus: vi.fn(), today: vi.fn(), checkIn: vi.fn(), checkOut: vi.fn(), me: vi.fn() }));
+const mocks = vi.hoisted(() => ({ mine: vi.fn(), followUp: vi.fn(), updateTicketStatus: vi.fn(), today: vi.fn(), checkIn: vi.fn(), checkOut: vi.fn(), me: vi.fn(), sheet: vi.fn() }));
 vi.mock('../src/api/pendingWork', () => ({ pendingWorkApi: { mine: mocks.mine, followUp: mocks.followUp } }));
-vi.mock('../src/api/api', () => ({ default: { updateTicketStatus: mocks.updateTicketStatus } }));
+vi.mock('../src/api/api', () => ({ default: { updateTicketStatus: mocks.updateTicketStatus, getTimesheet: mocks.sheet } }));
 vi.mock('../src/api/leave', () => ({ leaveApi: { today: mocks.today, checkIn: mocks.checkIn, checkOut: mocks.checkOut } }));
 vi.mock('../src/api/attendance', () => ({ attendanceApi: { me: mocks.me } }));
 vi.mock('../src/lib/location', () => ({ ATTENDANCE_CHANGED: 'att', getFix: async () => ({ lat: 1, lng: 2 }) }));
@@ -18,7 +18,11 @@ const item = (id: string, more = {}) => ({ id, ticketNumber: `TKT-${id}`, title:
 const follow = { id: 'f1', vehicle: 'TN40P2156', customer: 'Kala', mobile: '9000000002', insurer: 'Digit', expiry: '2027-01-05', partner: 'Raj', openId: 't9', handledBy: null, done: false };
 const work = (more = {}) => ({ day: '2026-12-31', canComplete: true, toClose: [], items: [item('1'), item('2', { status: 'InProgress', ticketType: 'Insurance', vehicle: 'TN01AB1234', blocker: 'Payment pending: ₹600 remaining.' })], followUps: [follow], ...more });
 
+/** A week's timesheet, all filled in. */
+const week = (monday: string) => Array.from({ length: 7 }, (_, i) => ({ date: new Date(Date.parse(monday) + i * 86_400_000).toISOString().slice(0, 10), status: 'Present', hours: 8 }));
+
 beforeEach(() => {
+  mocks.sheet.mockReset().mockImplementation(async (monday: string) => [{ userId: 'u1', entries: week(monday) }]);
   vi.stubEnv('NEXT_PUBLIC_API_BASE_URL', 'http://x');
   vi.stubGlobal('matchMedia', () => ({ matches: false, addListener() {}, removeListener() {} }));
   const kept = new Map<string, string>(); // this Node has a localStorage of its own that does not work without a file
@@ -131,16 +135,43 @@ it('never asks about the day before: left open overnight, it shows the new day o
   await waitFor(() => expect(button('Check in')).toBeNull());
 });
 
-it('has Check in, then Check out, on top of the Pending Work page', async () => {
+it('asks for check-in at the next check when attendance could not be read on opening', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: new Date('2026-12-31T10:00:00+05:30') });
   mocks.me.mockResolvedValue({ consentVersion: '2', consented: true });
-  mocks.today.mockResolvedValue(state());
-  mocks.checkIn.mockResolvedValue({});
-  render(<MemoryRouter><PendingWorkPage attendance /></MemoryRouter>);
-  await waitFor(() => expect((button('Check in') as HTMLButtonElement)?.disabled).toBe(false));
+  mocks.mine.mockResolvedValue(work({ items: [], followUps: [] }));
+  mocks.today.mockReset().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(state());
+  popup('u1', true);
+  await vi.waitFor(() => expect(mocks.today).toHaveBeenCalledTimes(1));
+  await new Promise((r) => setTimeout(r, 30));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  vi.advanceTimersByTime(5 * 60_000);
+  await new Promise((r) => setTimeout(r, 100));
+  expect(screen.getByText('You have not checked in today')).toBeTruthy();
+});
+
+it('reminds about today\'s timesheet until it is filled in, on working days only', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-31T10:00:00+05:30') });
+  mocks.mine.mockResolvedValue(work({ items: [], followUps: [] }));
   mocks.today.mockResolvedValue(checkedIn);
-  fireEvent.click(button('Check in')!);
-  await waitFor(() => expect(button('Check out')).toBeTruthy());
-  expect(button('Check in')).toBeNull();
+  const sheet = (entries: object[]) => mocks.sheet.mockResolvedValue([{ userId: 'someone', entries: week('2026-12-28') }, { userId: 'u1', entries }]);
+  const asks = async (yes: boolean) => {
+    cleanup();
+    popup('u1', true);
+    if (yes) expect(await screen.findByText("You have not filled in today's timesheet")).toBeTruthy();
+    else { await new Promise((r) => setTimeout(r, 50)); expect(screen.queryByRole('dialog')).toBeNull(); }
+  };
+  sheet([{ date: '2026-12-30', status: 'Present', hours: 8 }]); // yesterday's does not count
+  await asks(true);
+  expect(mocks.sheet).toHaveBeenLastCalledWith('2026-12-28');
+  sheet([{ date: '2026-12-31', status: 'Present', hours: 0 }]);
+  await asks(true);
+  sheet([{ date: '2026-12-31', status: 'Present', hours: 8 }]);
+  await asks(false);
+  sheet([{ date: '2026-12-31', status: 'Leave', hours: 0 }]);
+  await asks(false);
+  sheet([]);
+  mocks.today.mockResolvedValue(state({ status: 'Holiday' }));
+  await asks(false);
 });
 
 it('completes a ticked work item, and it leaves the list', async () => {
@@ -206,7 +237,7 @@ it('gives an Admin the resolved work to close, asking what closing needs', async
 
 it('is in Work Items, and in the side menu only for people without that page', () => {
   const menu = (permissions: string[]) => menuItems({ role: 'Employee', permissions }).map((i) => i.to);
-  expect(menu(['tickets', 'timesheet'])).not.toContain('/attendance');
+  expect(menu(['tickets', 'timesheet'])).toContain('/attendance');
   expect(menu(['tickets', 'timesheet'])).not.toContain('/pending-work');
   expect(menu(['timesheet'])).toContain('/attendance');
 });

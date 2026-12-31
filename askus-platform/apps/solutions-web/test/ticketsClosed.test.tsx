@@ -6,7 +6,6 @@ const useTickets = vi.hoisted(() => vi.fn(() => ({ data: { data: [], total: 0, p
 vi.mock('../src/hooks', () => ({ useTickets }));
 vi.mock('../src/store', () => ({ useAppSelector: (pick: (s: object) => unknown) => pick({ auth: { user: { role: 'Employee', permissions: ['tickets', 'timesheet'] } } }) }));
 vi.mock('../src/views/PendingWorkPage', () => ({ default: () => 'the pending work' }));
-vi.mock('../src/views/AttendancePage', () => ({ default: () => 'the attendance' }));
 vi.mock('../src/api/api', () => ({ apiClient: {} }));
 vi.mock('../src/api/activity', () => ({ activityApi: {} }));
 vi.mock('../src/components/DeleteWorkItemButton', () => ({ default: () => null }));
@@ -27,14 +26,12 @@ it('asks for the list without closed work, says so, and searches for it by vehic
   expect(useTickets).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'TN 09 AB 1234' }));
 });
 
-it('has Pending Work and Attendance as tabs after Support, each shown instead of the list', () => {
+it('has Pending Work as the tab after Support, shown instead of the list', () => {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addListener() {}, removeListener() {} }));
   render(<MemoryRouter initialEntries={['/tickets?type=PendingWork']}><TicketsPage /></MemoryRouter>);
   expect(screen.getByText('the pending work')).toBeTruthy();
   expect(screen.queryByPlaceholderText(/Vehicle number/)).toBeNull();
-  expect(screen.getAllByRole('tab').slice(-3).map((t) => t.textContent!.replace(/^\S+ /, ''))).toEqual(['Support', 'Pending Work', 'Attendance']);
-  fireEvent.click(screen.getByRole('tab', { name: /Attendance/ }));
-  expect(screen.getByText('the attendance')).toBeTruthy();
+  expect(screen.getAllByRole('tab').slice(-2).map((t) => t.textContent!.replace(/^\S+ /, ''))).toEqual(['Support', 'Pending Work']);
   fireEvent.click(screen.getByRole('tab', { name: /Support/ }));
   expect(screen.getByPlaceholderText(/Vehicle number/)).toBeTruthy();
   expect(useTickets).toHaveBeenLastCalledWith(expect.objectContaining({ ticketType: 'Support' }));
