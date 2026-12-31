@@ -46,6 +46,9 @@ import { PaymentsController } from './payments.controller';
 import { PaymentsService } from './payments.service';
 import { Counter, KBArticle, SolutionsCustomer, SolutionsVehicle, Ticket, Timesheet } from './solutions.entities';
 import { TicketAccessService } from './ticket-access.service';
+import { PendingWorkController } from './pending-work.controller';
+import { FollowUpDone } from './pending-work.entities';
+import { PendingWorkService } from './pending-work.service';
 import { TicketReportsController } from './ticket-reports.controller';
 import { EscalationService } from './escalation.service';
 import { TicketReportsService } from './ticket-reports.service';
@@ -70,10 +73,11 @@ import { UsersService } from './users.service';
     ActivityHeartbeat, ActivitySession, DailySummary, DeviceToken, AgentPairingCode, MonitoringConsent, MonitoringSetting,
     CalendarConnection, Meeting, MeetingAttendee, ActivityFeedItem, RenewalListSend, TeamMember, TicketHistory, TicketComment, InsuranceDetails, InsuranceNominee, LoanDetails,
     Lead, LeadEvent, LeadDocument, LeadNotification, CommissionRule,
-    StaffAssignmentAudit, PresenceConsent, PresenceSession, PresenceCurrent, PresenceTransition, ProductOrder, CompanyExpense])],
+    StaffAssignmentAudit, PresenceConsent, PresenceSession, PresenceCurrent, PresenceTransition, ProductOrder, CompanyExpense, FollowUpDone])],
   controllers: [
     TicketsController,
     TicketReportsController,
+    PendingWorkController,
     LeadsController,
     LeadsPublicController,
     PublicEnquiryController,
@@ -110,6 +114,7 @@ import { UsersService } from './users.service';
     LeadsNotifyService,
     RenewalReminderService,
     RenewalListService,
+    PendingWorkService,
     RecurringTicketsService,
     PublicEnquiryService,
     CustomerTicketsService,

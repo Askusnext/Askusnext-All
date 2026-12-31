@@ -299,6 +299,11 @@ export default function App() {
               <Route path="leads" element={
                 <ProtectedRoute><LeadsPage /></ProtectedRoute>
               } />
+              <Route path="pending-work" element={
+                <ProtectedRoute><RoleRoute permission="tickets">
+                  <Navigate to="/tickets?type=PendingWork" replace />
+                </RoleRoute></ProtectedRoute>
+              } />
               <Route path="renewals" element={
                 <ProtectedRoute><RoleRoute permission="tickets">
                   <RenewalsPage />

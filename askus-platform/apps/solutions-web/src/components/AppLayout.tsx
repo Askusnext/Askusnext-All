@@ -8,7 +8,7 @@ import {
 } from '@ant-design/icons';
 import { logout, useAppDispatch, useAppSelector } from '../store';
 import { STAFF_KEYS, clearSession } from '../api/session';
-import { NAV_ITEMS, canOpen, canUseChat, canUseKhata, homePath, roleLabel } from '../access';
+import { NAV_ITEMS, menuItems, canOpen, canUseChat, canUseKhata, homePath, roleLabel } from '../access';
 import { ERP_MODULES, flatNav, moduleForPath, moduleHome, visibleNav, type ErpModule, type ModuleNavItem } from '../erp/modules';
 import { clearCollectionCache } from '../erp/store';
 import PresenceGate from './PresenceGate';
@@ -18,6 +18,7 @@ import { stopPresenceForLogout } from '../presence/session';
 import ChatProvider, { useChat } from '../chat/ChatProvider';
 import CallOverlay from '../chat/CallOverlay';
 import NotificationButton from '../chat/NotificationButton';
+import DailyWorkPopup from './DailyWorkPopup';
 import RenewalReminder from './RenewalReminder';
 import '../styles/erp.css';
 import '../styles/chat.css';
@@ -103,6 +104,7 @@ export default function AppLayout() {
 	const [headerRight, setHeaderRight] = useState<HTMLSpanElement | null>(null);
 	const menuButton = useRef<HTMLButtonElement>(null);
 	const visibleItems = NAV_ITEMS.filter((item) => canOpen(user, item));
+	const hasWorkList = visibleItems.some((i) => i.to === '/pending-work');
 	// Staff who have Attendance are tracked while checked in; the tracker needs the real backend.
 	const canTrack = Boolean(process.env.NEXT_PUBLIC_API_BASE_URL) && NAV_ITEMS.some((i) => i.to === '/attendance' && canOpen(user, i));
 	const [moduleId, setModuleId] = useState<ModuleId>(() => (localStorage.getItem(MODULE_KEY) as ModuleId) || 'workspace');
@@ -198,7 +200,7 @@ export default function AppLayout() {
 									<span className="workspace-nav-text">{item.label}</span>
 								</NavLink>
 							)))
-							: visibleItems.map((item) => (
+							: menuItems(user).map((item) => (
 								<NavLink key={item.to} to={item.to} onClick={() => setMenuOpen(false)}>
 									<span className="workspace-nav-icon" aria-hidden>{NAV_ICONS[item.to]}</span>
 									<span className="workspace-nav-text">{item.label}</span>
@@ -230,7 +232,12 @@ export default function AppLayout() {
 					</span>
 				</div>
 				{canTrack && <LocationTracker />}
-				{user?.id && <RenewalReminder userId={user.id} />}
+				{user?.id && (
+					<DailyWorkPopup key={user.id} userId={user.id} name={user.name} work={hasWorkList}
+						attendance={visibleItems.some((i) => i.to === '/attendance')} />
+				)}
+				{/* The popup lists the renewals too, so whoever gets them there is not told twice. */}
+				{user?.id && !hasWorkList && <RenewalReminder userId={user.id} />}
 				<div className="workspace-content">
 					<HeaderSlotsContext.Provider value={{ left: headerLeft, right: headerRight }}>
 						<Outlet />

@@ -150,5 +150,5 @@ export async function renewalsDue(m: EntityManager, userId: string, all = false)
   const rows = await m.getRepository(Meeting).find({ where: { ...(all ? {} : { userId }), externalId: Like(`${RENEWAL_PREFIX}%`), startTime: LessThanOrEqual(to) }, order: { startTime: 'ASC' } });
   const past = rows.filter((r) => r.startTime < from);
   const states = await renewalStates(m, past.map(renewalRef));
-  return rows.filter((r) => r.startTime >= from || states.get(renewalRef(r))?.open).map((r) => ({ id: r.id, title: r.title, date: new Date(r.startTime.getTime() + 5.5 * 3_600_000).toISOString().slice(0, 10) }));
+  return rows.filter((r) => r.startTime >= from || states.get(renewalRef(r))?.open).map((r) => ({ id: r.id, refId: renewalRef(r), title: r.title, date: new Date(r.startTime.getTime() + 5.5 * 3_600_000).toISOString().slice(0, 10) }));
 }

@@ -706,3 +706,14 @@ body.ws-app .ant-form-item-label > label, body.ws-app .ant-descriptions-item-lab
   .contacts-filters > :first-child, .contacts-filters > :last-child { grid-column: 1 / -1; }
 }
 @media (max-width: 480px) { .contact-form { grid-template-columns: minmax(0, 1fr); } }
+
+/* Work Items tabs: a second row instead of hiding the last one (Pending Work) behind "···". Phones keep one row to swipe. */
+@media (min-width: 768px) {
+  .wi-tabs .ant-tabs-nav-list { width: 100%; flex-wrap: wrap; column-gap: 28px; transform: none !important; }
+  .wi-tabs .ant-tabs-nav-list > .ant-tabs-tab { margin: 0 !important; border-bottom: 2px solid transparent; }
+  .wi-tabs .ant-tabs-nav-list > .ant-tabs-tab-active { border-bottom-color: #4338ca; }
+  /* Pending work: two lines an item. */
+  .pw-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wi-tabs .ant-tabs-ink-bar, .wi-tabs .ant-tabs-nav-operations { display: none !important; }
+}
+.pw-line { line-height: 1.75; }
