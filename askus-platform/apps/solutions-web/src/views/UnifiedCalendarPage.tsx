@@ -351,8 +351,9 @@ function DayModal({ detail, onClose, onChanged, onAdd }: { detail: Detail | null
         <Space direction="vertical" style={{ width: '100%' }}>
           {cell.leave && <Alert type={cell.leave.state === 'approved' ? 'info' : 'warning'} showIcon message={`${cell.leave.leaveType} leave — ${cell.leave.state}`} description={`${cell.leave.from} to ${cell.leave.to}`} />}
           {cell.status && <div>Attendance: <Tag color={STATUS_CODE[cell.status.status]?.color}>{cell.status.status}</Tag>{cell.status.late > 0 && <Tag color="orange">{cell.status.late} min late</Tag>}</div>}
-          {cell.meetings.map((m) => (
-            <Card key={m.id} size="small" title={<>{m.title} {m.private && <Tag>private</Tag>}</>} extra={<Tag color={m.source === 'synced' ? 'geekblue' : 'cyan'}>{m.source}</Tag>}>
+          {cell.meetings.map((m) => { const renewal = parseRenewalTitle(m.title); return (
+            <Card key={m.id} size="small" title={<>{renewal ? renewal.vehicle : m.title} {m.private && <Tag>private</Tag>}</>} extra={<Tag color={m.source === 'synced' ? 'geekblue' : 'cyan'}>{m.source}</Tag>}>
+              {renewal && <div>{renewal.customer}<br />{renewal.what}{renewal.expires && ` · Policy expires ${renewal.expires}`}</div>}
               <div>{timeOf(m.start)} – {timeOf(m.end)} IST</div>
               {m.attendees.length > 0 && <div style={{ marginTop: 4 }}><Typography.Text type="secondary">With: </Typography.Text>{m.attendees.map((a) => a.name || a.email).join(', ')}</div>}
               <Space style={{ marginTop: 8 }} size={[8, 8]} wrap>
@@ -375,7 +376,7 @@ function DayModal({ detail, onClose, onChanged, onAdd }: { detail: Detail | null
                 )}
               </Space>
             </Card>
-          ))}
+          ); })}
         </Space>
       )}
       <LinkModal meeting={linkFor} onClose={() => setLinkFor(null)} onSaved={() => { onChanged(); onClose(); }} />

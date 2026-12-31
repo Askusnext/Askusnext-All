@@ -84,6 +84,12 @@ describe('renewals on the calendar', () => {
     expect(screen.queryByRole('dialog')).toBeNull(); // the day itself did not open
     await user.click(block);
     expect(screen.queryByText(/GARUDAN/)).toBeNull();
+    // The whole day's list: the vehicle number heads the card, the rest is under it.
+    await user.click(block.closest('.cal-day')!);
+    const cards = [...(await screen.findByRole('dialog')).querySelectorAll('.ant-card')];
+    expect(cards[0].querySelector('.ant-card-head-title')!.textContent!.trim()).toBe('TN40AC7434');
+    expect(cards[0].querySelector('.ant-card-body')!.textContent).toMatch(/^GARUDAN CONSTRUCTION BLOCKS.*Start renewal · Policy expires 26\/12\/2027.*10:00/);
+    expect(cards[1].querySelector('.ant-card-head-title')!.textContent).toContain('Office: weekly — review');
   });
 
   it('knows every renewal title the server writes', () => {
