@@ -29,7 +29,7 @@ export function FlowChart({ days, step = 'day', className }: { days: Day[]; step
           <span className="absolute left-1/2 w-3/5 max-w-6 -translate-x-1/2 rounded-b bg-gave" style={{ top: `calc(${line * 100}% + 3px)`, height: h(d.gavePaise) }} /></div>)}
       </div>
       <div aria-hidden className="mt-2 flex justify-between text-sm text-muted"><span>{niceDay(days[0].dayDate, { day: 'numeric', month: 'short' })}</span><span>{niceDay(days[days.length - 1].dayDate, { day: 'numeric', month: 'short' })}</span></div>
-      <table className="sr-only"><caption>What you gave and got in the khata, by {step}</caption><thead><tr><th>From</th><th>You got</th><th>You gave</th></tr></thead><tbody>{days.map((d) => <tr key={d.dayDate}><td>{niceDay(d.dayDate)}</td><td>{rupees(d.gotPaise)}</td><td>{rupees(d.gavePaise)}</td></tr>)}</tbody></table>
+      <div className="sr-only"><table><caption>What you gave and got in the khata, by {step}</caption><thead><tr><th>From</th><th>You got</th><th>You gave</th></tr></thead><tbody>{days.map((d) => <tr key={d.dayDate}><td>{niceDay(d.dayDate)}</td><td>{rupees(d.gotPaise)}</td><td>{rupees(d.gavePaise)}</td></tr>)}</tbody></table></div>
     </figure>
   );
 }

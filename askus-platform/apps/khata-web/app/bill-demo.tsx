@@ -17,7 +17,7 @@ export function BillDemo() {
   return (
     <div className="rounded-2xl bg-white p-5 shadow-page sm:p-7">
       <div className="mb-3 flex items-baseline justify-between"><p className="text-lg font-semibold">Bill for Lakshmi</p><p className="text-[15px] text-muted">GST 5%</p></div>
-      {ITEMS.map((i, k) => <div key={i.name} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-line py-3"><span className="min-w-36 flex-1"><b className="block font-medium">{i.name}</b><span className="text-[15px] text-muted">{rupees(i.price)} each</span></span>
+      {ITEMS.map((i, k) => <div key={i.name} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-line py-3"><span className="min-w-36 flex-1"><b translate="no" className="block font-medium">{i.name}</b><span className="text-[15px] text-muted">{rupees(i.price)} each</span></span>
         <span className="flex items-center gap-1"><button type="button" aria-label={`One less ${i.name}`} className={step} onClick={() => set(k, n[k] - 1)}>−</button><b className="money w-9 text-center">{n[k]}</b><button type="button" aria-label={`One more ${i.name}`} className={step} onClick={() => set(k, n[k] + 1)}>+</button></span><span className="money ml-auto w-24 text-right">{rupees(lines[k].taxablePaise)}</span></div>)}
       <div className="flex justify-between border-t border-line py-2 text-[15px] text-muted"><span>CGST and SGST</span><span className="tabular-nums">{rupees(tax)}</span></div>
       <div className="flex items-baseline justify-between border-t-2 border-body pt-3 pb-4"><span className="font-semibold">Total</span><span className="figure text-4xl">{rupees(total)}</span></div>

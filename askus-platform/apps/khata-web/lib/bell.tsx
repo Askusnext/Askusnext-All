@@ -4,11 +4,12 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { api } from './api';
 import { Icon } from './icon';
+import { locale } from './lang';
 import { useShop } from './shop';
 import { Dialog, Empty, Load, cx } from './ui';
 
 interface Notes { unread: number; rows: { id: number; title: string; body: string | null; link: string | null; createdAt: string; unread: boolean }[] }
-export const when = (t: string) => new Date(t).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+export const when = (t: string) => new Date(t).toLocaleString(locale(), { numberingSystem: 'latn', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 export function Bell() {
   const { base } = useShop();
   const client = useQueryClient();

@@ -6,12 +6,20 @@
     "dev": "next dev -p 3006",
     "predev": "node scripts/copy-static.mjs && node scripts/build-ocr.mjs",
     "export": "node scripts/copy-static.mjs && node scripts/build-ocr.mjs && next build && node scripts/lock-pages.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "words": "node scripts/words.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/anek-bangla": "^6.0.0",
     "@fontsource-variable/anek-devanagari": "^6.0.0",
+    "@fontsource-variable/anek-gujarati": "^6.0.0",
+    "@fontsource-variable/anek-gurmukhi": "^6.0.0",
+    "@fontsource-variable/anek-kannada": "^6.0.0",
     "@fontsource-variable/anek-latin": "^6.0.1",
+    "@fontsource-variable/anek-malayalam": "^6.0.0",
+    "@fontsource-variable/anek-odia": "^6.0.0",
     "@fontsource-variable/anek-tamil": "^6.0.0",
+    "@fontsource-variable/anek-telugu": "^6.0.0",
     "@tanstack/react-query": "^5.107.1",
     "barcode-detector": "^3.2.6",
     "next": "^16.5.3",

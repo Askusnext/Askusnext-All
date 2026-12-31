@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 
 @theme {
-  --font-sans: 'Anek Latin Variable', 'Anek Devanagari Variable', 'Anek Tamil Variable', system-ui, sans-serif;
+  --font-sans: 'Anek Latin Variable', 'Anek Devanagari Variable', 'Anek Tamil Variable', 'Anek Gujarati Variable', 'Anek Bangla Variable', 'Anek Telugu Variable', 'Anek Kannada Variable', 'Anek Malayalam Variable', 'Anek Gurmukhi Variable', 'Anek Odia Variable', system-ui, sans-serif;
   --color-body: #1b2433;       /* ink */
   --color-muted: #5f6672;
   --color-paper: #f4f2ed;      /* the warm frame around the white page */
@@ -40,3 +40,6 @@
 @keyframes drawer { from { transform: translateX(32px); opacity: 0; } }
 dialog[open] { animation: sheet 0.18s ease-out; }
 @media (width >= 40rem) { dialog.side[open] { animation-name: drawer; } }
+
+/* Tamil, Malayalam and others need more room than English: a long button takes two lines instead of leaving the screen. */
+html[lang]:not([lang^='en']) :is(button, a, label):not([role='tab']) { white-space: normal; line-height: 1.25; }

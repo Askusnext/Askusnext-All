@@ -142,7 +142,7 @@ function Editor({ start, edit, draftId, reading }: { start: Form; edit?: Bill; d
           <Field label="Bill date"><DateInput required value={billDate} onChange={(e) => set({ billDate: e.target.value })} /></Field>
           <Field label="Due date"><DateInput min={billDate} value={f.dueDate} onChange={(e) => set({ dueDate: e.target.value })} /></Field>
           <div className="wide"><Field label="Place of supply"><Select value={f.stateCode} onChange={(e) => set({ stateCode: e.target.value })}><option value="">{STATES.find(([c]) => c === (party?.stateCode || shop.stateCode))?.[1] ?? 'Same state'}</option>{STATES.map(([c, s]) => <option key={c} value={c}>{s}</option>)}</Select></Field></div>
-          {!!places.data?.length && type !== 'ESTIMATE' && <div className="wide"><Field label={incoming ? 'Stock goes to' : 'Stock comes from'}><Select value={f.locationId} onChange={(e) => set({ locationId: e.target.value })}><option value="">Shop</option>{places.data.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field></div>}
+          {!!places.data?.length && type !== 'ESTIMATE' && <div className="wide"><Field label={incoming ? 'Stock goes to' : 'Stock comes from'}><Select value={f.locationId} onChange={(e) => set({ locationId: e.target.value })}><option value="">Shop</option>{places.data.map((p) => <option translate="no" key={p.id} value={p.id}>{p.name}</option>)}</Select></Field></div>}
         </div>
         {prices && <p className="rounded-lg bg-paper px-3 py-2 text-[15px]">Using the price list {list.data!.name}.</p>}
         <div className="space-y-3">{lines.map((l, at) => { const short = type === 'SALE' && !edit && l.stockMilli !== null && (toMilli(l.qty) ?? 0) > l.stockMilli; return (

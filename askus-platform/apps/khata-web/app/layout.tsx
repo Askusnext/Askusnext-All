@@ -1,6 +1,13 @@
 import '@fontsource-variable/anek-latin/standard.css';
 import '@fontsource-variable/anek-devanagari/wght.css';
 import '@fontsource-variable/anek-tamil/wght.css';
+import '@fontsource-variable/anek-gujarati/wght.css';
+import '@fontsource-variable/anek-bangla/wght.css';
+import '@fontsource-variable/anek-telugu/wght.css';
+import '@fontsource-variable/anek-kannada/wght.css';
+import '@fontsource-variable/anek-malayalam/wght.css';
+import '@fontsource-variable/anek-gurmukhi/wght.css';
+import '@fontsource-variable/anek-odia/wght.css';
 import './globals.css';
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';

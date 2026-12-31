@@ -1,3 +1,5 @@
+import { locale } from './lang';
+
 export const APP_NAME = 'Askus Khata';
 
 export const rupees = (paise: number) =>
@@ -6,7 +8,7 @@ export const rupees = (paise: number) =>
 export const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
 export const shiftDay = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 export const niceDay = (day?: string | null, opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' }) =>
-  day ? new Date(`${day.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-IN', { ...opts, timeZone: 'UTC' }) : '';
+  day ? new Date(`${day.slice(0, 10)}T00:00:00Z`).toLocaleDateString(locale(), { numberingSystem: 'latn', ...opts, timeZone: 'UTC' }) : '';
 
 const one = (s: string) => { const [a, b = ''] = s.split('.'); return Number(a || 0) * 100 + Number(b.padEnd(2, '0')); };
 /** "1,250.50" or "200+45.5-10" to whole paise, or null if it is not an amount. Never goes through a float. */

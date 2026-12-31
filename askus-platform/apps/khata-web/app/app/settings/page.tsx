@@ -13,6 +13,7 @@ import { at } from '@/lib/site';
 import { btn } from '@/lib/btn';
 import { UpiQr } from '@/lib/upi';
 import { LANGS } from '@/lib/lang/langs';
+import { LangPick } from '@/lib/lang/pick';
 import { AmountInput, Button, Check, Dialog, Empty, Field, Input, Load, PageHead, Select, Tabs, cx, useToast } from '@/lib/ui';
 import { BillLook } from './bill-look';
 import { Coupons } from './coupons';
@@ -108,6 +109,7 @@ function Activity() {
   const q = useGet<{ id: string; summary: string; createdAt: string; byName: string }[]>(`/activity?offset=${offset}`);
   return <Load q={q}><ul className="border-b border-line">{q.data?.map((a) => <li key={a.id} className="border-t border-line py-2.5"><span className="font-medium">{a.summary}</span><span className="block text-sm text-muted">{a.byName}, {new Date(a.createdAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })}</span></li>)}</ul><div className="mt-3 flex gap-2">{offset > 0 && <Button small tone="plain" onClick={() => setOffset(offset - 50)}>Newer</Button>}{q.data?.length === 50 && <Button small tone="plain" onClick={() => setOffset(offset + 50)}>Older</Button>}</div></Load>;
 }
+const Speak = () => <div className="mt-8 max-w-56"><Field label="Language"><LangPick /></Field></div>;
 function Account() {
   const toast = useToast();
   const q = useQuery({ queryKey: ['me'], queryFn: () => api<{ mobile: string; fullName: string | null }>('GET', '/auth/me') });
@@ -116,8 +118,8 @@ function Account() {
   const save = useMutation<unknown, ApiError>({ mutationFn: () => api('PATCH', '/auth/me', { fullName: name }), onSuccess: () => { toast('Name saved'); return client.invalidateQueries({ queryKey: ['me'] }); }, onError: (e) => toast(e.message, true) });
   const logout = async () => { const s = session.get(); try { await stopPush(); if (s) await api('POST', '/auth/logout', { refreshToken: s.refreshToken }); } catch { /* signed out on this device anyway */ } session.clear(); location.assign(at('/login')); };
   // Someone who works for Askus has their name in the staff list, and signs out in the ERP.
-  if (fromErp()) return <Load q={q}><p className="font-medium">{q.data?.fullName ?? 'Askus team'}</p><p className="mb-4 text-muted">Mobile number {q.data?.mobile}. You are signed in through Askus ERP.</p><a href="/" className={btn('plain')}>Back to Askus ERP</a><PushSwitch /><Devices /></Load>;
-  return <Load q={q}><form className="max-w-md space-y-4" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}><Field label="Your name"><Input required maxLength={120} value={name ?? q.data?.fullName ?? ''} onChange={(e) => setName(e.target.value)} /></Field><p className="text-muted">Mobile number {q.data?.mobile}</p><div className="flex gap-2"><Button type="submit" busy={save.isPending} disabled={!name?.trim()}>Save name</Button><Button tone="plain" onClick={logout}>Log out</Button></div></form><PushSwitch /><Devices /></Load>;
+  if (fromErp()) return <Load q={q}><p className="font-medium">{q.data?.fullName ?? 'Askus team'}</p><p className="mb-4 text-muted">Mobile number {q.data?.mobile}. You are signed in through Askus ERP.</p><a href="/" className={btn('plain')}>Back to Askus ERP</a><Speak /><PushSwitch /><Devices /></Load>;
+  return <Load q={q}><form className="max-w-md space-y-4" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}><Field label="Your name"><Input required maxLength={120} value={name ?? q.data?.fullName ?? ''} onChange={(e) => setName(e.target.value)} /></Field><p className="text-muted">Mobile number {q.data?.mobile}</p><div className="flex gap-2"><Button type="submit" busy={save.isPending} disabled={!name?.trim()}>Save name</Button><Button tone="plain" onClick={logout}>Log out</Button></div></form><Speak /><PushSwitch /><Devices /></Load>;
 }
 interface Device { id: string; device: string; signedInAt: string; lastUsedAt: string; current: boolean }
 function Devices() {

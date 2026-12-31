@@ -28,7 +28,7 @@ function View() {
         <Load q={q}>{d && <>
           <header className="border-b border-line p-6"><h1 className="text-2xl font-semibold">{d.shopName}</h1><p className="text-muted">{[d.shopAddress, d.shopPhone].filter(Boolean).join(', ')}</p></header>
           <section className="p-6">
-            <p className="text-lg">{d.name}, {d.balancePaise > 0 ? 'you have to pay' : d.balancePaise < 0 ? 'the shop has to give you' : 'nothing is due'}</p>
+            <p translate="no" className="text-lg">{d.name}, {d.balancePaise > 0 ? 'you have to pay' : d.balancePaise < 0 ? 'the shop has to give you' : 'nothing is due'}</p>
             <p className="figure mt-2 text-5xl">{rupees(Math.abs(d.balancePaise))}</p>
             {d.upiUrl && <div className="mt-5 flex flex-wrap items-center gap-5"><div className="hidden sm:block"><QRCodeSVG value={d.upiUrl} size={148} /></div><div><a href={d.upiUrl} className={btn('ink')}>Pay by UPI</a><p className="mt-2 max-w-60 text-sm text-muted">The money goes straight to {d.shopName}. They update this page after they receive it.</p></div></div>}
           </section>

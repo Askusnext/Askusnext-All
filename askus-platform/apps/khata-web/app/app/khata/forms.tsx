@@ -64,7 +64,7 @@ export function PartyForm({ type, party, name = '', known: k, done, archived }: 
       <Field label="State"><Select {...text('stateCode')}><option value="">Same as my shop</option>{STATES.map(([c, n]) => <option key={c} value={c}>{n}</option>)}</Select></Field>
       <Field label="Address"><Input maxLength={400} {...text('address')} /></Field>
       <Field label="Credit limit" hint="You see a warning when the balance goes above this" error={bad(limit)}><AmountInput value={limit} onChange={(e) => setLimit(e.target.value)} /></Field>
-      {type === 'CUSTOMER' && !!lists.data?.length && <Field label="Price list" hint="These prices fill in on their bills"><Select {...text('priceListId')}><option value="">Usual prices</option>{lists.data.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</Select></Field>}
+      {type === 'CUSTOMER' && !!lists.data?.length && <Field label="Price list" hint="These prices fill in on their bills"><Select {...text('priceListId')}><option value="">Usual prices</option>{lists.data.map((l) => <option translate="no" key={l.id} value={l.id}>{l.name}</option>)}</Select></Field>}
       <Field label="Tags" hint={known.data?.length ? `Used so far: ${known.data.slice(0, 8).join(', ')}` : 'Separate with commas, like Hotel, Weekly'}><Input maxLength={300} value={tags} onChange={(e) => setTags(e.target.value)} /></Field>
       <Field label="Private note"><Input maxLength={500} {...text('notes')} /></Field>
       {type === 'CUSTOMER' && <Check label="Include in automatic reminders" checked={autoRemind} onChange={(e) => setAuto(e.target.checked)} />}</div></details>
@@ -83,7 +83,7 @@ export function LinkForm({ party, done }: { party: Party; done: () => void }) {
   const [locked, setLocked] = useState(party.shareHasPin);
   const save = useSave<void>((_, call) => call('PATCH', `/parties/${party.id}/link`, { expiresOn: expiresOn || null, ...(!locked ? { pin: null } : pin ? { pin } : {}) }), { say: 'Link settings saved', then: done });
   const reset = useSave<void>((_, call) => call('POST', `/parties/${party.id}/reset-link`), { say: 'Old links stopped working' });
-  return <div className="space-y-4"><p>{party.name} sees their entries and balance on this page, without a login.</p>
+  return <div className="space-y-4"><p translate="no">{party.name} sees their entries and balance on this page, without a login.</p>
     <div className="flex gap-2"><Input readOnly aria-label="Statement link" value={url} onFocus={(e) => e.target.select()} /><Button tone="plain" onClick={() => navigator.clipboard.writeText(url).then(() => toast('Link copied'), () => toast('Select the link and copy it', true))}>Copy</Button></div>
     <a href={url} target="_blank" rel="noreferrer" className={btn('quiet', true)}>See what they see</a>
     {can('entries') && <form className="space-y-4 border-t border-line pt-4" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
@@ -131,7 +131,7 @@ export function ImportForm({ type, done }: { type: Party['type']; done: () => vo
     setRows(out);
   };
   const save = useSave<void, { added: number; skipped: { row: number; name: string; reason: string }[] }>((_, call) => call('POST', '/parties/import', { rows: rows.map((r) => ({ ...r, type })) }), { say: 'Import finished', then: (r) => (r.skipped.length ? setSkipped(r.skipped) : done()) });
-  if (skipped) return <div><p className="mb-3">These rows were not added:</p><ul className="mb-4 max-h-60 overflow-y-auto">{skipped.map((s) => <li key={s.row} className="border-t border-line py-2">{s.name}: {s.reason}</li>)}</ul><Button onClick={done}>Close</Button></div>;
+  if (skipped) return <div><p className="mb-3">These rows were not added:</p><ul className="mb-4 max-h-60 overflow-y-auto">{skipped.map((s) => <li translate="no" key={s.row} className="border-t border-line py-2">{s.name}: {s.reason}</li>)}</ul><Button onClick={done}>Close</Button></div>;
   return <div className="space-y-4"><p>The file needs three columns: name, mobile number, balance. A plain balance means they owe you. Put a minus sign if you owe them.</p><pre className="overflow-x-auto rounded-md bg-paper p-3 text-[15px]" style={{ fontFamily: 'inherit' }}>{'Meena, 9876543210, 1250\nRavi Traders, 9811122233, -800'}</pre>
     <input ref={input} type="file" accept=".csv,text/csv" aria-label="CSV file" onChange={read} />{error && <p role="alert" className="text-gave">{error}</p>}
     <Button className="w-full" disabled={!rows.length} busy={save.isPending} onClick={() => save.mutate()}>{rows.length ? `Import ${rows.length} ${type === 'CUSTOMER' ? 'customers' : 'suppliers'}` : 'Choose a file first'}</Button></div>;

@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { type FormEvent, useEffect, useState } from 'react';
 import { ApiError, api, session } from '@/lib/api';
 import { Brand } from '@/lib/brand';
+import { LangPick, useWords } from '@/lib/lang/pick';
 import { Button, Field, Input } from '@/lib/ui';
 
 export default function Login() {
@@ -11,6 +12,7 @@ export default function Login() {
   const [mobile, setMobile] = useState('');
   const [code, setCode] = useState('');
   const [step, setStep] = useState<'mobile' | 'code'>('mobile');
+  useWords();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const options = useQuery({ queryKey: ['login-options'], queryFn: () => api<{ whatsapp: boolean; testCode: boolean }>('GET', '/auth/options'), refetchInterval: false });
@@ -31,6 +33,7 @@ export default function Login() {
       <div className="flex flex-col justify-between bg-petrol-deep p-6 text-white md:p-10"><Brand light /><p className="hidden max-w-md text-[clamp(2.5rem,4.6vw,4.25rem)] leading-[0.95] font-extrabold tracking-[-0.03em] md:block" style={{ fontStretch: '80%' }}>The same khata on your phone and your computer.</p></div>
       <main className="flex bg-white p-6 pt-10 md:items-center md:p-14">
         <form onSubmit={submit} className="w-full max-w-sm space-y-5">
+          <LangPick className="max-w-44" />
           <h1 className="text-3xl font-semibold">{step === 'mobile' ? 'Log in with your mobile number' : 'Enter the 6-digit code'}</h1>
           {step === 'mobile'
             ? <Field label="Mobile number" hint="New here? We make your account when you log in." error={error}><Input autoFocus required type="tel" autoComplete="tel-national" inputMode="numeric" placeholder="98765 43210" value={mobile} onChange={(e) => setMobile(e.target.value)} className="h-13 text-xl" /></Field>

@@ -8,6 +8,7 @@ import { Bell } from '@/lib/bell';
 import { Brand } from '@/lib/brand';
 import { Finder } from '@/lib/finder';
 import { Icon, type IconName } from '@/lib/icon';
+import { useWords } from '@/lib/lang/pick';
 import { LoadBackup } from '@/lib/restore';
 import { ShopContext } from '@/lib/shop';
 import { ShopForm } from '@/lib/shop-form';
@@ -35,6 +36,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   const client = useQueryClient();
   const toast = useToast();
   const [ready, setReady] = useState(false);
+  const worded = useWords();
   const [erp, setErp] = useState(false);
   const [chosen, setChosen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -64,7 +66,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   });
   const shop = q.data?.find((s) => s.id === chosen) ?? q.data?.[0];
 
-  if (!ready || !q.data) return <Load q={{ isPending: !q.error, error: q.error, refetch: q.refetch }}>{null}</Load>;
+  if (!ready || !worded || !q.data) return <Load q={{ isPending: !q.error, error: q.error, refetch: q.refetch }}>{null}</Load>;
   if (!shop) return (
     <main className="mx-auto max-w-lg px-5 py-10"><div className="flex items-center justify-between gap-4"><Brand />{erp && <a href="/" className="font-medium text-petrol underline">Back to Askus ERP</a>}</div><h1 className="mt-10 mb-1 text-3xl font-bold">Set up your shop</h1><p className="mb-6 text-muted">You can add GST and other details later in Settings.</p><ShopForm label="Create shop" busy={create.isPending} onSave={(v) => create.mutate(v)} /><p className="mt-6 border-t border-line pt-5">Had a shop here before? <Button tone="quiet" small onClick={() => setLoading(true)}>Load a backup</Button></p>{loading && <Dialog title="Load a backup" onClose={() => setLoading(false)}><LoadBackup open={choose} /></Dialog>}</main>
   );
@@ -76,7 +78,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   const picker = (
     <label className="relative block min-w-0 flex-1 md:flex-none"><span className="sr-only">Shop</span><Icon name="shop" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-petrol" />
       <select value={shop.id} onChange={(e) => (e.target.value === 'new' ? setAdding(true) : choose(e.target.value))} className="h-11 w-full cursor-pointer appearance-none truncate rounded-lg border border-line bg-white pr-8 pl-10 font-semibold hover:border-muted/50">
-        {q.data.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}<option value="new">Add another shop…</option>
+        {q.data.map((s) => <option translate="no" key={s.id} value={s.id}>{s.name}</option>)}<option value="new">Add another shop…</option>
       </select><Icon name="down" className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-muted" /></label>
   );
   return (
