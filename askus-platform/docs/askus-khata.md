@@ -5,7 +5,7 @@ A khata for shops: who owes what, GST bills, stock, cash, staff, reminders and a
 | Part | Where |
 | --- | --- |
 | Server | `backend/askus-api/src/khata`, addresses under `/api/khata` |
-| Database | schema `khata`, migrations `1800000000001` to `1800000000008`. People and devices are in the shared schema `identity` |
+| Database | schema `khata`, migrations `1800000000001` to `1800000000009`. People and devices are in the shared schema `identity` |
 | Website | `apps/khata-web`, part of the solutions website under `/khata` |
 | Phone app | `mobile/khata` (Flutter, not one of the npm workspaces) |
 | Tests | `backend/askus-api/test/khata`, `mobile/khata/test`, and the switch in `apps/solutions-web/test/Layouts.test.tsx` |
@@ -25,8 +25,28 @@ A khata for shops: who owes what, GST bills, stock, cash, staff, reminders and a
 - **It never works the other way.** A Khata login cannot open a staff page. Its codes, passes and renewal keys are made with keys of their own, so the rest of the server does not accept them. `test/khata/askus-login.spec.ts` checks this.
 - **Signing out of the ERP ends Khata too** for someone who came from there. Their name comes from the staff list and cannot be changed in Khata.
 - **Neither is slowed or changed by the other.** Khata's own limits, its raw webhook bodies and its cache rules apply only to `/api/khata`.
-- **Online only.** The website and app keep no shop data of their own, so there is nothing to bring back in step.
+- **Online only.** The website and app keep no shop data of their own, so there is nothing to bring back in step. The one exception is a bill that is still being made at the counter: it waits on that device until it is saved.
 - **Bill photos are read on the customer's own device** with PaddleOCR, the reader of Askus Insurance. No paid reading service is used. Nothing is saved until the shopkeeper has checked it.
+
+### What a shop can do beyond the khata
+
+| Feature | How it works |
+| --- | --- |
+| Languages | English, Hindi, Marathi, Gujarati, Bengali, Tamil, Telugu, Kannada, Malayalam, Punjabi and Odia. The daily screens are translated; long explanations and the rarer screens are still English. The shop chooses the language of messages to customers separately |
+| Counter | Scan or tap, take cash, UPI or credit, next customer. A bill can be put on hold. The app also takes a barcode scanner that is paired with the phone |
+| Tell the customer | After an entry the message is ready in the shop's own WhatsApp or SMS. The shopkeeper presses send, so it costs nothing. Off until the shop turns it on in Settings |
+| Printing | 58 mm and 80 mm rolls. In the app straight to a paired Bluetooth printer (Android) or through the phone's print window. On the website through Bluetooth, USB or the browser's print window. Slips are sent as a picture, so every script prints |
+| Counting stock | Several people can count together while selling goes on. Finishing corrects the stock by the difference that was found |
+| Monthly bills | A sale bill that repeats, made by itself in the early morning or with one tap |
+| Business card | Eight designs, as a picture, a PDF or a sheet of ten |
+| Deleted entries | Who deleted what, and a way back |
+| Bringing things in | Items, and old bills to look up, from an Excel or CSV file of another app. Old bills never touch balances, stock or reports |
+| GST return file | An Excel file with the tables of GSTR-1 for one month, and a list of what to check. It is for the accountant. Nothing is filed from here |
+| Tally | Two XML files, accounts first and entries second. Import each period once |
+
+**Changing words.** All texts are in `apps/khata-web/lib/lang/words-*.txt`, one row each with ten translations. `npm run words` in `apps/khata-web` checks them and writes the lists of the website and the app. A text that has no row is shown in English. Have someone who speaks the language read them before you advertise it.
+
+**Not proven yet.** A real receipt printer, a real Tally company, and the newest GSTR-1 offline tool. The file follows the published tables, but its heading rows were not compared with that tool.
 
 ## 2. Running it on your computer
 

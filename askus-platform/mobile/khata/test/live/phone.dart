@@ -52,7 +52,7 @@ class Phone {
   }
 
   Future<void> login(String mobile, {String home = 'Cash in hand'}) async {
-    if (session.isNotEmpty) { await until(find.text(home)); return; }
+    if (session.isNotEmpty && mobile == const String.fromEnvironment('LOGIN')) { await until(find.text(home)); return; }
     await until(find.byKey(const Key('mobile')));
     await shot('login');
     await t.enterText(find.byKey(const Key('mobile')), mobile);

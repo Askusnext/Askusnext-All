@@ -102,7 +102,7 @@ void main() {
     await p.shot('coupons');
     await p.back();
     await p.tab('Bills');
-    await t.tap(find.byType(FloatingActionButton));
+    await t.tap(find.byType(FloatingActionButton).last);
     await p.press('Scan items');
     camera('2000000000022');
     await p.until(find.text('Baby soap, 1 pcs'));
@@ -235,7 +235,7 @@ void main() {
     final t = p.t;
     await p.login('9999900021', home: 'Bills');
     await p.tab('Bills');
-    await t.tap(find.byType(FloatingActionButton));
+    await t.tap(find.byType(FloatingActionButton).last);
     await p.press('Add item');
     await p.type('Item', 'Sandal $tag');
     await p.type('Price', '200');
