@@ -10,6 +10,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:khata/api.dart';
 import 'package:khata/main.dart';
+import 'package:khata/ui.dart' show fontFallback;
 import 'package:material_ui/material_ui.dart';
 
 class _Live extends LiveTestWidgetsFlutterBinding {
@@ -18,6 +19,8 @@ class _Live extends LiveTestWidgetsFlutterBinding {
 }
 
 const shots = String.fromEnvironment('SHOTS');
+/// A login made before the test, as the server gave it. Without it each test logs in with the test code, at most five in ten minutes.
+const session = String.fromEnvironment('SESSION');
 
 class Phone {
   Phone(this.t, this.name);
@@ -32,8 +35,8 @@ class Phone {
     if (live && !up) { up = true; _Live(); }
     testWidgets(what, skip: !live, timeout: const Timeout(Duration(minutes: 4)), (t) async {
       // ignore: invalid_use_of_visible_for_testing_member
-      FlutterSecureStorage.setMockInitialValues({});
-      for (final (family, files) in [for (final f in ['AnekLatin', 'AnekDevanagari', 'AnekTamil']) (f, ['${f}_400Regular', '${f}_600SemiBold', '${f}_800ExtraBold'])]) {
+      FlutterSecureStorage.setMockInitialValues({if (session.isNotEmpty) 'session': File(session).readAsStringSync()});
+      for (final (family, files) in [for (final f in ['AnekLatin', ...fontFallback]) (f, ['${f}_400Regular', '${f}_600SemiBold', if (const ['AnekLatin', 'AnekDevanagari', 'AnekTamil'].contains(f)) '${f}_800ExtraBold'])]) {
         final l = FontLoader(family);
         for (final f in files) { l.addFont(rootBundle.load('assets/fonts/$f.ttf')); }
         await l.load();
@@ -49,6 +52,7 @@ class Phone {
   }
 
   Future<void> login(String mobile, {String home = 'Cash in hand'}) async {
+    if (session.isNotEmpty) { await until(find.text(home)); return; }
     await until(find.byKey(const Key('mobile')));
     await shot('login');
     await t.enterText(find.byKey(const Key('mobile')), mobile);

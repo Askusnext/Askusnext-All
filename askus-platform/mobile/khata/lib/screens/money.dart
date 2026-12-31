@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
 import 'package:uuid/uuid.dart';
 
 import '../format.dart';
@@ -149,9 +149,9 @@ class _ClosingScreenState extends ConsumerState<ClosingScreen> {
       appBar: AppBar(title: const Text('Daily closing')),
       body: ListView(padding: const EdgeInsets.only(top: 14, bottom: 30), children: [
         Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          IconButton(tooltip: 'Previous day', onPressed: () => setState(() => day = shiftDay(day, -1)), icon: const Icon(Icons.chevron_left)),
+          IconButton(tooltip: tr('Previous day'), onPressed: () => setState(() => day = shiftDay(day, -1)), icon: const Icon(Icons.chevron_left)),
           Expanded(child: DateBox('Day', day, (v) => setState(() => day = v!), last: today())),
-          IconButton(tooltip: 'Next day', onPressed: day.compareTo(today()) >= 0 ? null : () => setState(() => day = shiftDay(day, 1)), icon: const Icon(Icons.chevron_right)),
+          IconButton(tooltip: tr('Next day'), onPressed: day.compareTo(today()) >= 0 ? null : () => setState(() => day = shiftDay(day, 1)), icon: const Icon(Icons.chevron_right)),
         ])),
         Load('$base/closings/$day', key: ValueKey(day), scroll: false, builder: (context, raw) {
           final d = raw! as Json, closed = d['closed'] as Json?;
@@ -198,7 +198,7 @@ class _CountState extends State<_Count> {
   Widget build(BuildContext context) {
     final counted = toPaise(amount.text), diff = counted == null ? 0 : counted - widget.expected;
     return Container(padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: paper, borderRadius: BorderRadius.circular(12)), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      TextField(controller: amount, onChanged: (_) => setState(() {}), keyboardType: TextInputType.phone, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800), decoration: const InputDecoration(labelText: 'Cash you counted', prefixText: '₹ ', helperText: 'You can add up here, like 2000+350+45')),
+      TextField(controller: amount, onChanged: (_) => setState(() {}), keyboardType: TextInputType.phone, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800), decoration: InputDecoration(labelText: tr('Cash you counted'), prefixText: '₹ ', helperText: tr('You can add up here, like 2000+350+45'))),
       const SizedBox(height: 14),
       if (counted != null) Semantics(liveRegion: true, child: Text(_gap(diff), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600))),
       if (diff != 0) Tick('Write the difference in the cashbook', adjust, (v) => setState(() => adjust = v), hint: 'Tomorrow then starts from the cash you really have'),

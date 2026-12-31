@@ -62,6 +62,6 @@ export class DeletedService {
     if (!b) throw new NotFoundException('Bill not found');
     if (b.cancelledAt || !['SALE', 'ESTIMATE'].includes(b.type)) throw new BadRequestException('Only sale bills and estimates are sent to customers');
     const [shop, p] = await Promise.all([this.shop(c), b.partyId ? this.core.party(c, b.partyId) : undefined]);
-    return { name: b.partyName as string, ...billMessage(shop, b, p) };
+    return { name: p || b.partyName !== 'Cash sale' ? b.partyName as string : '', ...billMessage(shop, b, p) };
   }
 }

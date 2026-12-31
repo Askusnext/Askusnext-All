@@ -1,13 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
 import 'package:share_plus/share_plus.dart';
 
 import '../api.dart';
 import '../format.dart';
 import '../models.dart';
 import '../ui.dart';
+import 'accountant.dart';
 import 'khata.dart';
 import 'money.dart';
 import 'pick.dart';
@@ -25,8 +26,11 @@ class ReportsScreen extends StatelessWidget {
       return ListView(children: [
         for (final g in {for (final r in all) r['group'] as String}) ...[
           Heading(g),
-          for (final r in all) if (r['group'] == g) ListTile(shape: const Border(top: BorderSide(color: line)), title: Text(r['name'] as String), trailing: const Icon(Icons.chevron_right), onTap: () => push(context, ReportScreen(shop, r['key'] as String, r['name'] as String))),
+          for (final r in all) if (r['group'] == g) ListTile(shape: const Border(top: BorderSide(color: line)), title: Typed(r['name'] as String), trailing: const Icon(Icons.chevron_right), onTap: () => push(context, ReportScreen(shop, r['key'] as String, r['name'] as String))),
         ],
+        const Heading('For your accountant'),
+        ListTile(shape: const Border(top: BorderSide(color: line)), title: const Text('GST return file (GSTR-1)'), trailing: const Icon(Icons.chevron_right), onTap: () => push(context, GstReturnScreen(shop))),
+        ListTile(shape: const Border(top: BorderSide(color: line)), title: const Text('Files for Tally'), trailing: const Icon(Icons.chevron_right), onTap: () => push(context, TallyScreen(shop))),
         const SizedBox(height: 24),
       ]);
     }),
@@ -55,7 +59,7 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
     final ready = !needs || party != null;
     return Scaffold(
       appBar: AppBar(title: Text(widget.name), actions: [
-        if (ready) PopupMenuButton<String>(tooltip: 'Open or share', icon: const Icon(Icons.ios_share), itemBuilder: (_) => const [
+        if (ready) PopupMenuButton<String>(tooltip: tr('Open or share'), icon: const Icon(Icons.ios_share), itemBuilder: (_) => const [
           PopupMenuItem(value: 'open pdf', child: Text('Open PDF')), PopupMenuItem(value: 'share pdf', child: Text('Share PDF')),
           PopupMenuItem(value: 'open xlsx', child: Text('Open Excel')), PopupMenuItem(value: 'share xlsx', child: Text('Share Excel')),
         ], onSelected: (v) => act(context, ref, (a) async {
@@ -134,7 +138,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
         ])),
         if (files.isEmpty) const Empty('No files', text: 'Long reports are made here in the background. Files are kept for 7 days.'),
         for (final f in files) ListTile(
-          shape: const Border(top: BorderSide(color: line)), title: Text(f['title'] as String), subtitle: Text([when(f['createdAt'] as String), f['format'] == 'pdf' ? 'PDF' : f['format'] == 'bak' ? 'backup' : 'Excel', if (f['size'] != null) size(f['size'] as int)].join(', ')),
+          shape: const Border(top: BorderSide(color: line)), title: Typed(f['title'] as String), subtitle: Text([when(f['createdAt'] as String), f['format'] == 'pdf' ? 'PDF' : f['format'] == 'bak' ? 'backup' : 'Excel', if (f['size'] != null) size(f['size'] as int)].join(', ')),
           trailing: f['status'] == 'READY' && f['format'] == 'bak' ? OutlinedButton(onPressed: () => act(context, ref, (a) async => SharePlus.instance.share(ShareParams(files: [XFile(await a.file('$path/${f['id']}/file'))]))), child: const Text('Save')) : f['status'] == 'READY' ? OutlinedButton(onPressed: () => act(context, ref, (a) => a.openFile('$path/${f['id']}/file')), child: const Text('Open')) : Tag(f['status'] == 'WAITING' ? 'Being made' : 'Could not be made', ground: f['status'] == 'WAITING' ? marigoldSoft : paper),
         ),
       ]);

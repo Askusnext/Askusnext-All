@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
@@ -50,7 +50,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
     if (s != null) {
       return Scaffold(appBar: AppBar(title: const Text('Import finished')), body: ListView(children: [
         Padding(padding: const EdgeInsets.all(16), child: Text('$added ${added == 1 ? '$noun was' : '${noun}s were'} added.${s.isEmpty ? '' : ' These were not:'}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600))),
-        for (final r in s) ListTile(shape: const Border(top: BorderSide(color: line)), title: Text(r['name'] as String), subtitle: Text(r['reason'] as String)),
+        for (final r in s) ListTile(shape: const Border(top: BorderSide(color: line)), title: Typed(r['name'] as String), subtitle: Text(r['reason'] as String)),
         Padding(padding: const EdgeInsets.all(16), child: FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Done'))),
       ]));
     }
@@ -126,7 +126,7 @@ class _RemindManyScreenState extends ConsumerState<RemindManyScreen> {
           final p = rows[i - 1], last = p.j['lastRemindedAt'] as String?, sent = done.contains(p.id);
           return ListTile(
             shape: const Border(top: BorderSide(color: line)), onTap: () => push(context, PartyScreen(widget.shop, p.id)),
-            title: Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis), subtitle: Text(sent ? 'Opened just now' : last == null ? 'Never reminded' : 'Last reminder ${niceDay(last)}'),
+            title: Typed(p.name, maxLines: 1, overflow: TextOverflow.ellipsis), subtitle: Text(sent ? 'Opened just now' : last == null ? 'Never reminded' : 'Last reminder ${niceDay(last)}'),
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [ConstrainedBox(constraints: const BoxConstraints(maxWidth: 100), child: Money(p.balance, color: gaveColor)), const SizedBox(width: 10), OutlinedButton(style: OutlinedButton.styleFrom(minimumSize: const Size(60, 42)), onPressed: busy ? null : () => send(p), child: Text(sent ? 'Again' : 'Remind'))]),
           );
         })),

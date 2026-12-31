@@ -1,21 +1,26 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
 import 'package:share_plus/share_plus.dart';
 import 'package:uuid/uuid.dart';
 
 import '../api.dart';
 import '../format.dart';
 import '../models.dart';
+import '../printer.dart';
 import '../ui.dart';
 import 'approvals.dart';
+import 'counter.dart';
 import 'khata.dart';
+import 'monthly.dart';
+import 'old.dart';
 import 'orders.dart';
 import 'pick.dart';
 import 'read.dart';
 import 'scan.dart';
 import 'links.dart';
 import 'shell.dart';
+import 'tell.dart';
 
 class BillsTab extends ConsumerStatefulWidget {
   const BillsTab(this.shop, {super.key});
@@ -30,34 +35,37 @@ class _BillsTabState extends ConsumerState<BillsTab> {
   void change(VoidCallback f) => setState(() { f(); offset = 0; });
   @override
   Widget build(BuildContext context) => Scaffold(
-    floatingActionButton: FloatingActionButton.extended(backgroundColor: petrol, foregroundColor: Colors.white, onPressed: () => push(context, BillForm(widget.shop, type: billLabel.containsKey(type) ? type : 'SALE')), icon: const Icon(Icons.add), label: const Text('New bill', style: TextStyle(fontFamily: 'AnekLatin', fontSize: 16, fontWeight: FontWeight.w600))),
+    floatingActionButton: type == 'REPEAT' || type == 'OLD' ? null : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+      FloatingActionButton.extended(heroTag: 'counter', backgroundColor: petrolSoft, foregroundColor: petrol, elevation: 1, onPressed: () => push(context, CounterScreen(widget.shop)), icon: const Icon(Icons.point_of_sale_outlined), label: const Text('Counter', style: TextStyle(fontFamily: 'AnekLatin', fontSize: 16, fontWeight: FontWeight.w600))), const SizedBox(height: 10),
+      FloatingActionButton.extended(backgroundColor: petrol, foregroundColor: Colors.white, onPressed: () => push(context, BillForm(widget.shop, type: billLabel.containsKey(type) ? type : 'SALE')), icon: const Icon(Icons.add), label: const Text('New bill', style: TextStyle(fontFamily: 'AnekLatin', fontSize: 16, fontWeight: FontWeight.w600))),
+    ]),
     body: Column(children: [
       const SizedBox(height: 8),
-      Chips(type, const {'ALL': 'All', 'SALE': 'Sales', 'PURCHASE': 'Purchases', 'DRAFTS': 'Drafts', 'SALE_RETURN': 'Sale returns', 'PURCHASE_RETURN': 'Purchase returns', 'ESTIMATE': 'Estimates'}, (v) => change(() => type = v)),
-      if (type != 'DRAFTS') ...[
+      Chips(type, {'ALL': 'All', 'SALE': 'Sales', 'PURCHASE': 'Purchases', 'DRAFTS': 'Drafts', if (widget.shop.can('bills')) 'REPEAT': 'Monthly', 'SALE_RETURN': 'Sale returns', 'PURCHASE_RETURN': 'Purchase returns', 'ESTIMATE': 'Estimates', 'OLD': 'Old bills'}, (v) => change(() => type = v)),
+      if (!const {'DRAFTS', 'REPEAT', 'OLD'}.contains(type)) ...[
         SearchBox('Search bill number or name', (v) => change(() => text = v)),
         Chips(status, const {'all': 'Any status', 'unpaid': 'Not paid', 'paid': 'Paid', 'cancelled': 'Cancelled'}, (v) => change(() => status = v)),
       ],
-      Expanded(child: type == 'DRAFTS' ? drafts() : bills()),
+      Expanded(child: switch (type) { 'DRAFTS' => drafts(), 'REPEAT' => MonthlyBills(widget.shop), 'OLD' => OldBills(widget.shop), _ => bills() }),
     ]),
   );
 
   Widget bills() => Load('${widget.shop.base}/bills?${query({'type': type == 'ALL' ? null : type, 'status': status, 'q': text, 'offset': '$offset'})}', keep: true, builder: (context, raw) {
     final rows = listOf((raw! as Json)['rows'], Bill.new);
-    return ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.only(bottom: 90), children: [
+    return ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.only(bottom: 150), children: [
       if (rows.isEmpty) text.isNotEmpty || type != 'ALL' || status != 'all' ? const Empty('No bills match', text: 'Try another search or filter.') : const Empty('No bills yet', text: 'Make a bill and the khata, stock and cashbook are updated with it.'),
       for (final b in rows) BillTile(widget.shop, b),
       Pages(offset, rows.length, (v) => setState(() => offset = v)),
     ]);
   });
 
-  Widget drafts() => Load('${widget.shop.base}/drafts', builder: (context, raw) => ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.only(top: 8, bottom: 90), children: [
+  Widget drafts() => Load('${widget.shop.base}/drafts', builder: (context, raw) => ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.only(top: 8, bottom: 150), children: [
     if ((raw! as List).isEmpty) const Empty('No drafts', text: 'Start a bill and choose Save as draft to finish it later. A draft does not touch the khata, stock or cashbook.'),
     for (final d in listOf(raw, (j) => j)) ListTile(
-      shape: const Border(top: BorderSide(color: line)), title: Text(d['title'] as String, maxLines: 1, overflow: TextOverflow.ellipsis), subtitle: Text([billLabel[d['type']]!, niceDay(d['updatedAt'] as String), ?d['byName'] as String?].join(', ')),
+      shape: const Border(top: BorderSide(color: line)), title: Typed(d['title'] as String, maxLines: 1, overflow: TextOverflow.ellipsis), subtitle: Text([billLabel[d['type']]!, niceDay(d['updatedAt'] as String), ?d['byName'] as String?].join(', ')),
       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
         ConstrainedBox(constraints: const BoxConstraints(maxWidth: 110), child: Money(d['totalPaise'] as int)),
-        IconButton(tooltip: 'Delete draft', icon: const Icon(Icons.delete_outline), onPressed: () => ask(context, ref, title: 'Delete this draft?', text: '${d['title']}, ${rupees(d['totalPaise'] as int)}.', action: 'Delete', done: 'Draft deleted', run: (a) => a.call<Object?>('DELETE', '${widget.shop.base}/drafts/${d['id']}'))),
+        IconButton(tooltip: tr('Delete draft'), icon: const Icon(Icons.delete_outline), onPressed: () => ask(context, ref, title: 'Delete this draft?', text: '${d['title']}, ${rupees(d['totalPaise'] as int)}.', action: 'Delete', done: 'Draft deleted', run: (a) => a.call<Object?>('DELETE', '${widget.shop.base}/drafts/${d['id']}'))),
       ]),
       // The draft is read first, so the form never changes under someone's hands.
       onTap: () => act(context, ref, (a) async { final full = await a.call<Json>('GET', '${widget.shop.base}/drafts/${d['id']}'); if (context.mounted) push<void>(context, BillForm(widget.shop, draft: full)).ignore(); }),
@@ -73,7 +81,7 @@ class BillTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListTile(
     shape: const Border(top: BorderSide(color: line)), title: Text(named ? b.partyName : '${b.label} ${b.number}', maxLines: 1, overflow: TextOverflow.ellipsis), subtitle: Text(named ? '${b.label} ${b.number}, ${niceDay(b.date)}' : niceDay(b.date)),
-    trailing: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 120), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [Flexible(child: Money(b.total, strike: b.cancelled)), BillState(b)])),
+    trailing: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 120), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [Flexible(child: Money(b.total, strike: b.cancelled)), Fit(BillState(b))])),
     onTap: () => push(context, BillScreen(shop, b.id)),
   );
 }
@@ -100,12 +108,13 @@ class BillScreen extends ConsumerWidget {
     final orderId = j['purchaseOrderId'] as String?;
     void open(Widget w) => push<void>(context, w);
     return Scaffold(
-      appBar: AppBar(title: const Text('Bill'), actions: [PopupMenuButton<VoidCallback>(tooltip: 'More', onSelected: (f) => f(), itemBuilder: (_) => [
+      appBar: AppBar(title: const Text('Bill'), actions: [PopupMenuButton<VoidCallback>(tooltip: tr('More'), onSelected: (f) => f(), itemBuilder: (_) => [
         if (!b.cancelled && orderId == null) PopupMenuItem(value: () => open(BillForm(shop, edit: b)), child: const Text('Change')),
         if (b.type != 'ESTIMATE') PopupMenuItem(value: () => open(BillForm(shop, type: b.type, from: b)), child: const Text('Copy')),
         if (j['editedAt'] != null) PopupMenuItem(value: () => sheet<void>(context, 'Earlier versions', _Past(shop, id)), child: const Text('Earlier versions')),
         if (orderId != null && shop.can('orders')) PopupMenuItem(value: () => open(OrderScreen(shop, orderId)), child: const Text('Open its purchase order')),
         PopupMenuItem(value: () => act(context, ref, (a) => a.openFile('${shop.base}/bills/$id/pdf')), child: const Text('Open PDF')),
+        if (b.type == 'SALE' && !b.cancelled && b.partyId != null && may) PopupMenuItem(value: () => sheet<void>(context, 'Repeat every month', MonthlyForm(shop, billId: id, first: nextMonth(b.date))), child: const Text('Repeat every month')),
         if (!b.cancelled) PopupMenuItem(value: () => !may ? askApproval(context, shop, kind: 'BILL_CANCEL', reason: 'Cancelling ${b.number} needs approval. When it is approved, its amount, payments and stock are taken back.', body: {'billId': id}) : ask(context, ref, title: 'Cancel ${b.number}?', text: 'The bill stays on record as cancelled. Its amount, payments and stock are taken back. This cannot be undone.', action: 'Cancel bill', done: 'Bill cancelled', run: (a) => a.call<Object?>('POST', '${shop.base}/bills/$id/cancel')), child: const Text('Cancel bill', style: TextStyle(color: gaveColor))),
       ])]),
       body: RefreshIndicator(onRefresh: () async => ref.invalidate(getProvider), child: ListView(padding: const EdgeInsets.all(16), children: [
@@ -113,13 +122,13 @@ class BillScreen extends ConsumerWidget {
         Text([niceDay(b.date), if (j['dueDate'] != null) 'due ${niceDay(j['dueDate'] as String)}', if (j['locationName'] != null) 'stock at ${j['locationName']}', if (j['editedAt'] != null) 'changed on ${niceDay(j['editedAt'] as String)}'].join(', '), style: const TextStyle(color: muted, fontSize: 16)),
         if (b.cancelled) const Padding(padding: EdgeInsets.only(top: 8), child: Text('Cancelled. It no longer counts in the khata, stock or cashbook.', style: TextStyle(color: gaveColor, fontWeight: FontWeight.w600, fontSize: 16))),
         const SizedBox(height: 10),
-        InkWell(onTap: b.partyId == null ? null : () => push(context, PartyScreen(shop, b.partyId!)), child: Text(b.partyName, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w600, color: b.partyId == null ? body : petrol))),
+        InkWell(onTap: b.partyId == null ? null : () => push(context, PartyScreen(shop, b.partyId!)), child: Typed(b.partyName, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w600, color: b.partyId == null ? body : petrol))),
         if (j['referenceNo'] != null) Text('Their bill ${j['referenceNo']}', style: const TextStyle(color: muted, fontSize: 16)),
         const SizedBox(height: 10),
         for (final l in listOf(j['lines'], (x) => x)) Container(
           decoration: const BoxDecoration(border: Border(top: BorderSide(color: line))), padding: const EdgeInsets.symmetric(vertical: 9),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(l['name'] as String, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+            Typed(l['name'] as String, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
             Text('${qty(l['qtyMilli'] as int)} ${l['unit']} at ${rupees(l['pricePaise'] as int)}${(l['discountPaise'] as int) > 0 ? ', less ${rupees(l['discountPaise'] as int)}' : ''}, GST ${percent(l['gstBps'] as int)}', style: const TextStyle(color: muted)),
             if (l['batchNo'] != null) Text('Batch ${l['batchNo']}${l['expiryDate'] == null ? '' : ', expires ${niceDay(l['expiryDate'] as String)}'}', style: const TextStyle(color: muted)),
           ])), const SizedBox(width: 10), Money(l['totalPaise'] as int)]),
@@ -133,12 +142,17 @@ class BillScreen extends ConsumerWidget {
           for (final p in listOf(j['payments'], (x) => x)) SumRow('Paid ${niceDay(p['entryDate'] as String)}, ${p['mode'] == 'CASH' ? 'cash' : 'online'}', p['amountPaise'] as int),
           if (b.left > 0) SumRow('Left to pay', b.left, bold: true, color: gaveColor),
         ],
-        if (j['notes'] != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(j['notes'] as String, style: const TextStyle(color: muted, fontSize: 16))),
+        if (j['notes'] != null) Padding(padding: const EdgeInsets.only(top: 10), child: Typed(j['notes'] as String, style: const TextStyle(color: muted, fontSize: 16))),
         if (j['fileId'] != null) ...[const SizedBox(height: 16), const Text('The bill on paper', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600)), const SizedBox(height: 8), Align(alignment: Alignment.centerLeft, child: Photo(shop, j['fileId'] as String))],
         const SizedBox(height: 16),
         if (b.left > 0 && b.type != 'ESTIMATE' && !b.cancelled) Padding(padding: const EdgeInsets.only(bottom: 10), child: FilledButton(onPressed: () => sheet<void>(context, 'Record payment', PayBill(shop, b)), child: const Text('Record payment'))),
         if (b.left > 0 && b.type == 'SALE' && b.partyId != null && !b.cancelled && linksReady(ref, shop)) Padding(padding: const EdgeInsets.only(bottom: 10), child: OutlinedButton(onPressed: () => sheet<void>(context, 'Payment link for ${b.number}', PayLinkForm(shop, billId: id, max: b.left)), child: const Text('Payment link'))),
         if (b.type == 'ESTIMATE') Padding(padding: const EdgeInsets.only(bottom: 10), child: FilledButton(onPressed: () => open(BillForm(shop, type: 'SALE', from: b)), child: const Text('Turn into sale bill'))),
+        Row(children: [
+          if (const {'SALE', 'ESTIMATE'}.contains(b.type) && !b.cancelled) ...[Expanded(child: OutlinedButton(onPressed: () => tell(context, shop, 'bills', id, always: true), child: const Text('Send message', textAlign: TextAlign.center))), const SizedBox(width: 10)],
+          Expanded(child: OutlinedButton(onPressed: () => sheet<void>(context, 'Print bill', PrintBill(shop, id)), child: const Text('Print'))),
+        ]),
+        const SizedBox(height: 10),
         Row(children: [
           Expanded(child: OutlinedButton(onPressed: () => act(context, ref, (a) async => SharePlus.instance.share(ShareParams(files: [XFile(await a.file('${shop.base}/bills/$id/pdf'), mimeType: 'application/pdf')]))), child: const Text('Share PDF'))),
           if (b.type == 'SALE' && !b.cancelled) ...[const SizedBox(width: 10), Expanded(child: OutlinedButton(onPressed: () => open(BillForm(shop, type: 'SALE_RETURN', from: b)), child: const Text('Return items')))],
@@ -178,6 +192,9 @@ class _PayBillState extends State<PayBill> {
   final clientId = const Uuid().v4();
   late final amount = TextEditingController(text: editPaise(widget.b.left));
   String mode = 'CASH', date = today();
+  late final page = Navigator.of(context).context;
+  @override
+  void didChangeDependencies() { super.didChangeDependencies(); page; }
   @override
   void dispose() { amount.dispose(); super.dispose(); }
   @override
@@ -185,7 +202,7 @@ class _PayBillState extends State<PayBill> {
     AmountBox('Amount', amount, big: true, required: true),
     Pick(mode, const {'CASH': 'Cash', 'ONLINE': 'Online'}, (v) => setState(() => mode = v)),
     DateBox('Date', date, (v) => setState(() => date = v!)),
-    SaveButton<Object?>('Record payment', onSave: (a) => a.call('POST', '${widget.shop.base}/bills/${widget.b.id}/payments', {'clientId': clientId, 'amountPaise': toPaise(amount.text), 'mode': mode, 'entryDate': date})),
+    SaveButton<Object?>('Record payment', then: (_) { if (widget.b.type == 'SALE') tell(page, widget.shop, 'bills', widget.b.id); }, onSave: (a) => a.call('POST', '${widget.shop.base}/bills/${widget.b.id}/payments', {'clientId': clientId, 'amountPaise': toPaise(amount.text), 'mode': mode, 'entryDate': date})),
   ]));
 }
 
@@ -437,14 +454,14 @@ class _BillFormState extends ConsumerState<BillForm> {
         if (prices != null) Notice('Using the price list ${list!['name']}.'),
         const Text('Items', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w600)),
         for (final (i, l) in lines.indexed) ListTile(
-          contentPadding: EdgeInsets.zero, shape: const Border(bottom: BorderSide(color: line)), title: Text(l.name),
+          contentPadding: EdgeInsets.zero, shape: const Border(bottom: BorderSide(color: line)), title: Typed(l.name),
           subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(['${qty(l.qtyMilli)} ${l.unit} at ${rupees(l.priceIn(prices))}', if (l.discount > 0) 'less ${rupees(l.discount)}', 'GST ${percent(l.gstBps)}', if (incoming && l.batchNo != null) 'batch ${l.batchNo}'].join(', ')),
             if (l.paper != null) Text('The paper says “${l.paper}”'),
             if (l.doubt) const Padding(padding: EdgeInsets.only(top: 3), child: Tag('Check this')),
             if (type == 'SALE' && edit == null && l.stock != null && l.qtyMilli > l.stock!) Padding(padding: const EdgeInsets.only(top: 3), child: Tag('Only ${qty(l.stock! < 0 ? 0 : l.stock!)} in stock')),
           ]), onTap: () => change(prices, i),
-          trailing: Row(mainAxisSize: MainAxisSize.min, children: [ConstrainedBox(constraints: const BoxConstraints(maxWidth: 110), child: Money(sums[i].total)), IconButton(tooltip: 'Remove ${l.name}', icon: const Icon(Icons.close), onPressed: () => setState(() => lines.removeAt(i)))]),
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [ConstrainedBox(constraints: const BoxConstraints(maxWidth: 110), child: Money(sums[i].total)), IconButton(tooltip: tr('Remove ${l.name}'), icon: const Icon(Icons.close), onPressed: () => setState(() => lines.removeAt(i)))]),
         ),
         const SizedBox(height: 12),
         Two(OutlinedButton.icon(onPressed: () => change(prices), icon: const Icon(Icons.add), label: const Text('Add item')), OutlinedButton.icon(onPressed: () => push<void>(context, ScanScreen(onCode: scanned)), icon: const Icon(Icons.qr_code_scanner), label: const Text('Scan items'))),
@@ -456,7 +473,7 @@ class _BillFormState extends ConsumerState<BillForm> {
         ],
         TextBox('Note on bill', notes, max: 500),
         if (type == 'SALE') k != null
-          ? Padding(padding: const EdgeInsets.only(bottom: 16), child: Row(children: [Expanded(child: Text.rich(TextSpan(children: [TextSpan(text: k.code, style: const TextStyle(fontWeight: FontWeight.w600)), TextSpan(text: off > 0 ? ' takes off ${rupees(off)}' : ' takes off nothing yet')]), style: const TextStyle(fontSize: 17))), TextButton(onPressed: () => setState(() { coupon = null; code.clear(); }), child: const Text('Remove'))]))
+          ? Padding(padding: const EdgeInsets.only(bottom: 16), child: Row(children: [Expanded(child: Text(off > 0 ? '${k.code} takes off ${rupees(off)}' : '${k.code} takes off nothing yet', style: const TextStyle(fontSize: 17))), TextButton(onPressed: () => setState(() { coupon = null; code.clear(); }), child: const Text('Remove'))]))
           : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Expanded(child: TextBox('Coupon', code, max: 20, caps: TextCapitalization.characters, onChanged: (_) => setState(() {}))), const SizedBox(width: 10),
               SizedBox(height: 54, child: OutlinedButton(onPressed: code.text.trim().isEmpty || before == 0 ? null : apply, child: const Text('Apply'))),
@@ -476,7 +493,7 @@ class _BillFormState extends ConsumerState<BillForm> {
             if (pay != 'none') Pick(mode, const {'CASH': 'Cash', 'ONLINE': 'Online'}, (v) => setState(() => mode = v)),
           ],
           if (problem != null) Hint(problem, gap: 10),
-          SaveButton<Json>(edit != null ? 'Save changes' : 'Save bill', enabled: problem == null, close: edit != null, then: (b) { if (edit == null && context.mounted) Navigator.pushReplacement<void, void>(context, MaterialPageRoute(builder: (_) => BillScreen(shop, b['id'] as String))); },
+          SaveButton<Json>(edit != null ? 'Save changes' : 'Save bill', enabled: problem == null, close: edit != null, then: (b) { if (edit != null || !context.mounted) return; if (b['type'] == 'SALE') tell(context, shop, 'bills', b['id'] as String); Navigator.pushReplacement<void, void>(context, MaterialPageRoute(builder: (_) => BillScreen(shop, b['id'] as String))); },
             refused: (e) { if (e.code != 'APPROVAL') return false; askApproval(context, shop, kind: edit == null ? 'BILL' : 'BILL_EDIT', reason: e.message, body: {'bill': sent, 'billId': ?edit?.id}); return true; },
             onSave: (a) async => a.call(edit != null ? 'PUT' : 'POST', '$base/bills${edit == null ? '' : '/${edit!.id}'}', await body(a))),
         ])),
@@ -544,7 +561,7 @@ class _LineFormState extends ConsumerState<LineForm> {
   Widget build(BuildContext context) {
     final short = widget.type == 'SALE' && stock != null && (toMilli(count.text) ?? 0) > stock!;
     return Form(key: form, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      TextBox('Item', name, required: true, max: 160, hint: 'Type a name, barcode or HSN', end: IconButton(tooltip: 'Scan a barcode', icon: const Icon(Icons.qr_code_scanner), onPressed: scan), onChanged: (v) => setState(() { find = v.trim(); itemId = null; stock = null; usual = null; auto = false; batches = false; })),
+      TextBox('Item', name, required: true, max: 160, hint: 'Type a name, barcode or HSN', end: IconButton(tooltip: tr('Scan a barcode'), icon: const Icon(Icons.qr_code_scanner), onPressed: scan), onChanged: (v) => setState(() { find = v.trim(); itemId = null; stock = null; usual = null; auto = false; batches = false; })),
       if (itemId == null) Load('${widget.shop.base}/items?${query({'q': find, 'limit': '6'})}', scroll: false, keep: true, builder: (context, raw) {
         final match = listOf(raw, Item.new);
         return match.isEmpty ? const SizedBox() : Padding(padding: const EdgeInsets.only(bottom: 14), child: Wrap(spacing: 8, runSpacing: 4, children: [for (final i in match) ActionChip(label: Text('${i.name}, ${rupees(cost(i))}'), side: const BorderSide(color: line), onPressed: () => choose(i))]));

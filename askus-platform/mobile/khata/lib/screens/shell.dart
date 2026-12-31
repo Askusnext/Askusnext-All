@@ -1,17 +1,21 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart' show DateFormat;
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
 
 import '../api.dart';
 import '../format.dart';
 import '../models.dart';
 import '../push.dart';
 import '../ui.dart';
+import '../words.dart' show dates;
 import 'approvals.dart';
 import 'bills.dart';
+import 'card.dart';
+import 'counter.dart';
+import 'counting.dart';
 import 'coupons.dart';
+import 'deleted.dart';
 import 'finder.dart';
 import 'help.dart';
 import 'insights.dart';
@@ -20,6 +24,7 @@ import 'khata.dart';
 import 'links.dart';
 import 'look.dart';
 import 'money.dart';
+import 'monthly.dart';
 import 'online.dart';
 import 'orders.dart';
 import 'ratings.dart';
@@ -135,16 +140,16 @@ class _ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
     ];
     return Scaffold(
       appBar: AppBar(
-        title: InkWell(onTap: switchShop, child: Row(mainAxisSize: MainAxisSize.min, children: [Flexible(child: Text(s.name, overflow: TextOverflow.ellipsis)), const Icon(Icons.expand_more, semanticLabel: 'Change shop')])),
-        actions: [IconButton(tooltip: 'Search everything', icon: const Icon(Icons.search), onPressed: () => push(context, FinderScreen(s))), Bell(s), const SizedBox(width: 4)],
+        title: InkWell(onTap: switchShop, child: Row(mainAxisSize: MainAxisSize.min, children: [Flexible(child: Typed(s.name, overflow: TextOverflow.ellipsis)), Icon(Icons.expand_more, semanticLabel: tr('Change shop'))])),
+        actions: [IconButton(tooltip: tr('Search everything'), icon: const Icon(Icons.search), onPressed: () => push(context, FinderScreen(s))), Bell(s), const SizedBox(width: 4)],
       ),
       body: pages[tab].$3,
-      bottomNavigationBar: DecoratedBox(decoration: const BoxDecoration(border: Border(top: BorderSide(color: line))), child: NavigationBar(selectedIndex: tab, onDestinationSelected: (i) => setState(() => tab = i), destinations: [for (final p in pages) NavigationDestination(icon: Icon(p.$2), label: p.$1)])),
+      bottomNavigationBar: DecoratedBox(decoration: const BoxDecoration(border: Border(top: BorderSide(color: line))), child: NavigationBar(selectedIndex: tab, onDestinationSelected: (i) => setState(() => tab = i), destinations: [for (final p in pages) NavigationDestination(icon: Icon(p.$2), label: tr(p.$1))])),
     );
   }
 
   void switchShop() => sheet<void>(context, 'Your shops', Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-    for (final x in widget.shops) ListTile(contentPadding: EdgeInsets.zero, title: Text(x.name), subtitle: Text(x.roleName), trailing: x.id == widget.shop.id ? const Icon(Icons.check, color: petrol) : null, onTap: () { Navigator.pop(context); chooseShop(ref, x); }),
+    for (final x in widget.shops) ListTile(contentPadding: EdgeInsets.zero, title: Typed(x.name), subtitle: Text(x.roleName), trailing: x.id == widget.shop.id ? const Icon(Icons.check, color: petrol) : null, onTap: () { Navigator.pop(context); chooseShop(ref, x); }),
     const SizedBox(height: 12),
     OutlinedButton(onPressed: () { Navigator.pop(context); push(context, const NewShopScreen()); }, child: const Text('Add another shop')),
   ]));
@@ -157,6 +162,7 @@ void follow(BuildContext context, Shop shop, String link) {
     '/app/online' => OnlineScreen(shop), '/app/reminders' => RemindersScreen(shop, tab: q['tab'] ?? 'send'), '/app/insights' => InsightsScreen(shop, from: q['from'], to: q['to']),
     '/app/upcoming' => UpcomingScreen(shop), '/app/ratings' => RatingsScreen(shop), '/app/payment-links' => PayLinksScreen(shop), '/app/khata' => id == null ? null : PartyScreen(shop, id),
     '/app/reports' => q['r'] == 'files' ? DownloadsScreen(shop) : q['r'] == 'month' ? ReportScreen(shop, 'month', 'Monthly report', from: q['from'], to: q['to']) : ReportsScreen(shop), '/app/settings' => q['tab'] == 'plan' ? PlanScreen(shop) : ShopScreen(shop),
+    '/app/counter' => CounterScreen(shop), '/app/card' => CardScreen(shop), '/app/deleted' => DeletedScreen(shop, tab: q['tab']), '/app/items/count' => id == null ? CountsScreen(shop) : CountScreen(shop, id), '/app/bills' => q['tab'] == 'REPEAT' ? Scaffold(appBar: AppBar(title: const Text('Monthly bills')), body: MonthlyBills(shop)) : null,
     '/app/approvals' => ApprovalsScreen(shop), '/app/bills/view' => id == null ? null : BillScreen(shop, id), '/app/orders' => id == null ? OrdersScreen(shop) : OrderScreen(shop, id),
     '/app/help' => id == null ? HelpScreen(shop) : TicketScreen(shop, id), '/support' => id == null ? const DeskScreen() : DeskTicketScreen(id), _ => null,
   };
@@ -213,18 +219,18 @@ class _HomeTabState extends State<HomeTab> {
       'due' => [
         const Heading('Payment due'),
         if (due.isEmpty) none('Nobody has crossed their due date.'),
-        for (final p in due) ListTile(title: Text(p.name), subtitle: Text('Due ${niceDay(p.dueDate)}'), trailing: Money(p.balance, color: gaveColor), onTap: () => push(context, PartyScreen(shop, p.id))),
+        for (final p in due) ListTile(title: Typed(p.name), subtitle: Text('Due ${niceDay(p.dueDate)}'), trailing: Money(p.balance, color: gaveColor), onTap: () => push(context, PartyScreen(shop, p.id))),
       ],
       'low' => [
         const Heading('Low stock'),
         if (low.isEmpty) none('Every item is above its low stock level.'),
-        for (final i in low) ListTile(title: Text(i.name), trailing: Text('${qty(i.stock)} ${i.unit}', style: const TextStyle(fontSize: 16)), onTap: () => push(context, ItemScreen(shop, i.id))),
+        for (final i in low) ListTile(title: Typed(i.name), trailing: Text('${qty(i.stock)} ${i.unit}', style: const TextStyle(fontSize: 16)), onTap: () => push(context, ItemScreen(shop, i.id))),
       ],
-      'top' => [if (top.isNotEmpty) const Heading('Who owes the most'), for (final p in top) ListTile(title: Text(p.name), trailing: Money(p.balance, color: gaveColor), onTap: () => push(context, PartyScreen(shop, p.id)))],
+      'top' => [if (top.isNotEmpty) const Heading('Who owes the most'), for (final p in top) ListTile(title: Typed(p.name), trailing: Money(p.balance, color: gaveColor), onTap: () => push(context, PartyScreen(shop, p.id)))],
       'recent' => [
         const Heading('Latest entries'),
         if (recent.isEmpty) none('Entries you add will show here.'),
-        for (final e in recent) ListTile(title: Text(e['partyName'] as String), subtitle: Text(niceDay(e['entryDate'] as String)), trailing: Money(e['amountPaise'] as int, color: e['kind'] == 'GAVE' ? gaveColor : gotColor), onTap: () => push(context, PartyScreen(shop, e['partyId'] as String))),
+        for (final e in recent) ListTile(title: Typed(e['partyName'] as String), subtitle: Text(niceDay(e['entryDate'] as String)), trailing: Money(e['amountPaise'] as int, color: e['kind'] == 'GAVE' ? gaveColor : gotColor), onTap: () => push(context, PartyScreen(shop, e['partyId'] as String))),
       ],
       _ => const [],
     };
@@ -254,8 +260,8 @@ class _ChooseState extends State<_Choose> {
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
     for (final (i, k) in order.indexed) Container(decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: line))), child: Row(children: [
       Expanded(child: Material(type: MaterialType.transparency, child: CheckboxListTile(contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading, value: on.contains(k), onChanged: (v) => setState(() => v! ? on.add(k) : on.remove(k)), title: Text(_cards[k]!.$1), subtitle: Text(_cards[k]!.$2)))),
-      IconButton(tooltip: 'Move ${_cards[k]!.$1} up', onPressed: i == 0 ? null : () => move(i, -1), icon: const Icon(Icons.expand_less)),
-      IconButton(tooltip: 'Move ${_cards[k]!.$1} down', onPressed: i == order.length - 1 ? null : () => move(i, 1), icon: const Icon(Icons.expand_more)),
+      IconButton(tooltip: tr('Move ${_cards[k]!.$1} up'), onPressed: i == 0 ? null : () => move(i, -1), icon: const Icon(Icons.expand_less)),
+      IconButton(tooltip: tr('Move ${_cards[k]!.$1} down'), onPressed: i == order.length - 1 ? null : () => move(i, 1), icon: const Icon(Icons.expand_more)),
     ])),
     const SizedBox(height: 14),
     const Hint('What you will get and give, and things waiting for you, always show at the top. Only your own Home changes.'),
@@ -294,7 +300,7 @@ class _ChartState extends State<_Chart> {
   @override
   Widget build(BuildContext context) {
     final days = widget.days;
-    String name(int i) { final d = days[i]['dayDate'] as String; return widget.step == 'month' ? DateFormat('MMMM yyyy').format(DateTime.parse(d)) : widget.step == 'week' ? 'Week from ${niceDay(d)}' : d == today() ? 'Today' : niceDay(d); }
+    String name(int i) { final d = days[i]['dayDate'] as String; return widget.step == 'month' ? dates('MMMM yyyy').format(DateTime.parse(d)) : widget.step == 'week' ? 'Week from ${niceDay(d)}' : d == today() ? 'Today' : niceDay(d); }
     int v(Json d, String k) => d[k] as int;
     int top(String k) => days.fold(0, (m, d) => v(d, k) > m ? v(d, k) : m);
     int sum(String k) => at == null ? days.fold(0, (s, d) => s + v(d, k)) : v(days[at!], k);
@@ -345,9 +351,13 @@ class MoreTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     Widget go(String t, IconData i, Widget page) => ListTile(leading: Container(width: 42, height: 42, decoration: BoxDecoration(color: petrolSoft, borderRadius: BorderRadius.circular(12)), child: Icon(i, color: petrol, size: 22)), title: Text(t), trailing: const Icon(Icons.chevron_right, color: muted), shape: const Border(bottom: BorderSide(color: line)), onTap: () => push(context, page));
     return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+      go('Counter', Icons.point_of_sale_outlined, CounterScreen(shop)),
       go('Reminders', Icons.notifications_active_outlined, RemindersScreen(shop)),
       go('Approvals', Icons.fact_check_outlined, ApprovalsScreen(shop)),
       if (shop.can('staff')) go('Staff', Icons.badge_outlined, StaffScreen(shop)),
+      go('Business card', Icons.contact_mail_outlined, CardScreen(shop)),
+      if (shop.can('items')) go('Count stock', Icons.checklist, CountsScreen(shop)),
+      if (shop.can('entries') || shop.can('money')) go('Deleted entries', Icons.delete_outline, DeletedScreen(shop)),
       const Heading('Money'),
       if (shop.can('money')) ...[
         go('Cashbook', Icons.account_balance_wallet_outlined, CashScreen(shop)),

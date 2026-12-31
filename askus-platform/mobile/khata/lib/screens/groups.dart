@@ -1,5 +1,5 @@
 import 'package:flutter/services.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
 
 import '../format.dart';
 import '../models.dart';
@@ -17,7 +17,7 @@ class GroupScreen extends StatelessWidget {
   Widget build(BuildContext context) => Load('${shop.base}/item-groups/$id', scroll: false, page: 'Item', builder: (context, raw) {
     final g = ItemGroup(raw! as Json), items = g.items, first = items.firstOrNull;
     return Scaffold(
-      appBar: AppBar(title: Text(g.name)),
+      appBar: AppBar(title: Typed(g.name)),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         if (first?.photoId != null) Padding(padding: const EdgeInsets.only(bottom: 14), child: Photo(shop, first!.photoId!, height: 180, key: ValueKey(first.photoId))),
         const Text('In stock, all together', style: TextStyle(color: muted, fontSize: 16)),

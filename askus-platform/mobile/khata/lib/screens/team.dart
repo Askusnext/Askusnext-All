@@ -1,5 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
@@ -24,7 +24,7 @@ class TeamScreen extends ConsumerWidget {
       appBar: AppBar(title: const Text('Team')),
       body: Load('$base/team', builder: (context, raw) => ListView(padding: const EdgeInsets.only(bottom: 30), children: [
         for (final m in listOf(raw, (j) => j)) ListTile(
-          shape: const Border(bottom: BorderSide(color: line)), title: Text(m['name'] as String), subtitle: Text('${m['mobile']}${m['joined'] == true ? '' : ', has not logged in yet'}'),
+          shape: const Border(bottom: BorderSide(color: line)), title: Typed(m['name'] as String), subtitle: Text('${m['mobile']}${m['joined'] == true ? '' : ', has not logged in yet'}'),
           trailing: m['role'] == 'OWNER' || !shop.owner ? Text(m['roleName'] as String? ?? roleLabel[m['role']]!, style: const TextStyle(fontSize: 16)) : PopupMenuButton<String>(
             tooltip: 'Change ${m['name']}', initialValue: m['roleId'] as String? ?? m['role'] as String,
             itemBuilder: (_) => [for (final r in names.entries) PopupMenuItem(value: r.key, child: Text(r.value)), const PopupMenuDivider(), const PopupMenuItem(value: 'remove', child: Text('Remove from team', style: TextStyle(color: gaveColor)))],
@@ -40,7 +40,7 @@ class TeamScreen extends ConsumerWidget {
         const ListTile(shape: Border(top: BorderSide(color: line)), title: Text('Manager'), subtitle: Text('Everything except changing the team, the plan and deleting the shop.')),
         const ListTile(shape: Border(top: BorderSide(color: line)), title: Text('Staff'), subtitle: Text('Can add customers, khata entries and bills. Cannot delete them, or see the cashbook, reports and salaries.')),
         for (final r in own) ListTile(
-          shape: const Border(top: BorderSide(color: line)), title: Text(r['name'] as String), subtitle: Text(what(r)),
+          shape: const Border(top: BorderSide(color: line)), title: Typed(r['name'] as String), subtitle: Text(what(r)),
           onTap: !shop.owner ? null : () => sheet<void>(context, 'Change role', _RoleForm(shop, rights, role: r)),
           trailing: !shop.owner ? null : IconButton(tooltip: 'Delete ${r['name']}', icon: const Icon(Icons.delete_outline), onPressed: () => ask(context, ref, title: 'Delete ${r['name']}?', text: 'A role that someone still has cannot be deleted.', action: 'Delete', done: 'Role deleted', run: (a) => a.call<Object?>('DELETE', '$base/roles/${r['id']}'))),
         ),
@@ -113,12 +113,12 @@ class PlanScreen extends ConsumerWidget {
       // A list of plans nobody can buy would only confuse people.
       final onSale = plans.any((p) => (p['pricePaise'] as int? ?? 0) > 0);
       return ListView(padding: const EdgeInsets.all(16), children: [
-        const Text('Your plan', style: TextStyle(color: muted, fontSize: 16)), Text(now['name'] as String, style: const TextStyle(fontSize: 26, height: 1.25, fontWeight: FontWeight.w600)),
+        const Text('Your plan', style: TextStyle(color: muted, fontSize: 16)), Typed(now['name'] as String, style: const TextStyle(fontSize: 26, height: 1.25, fontWeight: FontWeight.w600)),
         Text('${now['paidUntil'] != null ? 'Paid until ${niceDay(now['paidUntil'] as String)}.' : 'Free, for as long as you like.'} ${used['team']} ${used['team'] == 1 ? 'person' : 'people'} in the team, ${used['reminders']} automatic ${used['reminders'] == 1 ? 'message' : 'messages'} this month.', style: const TextStyle(fontSize: 16)),
         const SizedBox(height: 10),
         Hint('${onSale ? 'When a paid plan ends, you go back to ${plans.first['name']}. You' : 'There are no paid plans yet, so nothing is locked. You'} can always see and download all your records.'),
         if (onSale) for (final p in plans) ListTile(
-          contentPadding: EdgeInsets.zero, shape: const Border(top: BorderSide(color: line)), title: Text(p['name'] as String), subtitle: Text(has(p)),
+          contentPadding: EdgeInsets.zero, shape: const Border(top: BorderSide(color: line)), title: Typed(p['name'] as String), subtitle: Text(has(p)),
           trailing: (p['pricePaise'] as int? ?? 0) == 0 ? Text(p == plans.first ? 'Free' : 'Ask us', style: const TextStyle(fontSize: 16)) : OutlinedButton(
             // The app only opens Razorpay's page. The plan changes when Razorpay tells the server, not when the page closes.
             onPressed: !shop.owner || d['canPay'] != true || (p['code'] != now['code'] && now['paidUntil'] != null) ? null : () => act(context, ref, (a) async { final r = await a.call<Json>('POST', '${shop.base}/plan/checkout', {'plan': p['code']}); if (!await launchUrl(Uri.parse(r['url'] as String), mode: LaunchMode.externalApplication)) throw ApiError('The payment page could not be opened', 0); }),
@@ -126,7 +126,7 @@ class PlanScreen extends ConsumerWidget {
         ),
         if (onSale && d['canPay'] != true) const Padding(padding: EdgeInsets.only(top: 12), child: Hint('Paying for a plan is not set up on this server yet.')),
         if (paid.isNotEmpty) const Padding(padding: EdgeInsets.only(top: 22), child: Text('Payments', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w600))),
-        for (final p in paid) ListTile(contentPadding: EdgeInsets.zero, shape: const Border(top: BorderSide(color: line)), title: Text(p['name'] as String), subtitle: Text('${niceDay(p['fromDate'] as String)} to ${niceDay(p['toDate'] as String)}'), trailing: Money(p['amountPaise'] as int)),
+        for (final p in paid) ListTile(contentPadding: EdgeInsets.zero, shape: const Border(top: BorderSide(color: line)), title: Typed(p['name'] as String), subtitle: Text('${niceDay(p['fromDate'] as String)} to ${niceDay(p['toDate'] as String)}'), trailing: Money(p['amountPaise'] as int)),
       ]);
     }),
   );

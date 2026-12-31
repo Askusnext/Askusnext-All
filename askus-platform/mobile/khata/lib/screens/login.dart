@@ -2,11 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
 
 import '../api.dart';
 import '../models.dart';
 import '../ui.dart';
+import '../words.dart' show LangPick;
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -65,16 +66,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     body: SafeArea(
       bottom: false,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const Padding(padding: EdgeInsets.fromLTRB(24, 28, 24, 32), child: Text('Askus Khata', style: TextStyle(color: Colors.white, fontSize: 34, height: 1, letterSpacing: -1, fontWeight: FontWeight.w800))),
+        const Padding(padding: EdgeInsets.fromLTRB(24, 8, 12, 0), child: Align(alignment: Alignment.centerRight, child: LangPick(phoneStore, color: Colors.white))),
+        const Padding(padding: EdgeInsets.fromLTRB(24, 4, 24, 28), child: Typed('Askus Khata', style: TextStyle(color: Colors.white, fontSize: 34, height: 1, letterSpacing: -1, fontWeight: FontWeight.w800))),
         Expanded(child: Container(
           decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
           child: SingleChildScrollView(padding: const EdgeInsets.all(24), child: AutofillGroup(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text(sent ? 'Enter the 6-digit code' : 'Log in with your mobile number', style: const TextStyle(fontSize: 25, height: 1.25, fontWeight: FontWeight.w600)),
             const SizedBox(height: 20),
             if (!sent)
-              TextField(key: const Key('mobile'), controller: mobile, keyboardType: TextInputType.phone, autofillHints: const [AutofillHints.telephoneNumberNational], onSubmitted: (_) => send('sms'), style: const TextStyle(fontSize: 22), decoration: const InputDecoration(labelText: 'Mobile number', prefixText: '+91 ', helperText: 'New here? We make your account when you log in.'))
+              TextField(key: const Key('mobile'), controller: mobile, keyboardType: TextInputType.phone, autofillHints: const [AutofillHints.telephoneNumberNational], onSubmitted: (_) => send('sms'), style: const TextStyle(fontSize: 22), decoration: InputDecoration(labelText: tr('Mobile number'), prefixText: '+91 ', helperText: tr('New here? We make your account when you log in.')))
             else
-              TextField(key: const Key('code'), controller: code, autofocus: true, keyboardType: TextInputType.number, autofillHints: const [AutofillHints.oneTimeCode], inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)], onChanged: (v) { if (v.length == 6) verify(); }, style: const TextStyle(fontSize: 26, letterSpacing: 8, fontWeight: FontWeight.w600), decoration: InputDecoration(labelText: 'Code sent to ${mobile.text}', helperText: test ? 'This server is in test mode. The code is 123456.' : null)),
+              TextField(key: const Key('code'), controller: code, autofocus: true, keyboardType: TextInputType.number, autofillHints: const [AutofillHints.oneTimeCode], inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)], onChanged: (v) { if (v.length == 6) verify(); }, style: const TextStyle(fontSize: 26, letterSpacing: 8, fontWeight: FontWeight.w600), decoration: InputDecoration(labelText: tr('Code sent to ${mobile.text}'), helperText: test ? 'This server is in test mode. The code is 123456.' : null)),
             if (error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(error!, style: const TextStyle(color: gaveColor, fontSize: 16))),
             const SizedBox(height: 20),
             FilledButton(onPressed: busy ? null : sent ? verify : () => send('sms'), child: Text(busy ? 'Please wait…' : sent ? 'Log in' : 'Send code')),

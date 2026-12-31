@@ -1,5 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
 import 'package:uuid/uuid.dart';
 
 import '../format.dart';
@@ -12,13 +12,16 @@ import 'shell.dart';
 const _word = {'WAITING': 'Waiting', 'APPROVED': 'Approved', 'REJECTED': 'Rejected', 'WITHDRAWN': 'Taken back'};
 
 /// Opens when the server says a thing needs someone's yes. The same form is sent as a request instead of being saved.
-Future<void> askApproval(BuildContext context, Shop shop, {required String kind, required String reason, required Json body}) async {
+/// True when it was sent. With [stay] the page that asked stays open.
+Future<bool> askApproval(BuildContext context, Shop shop, {required String kind, required String reason, required Json body, bool stay = false}) async {
   final sent = await sheet<bool>(context, 'This needs approval', _Ask(shop, kind, reason, body));
-  if (sent != true || !context.mounted) return;
+  if (sent != true || !context.mounted) return false;
   say(context, 'Sent for approval');
+  if (stay) return true;
   // The bill or order is waiting now, so its form is left behind.
   final page = MaterialPageRoute<void>(builder: (_) => ApprovalsScreen(shop));
   if (kind == 'BILL_CANCEL') { await Navigator.push(context, page); } else { await Navigator.pushReplacement(context, page); }
+  return true;
 }
 
 class _Ask extends StatefulWidget {
@@ -58,7 +61,7 @@ class ApprovalsScreen extends StatelessWidget {
         for (final r in rows) if (r['status'] == 'WAITING') _Request(shop, r, may),
         if (past.isNotEmpty) const Heading('Decided'),
         for (final r in past) ListTile(
-          shape: const Border(top: BorderSide(color: line)), title: Text(r['title'] as String),
+          shape: const Border(top: BorderSide(color: line)), title: Typed(r['title'] as String),
           subtitle: Text(['${r['askedByName'] ?? 'Someone'} asked${r['decidedAt'] == null ? '' : ', ${r['status'] == 'WITHDRAWN' ? 'taken back' : '${r['decidedByName'] ?? 'someone'} decided'} ${when(r['decidedAt'] as String)}'}', if (r['answer'] != null) '“${r['answer']}”'].join('\n')),
           trailing: Tag(_word[r['status']]!, ground: paper),
           onTap: r['billNumber'] != null && r['billId'] != null ? () => push(context, BillScreen(shop, r['billId'] as String)) : r['purchaseOrderId'] != null && shop.can('orders') ? () => push(context, OrderScreen(shop, r['purchaseOrderId'] as String)) : null,
@@ -81,7 +84,7 @@ class _Request extends ConsumerWidget {
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 14, 16, 0), padding: const EdgeInsets.all(16), decoration: BoxDecoration(border: Border.all(color: line), borderRadius: BorderRadius.circular(12)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(a['title'] as String, style: const TextStyle(fontSize: 18, height: 1.3, fontWeight: FontWeight.w600)),
+        Typed(a['title'] as String, style: const TextStyle(fontSize: 18, height: 1.3, fontWeight: FontWeight.w600)),
         Text('${mine ? 'You' : a['askedByName'] ?? 'Someone'} asked, ${when(a['createdAt'] as String)}', style: const TextStyle(color: muted)),
         const SizedBox(height: 8), Text(a['reason'] as String, style: const TextStyle(fontSize: 16)),
         if (a['note'] != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text('“${a['note']}”', style: const TextStyle(fontSize: 16))),
@@ -152,7 +155,7 @@ class _LimitsScreenState extends State<LimitsScreen> {
         // A percentage has two decimals at most, the same as an amount.
         controller: discount, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(fontSize: 17),
         validator: (v) => v!.trim().isEmpty || (toPaise(v) ?? 10001) <= 10000 ? null : 'Enter a percentage from 0 to 100',
-        decoration: const InputDecoration(labelText: 'Discount above', suffixText: '%', helperText: 'Counts both a discount and a price lower than the one saved for the item. Coupons do not count.', helperMaxLines: 3),
+        decoration: InputDecoration(labelText: tr('Discount above'), suffixText: '%', helperText: tr('Counts both a discount and a price lower than the one saved for the item. Coupons do not count.'), helperMaxLines: 3),
       )),
       AmountBox('Sale return above', back), AmountBox('Purchase or purchase order above', buy),
       const Hint('Changing or cancelling a saved bill always needs approval from people who cannot do it themselves.'),

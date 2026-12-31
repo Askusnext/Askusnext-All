@@ -1,5 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
 import 'package:share_plus/share_plus.dart';
 import 'package:uuid/uuid.dart';
 
@@ -28,8 +28,8 @@ class OrdersScreen extends StatelessWidget {
       if ((raw! as List).isEmpty) const Empty('No purchase orders yet', text: 'Order from a supplier, send them the PDF, and receive the goods into stock when they come.'),
       for (final o in listOf(raw, (j) => j)) ListTile(
         shape: const Border(bottom: BorderSide(color: line)), onTap: () => push(context, OrderScreen(shop, o['id'] as String)),
-        title: Text(o['partyName'] as String), subtitle: Text([o['number'], niceDay(o['orderDate'] as String), if (o['expectedDate'] != null && _waits(o)) 'expected ${niceDay(o['expectedDate'] as String)}'].join(', ')),
-        trailing: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 140), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [Flexible(child: Money(o['totalPaise'] as int)), _tag(o)])),
+        title: Typed(o['partyName'] as String), subtitle: Text([o['number'], niceDay(o['orderDate'] as String), if (o['expectedDate'] != null && _waits(o)) 'expected ${niceDay(o['expectedDate'] as String)}'].join(', ')),
+        trailing: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 140), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [Flexible(child: Money(o['totalPaise'] as int)), Fit(_tag(o))])),
       ),
     ])),
   );
@@ -58,7 +58,7 @@ class OrderScreen extends ConsumerWidget {
         ]),
         const SizedBox(height: 22), const Text('Items', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w600)),
         for (final l in listOf(o['lines'], (j) => j)) ListTile(
-          contentPadding: EdgeInsets.zero, shape: const Border(bottom: BorderSide(color: line)), title: Text(l['name'] as String), subtitle: Text('${qty(l['qtyMilli'] as int)} ${l['unit']} at ${rupees(l['pricePaise'] as int)}'),
+          contentPadding: EdgeInsets.zero, shape: const Border(bottom: BorderSide(color: line)), title: Typed(l['name'] as String), subtitle: Text('${qty(l['qtyMilli'] as int)} ${l['unit']} at ${rupees(l['pricePaise'] as int)}'),
           trailing: Text('${qty(l['receivedMilli'] as int)} came', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
         ),
         if (bills.isNotEmpty) const Padding(padding: EdgeInsets.only(top: 22, bottom: 4), child: Text('Purchase bills', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w600))),
@@ -165,8 +165,8 @@ class _OrderFormState extends ConsumerState<OrderForm> {
         PlaceDrop(widget.shop, 'Deliver to', place, (v) => setState(() => place = v)),
         const Text('Items', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w600)),
         for (final (i, l) in lines.indexed) ListTile(
-          contentPadding: EdgeInsets.zero, shape: const Border(bottom: BorderSide(color: line)), title: Text(l.name), subtitle: Text('${qty(l.qtyMilli)} ${l.unit} at ${rupees(l.price)}, GST ${percent(l.gstBps)}'), onTap: () => change(i),
-          trailing: Row(mainAxisSize: MainAxisSize.min, children: [ConstrainedBox(constraints: const BoxConstraints(maxWidth: 110), child: Money(sums[i])), IconButton(tooltip: 'Remove ${l.name}', icon: const Icon(Icons.close), onPressed: () => setState(() => lines.removeAt(i)))]),
+          contentPadding: EdgeInsets.zero, shape: const Border(bottom: BorderSide(color: line)), title: Typed(l.name), subtitle: Text('${qty(l.qtyMilli)} ${l.unit} at ${rupees(l.price)}, GST ${percent(l.gstBps)}'), onTap: () => change(i),
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [ConstrainedBox(constraints: const BoxConstraints(maxWidth: 110), child: Money(sums[i])), IconButton(tooltip: tr('Remove ${l.name}'), icon: const Icon(Icons.close), onPressed: () => setState(() => lines.removeAt(i)))]),
         ),
         const SizedBox(height: 12),
         OutlinedButton.icon(onPressed: change, icon: const Icon(Icons.add), label: const Text('Add item')),
@@ -174,7 +174,7 @@ class _OrderFormState extends ConsumerState<OrderForm> {
           const SizedBox(height: 22),
           Row(children: [const Expanded(child: Text('Running low', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w600))), TextButton(onPressed: () => add(mine.isEmpty ? low : mine), child: Text(mine.isEmpty ? 'Add all' : 'Add ${mine.length} from ${party!.name.split(' ').first}'))]),
           for (final i in [...mine, for (final x in low) if (!mine.contains(x)) x].take(20)) ListTile(
-            contentPadding: EdgeInsets.zero, shape: const Border(bottom: BorderSide(color: line)), title: Text(i['name'] as String), subtitle: Text('${qty(i['stockMilli'] as int)} ${i['unit']} left${(i['onOrderMilli'] as int) > 0 ? ', ${qty(i['onOrderMilli'] as int)} on order' : ''}'),
+            contentPadding: EdgeInsets.zero, shape: const Border(bottom: BorderSide(color: line)), title: Typed(i['name'] as String), subtitle: Text('${qty(i['stockMilli'] as int)} ${i['unit']} left${(i['onOrderMilli'] as int) > 0 ? ', ${qty(i['onOrderMilli'] as int)} on order' : ''}'),
             trailing: OutlinedButton(onPressed: () => add([i]), child: Text('Add ${qty(i['suggestedMilli'] as int)}')),
           ),
         ],

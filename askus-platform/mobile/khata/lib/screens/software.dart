@@ -1,5 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
@@ -25,7 +25,7 @@ class SoftwareScreen extends ConsumerWidget {
           const SizedBox(height: 8),
           if (keys.isEmpty) const Empty('No keys', text: 'Nothing outside this app can read your shop.'),
           for (final k in keys) ListTile(
-            contentPadding: EdgeInsets.zero, shape: const Border(top: BorderSide(color: line)), title: Text(k['name'] as String),
+            contentPadding: EdgeInsets.zero, shape: const Border(top: BorderSide(color: line)), title: Typed(k['name'] as String),
             subtitle: Text([k['canWrite'] == true ? 'Can read and add' : 'Can only read', 'ends in ${k['ending']}', k['lastUsedAt'] != null ? 'last used ${when(k['lastUsedAt'] as String)}' : 'not used yet'].join(', ')),
             trailing: OutlinedButton(style: OutlinedButton.styleFrom(foregroundColor: gaveColor), onPressed: () => ask(context, ref, title: 'Remove the key of ${k['name']}?', text: '${k['name']} stops working with this shop at once. What it already added stays.', action: 'Remove key', done: 'Key removed', run: (a) => a.call<Object?>('DELETE', '$path/${k['id']}')), child: const Text('Remove')),
           ),

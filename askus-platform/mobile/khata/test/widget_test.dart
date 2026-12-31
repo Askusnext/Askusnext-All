@@ -1,10 +1,18 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:khata/contacts.dart';
 import 'package:khata/format.dart';
 import 'package:khata/lock.dart';
+import 'package:khata/printer.dart';
+import 'package:khata/screens/counter.dart' show notesFor;
+import 'package:khata/screens/monthly.dart' show nextMonth;
 import 'package:khata/screens/read.dart';
+import 'package:khata/words.dart' as words;
 import 'package:material_ui/material_ui.dart';
 
 class _Someone implements Owner {
@@ -50,6 +58,49 @@ void main() {
     await t.tap(find.text('Unlock'));
     await t.pumpAndSettle();
     expect(find.text('a customer'), findsOneWidget);
+  });
+  test('the words follow the same rules as the website', () {
+    words.learn({'Items': 'वस्तुएँ', '{0} items': '{0} वस्तुएँ', 'Scan items': 'वस्तुएँ स्कैन करें', 'Sale {0}': 'बिक्री {0}', '{0} left': '{0} बाकी', 'cash': 'नकद', '{0} counted, {1} different': '{0} गिने, {1} अलग'});
+    addTearDown(() => words.learn(const {}));
+    expect(words.tr('Items'), 'वस्तुएँ');
+    expect(words.tr('12 items'), '12 वस्तुएँ');
+    expect(words.tr('Scan items'), 'वस्तुएँ स्कैन करें');
+    expect(words.tr('Your items'), 'Your items'); // words are never taken for a number
+    expect(words.tr('₹1,250 left'), '₹1,250 बाकी');
+    expect(words.tr('Sale INV-4, 4 Jan 2027'), 'बिक्री INV-4, 4 Jan 2027');
+    expect(words.tr('4 Jan 2027, cash, Ravi'), '4 Jan 2027, नकद, Ravi');
+    expect(words.tr('10 counted, 2 different'), '10 गिने, 2 अलग');
+    expect(words.tr('Something nobody translated'), 'Something nobody translated');
+  });
+  test('every language has every word, and keeps its numbers', () {
+    Map<String, String> read(String l) => (jsonDecode(File('assets/lang/$l.json').readAsStringSync()) as Map).cast();
+    final keys = read('hi').keys.toSet();
+    for (final l in words.langs.keys.skip(1)) {
+      final all = read(l);
+      expect(all.keys.toSet(), keys, reason: l);
+      for (final e in all.entries) { for (final n in ['{0}', '{1}']) { expect(e.value.contains(n), e.key.contains(n), reason: '$l: ${e.key}'); } }
+    }
+  });
+  test('a receipt becomes one bit for each dot', () {
+    // 24 dots wide and 200 tall; only the 16 in the middle fit. Black: the whole first row, and one dot at the left edge of what fits in row 130.
+    final px = Uint8List(24 * 200 * 4)..fillRange(0, 24 * 200 * 4, 255);
+    void black(int x, int y) { final i = (y * 24 + x) * 4; px..[i] = 0..[i + 1] = 0..[i + 2] = 0; }
+    for (var x = 0; x < 24; x++) { black(x, 0); }
+    black(4, 130);
+    px.setRange(199 * 24 * 4, 200 * 24 * 4, List.filled(96, 0)); // see-through is paper, not ink
+    final out = rasterOf((pixels: px, width: 24, height: 200), 16);
+    expect(out.sublist(0, 2), [0x1b, 0x40]);
+    expect(out.sublist(2, 10), [0x1d, 0x76, 0x30, 0, 2, 0, 128, 0]);
+    expect(out.sublist(10, 14), [255, 255, 0, 0]);
+    final second = 10 + 2 * 128;
+    expect(out.sublist(second, second + 8), [0x1d, 0x76, 0x30, 0, 2, 0, 3, 0]); // stops at the last black row
+    expect(out.sublist(second + 8, second + 14), [0, 0, 0, 0, 0x80, 0]);
+    expect(out.sublist(second + 14), [0x1b, 0x64, 4]);
+  });
+  test('notes and months', () {
+    expect(notesFor(12000), [15000, 20000, 50000]);
+    expect(notesFor(50000), [60000]); // three notes of 200
+    expect([nextMonth('2027-01-31'), nextMonth('2026-12-15'), nextMonth('2028-01-30')], ['2027-02-28', '2027-01-15', '2028-02-29']);
   });
   test('amounts become whole paise without rounding errors', () {
     expect(toPaise('1,250.5'), 125050);

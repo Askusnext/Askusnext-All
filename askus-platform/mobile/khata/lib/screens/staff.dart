@@ -1,11 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
 import 'package:uuid/uuid.dart';
 
 import '../format.dart';
 import '../models.dart';
 import '../ui.dart';
+import '../words.dart' show dates;
 import 'shell.dart';
 import 'shifts.dart';
 
@@ -37,16 +37,16 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
       final left = [for (final e in all) if (e.status == null && e.joinedOn.compareTo(day) <= 0) e];
       return ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.only(top: 14, bottom: 90), children: [
         Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          IconButton(tooltip: 'Previous day', onPressed: () => setState(() => day = shiftDay(day, -1)), icon: const Icon(Icons.chevron_left)),
+          IconButton(tooltip: tr('Previous day'), onPressed: () => setState(() => day = shiftDay(day, -1)), icon: const Icon(Icons.chevron_left)),
           Expanded(child: DateBox('Attendance for', day, (v) => setState(() => day = v!), last: today())),
-          IconButton(tooltip: 'Next day', onPressed: day.compareTo(today()) >= 0 ? null : () => setState(() => day = shiftDay(day, 1)), icon: const Icon(Icons.chevron_right)),
+          IconButton(tooltip: tr('Next day'), onPressed: day.compareTo(today()) >= 0 ? null : () => setState(() => day = shiftDay(day, 1)), icon: const Icon(Icons.chevron_right)),
         ])),
         if (left.length > 1) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 12), child: OutlinedButton(onPressed: () => mark([for (final e in left) {'employeeId': e.id, 'status': 'PRESENT'}]), child: Text('Mark ${left.length} present'))),
         if (all.isEmpty) const Empty('No staff yet', text: 'Mark attendance each day and the salary due is worked out for you.'),
         for (final e in all) DecoratedBox(
           decoration: const BoxDecoration(border: Border(top: BorderSide(color: line))),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            ListTile(title: Text(e.name), subtitle: Text(e.due >= 0 ? 'Salary due ${rupees(e.due)}' : 'Paid ahead ${rupees(-e.due)}'), trailing: const Icon(Icons.chevron_right), onTap: () => push(context, EmployeeScreen(widget.shop, e.id))),
+            ListTile(title: Typed(e.name), subtitle: Text(e.due >= 0 ? 'Salary due ${rupees(e.due)}' : 'Paid ahead ${rupees(-e.due)}'), trailing: const Icon(Icons.chevron_right), onTap: () => push(context, EmployeeScreen(widget.shop, e.id))),
             Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 12), child: e.joinedOn.compareTo(day) > 0 ? Text('Joined ${niceDay(e.joinedOn)}', style: const TextStyle(color: muted)) : Row(spacing: 6, children: [
               for (final m in _marks.entries) Expanded(child: Semantics(selected: e.status == m.key, child: OutlinedButton(
                 style: OutlinedButton.styleFrom(padding: EdgeInsets.zero, backgroundColor: e.status == m.key ? m.value.$2 : null, foregroundColor: e.status == m.key ? m.value.$3 : muted),
@@ -82,7 +82,7 @@ class _EmployeeScreenState extends ConsumerState<EmployeeScreen> {
       final days = DateTime(month.year, month.month + 1, 0).day, lead = month.weekday % 7;
       final now = isoDay(month).substring(0, 7) == today().substring(0, 7);
       return ListView(padding: const EdgeInsets.all(16), children: [
-        Text(e.name, style: const TextStyle(fontSize: 23, height: 1.25, fontWeight: FontWeight.w600)),
+        Typed(e.name, style: const TextStyle(fontSize: 23, height: 1.25, fontWeight: FontWeight.w600)),
         Text('${rupees(e.salary)} a ${e.monthly ? 'month' : 'day'}, joined ${niceDay(e.joinedOn)}', style: const TextStyle(color: muted, fontSize: 16)),
         const SizedBox(height: 8),
         Text(e.due >= 0 ? 'Salary due today' : 'Paid ahead', style: const TextStyle(color: muted, fontSize: 16)),
@@ -99,12 +99,12 @@ class _EmployeeScreenState extends ConsumerState<EmployeeScreen> {
           }, child: const Text('Remove'))),
         ]),
         const SizedBox(height: 10),
-        OutlinedButton(onPressed: () => act(context, ref, (a) => a.openFile('$base/${e.id}/slip?month=${isoDay(month).substring(0, 7)}')), child: Text('Salary slip for ${DateFormat('MMMM').format(month)}')),
+        OutlinedButton(onPressed: () => act(context, ref, (a) => a.openFile('$base/${e.id}/slip?month=${isoDay(month).substring(0, 7)}')), child: Text('Salary slip for ${dates('MMMM').format(month)}')),
         const SizedBox(height: 18),
         Row(children: [
-          IconButton(tooltip: 'Previous month', onPressed: () => setState(() => month = DateTime(month.year, month.month - 1)), icon: const Icon(Icons.chevron_left)),
-          Expanded(child: Text(DateFormat('MMMM yyyy').format(month), textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600))),
-          IconButton(tooltip: 'Next month', onPressed: now ? null : () => setState(() => month = DateTime(month.year, month.month + 1)), icon: const Icon(Icons.chevron_right)),
+          IconButton(tooltip: tr('Previous month'), onPressed: () => setState(() => month = DateTime(month.year, month.month - 1)), icon: const Icon(Icons.chevron_left)),
+          Expanded(child: Text(dates('MMMM yyyy').format(month), textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600))),
+          IconButton(tooltip: tr('Next month'), onPressed: now ? null : () => setState(() => month = DateTime(month.year, month.month + 1)), icon: const Icon(Icons.chevron_right)),
         ]),
         GridView.count(crossAxisCount: 7, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), mainAxisSpacing: 4, crossAxisSpacing: 4, childAspectRatio: 1.25, children: [
           for (var i = 0; i < lead; i++) const SizedBox(),
@@ -114,7 +114,7 @@ class _EmployeeScreenState extends ConsumerState<EmployeeScreen> {
         for (final p in listOf(e.j['payments'], (j) => j)) ListTile(
           contentPadding: EdgeInsets.zero, shape: const Border(top: BorderSide(color: line)),
           title: Text(const {'SALARY': 'Salary paid', 'ADVANCE': 'Advance', 'BONUS': 'Bonus added', 'DEDUCTION': 'Deduction'}[p['kind']]!), subtitle: Text([niceDay(p['payDate'] as String), ?p['note'] as String?].join(', ')),
-          trailing: Row(mainAxisSize: MainAxisSize.min, children: [Money(p['amountPaise'] as int), IconButton(tooltip: 'Delete payment', icon: const Icon(Icons.delete_outline), onPressed: () async {
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [Money(p['amountPaise'] as int), IconButton(tooltip: tr('Delete payment'), icon: const Icon(Icons.delete_outline), onPressed: () async {
             if (await confirm(context, 'Delete this payment?', 'The salary due changes, and any cashbook entry for it is taken back.', 'Delete') && context.mounted) await act(context, ref, (a) => a.call<Object?>('DELETE', '$base/payments/${p['id']}'), done: 'Payment deleted');
           })]),
         ),

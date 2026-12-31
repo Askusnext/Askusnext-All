@@ -1,5 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
 import 'package:uuid/uuid.dart';
 
 import '../format.dart';
@@ -23,7 +23,7 @@ class AboutScreen extends ConsumerWidget {
       final points = d['points'] as int, each = d['pointValuePaise'] as int?;
       return ListView(padding: const EdgeInsets.only(bottom: 30), children: [
         Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 0), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(p.name, style: const TextStyle(fontSize: 23, height: 1.25, fontWeight: FontWeight.w600)),
+          Typed(p.name, style: const TextStyle(fontSize: 23, height: 1.25, fontWeight: FontWeight.w600)),
           Facts({p.customer ? 'Bought in all' : 'Purchased in all': rupees(d['totalPaise'] as int), 'Bills': '${d['billCount']}', 'Last bill': niceDay(d['lastDate'] as String?), if (p.customer && (points > 0 || each != null)) 'Points': '$points'}),
           if (p.customer && points > 0 && each != null && !p.archived) Padding(padding: const EdgeInsets.only(top: 14), child: OutlinedButton(onPressed: () => sheet<void>(context, 'Use points', _PointsForm(shop, id, points, each)), child: Text('Use points worth ${rupees(points * each)}'))),
         ])),
@@ -33,7 +33,7 @@ class AboutScreen extends ConsumerWidget {
           shape: const Border(top: BorderSide(color: line)),
           title: Text(n['text'] as String, style: TextStyle(fontWeight: FontWeight.w400, color: n['doneAt'] == null ? null : muted, decoration: n['doneAt'] == null ? null : TextDecoration.lineThrough)),
           subtitle: Text([if (n['followUpOn'] != null && n['doneAt'] == null) 'Follow up ${niceDay(n['followUpOn'] as String)}', ?n['byName'] as String?, niceDay(n['createdAt'] as String)].join(', ')),
-          trailing: PopupMenuButton<String>(tooltip: 'Change note', onSelected: (v) => v == 'delete'
+          trailing: PopupMenuButton<String>(tooltip: tr('Change note'), onSelected: (v) => v == 'delete'
             ? ask(context, ref, title: 'Delete this note?', text: n['text'] as String, action: 'Delete', done: 'Note deleted', run: (a) => a.call<Object?>('DELETE', '${shop.base}/notes/${n['id']}'))
             : act(context, ref, (a) => a.call<Object?>('PATCH', '${shop.base}/notes/${n['id']}', {'done': v == 'done'})), itemBuilder: (_) => [
             if (n['followUpOn'] != null) n['doneAt'] == null ? const PopupMenuItem(value: 'done', child: Text('Mark as done')) : const PopupMenuItem(value: 'open', child: Text('Not done yet')),
@@ -44,7 +44,7 @@ class AboutScreen extends ConsumerWidget {
         if (bills.isEmpty) const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text('No bills yet', style: TextStyle(color: muted, fontSize: 16))),
         for (final b in bills) BillTile(shop, b, named: false),
         if (items.isNotEmpty) Heading(p.customer ? 'Buys most often' : 'You buy most often'),
-        for (final i in items) ListTile(shape: const Border(top: BorderSide(color: line)), title: Text(i['name'] as String), subtitle: Text('Last on ${niceDay(i['lastDate'] as String)}'), trailing: Text('${qty(i['qtyMilli'] as int)} ${i['unit']}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
+        for (final i in items) ListTile(shape: const Border(top: BorderSide(color: line)), title: Typed(i['name'] as String), subtitle: Text('Last on ${niceDay(i['lastDate'] as String)}'), trailing: Text('${qty(i['qtyMilli'] as int)} ${i['unit']}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
         if (sent.isNotEmpty) const Heading('Reminders'),
         for (final r in sent) ListTile(shape: const Border(top: BorderSide(color: line)), title: Text(sentLabel[r['status']] ?? ''), subtitle: Text([niceDay(r['createdAt'] as String), channelLabel[r['channel']]!, if (r['automatic'] == true) 'automatic', ?r['error'] as String?].join(', ')), trailing: Money(r['balancePaise'] as int, size: 16)),
       ]);

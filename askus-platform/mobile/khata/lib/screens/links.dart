@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
@@ -143,7 +143,7 @@ class LinkRow extends ConsumerWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(l['partyName'] as String, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+            Typed(l['partyName'] as String, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
             Text([when(l['createdAt'] as String), if (l['billNumber'] != null) 'bill ${l['billNumber']}', if (l['paidAt'] != null) 'paid ${when(l['paidAt'] as String)}'].join(', '), style: const TextStyle(color: muted)),
           ])),
           const SizedBox(width: 12),
@@ -209,8 +209,8 @@ class _GatewayScreenState extends ConsumerState<GatewayScreen> {
       const Text('Send a customer a link. They pay by UPI, card or net banking, and the payment is written in the khata, on the bill and in the cashbook by itself.', style: TextStyle(fontSize: 16.5)), const SizedBox(height: 10),
       const Hint('This uses your own Razorpay account. Razorpay takes its fee from each payment and settles the rest in your bank. Your UPI QR code stays free and works without this.', gap: 20),
       Form(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Padding(padding: const EdgeInsets.only(bottom: 16), child: TextFormField(controller: id, autocorrect: false, enableSuggestions: false, onChanged: (_) => setState(() {}), style: const TextStyle(fontSize: 17), decoration: const InputDecoration(labelText: 'Key ID', hintText: 'rzp_live_', helperText: 'In Razorpay: Account and settings, then API keys'), validator: (v) => RegExp(r'^rzp_(test|live)_[A-Za-z0-9]{6,40}$').hasMatch(v!.trim()) ? null : 'It starts with rzp_live_ or rzp_test_')),
-        Padding(padding: const EdgeInsets.only(bottom: 16), child: TextFormField(controller: secret, obscureText: true, autocorrect: false, enableSuggestions: false, style: const TextStyle(fontSize: 17), decoration: InputDecoration(labelText: 'Key secret', helperMaxLines: 3, helperText: same ? 'Leave empty to keep the one you saved' : 'Kept locked on our server. Nobody can see it again, not even you.'), validator: (v) => v!.isEmpty && !same ? 'Paste the key secret' : null)),
+        Padding(padding: const EdgeInsets.only(bottom: 16), child: TextFormField(controller: id, autocorrect: false, enableSuggestions: false, onChanged: (_) => setState(() {}), style: const TextStyle(fontSize: 17), decoration: InputDecoration(labelText: tr('Key ID'), hintText: tr('rzp_live_'), helperText: tr('In Razorpay: Account and settings, then API keys')), validator: (v) => RegExp(r'^rzp_(test|live)_[A-Za-z0-9]{6,40}$').hasMatch(v!.trim()) ? null : 'It starts with rzp_live_ or rzp_test_')),
+        Padding(padding: const EdgeInsets.only(bottom: 16), child: TextFormField(controller: secret, obscureText: true, autocorrect: false, enableSuggestions: false, style: const TextStyle(fontSize: 17), decoration: InputDecoration(labelText: tr('Key secret'), helperMaxLines: 3, helperText: same ? 'Leave empty to keep the one you saved' : 'Kept locked on our server. Nobody can see it again, not even you.'), validator: (v) => v!.isEmpty && !same ? 'Paste the key secret' : null)),
         SaveButton<Object?>('Connect Razorpay', close: false, busyLabel: 'Asking Razorpay…', then: (_) { if (mounted) { setState(() { edit = false; secret.clear(); }); say(context, 'Razorpay is connected'); } }, onSave: (a) => a.call('PUT', path, {'keyId': id.text.trim(), if (secret.text.isNotEmpty) 'keySecret': secret.text})),
         if (saved != null) TextButton(onPressed: () => setState(() { edit = false; secret.clear(); }), child: const Text('Back')),
       ])),

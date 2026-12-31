@@ -49,6 +49,7 @@ dependencies:
   firebase_core: ^5.3.0
   firebase_messaging: ^17.2.0
   local_auth: ^3.0.4
+  printing: ^6.0.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -70,6 +71,8 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+  assets:
+    - assets/lang/
   fonts:
     - family: AnekLatin
       fonts:
@@ -92,3 +95,38 @@ flutter:
           weight: 600
         - asset: assets/fonts/AnekTamil_800ExtraBold.ttf
           weight: 800
+    - family: AnekGujarati
+      fonts:
+        - asset: assets/fonts/AnekGujarati_400Regular.ttf
+        - asset: assets/fonts/AnekGujarati_600SemiBold.ttf
+          weight: 600
+    - family: AnekBangla
+      fonts:
+        - asset: assets/fonts/AnekBangla_400Regular.ttf
+        - asset: assets/fonts/AnekBangla_600SemiBold.ttf
+          weight: 600
+    - family: AnekTelugu
+      fonts:
+        - asset: assets/fonts/AnekTelugu_400Regular.ttf
+        - asset: assets/fonts/AnekTelugu_600SemiBold.ttf
+          weight: 600
+    - family: AnekKannada
+      fonts:
+        - asset: assets/fonts/AnekKannada_400Regular.ttf
+        - asset: assets/fonts/AnekKannada_600SemiBold.ttf
+          weight: 600
+    - family: AnekMalayalam
+      fonts:
+        - asset: assets/fonts/AnekMalayalam_400Regular.ttf
+        - asset: assets/fonts/AnekMalayalam_600SemiBold.ttf
+          weight: 600
+    - family: AnekGurmukhi
+      fonts:
+        - asset: assets/fonts/AnekGurmukhi_400Regular.ttf
+        - asset: assets/fonts/AnekGurmukhi_600SemiBold.ttf
+          weight: 600
+    - family: AnekOdia
+      fonts:
+        - asset: assets/fonts/AnekOdia_400Regular.ttf
+        - asset: assets/fonts/AnekOdia_600SemiBold.ttf
+          weight: 600

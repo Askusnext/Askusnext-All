@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
 
 import '../api.dart';
 import '../format.dart';
@@ -62,19 +62,19 @@ class _CouponFormState extends ConsumerState<CouponForm> {
 
   Widget count(String label, TextEditingController c) => Padding(padding: const EdgeInsets.only(bottom: 16), child: TextFormField(
     controller: c, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)], style: const TextStyle(fontSize: 17),
-    validator: (v) => v!.isEmpty || int.parse(v) > 0 ? null : 'Enter 1 or more', decoration: InputDecoration(labelText: label, hintText: 'No limit'),
+    validator: (v) => v!.isEmpty || int.parse(v) > 0 ? null : 'Enter 1 or more', decoration: InputDecoration(labelText: label, hintText: tr('No limit')),
   ));
 
   @override
   Widget build(BuildContext context) => Form(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
     Padding(padding: const EdgeInsets.only(bottom: 16), child: TextFormField(
       controller: code, autofocus: j == null, textCapitalization: TextCapitalization.characters, style: const TextStyle(fontSize: 17), inputFormatters: [LengthLimitingTextInputFormatter(20), FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]'))],
-      validator: (v) => v!.length >= 3 ? null : 'Use 3 to 20 letters or digits', decoration: const InputDecoration(labelText: 'Code', hintText: 'DIWALI10', helperText: 'Letters and digits, easy to say and type'),
+      validator: (v) => v!.length >= 3 ? null : 'Use 3 to 20 letters or digits', decoration: InputDecoration(labelText: tr('Code'), hintText: tr('DIWALI10'), helperText: tr('Letters and digits, easy to say and type')),
     )),
     const Text('It takes off', style: TextStyle(fontSize: 16)), const SizedBox(height: 6),
     Pick(byPercent, const {true: 'A percentage', false: 'An amount'}, (v) => setState(() => byPercent = v)),
     if (byPercent) Two(
-      Padding(padding: const EdgeInsets.only(bottom: 16), child: TextFormField(controller: off, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(fontSize: 17), validator: (v) { final p = toPaise(v!) ?? 0; return p > 0 && p <= 10000 ? null : 'From 0.01 to 100'; }, decoration: const InputDecoration(labelText: 'Takes off', suffixText: '%'))),
+      Padding(padding: const EdgeInsets.only(bottom: 16), child: TextFormField(controller: off, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(fontSize: 17), validator: (v) { final p = toPaise(v!) ?? 0; return p > 0 && p <= 10000 ? null : 'From 0.01 to 100'; }, decoration: InputDecoration(labelText: tr('Takes off'), suffixText: '%'))),
       AmountBox('Not more than', most, hint: 'No limit'),
     ) else AmountBox('Takes off', off, required: true),
     AmountBox('On bills of at least', least, hint: 'Any'),

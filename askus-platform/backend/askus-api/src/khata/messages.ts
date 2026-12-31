@@ -94,6 +94,7 @@ export function entryMessage(shop: Row, p: Row, e: Row): Message {
 }
 export function billMessage(shop: Row, b: Row, p?: Row): Message {
   const w = words(shop), left = b.totalPaise - b.paidPaise;
+  const hello = b.partyId || b.partyName !== 'Cash sale' ? w.hello : w.hello.replace(' {name}', ''); // nobody was named on the bill
   const v = { name: b.partyName, shop: shop.name, day: day(b.billDate, shop.messageLang), number: b.number, amount: rupees(b.totalPaise), left: rupees(left), link: p ? statement(p) : '' };
-  return links(fill([w.hello, w.bill, ...(b.type === 'ESTIMATE' ? [] : [left ? w.billLeft : w.billPaid]), ...(p && !p.archivedAt ? [left && shop.upiId ? w.pay : w.see] : [])].join(' '), v), p?.mobile);
+  return links(fill([hello, w.bill, ...(b.type === 'ESTIMATE' ? [] : [left ? w.billLeft : w.billPaid]), ...(p && !p.archivedAt ? [left && shop.upiId ? w.pay : w.see] : [])].join(' '), v), p?.mobile);
 }

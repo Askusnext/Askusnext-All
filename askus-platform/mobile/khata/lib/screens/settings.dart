@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../api.dart';
@@ -9,6 +9,7 @@ import '../models.dart';
 import '../lock.dart';
 import '../push.dart';
 import '../ui.dart';
+import '../words.dart' show LangPick, langs;
 import 'shell.dart';
 
 /// Adds a shop when [shop] is null, and otherwise edits it.
@@ -46,7 +47,7 @@ class _ShopFormState extends ConsumerState<ShopForm> {
     const SizedBox(height: 12),
     const Text('Is the business GST registered?', style: TextStyle(fontSize: 16)), const SizedBox(height: 6),
     Pick(gst, const {true: 'Yes', false: 'No'}, (v) => setState(() => gst = v)),
-    if (gst) Padding(padding: const EdgeInsets.only(bottom: 16), child: TextFormField(controller: c['gstin'], textCapitalization: TextCapitalization.characters, style: const TextStyle(fontSize: 17), inputFormatters: [LengthLimitingTextInputFormatter(15)], validator: (v) => v!.trim().length == 15 ? null : 'A GSTIN has 15 letters and digits', decoration: const InputDecoration(labelText: 'GSTIN', helperText: 'Printed on your bills'))),
+    if (gst) Padding(padding: const EdgeInsets.only(bottom: 16), child: TextFormField(controller: c['gstin'], textCapitalization: TextCapitalization.characters, style: const TextStyle(fontSize: 17), inputFormatters: [LengthLimitingTextInputFormatter(15)], validator: (v) => v!.trim().length == 15 ? null : 'A GSTIN has 15 letters and digits', decoration: InputDecoration(labelText: tr('GSTIN'), helperText: tr('Printed on your bills')))),
     Drop<String?>('State', state, {null: 'Choose state', ...states}, (v) => setState(() => state = v)),
     TextBox('UPI ID', c['upiId']!, hint: 'shop@okbank', help: 'Customers pay you on this', caps: TextCapitalization.none),
     if (s != null) ...[
@@ -114,7 +115,8 @@ class _Rules extends StatefulWidget {
 
 class _RulesState extends State<_Rules> {
   late final j = widget.shop.j;
-  late bool negative = widget.shop.allowNegativeStock, summary = j['dailySummary'] == true, weekly = j['weeklySummary'] == true, monthly = j['monthlyReport'] == true, points = j['loyaltyEarnPaise'] != null;
+  late bool negative = widget.shop.allowNegativeStock, summary = j['dailySummary'] == true, weekly = j['weeklySummary'] == true, monthly = j['monthlyReport'] == true, points = j['loyaltyEarnPaise'] != null, tells = j['tellCustomers'] == true;
+  late String speech = j['messageLang'] as String? ?? 'en';
   late final earn = TextEditingController(text: editPaise(j['loyaltyEarnPaise'] as int? ?? 10000)), worth = TextEditingController(text: editPaise(j['loyaltyValuePaise'] as int? ?? 100));
   @override
   void dispose() { earn.dispose(); worth.dispose(); super.dispose(); }
@@ -127,12 +129,14 @@ class _RulesState extends State<_Rules> {
       Tick('Tell me each evening how the day went', summary, (v) => setState(() => summary = v), hint: 'Sales, money collected and cash in hand, under the bell'),
       Tick('Tell me each Monday how the week went', weekly, (v) => setState(() => weekly = v), hint: 'Last week’s sales, profit and dues, beside the week before'),
       Tick('Make a report for each month', monthly, (v) => setState(() => monthly = v), hint: 'Ready on the 1st, with profit, GST and dues, to keep as PDF or Excel'),
+      Tick('Offer to tell the customer after each entry', tells, (v) => setState(() => tells = v), hint: 'The message opens in your own WhatsApp or SMS. You press send, so it costs nothing extra.'),
+      Drop<String>('Language of messages to customers', speech, langs, (v) => setState(() => speech = v!)),
       Tick('Give points to regular customers', points, (v) => setState(() => points = v), hint: 'They earn points on sale bills, and you take points off what they owe'),
       if (points) ...[
         Two(AmountBox('One point for every', earn, onChanged: (_) => setState(() {})), AmountBox('Each point is worth', worth, onChanged: (_) => setState(() {}))),
         Hint(bad ? 'One point needs at least ₹1 of buying.' : 'This gives back about ${percent((w! * 10000 / e!).round())} of what they spend.'),
       ],
-      SaveButton<Object?>('Save', enabled: !bad, close: false, then: (_) { if (context.mounted) say(context, 'Changes saved'); }, onSave: (a) => a.call('PATCH', widget.shop.base, {'allowNegativeStock': negative, 'dailySummary': summary, 'weeklySummary': weekly, 'monthlyReport': monthly, 'loyaltyEarnPaise': points ? e : null, 'loyaltyValuePaise': points ? w : null})),
+      SaveButton<Object?>('Save', enabled: !bad, close: false, then: (_) { if (context.mounted) say(context, 'Changes saved'); }, onSave: (a) => a.call('PATCH', widget.shop.base, {'allowNegativeStock': negative, 'dailySummary': summary, 'weeklySummary': weekly, 'monthlyReport': monthly, 'tellCustomers': tells, 'messageLang': speech, 'loyaltyEarnPaise': points ? e : null, 'loyaltyValuePaise': points ? w : null})),
     ]);
   }
 }
@@ -179,6 +183,16 @@ class _ActivityScreenState extends State<ActivityScreen> {
   );
 }
 
+/// A code that any UPI app can scan to pay the shop. With [paise] the amount is filled in.
+class UpiQr extends StatelessWidget {
+  const UpiQr(this.shop, this.paise, {super.key, this.size = 220});
+  final Shop shop;
+  final int paise;
+  final double size;
+  @override
+  Widget build(BuildContext context) => QrImageView(size: size, semanticsLabel: tr('UPI payment QR code'), data: 'upi://pay?pa=${Uri.encodeComponent(shop.upiId!)}&pn=${Uri.encodeComponent(shop.name)}&cu=INR${paise > 0 ? '&am=${paise ~/ 100}.${(paise % 100).toString().padLeft(2, '0')}' : ''}');
+}
+
 class QrScreen extends StatefulWidget {
   const QrScreen(this.shop, {super.key});
   final Shop shop;
@@ -196,10 +210,10 @@ class _QrScreenState extends State<QrScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('My UPI QR')),
       body: s.upiId == null ? const Center(child: Empty('No UPI ID yet', text: 'A manager or the owner can add it in Shop details. Customers can then scan and pay you.')) : ListView(padding: const EdgeInsets.all(24), children: [
-        Text(s.name, textAlign: TextAlign.center, style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w600)),
-        Text(s.upiId!, textAlign: TextAlign.center, style: const TextStyle(color: muted, fontSize: 16)),
+        Typed(s.name, textAlign: TextAlign.center, style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w600)),
+        Typed(s.upiId!, textAlign: TextAlign.center, style: const TextStyle(color: muted, fontSize: 16)),
         const SizedBox(height: 16),
-        Center(child: QrImageView(size: 250, semanticsLabel: 'UPI payment QR code', data: 'upi://pay?pa=${Uri.encodeComponent(s.upiId!)}&pn=${Uri.encodeComponent(s.name)}&cu=INR${p > 0 ? '&am=${p ~/ 100}.${(p % 100).toString().padLeft(2, '0')}' : ''}')),
+        Center(child: UpiQr(s, p, size: 250)),
         const SizedBox(height: 20),
         AmountBox('Amount, if you want it filled in', amount, onChanged: (_) => setState(() {})),
         const Text('Money goes straight to your bank. Add the payment to the khata yourself once you see it arrive.', style: TextStyle(color: muted, fontSize: 16)),
@@ -228,6 +242,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
         Form(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [TextBox('Your name', c, required: true, max: 120, caps: TextCapitalization.words), SaveButton<Object?>('Save name', close: false, then: (_) { if (context.mounted) say(context, 'Name saved'); }, onSave: (a) => a.call('PATCH', '/auth/me', {'fullName': c.text}))])),
         Padding(padding: const EdgeInsets.symmetric(vertical: 18), child: Text('Mobile number ${me['mobile']}', style: const TextStyle(color: muted, fontSize: 16))),
         OutlinedButton(onPressed: () => ref.read(apiProvider).signOut(), child: const Text('Log out')),
+        Padding(padding: const EdgeInsets.only(top: 18), child: Row(children: [const Expanded(child: Text('Language', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600))), const LangPick(phoneStore)])),
         const LockSwitch(),
         const PushSwitch(),
         const SizedBox(height: 30),

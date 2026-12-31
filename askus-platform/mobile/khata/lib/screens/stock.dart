@@ -1,5 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
 import 'package:uuid/uuid.dart';
 
 import '../format.dart';
@@ -24,7 +24,7 @@ class PlacesScreen extends ConsumerWidget {
           const Padding(padding: EdgeInsets.fromLTRB(16, 14, 16, 0), child: Hint('Your shop is always there. Add a godown, a second counter or a van.', gap: 8)),
           const ListTile(shape: Border(top: BorderSide(color: line)), title: Text('Shop')),
           for (final p in places) ListTile(
-            shape: const Border(top: BorderSide(color: line)), title: Text(p['name'] as String),
+            shape: const Border(top: BorderSide(color: line)), title: Typed(p['name'] as String),
             trailing: !may ? null : PopupMenuButton<String>(tooltip: 'Change ${p['name']}', onSelected: (v) => v == 'name'
               ? sheet<void>(context, 'Rename place', _PlaceForm(shop, place: p))
               : ask(context, ref, title: 'Remove ${p['name']}?', text: 'Move its stock to another place first.', action: 'Remove', done: 'Place removed', run: (a) => a.call<Object?>('DELETE', '$base/locations/${p['id']}')),
@@ -101,9 +101,9 @@ class _MoveFormState extends State<_MoveForm> {
       if (from == to) const Hint('Choose two different places.'),
       DateBox('Date', date, (v) => setState(() => date = v!)),
       for (final (n, r) in rows.indexed) Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(flex: 3, child: Padding(padding: const EdgeInsets.only(top: 14), child: Text(r.$1.name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)))), const SizedBox(width: 10),
+        Expanded(flex: 3, child: Padding(padding: const EdgeInsets.only(top: 14), child: Typed(r.$1.name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)))), const SizedBox(width: 10),
         Expanded(flex: 2, child: QtyBox(r.$1.unit, r.$2, required: true)),
-        IconButton(tooltip: 'Remove ${r.$1.name}', icon: const Icon(Icons.close), onPressed: () => setState(() => rows.removeAt(n).$2.dispose())),
+        IconButton(tooltip: tr('Remove ${r.$1.name}'), icon: const Icon(Icons.close), onPressed: () => setState(() => rows.removeAt(n).$2.dispose())),
       ]),
       OutlinedButton.icon(onPressed: add, icon: const Icon(Icons.add), label: const Text('Add item')),
       const SizedBox(height: 18),
@@ -126,7 +126,7 @@ class PricesScreen extends ConsumerWidget {
       body: Load('$base/price-lists', builder: (context, raw) => ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.only(bottom: 90), children: [
         if ((raw! as List).isEmpty) const Empty('No price lists yet', text: 'Make one, then choose it for a customer under Edit. Its prices fill in on their bills by themselves.'),
         for (final l in listOf(raw, (j) => j)) ListTile(
-          shape: const Border(bottom: BorderSide(color: line)), title: Text(l['name'] as String), subtitle: Text('${l['itemCount']} special ${l['itemCount'] == 1 ? 'price' : 'prices'}, used by ${l['partyCount']} ${l['partyCount'] == 1 ? 'customer' : 'customers'}'),
+          shape: const Border(bottom: BorderSide(color: line)), title: Typed(l['name'] as String), subtitle: Text('${l['itemCount']} special ${l['itemCount'] == 1 ? 'price' : 'prices'}, used by ${l['partyCount']} ${l['partyCount'] == 1 ? 'customer' : 'customers'}'),
           onTap: !may ? null : () => act(context, ref, (a) async { final full = await a.call<Json>('GET', '$base/price-lists/${l['id']}'); if (context.mounted) push<void>(context, _PriceForm(shop, list: full)).ignore(); }),
           trailing: !may ? null : IconButton(tooltip: 'Delete ${l['name']}', icon: const Icon(Icons.delete_outline), onPressed: () => ask(context, ref, title: 'Delete ${l['name']}?', text: 'Its customers go back to the usual prices. Old bills do not change.', action: 'Delete', done: 'Price list deleted', run: (a) => a.call<Object?>('DELETE', '$base/price-lists/${l['id']}'))),
         ),
@@ -172,7 +172,7 @@ class _PriceFormState extends State<_PriceForm> {
             ]),
             if (items.isEmpty) const Empty('No items match'),
             for (final i in items) Padding(padding: const EdgeInsets.only(bottom: 12), child: Row(children: [
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(i.name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)), Text('Usual price ${rupees(i.sale)}', style: const TextStyle(color: muted))])), const SizedBox(width: 12),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Typed(i.name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)), Text('Usual price ${rupees(i.sale)}', style: const TextStyle(color: muted))])), const SizedBox(width: 12),
               SizedBox(width: 130, child: AmountBox('Price', of(i), key: ValueKey(i.id), hint: 'Usual', gap: 0)),
             ])),
             if (items.length == 100) const Hint('Showing the first 100 items. Search to reach the others.'),

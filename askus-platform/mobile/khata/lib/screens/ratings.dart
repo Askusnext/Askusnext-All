@@ -1,5 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
 
 import '../models.dart';
 import '../ui.dart';
@@ -58,7 +58,7 @@ class _One extends ConsumerWidget {
       decoration: const BoxDecoration(border: Border(top: BorderSide(color: line))), padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Wrap(spacing: 10, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          InkWell(onTap: party == null ? null : () => push(context, PartyScreen(shop, party)), child: Text(r['name'] as String, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600))), Stars(r['stars'] as int), if (hidden) const Tag('Words hidden', ground: paper),
+          InkWell(onTap: party == null ? null : () => push(context, PartyScreen(shop, party)), child: Typed(r['name'] as String, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600))), Stars(r['stars'] as int), if (hidden) const Tag('Words hidden', ground: paper),
         ]),
         Text([when(r['updatedAt'] as String), if (r['orderNumber'] != null) 'order ${r['orderNumber']}'].join(', '), style: const TextStyle(color: muted)),
         if (text != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(text, style: const TextStyle(fontSize: 16.5))),

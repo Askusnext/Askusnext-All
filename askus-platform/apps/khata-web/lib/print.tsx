@@ -17,6 +17,7 @@ const bluetooth = () => (navigator as unknown as { bluetooth?: Bluetooth }).blue
 /** The services that printer makers use. A browser lets a page talk only to services it has named. */
 const SERVICES = ['000018f0-0000-1000-8000-00805f9b34fb', '0000ff00-0000-1000-8000-00805f9b34fb', '0000ffe0-0000-1000-8000-00805f9b34fb', '0000fee7-0000-1000-8000-00805f9b34fb', 'e7810a71-73ae-499d-8c15-faa9aef0c3f2', '49535343-fe7d-4ae5-8fa9-9fafd205e455'];
 export type Paper = '58' | '80';
+/** Printers have 8 dots in a millimetre, and print 48 mm of a 58 mm roll and 72 mm of an 80 mm one. */
 const DOTS: Record<Paper, number> = { '58': 384, '80': 576 };
 
 /** One bit for each dot, black where the page is dark. Rows go in bands, because small printers have little memory. */
@@ -65,8 +66,8 @@ export function PrintDialog({ billId, close }: { billId: string; close: () => vo
       if (!printer || other) printer = await bluetooth()!.requestDevice({ acceptAllDevices: true, optionalServices: SERVICES });
       setName(printer.name ?? 'Printer');
       localStorage.setItem('khata_paper', paper);
-      const c = await drawPdf(await slip(), DOTS[paper]);
-      await sendTo(printer, rasterOf(c.getContext('2d')!.getImageData(0, 0, c.width, c.height)));
+      const c = await drawPdf(await slip(), Number(paper) * 8);
+      await sendTo(printer, rasterOf(c.getContext('2d')!.getImageData((c.width - DOTS[paper]) / 2, 0, DOTS[paper], c.height)));
       toast('Sent to the printer'); close();
     } catch (e) {
       if ((e as Error).name === 'NotFoundError') return; // the list was closed

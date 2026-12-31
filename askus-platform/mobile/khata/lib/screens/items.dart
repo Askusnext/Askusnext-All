@@ -1,12 +1,14 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
 
 import '../api.dart';
 import '../format.dart';
 import '../models.dart';
 import '../ui.dart';
 import 'bills.dart';
+import 'bring.dart';
+import 'counting.dart';
 import 'groups.dart';
 import 'khata.dart' show PartyScreen, query;
 import 'pick.dart';
@@ -62,9 +64,11 @@ class _ItemsTabState extends ConsumerState<ItemsTab> {
       body: Column(children: [
         Row(children: [
           Expanded(child: SearchBox('Search name, barcode or HSN', (v) => setState(() { text = v; limit = 200; }))),
-          IconButton(tooltip: 'Scan a barcode', icon: const Icon(Icons.qr_code_scanner), onPressed: scan),
-          if (may) PopupMenuButton<VoidCallback>(tooltip: 'More', onSelected: (f) => f(), itemBuilder: (_) => [
+          IconButton(tooltip: tr('Scan a barcode'), icon: const Icon(Icons.qr_code_scanner), onPressed: scan),
+          if (may) PopupMenuButton<VoidCallback>(tooltip: tr('More'), onSelected: (f) => f(), itemBuilder: (_) => [
             PopupMenuItem(value: () => push<void>(context, GroupForm(widget.shop)), child: const Text('Add sizes or colours')),
+            PopupMenuItem(value: () => push<void>(context, CountsScreen(widget.shop)), child: const Text('Count stock')),
+            PopupMenuItem(value: () => push<void>(context, BringScreen(widget.shop, 'items')), child: const Text('Bring items from a file')),
             PopupMenuItem(value: () => push<void>(context, PlacesScreen(widget.shop)), child: const Text('Stock places')),
             PopupMenuItem(value: () => push<void>(context, PricesScreen(widget.shop)), child: const Text('Price lists')),
             PopupMenuItem(value: () => setState(() => chosen = {}), child: const Text('Barcode labels')),
@@ -91,7 +95,7 @@ class _ItemsTabState extends ConsumerState<ItemsTab> {
             if (set.length > 1) {
               final prices = [for (final x in set) x.sale]..sort();
               return ListTile(
-                shape: const Border(top: BorderSide(color: line)), title: Text(i.groupName ?? i.name), subtitle: Text(['${set.length} kinds', prices.first == prices.last ? rupees(prices.first) : '${rupees(prices.first)} to ${rupees(prices.last)}', if (i.online) 'in online shop'].join(', ')),
+                shape: const Border(top: BorderSide(color: line)), title: Typed(i.groupName ?? i.name), subtitle: Text(['${set.length} kinds', prices.first == prices.last ? rupees(prices.first) : '${rupees(prices.first)} to ${rupees(prices.last)}', if (i.online) 'in online shop'].join(', ')),
                 trailing: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [Text('${qty(set.fold(0, (s, x) => s + x.stock))} ${i.unit}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)), if (set.any((x) => x.low)) const Tag('Low stock')]),
                 onTap: () => push(context, GroupScreen(widget.shop, i.groupId!)),
               );
@@ -99,7 +103,7 @@ class _ItemsTabState extends ConsumerState<ItemsTab> {
             void tick() => setState(() { if (!chosen!.remove(i.id)) chosen!.add(i.id); });
             return ListTile(
               shape: const Border(top: BorderSide(color: line)), leading: chosen == null ? null : Checkbox(value: on, onChanged: (_) => tick()),
-              title: Text(i.name), subtitle: Text(['Sells at ${rupees(i.sale)}', if (i.online) 'in online shop'].join(', ')),
+              title: Typed(i.name), subtitle: Text(['Sells at ${rupees(i.sale)}', if (i.online) 'in online shop'].join(', ')),
               trailing: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [Text(i.product ? '${qty(i.stock)} ${i.unit}' : 'Service', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: i.product ? body : muted)), if (i.low) const Tag('Low stock')]),
               onTap: chosen != null ? tick : () => push(context, ItemScreen(widget.shop, i.id)),
             );
@@ -148,7 +152,7 @@ class ItemScreen extends ConsumerWidget {
       String about(Json l) => 'Batch ${l['batchNo']}${l['expiryDate'] == null ? '' : ', ${(l['expiryDate'] as String).compareTo(today()) <= 0 ? 'expired' : 'expires'} ${niceDay(l['expiryDate'] as String)}'}';
       return ListView(padding: const EdgeInsets.all(16), children: [
         if (i.photoId != null) Padding(padding: const EdgeInsets.only(bottom: 14), child: Photo(shop, i.photoId!, height: 180, key: ValueKey(i.photoId))),
-        Text(i.name, style: const TextStyle(fontSize: 23, height: 1.25, fontWeight: FontWeight.w600)),
+        Typed(i.name, style: const TextStyle(fontSize: 23, height: 1.25, fontWeight: FontWeight.w600)),
         if (i.product) ...[const SizedBox(height: 6), const Text('In stock', style: TextStyle(color: muted, fontSize: 16)), Text('${qty(i.stock)} ${i.unit}', style: const TextStyle(fontSize: 32, height: 1.2, fontWeight: FontWeight.w800)), if (i.low) const Align(alignment: Alignment.centerLeft, child: Tag('Low stock'))],
         if (split) Padding(padding: const EdgeInsets.only(top: 10), child: Column(children: [for (final l in levels) ListTile(contentPadding: EdgeInsets.zero, visualDensity: VisualDensity.compact, shape: const Border(top: BorderSide(color: line)), title: Text(l['locationName'] as String? ?? 'Shop'), subtitle: l['batchNo'] == null ? null : Text(about(l)), trailing: Text(qty(l['qtyMilli'] as int), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)))])),
         const SizedBox(height: 10),
@@ -194,7 +198,7 @@ class _Suppliers extends ConsumerWidget {
       Padding(padding: const EdgeInsets.only(top: 22, bottom: 4), child: Text(rows.length > 1 ? 'Which supplier is cheaper' : 'Bought from', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600))),
       for (final r in rows) ListTile(
         contentPadding: EdgeInsets.zero, shape: const Border(top: BorderSide(color: line)), onTap: () => push(context, PartyScreen(shop, r['partyId'] as String)),
-        title: Text(r['partyName'] as String), trailing: Money(r['lastPaise'] as int),
+        title: Typed(r['partyName'] as String), trailing: Money(r['lastPaise'] as int),
         subtitle: Wrap(spacing: 8, children: [Text(['Last on ${niceDay(r['lastDate'] as String)}', if ((r['lowestPaise'] as int) < (r['lastPaise'] as int)) 'once at ${rupees(r['lowestPaise'] as int)}'].join(', ')), if (r['lastPaise'] == r['cheapestPaise'] && rows.any((x) => (x['lastPaise'] as int) > (r['lastPaise'] as int))) const Tag('Cheapest', ground: paper)]),
       ),
       Hint('Price for 1 ${i.unit}, before GST', gap: 0),

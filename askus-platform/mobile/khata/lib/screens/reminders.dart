@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
@@ -53,7 +53,7 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
 
   Widget waiting(Json r) => ListTile(
     shape: const Border(top: BorderSide(color: line)), onTap: () => push(context, PartyScreen(widget.shop, r['partyId'] as String)),
-    title: Text(r['name'] as String), subtitle: Text(r['status'] == 'FAILED' ? 'Could not be sent. ${r['error'] ?? ''}' : r['dueDate'] != null ? 'Due ${niceDay(r['dueDate'] as String)}' : '${r['mobile'] ?? ''}'),
+    title: Typed(r['name'] as String), subtitle: Text(r['status'] == 'FAILED' ? 'Could not be sent. ${r['error'] ?? ''}' : r['dueDate'] != null ? 'Due ${niceDay(r['dueDate'] as String)}' : '${r['mobile'] ?? ''}'),
     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
       ConstrainedBox(constraints: const BoxConstraints(maxWidth: 110), child: Money(r['balancePaise'] as int, color: gaveColor)), const SizedBox(width: 12),
       if (r['url'] != null) FilledButton(style: FilledButton.styleFrom(minimumSize: const Size(60, 42)), onPressed: () => act(context, ref, (a) async {
@@ -65,15 +65,15 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
 
   Widget sent(Json r) => ListTile(
     shape: const Border(top: BorderSide(color: line)), onTap: () => push(context, PartyScreen(widget.shop, r['partyId'] as String)),
-    title: Text(r['name'] as String), subtitle: Text([when(r['createdAt'] as String), channelLabel[r['channel']]!, if (r['automatic'] == true) 'automatic'].join(', ')),
-    trailing: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [Flexible(child: Money(r['askedPaise'] as int)), Tag(sentLabel[r['status']] ?? '', ground: paper)]),
+    title: Typed(r['name'] as String), subtitle: Text([when(r['createdAt'] as String), channelLabel[r['channel']]!, if (r['automatic'] == true) 'automatic'].join(', ')),
+    trailing: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [Flexible(child: Money(r['askedPaise'] as int)), Fit(Tag(sentLabel[r['status']] ?? '', ground: paper))]),
   );
 
   Widget follow(Json n) => ListTile(
     shape: const Border(top: BorderSide(color: line)), onTap: () => push(context, PartyScreen(widget.shop, n['partyId'] as String)),
-    title: Text(n['partyName'] as String), subtitle: Text('${n['text']}\nFor ${niceDay(n['followUpOn'] as String)}'),
+    title: Typed(n['partyName'] as String), subtitle: Text('${n['text']}\nFor ${niceDay(n['followUpOn'] as String)}'),
     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-      if (n['mobile'] != null) IconButton(tooltip: 'Call', icon: const Icon(Icons.call_outlined), onPressed: () => launchUrl(Uri(scheme: 'tel', path: n['mobile'] as String))),
+      if (n['mobile'] != null) IconButton(tooltip: tr('Call'), icon: const Icon(Icons.call_outlined), onPressed: () => launchUrl(Uri(scheme: 'tel', path: n['mobile'] as String))),
       FilledButton(style: FilledButton.styleFrom(minimumSize: const Size(60, 42)), onPressed: () => act(context, ref, (a) => a.call<Object?>('PATCH', '$base/notes/${n['id']}', {'done': true}), done: 'Marked as done'), child: const Text('Done')),
     ]),
   );
@@ -154,7 +154,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         for (final r in rows) ListTile(
           shape: const Border(bottom: BorderSide(color: line)), onTap: r['link'] == null ? null : () => follow(context, widget.shop, r['link'] as String),
           leading: Icon(Icons.circle, size: 10, color: fresh!.contains(r['id']) ? marigold : Colors.transparent), minLeadingWidth: 10,
-          title: Text(r['title'] as String), subtitle: Text([?r['body'] as String?, when(r['createdAt'] as String)].join('\n')),
+          title: Typed(r['title'] as String), subtitle: Text([?r['body'] as String?, when(r['createdAt'] as String)].join('\n')),
         ),
       ]);
     }),

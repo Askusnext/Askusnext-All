@@ -10,6 +10,7 @@ import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'models.dart';
+import 'words.dart';
 
 /// 10.0.2.2 is this computer as seen from the Android emulator.
 /// For a real phone or release: --dart-define=API_URL=https://your-api/api/khata
@@ -44,9 +45,14 @@ class Api {
       final raw = await _store.read(key: 'session');
       if (raw != null) _apply(jsonDecode(raw) as Json);
     } catch (_) {
-      await _store.deleteAll(); // keys lost, for example after restoring a phone backup
+      await _forget(); // keys lost, for example after restoring a phone backup
     }
     signedIn.value = _refresh != null;
+  }
+
+  Future<void> _forget() async {
+    await _store.deleteAll();
+    await keepLang(_store);
   }
 
   void _apply(Json s) {
@@ -63,7 +69,7 @@ class Api {
   Future<void> signOut({bool tellServer = true}) async {
     final token = _refresh;
     _access = _refresh = null;
-    await _store.deleteAll();
+    await _forget();
     try { await (await _saved()).delete(recursive: true); } catch (_) {} // nothing was saved
     signedIn.value = false;
     if (tellServer && token != null) {
@@ -130,7 +136,7 @@ class Api {
 
   Future<T> call<T>(String method, String path, [Object? body]) async => (await _send(method, path, body, ResponseType.json)).data as T;
 
-  Future<Uint8List> bytes(String path) async => Uint8List.fromList((await _send('GET', path, null, ResponseType.bytes)).data! as List<int>);
+  Future<Uint8List> bytes(String path, [Object? body]) async => Uint8List.fromList((await _send(body == null ? 'GET' : 'POST', path, body, ResponseType.bytes)).data! as List<int>);
 
   /// Reports and bills opened on this phone. Only this app can read the folder, and logging out empties it.
   Future<Directory> _saved() async => Directory('${(await getTemporaryDirectory()).path}/khata');

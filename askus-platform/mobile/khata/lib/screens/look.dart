@@ -1,13 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
 
 import '../models.dart';
 import '../ui.dart';
 import 'khata.dart' show query;
 
 const _designs = {'CLASSIC': ('Classic', 'Plain lines, easy to read and light on ink'), 'BAND': ('Colour band', 'Your shop’s name on a coloured band'), 'BOXED': ('Boxed', 'Ruled boxes, like a printed bill book'), 'ROLL': ('Receipt roll', 'For an 80 mm receipt printer')};
-const _colors = {'#0D5560': 'Petrol', '#1B2433': 'Ink', '#1D4E9E': 'Blue', '#7A1F3D': 'Wine', '#2E6B34': 'Green', '#B4540A': 'Copper', '#5B3A8C': 'Violet'};
-Color _of(String hex) => Color(0xFF000000 | int.parse(hex.substring(1), radix: 16));
+const billColors = {'#0D5560': 'Petrol', '#1B2433': 'Ink', '#1D4E9E': 'Blue', '#7A1F3D': 'Wine', '#2E6B34': 'Green', '#B4540A': 'Copper', '#5B3A8C': 'Violet'};
+Color colorOf(String hex) => Color(0xFF000000 | int.parse(hex.substring(1), radix: 16));
 
 /// How printed bills look. The drawings follow the choice, and a real sample can be opened.
 class BillLookScreen extends ConsumerStatefulWidget {
@@ -22,11 +22,11 @@ class _BillLookScreenState extends ConsumerState<BillLookScreen> {
   late bool signature = widget.shop.j['billSignature'] == true;
   @override
   Widget build(BuildContext context) {
-    final base = widget.shop.base, all = {..._colors, if (!_colors.containsKey(color)) color: 'Your colour'};
+    final base = widget.shop.base, all = {...billColors, if (!billColors.containsKey(color)) color: 'Your colour'};
     Widget option(MapEntry<String, (String, String)> e) {
       final on = design == e.key;
       return Expanded(child: Semantics(selected: on, button: true, child: InkWell(borderRadius: BorderRadius.circular(12), onTap: () => setState(() => design = e.key), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Ink(height: 168, padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: paper, borderRadius: BorderRadius.circular(12), border: Border.all(color: on ? petrol : Colors.transparent, width: 2)), child: Center(child: AspectRatio(aspectRatio: e.key == 'ROLL' ? 60 / 140 : 100 / 140, child: CustomPaint(painter: _Sketch(e.key, _of(color), signature))))),
+        Ink(height: 168, padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: paper, borderRadius: BorderRadius.circular(12), border: Border.all(color: on ? petrol : Colors.transparent, width: 2)), child: Center(child: AspectRatio(aspectRatio: e.key == 'ROLL' ? 60 / 140 : 100 / 140, child: CustomPaint(painter: _Sketch(e.key, colorOf(color), signature))))),
         const SizedBox(height: 6),
         Text(e.value.$1, style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600)), Text(e.value.$2, style: const TextStyle(fontSize: 14, color: muted, height: 1.25)),
       ]))));
@@ -39,7 +39,7 @@ class _BillLookScreenState extends ConsumerState<BillLookScreen> {
         const Text('Colour', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w600)), const SizedBox(height: 10),
         if (design == 'ROLL') const Hint('Receipt printers print in black only.')
         else ...[
-          Wrap(spacing: 7, runSpacing: 10, children: [for (final e in all.entries) Semantics(label: e.value, selected: color == e.key, button: true, child: InkWell(customBorder: const CircleBorder(), onTap: () => setState(() => color = e.key), child: Container(width: 44, height: 44, padding: const EdgeInsets.all(3), decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: color == e.key ? body : Colors.transparent, width: 2)), child: DecoratedBox(decoration: BoxDecoration(shape: BoxShape.circle, color: _of(e.key))))))]),
+          Wrap(spacing: 7, runSpacing: 10, children: [for (final e in all.entries) Semantics(label: e.value, selected: color == e.key, button: true, child: InkWell(customBorder: const CircleBorder(), onTap: () => setState(() => color = e.key), child: Container(width: 44, height: 44, padding: const EdgeInsets.all(3), decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: color == e.key ? body : Colors.transparent, width: 2)), child: DecoratedBox(decoration: BoxDecoration(shape: BoxShape.circle, color: colorOf(e.key))))))]),
           const SizedBox(height: 8), const Hint('Any other colour can be chosen on the website.'),
         ],
         Tick('Leave room for a signature', signature, (v) => setState(() => signature = v), hint: 'A line for you to sign on, at the end of each bill'),

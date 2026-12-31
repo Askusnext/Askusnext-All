@@ -1,12 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart' show DateFormat;
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
 import 'package:uuid/uuid.dart';
 
 import '../api.dart';
 import '../format.dart';
 import '../models.dart';
 import '../ui.dart';
+import '../words.dart' show dates;
 import 'bills.dart';
 import 'khata.dart';
 import 'pick.dart';
@@ -14,7 +14,7 @@ import 'shell.dart';
 
 const _modes = {'CASH': 'Cash', 'ONLINE': 'Online'};
 const _costs = ['Rent', 'Electricity', 'Phone and internet', 'Water', 'Loan repayment'];
-String _short(String day) => DateFormat('d MMM').format(DateTime.parse(day));
+String _short(String day) => dates('d MMM').format(DateTime.parse(day));
 
 /// One thing to pay: a cost that comes back every month, or a payment planned for a supplier.
 class _Due {
@@ -48,7 +48,7 @@ class UpcomingScreen extends ConsumerWidget {
           decoration: const BoxDecoration(border: Border(top: BorderSide(color: line))),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             ListTile(
-              title: Text(x.name), trailing: Money(x.paise),
+              title: Typed(x.name), trailing: Money(x.paise),
               subtitle: Text([_short(x.on), if (x.repeat) 'every month${x.auto ? ', adds itself' : ''}' else x.j['billNumber'] != null ? 'bill ${x.j['billNumber']}' : 'supplier', ?x.j['note'] as String?].join(', ')),
               onTap: () => x.repeat ? sheet<void>(context, x.name, RepeatForm(shop, r: x.j)) : sheet<void>(context, x.name, _ChangeForm(shop, x.j)),
             ),
@@ -69,10 +69,10 @@ class UpcomingScreen extends ConsumerWidget {
             OutlinedButton(onPressed: plan, child: const Text('Plan a supplier payment')),
           ])),
           if (due.isNotEmpty) ...[const Heading('To pay now'), for (final x in due) row(x)],
-          for (final m in {for (final x in later) x.on.substring(0, 7)}) ...[Heading(DateFormat('MMMM yyyy').format(DateTime.parse('$m-01'))), for (final x in later) if (x.on.startsWith(m)) row(x)],
+          for (final m in {for (final x in later) x.on.substring(0, 7)}) ...[Heading(dates('MMMM yyyy').format(DateTime.parse('$m-01'))), for (final x in later) if (x.on.startsWith(m)) row(x)],
           if (paid.isNotEmpty) const Heading('Paid to suppliers'),
           for (final p in paid) ListTile(
-            shape: const Border(top: BorderSide(color: line)), title: Text(p['partyName'] as String), trailing: Money(p['amountPaise'] as int),
+            shape: const Border(top: BorderSide(color: line)), title: Typed(p['partyName'] as String), trailing: Money(p['amountPaise'] as int),
             subtitle: Text(['Paid ${when(p['paidAt'] as String)}', if (p['billNumber'] != null) 'bill ${p['billNumber']}', ?p['note'] as String?].join(', ')),
             onTap: () => push(context, p['billId'] != null ? BillScreen(shop, p['billId'] as String) : PartyScreen(shop, p['partyId'] as String)),
           ),

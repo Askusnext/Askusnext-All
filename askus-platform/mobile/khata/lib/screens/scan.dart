@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../ui.dart';
@@ -79,7 +79,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         for (final (i, (t, ok)) in got.indexed) ListTile(shape: const Border(bottom: BorderSide(color: line)), leading: Icon(ok ? Icons.check : Icons.error_outline, color: ok ? gotColor : gaveColor), title: Text(t, style: TextStyle(fontWeight: i == 0 ? FontWeight.w600 : FontWeight.w400))),
       ])),
       SafeArea(top: false, child: Padding(padding: const EdgeInsets.all(12), child: Row(children: [
-        Expanded(child: TextField(controller: typed, keyboardType: TextInputType.visiblePassword, textInputAction: TextInputAction.done, onSubmitted: (_) => enter(), decoration: const InputDecoration(hintText: 'Or type the number', isDense: true))), const SizedBox(width: 10),
+        Expanded(child: TextField(controller: typed, keyboardType: TextInputType.visiblePassword, textInputAction: TextInputAction.done, onSubmitted: (_) => enter(), decoration: InputDecoration(hintText: tr('Or type the number'), isDense: true))), const SizedBox(width: 10),
         OutlinedButton(onPressed: enter, child: const Text('Use')),
       ]))),
     ]),
@@ -96,6 +96,6 @@ class BarcodeBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(padding: EdgeInsets.only(bottom: gap), child: TextFormField(
     controller: c, style: const TextStyle(fontSize: 17), inputFormatters: [LengthLimitingTextInputFormatter(48)], keyboardType: TextInputType.visiblePassword,
-    decoration: InputDecoration(labelText: 'Barcode', suffixIcon: IconButton(tooltip: 'Scan the barcode', icon: const Icon(Icons.qr_code_scanner), onPressed: () async { final s = await scanOne(context); if (s != null) c.text = s; })),
+    decoration: InputDecoration(labelText: tr('Barcode'), suffixIcon: IconButton(tooltip: tr('Scan the barcode'), icon: const Icon(Icons.qr_code_scanner), onPressed: () async { final s = await scanOne(context); if (s != null) c.text = s; })),
   ));
 }

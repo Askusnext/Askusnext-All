@@ -1,9 +1,9 @@
-import 'package:intl/intl.dart' show DateFormat;
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
 
 import '../format.dart';
 import '../models.dart';
 import '../ui.dart';
+import '../words.dart' show dates;
 import 'items.dart';
 import 'khata.dart';
 import 'money.dart';
@@ -59,7 +59,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
       const Heading('Not selling'),
       text(slow.isEmpty ? 'Everything in stock was sold in the last 30 days.' : 'In stock, but not sold for 30 days or more. The amount is what you paid for it.'),
       const SizedBox(height: 6),
-      for (final i in slow) ListTile(shape: const Border(top: BorderSide(color: line)), title: Text(i['name'] as String), subtitle: Text('${qty(i['stockMilli'] as int)} ${i['unit']}, ${i['lastDate'] == null ? 'never sold' : 'last sold ${niceDay(i['lastDate'] as String)}'}'), trailing: Money(i['valuePaise'] as int), onTap: () => push(context, ItemScreen(widget.shop, i['id'] as String))),
+      for (final i in slow) ListTile(shape: const Border(top: BorderSide(color: line)), title: Typed(i['name'] as String), subtitle: Text('${qty(i['stockMilli'] as int)} ${i['unit']}, ${i['lastDate'] == null ? 'never sold' : 'last sold ${niceDay(i['lastDate'] as String)}'}'), trailing: Money(i['valuePaise'] as int), onTap: () => push(context, ItemScreen(widget.shop, i['id'] as String))),
     ]);
   }
 }
@@ -102,7 +102,7 @@ class _SalesState extends State<_Sales> {
     for (var i = 0; i < days.length; i++) { if (v(i) > up) up = v(i); if (-v(i) > down) down = -v(i); }
     const height = 140.0;
     final all = up + down == 0 ? 1 : up + down, top = up + down == 0 ? height : height * up / all;
-    String name(int i) { final d = DateTime.parse(days[i]['startDate'] as String); return widget.step == 'month' ? DateFormat('MMMM y').format(d) : widget.step == 'week' ? 'Week from ${DateFormat('d MMM').format(d)}' : DateFormat('EEEE, d MMM').format(d); }
+    String name(int i) { final d = DateTime.parse(days[i]['startDate'] as String); return widget.step == 'month' ? dates('MMMM y').format(d) : widget.step == 'week' ? 'Week from ${dates('d MMM').format(d)}' : dates('EEEE, d MMM').format(d); }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text(at == null ? 'Sales by ${widget.step}' : name(at!), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)), if (at != null) Money(v(at!), size: 16)]),
       const SizedBox(height: 10),

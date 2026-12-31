@@ -4,19 +4,21 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:intl/intl.dart' show DateFormat;
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
 
 import 'api.dart';
 import 'format.dart';
 import 'models.dart';
+import 'words.dart';
+
+export 'words.dart' show Text, Typed, tr;
 
 /// The same colours as the website (web/app/globals.css). Petrol is for actions, marigold for what needs attention,
 /// and red and green only ever mean money that went out or came in.
 const body = Color(0xFF1B2433), muted = Color(0xFF5F6672), paper = Color(0xFFF4F2ED), paperDeep = Color(0xFFEAE6DC), line = Color(0xFFE3DFD5);
 const petrol = Color(0xFF0D5560), petrolDeep = Color(0xFF083F48), petrolSoft = Color(0xFFE4EFF0), marigold = Color(0xFFE5A00D), marigoldSoft = Color(0xFFFCF2DA);
 const gaveColor = Color(0xFFB3261E), gotColor = Color(0xFF0B7D5E), gotSoft = Color(0xFFE4F2ED);
-const fontFallback = ['AnekDevanagari', 'AnekTamil'];
+const fontFallback = ['AnekDevanagari', 'AnekTamil', 'AnekGujarati', 'AnekBangla', 'AnekTelugu', 'AnekKannada', 'AnekMalayalam', 'AnekGurmukhi', 'AnekOdia'];
 
 ThemeData appTheme() {
   final scheme = ColorScheme.fromSeed(seedColor: petrol).copyWith(primary: petrol, onPrimary: Colors.white, surface: Colors.white, onSurface: body, onSurfaceVariant: muted, error: gaveColor, outline: line, outlineVariant: line, surfaceContainerLow: Colors.white, surfaceContainer: Colors.white, surfaceContainerHigh: Colors.white, surfaceContainerHighest: paper, secondaryContainer: petrolSoft, onSecondaryContainer: petrol);
@@ -33,7 +35,7 @@ ThemeData appTheme() {
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: Colors.white, indicatorColor: petrolSoft, elevation: 0, height: 68,
       iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(color: s.contains(WidgetState.selected) ? petrol : muted)),
-      labelTextStyle: WidgetStateProperty.resolveWith((s) => label.copyWith(fontSize: 13, color: s.contains(WidgetState.selected) ? petrol : muted)),
+      labelTextStyle: WidgetStateProperty.resolveWith((s) => label.copyWith(fontSize: tr('Items').length > 8 ? 11 : 13, color: s.contains(WidgetState.selected) ? petrol : muted)), // the longest of the five
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(backgroundColor: petrol, foregroundColor: Colors.white, elevation: 2, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
     filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(minimumSize: const Size(64, 50), shape: shape, textStyle: label)),
@@ -96,6 +98,7 @@ class _LoadState extends ConsumerState<Load> {
   String? had;
   @override
   Widget build(BuildContext context) {
+    Speaking.of(context); // dates and joined words inside are made again when the language changes
     final path = widget.path;
     final v = ref.watch(getProvider(path));
     // Without internet the loaded page stays, so nothing being read or typed is lost. A refusal replaces it.
@@ -122,7 +125,7 @@ class _Waiting extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget bar(double w) => Container(width: w, height: 14, decoration: BoxDecoration(color: paperDeep, borderRadius: BorderRadius.circular(4)));
-    return Semantics(label: 'Loading', child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(mainAxisSize: MainAxisSize.min, children: [
+    return Semantics(label: tr('Loading'), child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(mainAxisSize: MainAxisSize.min, children: [
       for (final w in const [170.0, 120.0, 200.0, 140.0]) Container(padding: const EdgeInsets.symmetric(vertical: 20), decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: line))), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [bar(w), bar(64)])),
     ])));
   }
@@ -152,7 +155,7 @@ Future<T?> sheet<T>(BuildContext context, String title, Widget child) => showMod
         padding: const EdgeInsets.fromLTRB(20, 10, 8, 6),
         child: Row(children: [
           Expanded(child: Text(title, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w600))),
-          IconButton(tooltip: 'Close', onPressed: () => Navigator.pop(c), icon: const Icon(Icons.close)),
+          IconButton(tooltip: tr('Close'), onPressed: () => Navigator.pop(c), icon: const Icon(Icons.close)),
         ]),
       ),
       Flexible(child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 24), child: child)),
@@ -257,8 +260,8 @@ class TextBox extends StatelessWidget {
     child: TextFormField(
       controller: c, enabled: enabled, autofocus: auto, keyboardType: type, textCapitalization: caps, onChanged: onChanged, style: const TextStyle(fontSize: 17),
       inputFormatters: [if (max != null) LengthLimitingTextInputFormatter(max)],
-      validator: (v) => required && (v ?? '').trim().isEmpty ? 'Fill in ${label.toLowerCase()}' : null,
-      decoration: InputDecoration(labelText: label, hintText: hint, helperText: help, helperMaxLines: 3, suffixIcon: end),
+      validator: (v) => required && (v ?? '').trim().isEmpty ? tr('Fill in ${label.toLowerCase()}') : null,
+      decoration: InputDecoration(labelText: tr(label), hintText: hint == null ? null : tr(hint!), helperText: help == null ? null : tr(help!), helperMaxLines: 3, suffixIcon: end),
     ),
   );
 }
@@ -278,8 +281,8 @@ class AmountBox extends StatelessWidget {
       controller: c, autofocus: big, onChanged: onChanged,
       keyboardType: big ? TextInputType.phone : const TextInputType.numberWithOptions(decimal: true),
       style: TextStyle(fontSize: big ? 30 : 17, fontWeight: big ? FontWeight.w800 : null),
-      validator: (v) => (v ?? '').trim().isEmpty ? (required ? 'Enter an amount' : null) : toPaise(v!) == null || (required && toPaise(v) == 0) ? 'Enter an amount like 250' : null,
-      decoration: InputDecoration(labelText: label, hintText: hint, prefixText: '₹ ', helperText: big ? 'You can add up here, like 120+45' : null),
+      validator: (v) => (v ?? '').trim().isEmpty ? (required ? tr('Enter an amount') : null) : toPaise(v!) == null || (required && toPaise(v) == 0) ? tr('Enter an amount like 250') : null,
+      decoration: InputDecoration(labelText: tr(label), hintText: hint == null ? null : tr(hint!), prefixText: '₹ ', helperText: big ? tr('You can add up here, like 120+45') : null),
     ),
   );
 }
@@ -296,8 +299,8 @@ class QtyBox extends StatelessWidget {
     padding: EdgeInsets.only(bottom: gap),
     child: TextFormField(
       controller: c, autofocus: auto, onChanged: onChanged, style: const TextStyle(fontSize: 17), keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      validator: (v) => (v ?? '').trim().isEmpty ? (required ? 'Enter a number' : null) : toMilli(v!) == null || (required && toMilli(v) == 0) ? 'Enter a number' : null,
-      decoration: InputDecoration(labelText: label),
+      validator: (v) => (v ?? '').trim().isEmpty ? (required ? tr('Enter a number') : null) : toMilli(v!) == null || (required && toMilli(v) == 0) ? tr('Enter a number') : null,
+      decoration: InputDecoration(labelText: tr(label)),
     ),
   );
 }
@@ -321,7 +324,7 @@ class DateBox extends StatelessWidget {
       },
       child: InputDecorator(
         isEmpty: value == null,
-        decoration: InputDecoration(labelText: label, suffixIcon: clearable && value != null ? IconButton(tooltip: 'Clear date', icon: const Icon(Icons.close), onPressed: () => onChanged(null)) : const Icon(Icons.calendar_today_outlined, size: 20)),
+        decoration: InputDecoration(labelText: tr(label), suffixIcon: clearable && value != null ? IconButton(tooltip: tr('Clear date'), icon: const Icon(Icons.close), onPressed: () => onChanged(null)) : const Icon(Icons.calendar_today_outlined, size: 20)),
         child: value == null ? null : Text(niceDay(value), style: const TextStyle(fontSize: 17)),
       ),
     ),
@@ -354,7 +357,7 @@ class Drop<T> extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 16),
     child: DropdownButtonFormField<T>(
-      key: ValueKey(value), initialValue: value, isExpanded: true, onChanged: onChanged, decoration: InputDecoration(labelText: label),
+      key: ValueKey(value), initialValue: value, isExpanded: true, onChanged: onChanged, decoration: InputDecoration(labelText: tr(label)),
       items: [for (final e in options.entries) DropdownMenuItem(value: e.key, child: Text(e.value, overflow: TextOverflow.ellipsis))],
     ),
   );
@@ -410,6 +413,14 @@ class Tag extends StatelessWidget {
   Widget build(BuildContext context) => Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2), decoration: BoxDecoration(color: ground, borderRadius: BorderRadius.circular(6)), child: Text(text, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: color)));
 }
 
+/// Keeps a short label under an amount on one line. A long word of another language gets smaller and never pushes the amount away.
+class Fit extends StatelessWidget {
+  const Fit(this.child, {super.key});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: child);
+}
+
 class Heading extends StatelessWidget {
   const Heading(this.text, {super.key});
   final String text;
@@ -435,7 +446,7 @@ class _SearchBoxState extends State<SearchBox> {
   Widget build(BuildContext context) => Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 8), child: TextField(
     autofocus: widget.auto, textInputAction: TextInputAction.search,
     onChanged: (v) { pause?.cancel(); pause = Timer(const Duration(milliseconds: 250), () => widget.onChanged(v.trim())); },
-    decoration: InputDecoration(hintText: widget.hint, prefixIcon: const Icon(Icons.search), isDense: true),
+    decoration: InputDecoration(hintText: tr(widget.hint), prefixIcon: const Icon(Icons.search), isDense: true),
   ));
 }
 
@@ -501,7 +512,7 @@ class SumRow extends StatelessWidget {
   ]));
 }
 
-String when(String t) => DateFormat('d MMM, h:mm a').format(DateTime.parse(t).toLocal());
+String when(String t) => dates('d MMM, h:mm a').format(DateTime.parse(t).toLocal());
 
 /// A photo kept by the shop. It needs the login, so it cannot be a plain image address.
 class Photo extends ConsumerStatefulWidget {
@@ -542,8 +553,8 @@ class PhotoBox extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => Padding(padding: const EdgeInsets.only(bottom: 14), child: Row(children: [
-    IconButton(tooltip: 'Take a photo', onPressed: () => pick(context, ref, ImageSource.camera), icon: const Icon(Icons.photo_camera_outlined)),
-    IconButton(tooltip: 'Choose a photo', onPressed: () => pick(context, ref, ImageSource.gallery), icon: const Icon(Icons.photo_library_outlined)),
+    IconButton(tooltip: tr('Take a photo'), onPressed: () => pick(context, ref, ImageSource.camera), icon: const Icon(Icons.photo_camera_outlined)),
+    IconButton(tooltip: tr('Choose a photo'), onPressed: () => pick(context, ref, ImageSource.gallery), icon: const Icon(Icons.photo_library_outlined)),
     const SizedBox(width: 8),
     if (value != null) ...[ClipRRect(borderRadius: BorderRadius.circular(6), child: Image.memory(value!, width: 44, height: 44, fit: BoxFit.cover)), TextButton(onPressed: () => onChanged(null), child: const Text('Remove'))] else Flexible(child: Text(label, style: const TextStyle(color: muted, fontSize: 16))),
   ]));
@@ -552,8 +563,8 @@ class PhotoBox extends ConsumerWidget {
 /// Opens the phone's own list of files. Null when the person goes back. The tests put their own in its place.
 final fileProvider = Provider<Future<({String name, Uint8List bytes})?> Function(List<String> kinds)>((_) => (kinds) async {
   // Android knows files by their type and iPhones by their own names for it; a phone that has no type for .vcf still shows it as text.
-  const mime = {'pdf': ['application/pdf'], 'csv': ['text/csv', 'text/comma-separated-values', 'application/vnd.ms-excel', 'text/plain'], 'vcf': ['text/vcard', 'text/x-vcard'], 'khata': ['*/*']};
-  const apple = {'pdf': 'com.adobe.pdf', 'csv': 'public.comma-separated-values-text', 'vcf': 'public.vcard', 'khata': 'public.data'};
+  const mime = {'pdf': ['application/pdf'], 'xlsx': ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'], 'csv': ['text/csv', 'text/comma-separated-values', 'application/vnd.ms-excel', 'text/plain'], 'vcf': ['text/vcard', 'text/x-vcard'], 'khata': ['*/*']};
+  const apple = {'pdf': 'com.adobe.pdf', 'xlsx': 'org.openxmlformats.spreadsheetml.sheet', 'csv': 'public.comma-separated-values-text', 'vcf': 'public.vcard', 'khata': 'public.data'};
   final f = await openFile(acceptedTypeGroups: [XTypeGroup(extensions: kinds, mimeTypes: [for (final k in kinds) ...mime[k]!], uniformTypeIdentifiers: [for (final k in kinds) apple[k]!])]);
   return f == null ? null : (name: f.name, bytes: await f.readAsBytes());
 });
@@ -581,7 +592,7 @@ class _FindPageState<T> extends State<FindPage<T>> {
         final rows = widget.rows(raw);
         return rows.isEmpty ? Empty(widget.empty) : ListView.builder(itemCount: rows.length, itemBuilder: (context, i) {
           final (name, note, end) = widget.tile(rows[i]);
-          return ListTile(shape: const Border(top: BorderSide(color: line)), title: Text(name), subtitle: note == null ? null : Text(note), trailing: end, onTap: () => Navigator.pop(context, rows[i]));
+          return ListTile(shape: const Border(top: BorderSide(color: line)), title: Typed(name), subtitle: note == null ? null : Text(note), trailing: end, onTap: () => Navigator.pop(context, rows[i]));
         });
       })),
     ]),
@@ -601,7 +612,7 @@ class OpenBox extends StatelessWidget {
     borderRadius: BorderRadius.circular(10), onTap: onTap,
     child: InputDecorator(
       isEmpty: value == null && hint == null,
-      decoration: InputDecoration(labelText: label, suffixIcon: onClear != null && value != null ? IconButton(tooltip: 'Clear ${label.toLowerCase()}', icon: const Icon(Icons.close), onPressed: onClear) : const Icon(Icons.search)),
+      decoration: InputDecoration(labelText: label, suffixIcon: onClear != null && value != null ? IconButton(tooltip: tr('Clear ${label.toLowerCase()}'), icon: const Icon(Icons.close), onPressed: onClear) : const Icon(Icons.search)),
       child: value == null && hint == null ? null : Text(value ?? hint!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 17, color: value == null ? muted : body)),
     ),
   ));

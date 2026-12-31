@@ -1,5 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -30,8 +30,8 @@ class _OnlineScreenState extends ConsumerState<OnlineScreen> {
     final url = web == null || store?['slug'] == null ? null : '$web/store?s=${store!['slug']}';
     return Scaffold(
       appBar: AppBar(title: const Text('Online shop'), actions: [if (open && url != null) ...[
-        IconButton(tooltip: 'See your shop', icon: const Icon(Icons.open_in_new), onPressed: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication)),
-        IconButton(tooltip: 'Share link', icon: const Icon(Icons.ios_share), onPressed: () => SharePlus.instance.share(ShareParams(text: url))),
+        IconButton(tooltip: tr('See your shop'), icon: const Icon(Icons.open_in_new), onPressed: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication)),
+        IconButton(tooltip: tr('Share link'), icon: const Icon(Icons.ios_share), onPressed: () => SharePlus.instance.share(ShareParams(text: url))),
       ]]),
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 8), child: Pick(gap: 0, tab, const {'orders': 'Orders', 'shop': 'Shop settings'}, (v) => setState(() => tab = v))),
@@ -61,7 +61,7 @@ class _Order extends ConsumerWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [Text(o['name'] as String, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)), Tag(_word[status]!, ground: live ? marigoldSoft : paper)]),
+            Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [Typed(o['name'] as String, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)), Tag(_word[status]!, ground: live ? marigoldSoft : paper)]),
             Text('${o['number']}, ${when(o['createdAt'] as String)}', style: const TextStyle(color: muted)),
           ])),
           Money(o['totalPaise'] as int, size: 24, weight: FontWeight.w800),

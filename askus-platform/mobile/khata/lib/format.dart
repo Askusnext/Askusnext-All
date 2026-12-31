@@ -1,5 +1,7 @@
 import 'package:intl/intl.dart';
 
+import 'words.dart';
+
 final _whole = NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0);
 final _exact = NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 2);
 String rupees(int paise) => '${paise < 0 ? '-' : ''}${(paise % 100 == 0 ? _whole : _exact).format(paise.abs() / 100)}';
@@ -9,7 +11,7 @@ String isoDay(DateTime d) => DateFormat('yyyy-MM-dd').format(d);
 /// Today in India, whatever the phone's time zone is.
 String today() => isoDay(DateTime.now().toUtc().add(const Duration(hours: 5, minutes: 30)));
 String shiftDay(String day, int n) => isoDay(DateTime.parse('${day}T00:00:00Z').add(Duration(days: n)));
-String niceDay(String? day) => day == null ? '' : DateFormat('d MMM yyyy').format(DateTime.parse(day.substring(0, 10)));
+String niceDay(String? day) => day == null ? '' : dates('d MMM yyyy').format(DateTime.parse(day.substring(0, 10)));
 
 final _sum = RegExp(r'^(\d+(\.\d{0,2})?|\.\d{1,2})([+-](\d+(\.\d{0,2})?|\.\d{1,2}))*$');
 int _one(String s) {

@@ -1,7 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart' show DateFormat;
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
@@ -10,11 +9,14 @@ import '../api.dart';
 import '../format.dart';
 import '../models.dart';
 import '../ui.dart';
+import '../words.dart' show dates;
 import 'about.dart';
 import 'bills.dart';
+import 'deleted.dart';
 import 'many.dart';
 import 'links.dart';
 import 'shell.dart';
+import 'tell.dart';
 
 String query(Map<String, String?> q) => Uri(queryParameters: {for (final e in q.entries) if (e.value != null && e.value!.isNotEmpty) e.key: e.value}).query;
 
@@ -42,11 +44,12 @@ class _KhataTabState extends State<KhataTab> {
         Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 0), child: Pick(gap: 0, type, const {'CUSTOMER': 'Customers', 'SUPPLIER': 'Suppliers'}, (v) => change(() => type = v))),
         Row(children: [
           Expanded(child: SearchBox('Search name or number', (v) => change(() => text = v))),
-          PopupMenuButton<Widget>(tooltip: 'More', icon: const Icon(Icons.more_vert), onSelected: (w) => push<void>(context, w), itemBuilder: (_) => [
+          PopupMenuButton<Widget>(tooltip: tr('More'), icon: const Icon(Icons.more_vert), onSelected: (w) => push<void>(context, w), itemBuilder: (_) => [
             if (type == 'CUSTOMER') PopupMenuItem(value: RemindManyScreen(widget.shop), child: const Text('Remind many')),
             if (widget.shop.can('entries')) PopupMenuItem(value: ImportScreen(widget.shop, type), child: const Text('Import from a file')),
+            if (widget.shop.can('entries')) PopupMenuItem(value: DeletedScreen(widget.shop), child: const Text('Deleted entries')),
           ]),
-          PopupMenuButton<String>(tooltip: 'Sort', icon: const Icon(Icons.sort), initialValue: sort, onSelected: (v) => change(() => sort = v), itemBuilder: (_) => const [PopupMenuItem(value: 'recent', child: Text('Newest')), PopupMenuItem(value: 'highest', child: Text('Highest')), PopupMenuItem(value: 'name', child: Text('Name')), PopupMenuItem(value: 'oldest', child: Text('Oldest'))]),
+          PopupMenuButton<String>(tooltip: tr('Sort'), icon: const Icon(Icons.sort), initialValue: sort, onSelected: (v) => change(() => sort = v), itemBuilder: (_) => const [PopupMenuItem(value: 'recent', child: Text('Newest')), PopupMenuItem(value: 'highest', child: Text('Highest')), PopupMenuItem(value: 'name', child: Text('Name')), PopupMenuItem(value: 'oldest', child: Text('Oldest'))]),
           const SizedBox(width: 6),
         ]),
         Chips(filter, const {'all': 'All', 'get': "You'll get", 'give': "You'll give", 'due': 'Due now', 'quiet': 'Quiet for 30 days', 'settled': 'Settled', 'archived': 'Archived'}, (v) => change(() => filter = v)),
@@ -64,10 +67,10 @@ class _KhataTabState extends State<KhataTab> {
               final due = p.dueDate != null && p.balance > 0;
               return ListTile(
                 shape: const Border(top: BorderSide(color: line)),
-                leading: CircleAvatar(backgroundColor: paperDeep, foregroundColor: body, child: Text(p.name.characters.first.toUpperCase(), style: const TextStyle(fontWeight: FontWeight.w600))),
-                title: Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                leading: CircleAvatar(backgroundColor: paperDeep, foregroundColor: body, child: Typed(p.name.characters.first.toUpperCase(), style: const TextStyle(fontWeight: FontWeight.w600))),
+                title: Typed(p.name, maxLines: 1, overflow: TextOverflow.ellipsis),
                 subtitle: Row(children: [if (due && p.dueDate!.compareTo(today()) <= 0) Container(width: 8, height: 8, margin: const EdgeInsets.only(right: 6), decoration: const BoxDecoration(color: marigold, shape: BoxShape.circle)), Flexible(child: Text([due ? 'Due ${niceDay(p.dueDate)}' : p.mobile ?? 'No mobile number', ...p.tags].join(', '), maxLines: 1, overflow: TextOverflow.ellipsis))]),
-                trailing: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 130), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [Flexible(child: Money(p.balance.abs(), color: balanceColor(p.balance))), Text(balanceWord(p.balance), style: const TextStyle(color: muted, fontSize: 13))])),
+                trailing: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 130), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [Flexible(child: Money(p.balance.abs(), color: balanceColor(p.balance))), Fit(Text(balanceWord(p.balance), style: const TextStyle(color: muted, fontSize: 13)))])),
                 onTap: () => push(context, PartyScreen(widget.shop, p.id)),
               );
             }),
@@ -95,9 +98,9 @@ class _PartyScreenState extends ConsumerState<PartyScreen> {
     final p = Party(raw! as Json);
     void write(bool gave) => sheet<void>(context, gave ? 'You gave ${p.name}' : 'You got from ${p.name}', EntryForm(widget.shop, p.id, gave: gave));
     return Scaffold(
-      appBar: AppBar(title: Text(p.name), actions: [
-        if (p.mobile != null) IconButton(tooltip: 'Call', icon: const Icon(Icons.call_outlined), onPressed: () => launchUrl(Uri(scheme: 'tel', path: p.mobile))),
-        IconButton(tooltip: 'Edit', icon: const Icon(Icons.edit_outlined), onPressed: () => sheet<Party>(context, 'Edit ${p.name}', PartyForm(widget.shop, type: p.customer ? 'CUSTOMER' : 'SUPPLIER', party: p))),
+      appBar: AppBar(title: Typed(p.name), actions: [
+        if (p.mobile != null) IconButton(tooltip: tr('Call'), icon: const Icon(Icons.call_outlined), onPressed: () => launchUrl(Uri(scheme: 'tel', path: p.mobile))),
+        IconButton(tooltip: tr('Edit'), icon: const Icon(Icons.edit_outlined), onPressed: () => sheet<Party>(context, 'Edit ${p.name}', PartyForm(widget.shop, type: p.customer ? 'CUSTOMER' : 'SUPPLIER', party: p))),
       ]),
       bottomNavigationBar: SafeArea(child: Padding(padding: const EdgeInsets.all(12), child: p.archived
         ? OutlinedButton(onPressed: widget.shop.can('entries') ? () => act(context, ref, (a) => a.call<Object?>('POST', '$base/parties/${p.id}/restore'), done: 'Restored') : null, child: const Text('Archived. Restore this khata'))
@@ -126,10 +129,10 @@ class _PartyScreenState extends ConsumerState<PartyScreen> {
           if (rows.isEmpty && i == 0) return const Empty('No entries yet', text: 'Use the buttons below to write the first one.');
           return Column(children: [
             for (final (n, e) in rows.indexed) ...[
-              if (n == 0 ? i == 0 : rows[n - 1].date.substring(0, 7) != e.date.substring(0, 7)) _Row(month: true, left: Text(DateFormat('MMMM y').format(DateTime.parse(e.date)), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14))),
+              if (n == 0 ? i == 0 : rows[n - 1].date.substring(0, 7) != e.date.substring(0, 7)) _Row(month: true, left: Text(dates('MMMM y').format(DateTime.parse(e.date)), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14))),
               InkWell(onTap: () => sheet<void>(context, e.gave ? 'You gave' : 'You got', EntryView(widget.shop, p.id, e)), child: _Row(
               left: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(e.note ?? (e.gave ? 'You gave' : 'You got'), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+                Typed(e.note ?? tr(e.gave ? 'You gave' : 'You got'), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
                 Text(niceDay(e.date), style: const TextStyle(color: muted, fontSize: 14)),
                 Text('Balance ${rupees(e.balance.abs())}${e.balance < 0 ? ' to give' : ''}${e.fileId != null ? ', photo' : ''}', style: const TextStyle(color: muted, fontSize: 13)),
               ]),
@@ -202,6 +205,7 @@ class EntryView extends ConsumerWidget {
     Facts({'Date': niceDay(e.date), 'Details': e.note, 'Paid by': e.mode == null ? null : e.mode == 'CASH' ? 'Cash' : 'Online', 'Added by': e.j['byName'] as String?, 'Changed': e.j['replacesId'] == null ? null : 'This entry was edited'}),
     const SizedBox(height: 16),
     if (e.fileId != null) Padding(padding: const EdgeInsets.only(bottom: 16), child: Photo(shop, e.fileId!)),
+    Padding(padding: const EdgeInsets.only(bottom: 10), child: OutlinedButton(onPressed: () { final c = Navigator.of(context).context; Navigator.pop(context); tell(c, shop, 'entries', e.id, always: true); }, child: const Text('Send message'))),
     if (e.billId != null)
       OutlinedButton(onPressed: () { Navigator.pop(context); push(context, BillScreen(shop, e.billId!)); }, child: const Text('Open bill'))
     else if (!shop.can('entries'))
@@ -231,6 +235,10 @@ class _EntryFormState extends State<EntryForm> {
   late final amount = TextEditingController(text: editPaise(widget.entry?.amount)), note = TextEditingController(text: widget.entry?.note);
   late String date = widget.entry?.date ?? today(), mode = widget.entry?.mode ?? 'NONE';
   Uint8List? photo;
+  // The sheet is closed by the time the message can be offered, so the page under it is remembered.
+  late final page = Navigator.of(context).context;
+  @override
+  void didChangeDependencies() { super.didChangeDependencies(); page; }
   @override
   void dispose() {
     amount.dispose();
@@ -247,7 +255,7 @@ class _EntryFormState extends State<EntryForm> {
     const Text('Did money change hands?', style: TextStyle(fontSize: 16)), const SizedBox(height: 6),
     Pick(mode, {'NONE': widget.gave ? 'No, goods' : 'Skip cashbook', 'CASH': 'Cash', 'ONLINE': 'Online'}, (v) => setState(() => mode = v)),
     PhotoBox(widget.entry?.fileId == null ? 'Photo of the bill' : 'Replace the photo', photo, (v) => setState(() => photo = v)),
-    SaveButton<Object?>('Save entry', color: widget.gave ? gaveColor : gotColor, onSave: (api) async {
+    SaveButton<Object?>('Save entry', color: widget.gave ? gaveColor : gotColor, then: (r) { if (widget.entry == null) tell(page, widget.shop, 'entries', (r! as Json)['id'] as String); }, onSave: (api) async {
       final fileId = photo == null ? widget.entry?.fileId : await api.photo(widget.shop.base, photo!);
       final b = {'kind': widget.gave ? 'GAVE' : 'GOT', 'amountPaise': toPaise(amount.text), 'entryDate': date, 'note': note.text, 'mode': ?(mode == 'NONE' ? null : mode), 'fileId': ?fileId};
       return widget.entry != null ? api.call<Object?>('PATCH', '${widget.shop.base}/entries/${widget.entry!.id}', b) : api.call<Object?>('POST', '${widget.shop.base}/parties/${widget.partyId}/entries', {...b, 'clientId': clientId});

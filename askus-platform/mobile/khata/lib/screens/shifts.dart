@@ -1,19 +1,20 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' show DateFormat;
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
 
 import '../api.dart';
 import '../format.dart';
 import '../models.dart';
 import '../ui.dart';
+import '../words.dart' show dates;
 
 String mondayOf(String day) => shiftDay(day, 1 - DateTime.parse('${day}T00:00:00Z').weekday);
 DateTime _india(String t) => DateTime.parse(t).toUtc().add(const Duration(hours: 5, minutes: 30));
-String _clock(String t) => DateFormat('h:mm a').format(_india(t));
+String _clock(String t) => dates('h:mm a').format(_india(t));
 String? _for24(String? t) => t == null ? null : DateFormat('HH:mm').format(_india(t));
 /// 21:30 in the words people use.
-String _hour(String t) => DateFormat('h:mm a').format(DateTime.parse('2000-01-01 $t'));
-String _day(String day, String how) => DateFormat(how).format(DateTime.parse(day));
+String _hour(String t) => dates('h:mm a').format(DateTime.parse('2000-01-01 $t'));
+String _day(String day, String how) => dates(how).format(DateTime.parse(day));
 
 /// Who works when, and when they came and left. One day at a time, because a week does not fit on a phone.
 class ShiftsView extends ConsumerStatefulWidget {
@@ -43,9 +44,9 @@ class _ShiftsViewState extends ConsumerState<ShiftsView> {
       if (all.isEmpty) return ListView(children: [Empty('No shifts yet', text: 'Name your working hours once, like Morning from 9 to 2. Then choose who works when.', action: FilledButton(onPressed: () => shifts(all), child: const Text('Add a shift')))]);
       return ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.only(bottom: 90), children: [
         Row(children: [
-          IconButton(tooltip: 'Week before', onPressed: () => go(-7), icon: const Icon(Icons.chevron_left)),
+          IconButton(tooltip: tr('Week before'), onPressed: () => go(-7), icon: const Icon(Icons.chevron_left)),
           Expanded(child: Text('${_day(from, 'd MMM')} to ${_day(shiftDay(from, 6), 'd MMM')}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600))),
-          IconButton(tooltip: 'Week after', onPressed: () => go(7), icon: const Icon(Icons.chevron_right)),
+          IconButton(tooltip: tr('Week after'), onPressed: () => go(7), icon: const Icon(Icons.chevron_right)),
         ]),
         Padding(padding: const EdgeInsets.fromLTRB(12, 4, 12, 14), child: Row(spacing: 4, children: [for (var i = 0; i < 7; i++) () {
           final d = shiftDay(from, i), on = d == day;
@@ -60,7 +61,7 @@ class _ShiftsViewState extends ConsumerState<ShiftsView> {
           void clock(String what) => act(context, ref, (a) => a.call<Object?>('POST', '$base/clock', {'employeeId': p['id'], 'what': what}));
           return ListTile(
             shape: const Border(top: BorderSide(color: line)), contentPadding: const EdgeInsets.fromLTRB(16, 4, 12, 4),
-            title: Text(p['name'] as String),
+            title: Typed(p['name'] as String),
             subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(s != null ? '${s['name']}, ${_hour(s['startsAt'] as String)} to ${_hour(s['endsAt'] as String)}' : x?['shiftName'] as String? ?? (day == now ? 'No shift today' : 'Off')),
               if (came != null) Padding(padding: const EdgeInsets.only(top: 3), child: Wrap(spacing: 8, children: [Text('In ${_clock(came)}${left == null ? '' : ', left ${_clock(left)}'}', style: const TextStyle(color: body, fontWeight: FontWeight.w600)), if (x!['late'] == true) const Tag('Late')])),
@@ -93,7 +94,7 @@ class _TimeBox extends StatelessWidget {
       final t = await showTimePicker(context: context, initialTime: TimeOfDay(hour: int.parse(h), minute: int.parse(m)));
       if (t != null) onChanged('${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}');
     },
-    child: InputDecorator(isEmpty: value == null, decoration: InputDecoration(labelText: label, suffixIcon: clear && value != null ? IconButton(tooltip: 'Clear time', icon: const Icon(Icons.close), onPressed: () => onChanged(null)) : const Icon(Icons.schedule, size: 20)), child: value == null ? null : Text(_hour(value!), style: const TextStyle(fontSize: 17))),
+    child: InputDecorator(isEmpty: value == null, decoration: InputDecoration(labelText: label, suffixIcon: clear && value != null ? IconButton(tooltip: tr('Clear time'), icon: const Icon(Icons.close), onPressed: () => onChanged(null)) : const Icon(Icons.schedule, size: 20)), child: value == null ? null : Text(_hour(value!), style: const TextStyle(fontSize: 17))),
   ));
 }
 
@@ -149,7 +150,7 @@ class _ShiftsState extends ConsumerState<_Shifts> {
     if (form) return _ShiftForm(base, edit, close: widget.add, done: () { if (mounted) setState(() { form = false; edit = null; }); });
     return Load('$base?from=${today()}', scroll: false, builder: (context, raw) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       for (final s in listOf((raw! as Json)['shifts'], (j) => j)) ListTile(
-        contentPadding: EdgeInsets.zero, shape: const Border(top: BorderSide(color: line)), title: Text(s['name'] as String), subtitle: Text('${_hour(s['startsAt'] as String)} to ${_hour(s['endsAt'] as String)}'), onTap: () => setState(() { form = true; edit = s; }),
+        contentPadding: EdgeInsets.zero, shape: const Border(top: BorderSide(color: line)), title: Typed(s['name'] as String), subtitle: Text('${_hour(s['startsAt'] as String)} to ${_hour(s['endsAt'] as String)}'), onTap: () => setState(() { form = true; edit = s; }),
         trailing: IconButton(tooltip: 'Remove ${s['name']}', icon: const Icon(Icons.delete_outline), onPressed: () => ask(context, ref, title: 'Remove ${s['name']}?', text: 'Days that already have it keep it.', action: 'Remove', run: (a) => a.call<Object?>('DELETE', '$base/${s['id']}'))),
       ),
       const SizedBox(height: 14),
