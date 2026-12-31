@@ -36,6 +36,7 @@ import TicketFormPage from './views/TicketFormPage';
 import DraftsPage from './views/DraftsPage';
 import AnalyticsPage from './views/AnalyticsPage';
 import LeadsPage from './views/LeadsPage';
+import PendingWorkPage from './views/PendingWorkPage';
 import RenewalsPage from './views/RenewalsPage';
 import UnifiedCalendarPage from './views/UnifiedCalendarPage';
 import TimesheetPage from './views/TimesheetPage';
@@ -298,6 +299,11 @@ export default function App() {
               } />
               <Route path="leads" element={
                 <ProtectedRoute><LeadsPage /></ProtectedRoute>
+              } />
+              <Route path="pending-work" element={
+                <ProtectedRoute><RoleRoute permission="tickets">
+                  <PendingWorkPage />
+                </RoleRoute></ProtectedRoute>
               } />
               <Route path="renewals" element={
                 <ProtectedRoute><RoleRoute permission="tickets">

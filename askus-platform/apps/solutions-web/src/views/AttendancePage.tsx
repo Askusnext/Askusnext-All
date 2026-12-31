@@ -117,8 +117,8 @@ function MyDay() {
           <Statistic title="Time at work" value={today ? duration(today.workedMinutes) : '-'} valueStyle={{ fontSize: 20 }} />
           {today && today.lateByMinutes > 0 && <Tag color="volcano">Late by {today.lateByMinutes} min</Tag>}
           <Space>
-            <Button type="primary" icon={<LoginOutlined />} disabled={!today?.canCheckIn || !notice?.accepted} loading={busy} onClick={() => act(checkIn, 'Checked in. Location is shared until you check out.')}>Check in</Button>
-            <Button icon={<LogoutOutlined />} disabled={!today?.canCheckOut} loading={busy} onClick={() => act(checkOut, 'Checked out. Location sharing has stopped.')}>Check out</Button>
+            {today?.canCheckIn && <Button type="primary" icon={<LoginOutlined />} disabled={!notice?.accepted} loading={busy} onClick={() => act(checkIn, 'Checked in. Location is shared until you check out.')}>Check in</Button>}
+            {today?.canCheckOut && <Button icon={<LogoutOutlined />} loading={busy} onClick={() => act(checkOut, 'Checked out. Location sharing has stopped.')}>Check out</Button>}
           </Space>
         </Space>
         {today && <div style={{ marginTop: 8 }}><Text type="secondary">

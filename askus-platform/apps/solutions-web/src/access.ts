@@ -26,6 +26,8 @@ export const NAV_ITEMS: { to: string; label: string; permission?: Permission; ad
   { to: '/dashboard', label: 'Dashboard', permission: 'reports' },
   { to: '/board', label: 'Board', permission: 'tickets' },
   { to: '/tickets', label: 'Work Items', permission: 'tickets' },
+  // Each person's own to-do list; the server gives an Askus Partner only their own customers.
+  { to: '/pending-work', label: 'Pending Work', permission: 'tickets' },
   { to: '/analytics', label: 'Analytics', adminOnly: true },
   // What each employee and partner did in a month: an Admin's team, everyone for a Super Admin.
   { to: '/performance', label: 'Performance', adminOnly: true },
