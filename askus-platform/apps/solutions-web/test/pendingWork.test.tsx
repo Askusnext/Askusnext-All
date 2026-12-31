@@ -112,6 +112,24 @@ it('still asks for attendance when the work is hidden: check-in, or check-out on
 
 const page = () => render(<MemoryRouter><PendingWorkPage /></MemoryRouter>);
 
+it('never asks about the day before: left open overnight, it shows the new day only', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-31T18:20:00+05:30') });
+  mocks.me.mockResolvedValue({ consentVersion: '2', consented: true });
+  mocks.mine.mockResolvedValue(work({ items: [], followUps: [] }));
+  mocks.today.mockResolvedValue(checkedIn);
+  popup('u1', true);
+  expect(await screen.findByText(/Your shift is over/)).toBeTruthy(); // and never checked out
+  vi.setSystemTime(new Date('2027-01-01T09:00:00+05:30'));
+  mocks.today.mockResolvedValue(state());
+  fireEvent.focus(window);
+  expect(await screen.findByText('You have not checked in today')).toBeTruthy();
+  expect(button('Check out')).toBeNull();
+  vi.setSystemTime(new Date('2027-01-02T09:00:00+05:30')); // not checked in either, and now a day off
+  mocks.today.mockResolvedValue(state({ status: 'WeekOff' }));
+  fireEvent.focus(window);
+  await waitFor(() => expect(button('Check in')).toBeNull());
+});
+
 it('completes a ticked work item, and it leaves the list', async () => {
   page();
   fireEvent.click(await screen.findByLabelText('Completed: TKT-1'));

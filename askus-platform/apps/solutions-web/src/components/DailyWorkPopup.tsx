@@ -15,7 +15,8 @@ const hasWork = (w: PendingWork | null) => !!w && leftToDo(w) > 0;
 /**
  * The person's attendance and pending work, in a large popup each time the portal is opened. "Don't show this again today" keeps
  * the work away for the rest of that day on this browser; the next day it is back. Attendance is asked for until it is marked:
- * check-in on opening, check-out once more when the shift is over. A portal left open overnight shows it all the next morning.
+ * check-in on opening, check-out once more when the shift is over. A portal left open overnight drops the day before,
+ * marked or not, and asks about the new day only.
  */
 export default function DailyWorkPopup({ userId, name, work: wantsWork, attendance }: { userId: string; name?: string; work: boolean; attendance: boolean }) {
   const navigate = useNavigate();
@@ -36,6 +37,7 @@ export default function DailyWorkPopup({ userId, name, work: wantsWork, attendan
       const first = shown.current.day !== day;
       if (running || (!first && (!attendance || shown.current.shiftOver === day))) return;
       running = true;
+      if (first && shown.current.day) { setOpen(false); setWork(null); setToday(null); } // yesterday's, still on screen
       try {
         const hidden = localStorage.getItem(HIDE_KEY) === `${userId}:${day}`;
         const [w, t] = await Promise.all([first && wantsWork && !hidden ? pendingWorkApi.mine() : null, readToday()]);
@@ -51,10 +53,14 @@ export default function DailyWorkPopup({ userId, name, work: wantsWork, attendan
     };
     void check();
     const timer = setInterval(() => void check(), CHECK_EVERY_MS);
+    // Back at a computer that slept overnight: the new day at once, not at the next check.
+    const back = () => { if (document.visibilityState === 'visible' && shown.current.day && shown.current.day !== todayIst()) void check(); };
+    window.addEventListener('focus', back);
+    document.addEventListener('visibilitychange', back);
     // Marked on the Attendance page meanwhile: the button here follows.
     const follow = () => void readToday().then((t) => { if (!gone) setToday(t); });
     window.addEventListener(ATTENDANCE_CHANGED, follow);
-    return () => { gone = true; shown.current = { day: '', shiftOver: '' }; clearInterval(timer); window.removeEventListener(ATTENDANCE_CHANGED, follow); };
+    return () => { gone = true; shown.current = { day: '', shiftOver: '' }; clearInterval(timer); window.removeEventListener('focus', back); document.removeEventListener('visibilitychange', back); window.removeEventListener(ATTENDANCE_CHANGED, follow); };
   }, [userId, wantsWork, attendance, readToday]);
 
   const close = () => {
