@@ -28,9 +28,12 @@ function Expiry({ date, day }: { date: string; day: string }) {
 
 const Phone = ({ mobile }: { mobile: string }) => (mobile ? <a href={`tel:${mobile}`}>{mobile}</a> : null);
 
+/** One of an item's two lines. Phones wrap it instead of cutting it (erp.css). */
+const Line = ({ hover, children }: { hover?: string; children: ReactNode }) => <div className="pw-line" title={hover || undefined}>{children}</div>;
+
 function Row({ tick, name, children }: { tick?: { done: boolean; onChange: (done: boolean) => void; busy: boolean }; name: string; children: ReactNode }) {
   return (
-    <li style={{ display: 'flex', gap: 12, padding: '10px 12px', borderBottom: '1px solid #eef2f7' }}>
+    <li style={{ display: 'flex', gap: 12, padding: '8px 12px', borderBottom: '1px solid #eef2f7' }}>
       {tick && <Checkbox aria-label={`Completed: ${name}`} checked={tick.done} disabled={tick.busy} onChange={(e) => tick.onChange(e.target.checked)} />}
       <div style={{ minWidth: 0, flex: 1, overflowWrap: 'anywhere', opacity: tick?.done ? 0.6 : 1 }}>{children}</div>
     </li>
@@ -63,28 +66,27 @@ export default function PendingWorkList({ work, onItem, onFollowUp, busyId, onOp
   const item = (i: PendingItem) => {
     const resolved = i.status === 'Resolved';
     const age = daysBetween(istDay((resolved && i.resolvedAt) || i.createdAt), work.day);
+    const about = [i.vehicle && i.title, i.vehicleName, i.insurer].filter(Boolean).join(' · ');
     return (
       <Row key={i.id} name={i.ticketNumber} tick={onItem && { done: false, busy: busyId === i.id, onChange: () => onItem(i) }}>
-        <div><strong>{i.vehicle || i.title}</strong> · <Link to={`/tickets/${i.id}`} onClick={onOpen}>{i.ticketNumber}</Link> <StatusBadge status={i.status} ticketType={i.ticketType} /> <PriorityTag priority={i.priority} /></div>
-        {(i.customer || i.mobile) && <div>{i.customer}{i.customer && i.mobile && ' · '}<Phone mobile={i.mobile} /></div>}
-        <div>{typeLabel(i.ticketType)}{i.vehicle && i.title ? ` · ${i.title}` : ''}{i.vehicleName ? ` · ${i.vehicleName}` : ''}{i.insurer ? ` · ${i.insurer}` : ''}</div>
-        <div>
-          <Tag color={age >= 3 ? 'red' : 'default'}>{age <= 0 ? `${resolved ? 'Resolved' : 'Opened'} today` : resolved ? `Resolved ${age} day${age > 1 ? 's' : ''} ago` : `Open for ${age} day${age > 1 ? 's' : ''}`}</Tag>
+        <Line><strong>{i.vehicle || i.title}</strong> · <Link to={`/tickets/${i.id}`} onClick={onOpen}>{i.ticketNumber}</Link> <StatusBadge status={i.status} ticketType={i.ticketType} /> <PriorityTag priority={i.priority} /> {i.customer}{i.customer && i.mobile && ' · '}<Phone mobile={i.mobile} /></Line>
+        {/* What matters most comes first: a line too long for the screen is cut at its end, and shown whole on hover. */}
+        <Line hover={[i.blocker && `Still to do: ${i.blocker}`, about, i.notes].filter(Boolean).join('\n')}>
+          {typeLabel(i.ticketType)} <Tag color={age >= 3 ? 'red' : 'default'}>{age <= 0 ? `${resolved ? 'Resolved' : 'Opened'} today` : resolved ? `Resolved ${age} day${age > 1 ? 's' : ''} ago` : `Open for ${age} day${age > 1 ? 's' : ''}`}</Tag>
           {i.expiry && <Expiry date={i.expiry} day={work.day} />}
           {i.dueDate && istDay(i.dueDate) !== i.expiry && <Tag>Due {dmy(istDay(i.dueDate))}</Tag>}
-        </div>
-        {resolved && <div>Handled by {i.assignedTo || 'nobody yet'}</div>}
-        {i.notes && <Typography.Paragraph type="secondary" ellipsis={{ rows: 2 }} style={{ margin: 0 }}>{i.notes}</Typography.Paragraph>}
-        {i.blocker && <span style={{ color: '#b45309' }}>Still to do: {i.blocker}</span>}
+          {resolved && `Handled by ${i.assignedTo || 'nobody yet'}`}
+          {i.blocker && <span style={{ color: '#b45309' }}>{resolved && ' · '}Still to do: {i.blocker.split('. ')[0]}</span>}
+          {about && ` · ${about}`}
+          {i.notes && <Typography.Text type="secondary"> · {i.notes}</Typography.Text>}
+        </Line>
       </Row>
     );
   };
   const followUp = (f: FollowUp) => (
     <Row key={f.id} name={f.vehicle} tick={onFollowUp && { done: f.done, busy: busyId === f.id, onChange: (done) => onFollowUp(f, done) }}>
-      <div><strong>{f.vehicle}</strong>{f.openId && <> · <Link to={`/tickets/${f.openId}`} onClick={onOpen}>Open work item</Link></>}</div>
-      <div>{f.customer}{f.mobile && ' · '}<Phone mobile={f.mobile} /></div>
-      <div>{f.expiry && <Expiry date={f.expiry} day={work.day} />}{f.insurer}{f.partner && ` · referred by ${f.partner}`}</div>
-      {f.handledBy && <Typography.Text type="secondary">{f.handledBy} is working on this renewal</Typography.Text>}
+      <Line><strong>{f.vehicle}</strong>{f.openId && <> · <Link to={`/tickets/${f.openId}`} onClick={onOpen}>Open work item</Link></>} · {f.customer}{f.mobile && ' · '}<Phone mobile={f.mobile} /></Line>
+      <Line>{f.expiry && <Expiry date={f.expiry} day={work.day} />}{[f.insurer, f.partner && `referred by ${f.partner}`, f.handledBy && `${f.handledBy} is working on this renewal`].filter(Boolean).join(' · ')}</Line>
     </Row>
   );
   return (

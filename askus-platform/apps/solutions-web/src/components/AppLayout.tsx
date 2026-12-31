@@ -8,7 +8,7 @@ import {
 } from '@ant-design/icons';
 import { logout, useAppDispatch, useAppSelector } from '../store';
 import { STAFF_KEYS, clearSession } from '../api/session';
-import { NAV_ITEMS, menuItems, canOpen, canUseChat, homePath, isSuperAdminRole, roleLabel } from '../access';
+import { NAV_ITEMS, menuItems, canOpen, canUseChat, homePath, roleLabel } from '../access';
 import { ERP_MODULES, flatNav, moduleForPath, moduleHome, visibleNav, type ErpModule, type ModuleNavItem } from '../erp/modules';
 import { clearCollectionCache } from '../erp/store';
 import PresenceGate from './PresenceGate';
@@ -234,7 +234,7 @@ export default function AppLayout() {
 				{canTrack && <LocationTracker />}
 				{user?.id && (
 					<DailyWorkPopup key={user.id} userId={user.id} name={user.name} work={hasWorkList}
-						attendance={!isSuperAdminRole(user.role) && visibleItems.some((i) => i.to === '/attendance')} />
+						attendance={visibleItems.some((i) => i.to === '/attendance')} />
 				)}
 				{/* The popup lists the renewals too, so whoever gets them there is not told twice. */}
 				{user?.id && !hasWorkList && <RenewalReminder userId={user.id} />}

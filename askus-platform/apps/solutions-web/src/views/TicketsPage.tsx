@@ -81,6 +81,7 @@ export default function TicketsPage() {
 
       <Card style={{ marginBottom:14, borderRadius:10 }} styles={{ body:{ padding:'0' } }}>
         <Tabs
+          className="wi-tabs"
           activeKey={activeTab}
           onChange={selectTab}
           items={[
@@ -100,7 +101,7 @@ export default function TicketsPage() {
         />
       </Card>
 
-      {activeTab === 'PendingWork' && ownPage && <PendingWorkPage />}
+      {activeTab === 'PendingWork' && ownPage && <PendingWorkPage attendance={pages.includes('Attendance')} />}
       {activeTab === 'Attendance' && ownPage && <AttendancePage />}
       {!ownPage && <>
       <Card style={{ marginBottom:14, borderRadius:10 }} styles={{ body:{ padding:'12px 16px' } }}>

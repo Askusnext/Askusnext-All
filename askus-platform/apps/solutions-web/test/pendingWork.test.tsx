@@ -38,6 +38,7 @@ it('opens with all the details, every time, until it is hidden for the day', asy
   for (const text of ['Pending work', 'Insurance follow-ups for today', 'Open work items assigned to you']) expect(within(box).getByText(text)).toBeTruthy();
   expect(box.textContent).toMatch(/TN40P2156.*Kala · 9000000002.*Expires 05\/01\/2027 \(5d left\).*Digit · referred by Raj/);
   expect(box.textContent).toMatch(/TN01AB1234.*Still to do: Payment pending/);
+  expect([...box.querySelectorAll('li')].map((li) => li.querySelectorAll('.pw-line').length)).toEqual([2, 2, 2]); // two lines each
   expect(within(box).getAllByRole('checkbox')).toHaveLength(1); // only "don't show again": work is ticked on the page
   fireEvent.click(within(box).getByText('Close').closest('button')!);
   cleanup();
@@ -128,6 +129,18 @@ it('never asks about the day before: left open overnight, it shows the new day o
   mocks.today.mockResolvedValue(state({ status: 'WeekOff' }));
   fireEvent.focus(window);
   await waitFor(() => expect(button('Check in')).toBeNull());
+});
+
+it('has Check in, then Check out, on top of the Pending Work page', async () => {
+  mocks.me.mockResolvedValue({ consentVersion: '2', consented: true });
+  mocks.today.mockResolvedValue(state());
+  mocks.checkIn.mockResolvedValue({});
+  render(<MemoryRouter><PendingWorkPage attendance /></MemoryRouter>);
+  await waitFor(() => expect((button('Check in') as HTMLButtonElement)?.disabled).toBe(false));
+  mocks.today.mockResolvedValue(checkedIn);
+  fireEvent.click(button('Check in')!);
+  await waitFor(() => expect(button('Check out')).toBeTruthy());
+  expect(button('Check in')).toBeNull();
 });
 
 it('completes a ticked work item, and it leaves the list', async () => {
