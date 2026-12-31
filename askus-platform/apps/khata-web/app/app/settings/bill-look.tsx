@@ -7,7 +7,7 @@ import type { BillDesign } from '@/lib/types';
 import { Button, Check, Input, cx, useToast } from '@/lib/ui';
 
 const DESIGNS: [BillDesign, string, string][] = [['CLASSIC', 'Classic', 'Plain lines, easy to read and light on ink'], ['BAND', 'Colour band', 'Your shop’s name on a coloured band'], ['BOXED', 'Boxed', 'Ruled boxes, like a printed bill book'], ['ROLL', 'Receipt roll', 'For an 80 mm receipt printer']];
-const COLORS: [string, string][] = [['#0D5560', 'Petrol'], ['#1B2433', 'Ink'], ['#1D4E9E', 'Blue'], ['#7A1F3D', 'Wine'], ['#2E6B34', 'Green'], ['#B4540A', 'Copper'], ['#5B3A8C', 'Violet']];
+export const COLORS: [string, string][] = [['#0D5560', 'Petrol'], ['#1B2433', 'Ink'], ['#1D4E9E', 'Blue'], ['#7A1F3D', 'Wine'], ['#2E6B34', 'Green'], ['#B4540A', 'Copper'], ['#5B3A8C', 'Violet']];
 /** White or ink, whichever reads better on this colour. The server does the same on the real bill. */
 const over = (hex: string) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)); return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? '#1B2433' : '#FFFFFF'; };
 

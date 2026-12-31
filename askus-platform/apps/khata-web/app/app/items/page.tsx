@@ -5,6 +5,7 @@ import { type FormEvent, useDeferredValue, useEffect, useState } from 'react';
 import { download } from '@/lib/api';
 import { GST_RATES, UNITS, fromPaise, niceDay, qty, rupees, toMilli, toPaise, today } from '@/lib/format';
 import { Icon } from '@/lib/icon';
+import { Menu } from '@/lib/menu';
 import { Picture, usePhoto } from '@/lib/photo';
 import { ScanButton } from '@/lib/pick';
 import { useGet, useSave, useShop } from '@/lib/shop';
@@ -19,7 +20,7 @@ export default function Items() {
   const router = useRouter();
   const params = useSearchParams();
   const id = params.get('id'), group = params.get('group');
-  const [tab, setTab] = useState<'all' | 'low' | 'service' | 'archived'>('all');
+  const [tab, setTab] = useState<'all' | 'low' | 'service' | 'archived'>(params.get('tab') === 'archived' ? 'archived' : 'all');
   const [search, setSearch] = useState('');
   const term = useDeferredValue(search.trim());
   const [limit, setLimit] = useState(PAGE);
@@ -36,7 +37,7 @@ export default function Items() {
   const toggle = (i: Item) => setLabels((m) => { const n = new Map(m); if (!n.delete(i.id)) n.set(i.id, i); return n; });
   const open = (i: Item) => (labels ? toggle(i) : router.push(`/app/items?id=${i.id}`, { scroll: false }));
   return <>
-    <PageHead title="Items and stock">{can('items') && <><Link href="/app/items/places" className={btn('plain')}>Places</Link><Link href="/app/items/prices" className={btn('plain')}>Price lists</Link>{!labels && <Button tone="plain" onClick={() => setLabels(new Map())}>Barcode labels</Button>}<Button tone="plain" onClick={() => setAdding('set')}>Add with sizes or colours</Button><Button onClick={() => setAdding('one')}><Icon name="plus" />Add item</Button></>}</PageHead>
+    <PageHead title="Items and stock">{can('items') && <><Menu rows={[{ label: 'Add with sizes or colours', run: () => setAdding('set') }, { label: 'Bring items from a file', href: '/app/import' }, { label: 'Barcode labels', run: () => setLabels(new Map()) }, { label: 'Price lists', href: '/app/items/prices' }, { label: 'Places', href: '/app/items/places' }]} /><Link href="/app/items/count" className={btn('plain')}>Count stock</Link><Button onClick={() => setAdding('one')}><Icon name="plus" />Add item</Button></>}</PageHead>
     <Tabs label="Filter" value={tab} onChange={setTab} options={[['all', 'All'], ['low', 'Low stock'], ['service', 'Services'], ['archived', 'Archived']]} />
     <div className="my-4 flex gap-2"><SearchInput aria-label="Search items" placeholder="Name, barcode, code or HSN" value={search} onChange={(e) => setSearch(e.target.value)} className="min-w-0 flex-1 md:max-w-md" /><ScanButton onCode={setSearch} /></div>
     {labels && <Labels picked={labels} close={() => setLabels(null)} />}

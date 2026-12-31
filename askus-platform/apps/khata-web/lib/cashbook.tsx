@@ -18,7 +18,7 @@ export function Cashbook({ expenses = false }: { expenses?: boolean }) {
   const q = useGet<Cash>(`/cash?${new URLSearchParams({ ...(r.from ? { from: r.from } : {}), ...(r.to ? { to: r.to } : {}), offset: String(offset), ...(expenses ? { kind: 'expense' } : {}) })}`);
   const d = q.data;
   return <>
-    <PageHead title={expenses ? 'Expenses' : 'Cashbook'}>{!expenses && <Link href="/app/closing" className={btn('plain')}>Daily closing</Link>}{!expenses && <Button tone="got" onClick={() => setOpen('IN')}>Money in</Button>}<Button tone="gave" onClick={() => setOpen('OUT')}>{expenses ? 'Add expense' : 'Money out'}</Button></PageHead>
+    <PageHead title={expenses ? 'Expenses' : 'Cashbook'}>{!expenses && <><Link href="/app/deleted?tab=cash" className={btn('plain')}>Deleted</Link><Link href="/app/closing" className={btn('plain')}>Daily closing</Link></>}{!expenses && <Button tone="got" onClick={() => setOpen('IN')}>Money in</Button>}<Button tone="gave" onClick={() => setOpen('OUT')}>{expenses ? 'Add expense' : 'Money out'}</Button></PageHead>
     <Load q={q}>{d && <>
       {!expenses && <Figures className="mb-6" rows={[['Cash in hand', rupees(d.cashInHandPaise)], ['Online balance', rupees(d.onlineBalancePaise)]]} />}
       <div className="mb-2 flex flex-wrap items-center justify-between gap-3"><Range from={r.from} to={r.to} set={(from, to) => { setR({ from, to }); setOffset(0); }} /><p className="flex gap-5 tabular-nums">{!expenses && <span>In <b className="money text-got">{rupees(d.cashInPaise + d.onlineInPaise)}</b></span>}<span>{expenses ? 'Spent' : 'Out'} <b className="money text-gave">{rupees(d.cashOutPaise + d.onlineOutPaise)}</b></span></p></div>

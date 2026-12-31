@@ -3,6 +3,7 @@ import { type ChangeEvent, type FormEvent, useRef, useState } from 'react';
 import { STATES, fromPaise, niceDay, rupees, toPaise, today } from '@/lib/format';
 import { usePhoto } from '@/lib/photo';
 import { useGet, useSave, useShop } from '@/lib/shop';
+import { useTell } from '@/lib/tell';
 import type { Entry, Party, PriceList } from '@/lib/types';
 import { AmountInput, Button, Check, Choice, DateInput, Field, Input, Select, btn, useToast } from '@/lib/ui';
 import { HOME } from '@/lib/site';
@@ -18,10 +19,11 @@ export function EntryForm({ partyId, kind, entry, done }: { partyId: string; kin
   const [mode, setMode] = useState<'NONE' | 'CASH' | 'ONLINE'>(entry?.mode ?? 'NONE');
   const photo = usePhoto(entry?.fileId);
   const paise = toPaise(amount);
-  const save = useSave<void>(async (_, call) => {
+  const tell = useTell();
+  const save = useSave<void, { id: string }>(async (_, call) => {
     const body = { kind, amountPaise: paise, entryDate, note, mode: mode === 'NONE' ? undefined : mode, fileId: await photo.upload() };
     return entry ? call('PATCH', `/entries/${entry.id}`, body) : call('POST', `/parties/${partyId}/entries`, { ...body, clientId });
-  }, { say: 'Entry saved', then: done });
+  }, { say: 'Entry saved', then: (r) => { if (!entry) tell('entries', r.id); done(); } });
   return <form className="space-y-4" onSubmit={(e: FormEvent) => { e.preventDefault(); if (paise) save.mutate(); }}>
     <Field label="Amount" hint={/[+-]/.test(amount) && paise !== null ? `Adds up to ${rupees(paise)}` : 'You can add up here, like 120+45'} error={amount && !paise ? 'Enter an amount like 250 or 120+45' : null}><AmountInput big autoFocus required value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
     <Field label="Details"><Input maxLength={500} placeholder="Item name, bill number or note" value={note} onChange={(e) => setNote(e.target.value)} /></Field>

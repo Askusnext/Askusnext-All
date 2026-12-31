@@ -10,6 +10,7 @@ import { LoadBackup } from '@/lib/restore';
 import { useGet, useSave, useShop } from '@/lib/shop';
 import type { ColType, Party, Report } from '@/lib/types';
 import { Button, Dialog, Empty, Load, PageHead, Range, Tag, cx, monthStart, useToast } from '@/lib/ui';
+import { GstReturn, TallyFiles } from './accountant';
 
 const show = (v: unknown, t: ColType) => v === null || v === undefined || v === '' ? '' : t === 'money' ? rupees(v as number) : t === 'date' ? niceDay(v as string) : t === 'qty' ? qty(v as number) : t === 'percent' ? `${(v as number) / 100}%` : String(v);
 export default function Reports() {
@@ -17,9 +18,12 @@ export default function Reports() {
   const router = useRouter();
   const list = useGet<{ key: string; name: string; group: string; needs?: string }[]>('/reports');
   const groups = [...new Set(list.data?.map((r) => r.group))];
+  if (key === 'gst-return') return <GstReturn back={() => router.push('/app/reports')} />;
+  if (key === 'tally') return <TallyFiles back={() => router.push('/app/reports')} />;
   if (key === 'files') return <Files back={() => router.push('/app/reports')} />;
   if (key) return <View key={`${key}${params.get('from')}`} k={key} span={{ from: params.get('from'), to: params.get('to') }} name={list.data?.find((r) => r.key === key)?.name ?? 'Report'} back={() => router.push('/app/reports')} />;
-  return <><PageHead title="Reports"><Button tone="plain" onClick={() => router.push('/app/reports?r=files')}>Downloads</Button></PageHead><Load q={list}><div className="grid grid-cols-1 gap-x-12 gap-y-8 sm:grid-cols-2 xl:grid-cols-3">{groups.map((g) => <section key={g}><h2 className="mb-2 text-lg font-semibold">{g}</h2><ul className="border-t-2 border-body">{list.data!.filter((r) => r.group === g).map((r) => <li key={r.key}><button type="button" onClick={() => router.push(`/app/reports?r=${r.key}`)} className="flex w-full cursor-pointer items-center justify-between border-b border-line px-1 py-3 text-left font-medium hover:bg-paper">{r.name}<Icon name="right" className="size-4 text-muted" /></button></li>)}</ul></section>)}</div></Load></>;
+  return <><PageHead title="Reports"><Button tone="plain" onClick={() => router.push('/app/reports?r=files')}>Downloads</Button></PageHead><Load q={list}><div className="grid grid-cols-1 gap-x-12 gap-y-8 sm:grid-cols-2 xl:grid-cols-3">{groups.map((g) => <section key={g}><h2 className="mb-2 text-lg font-semibold">{g}</h2><ul className="border-t-2 border-body">{list.data!.filter((r) => r.group === g).map((r) => <li key={r.key}><button type="button" onClick={() => router.push(`/app/reports?r=${r.key}`)} className="flex w-full cursor-pointer items-center justify-between border-b border-line px-1 py-3 text-left font-medium hover:bg-paper">{r.name}<Icon name="right" className="size-4 text-muted" /></button></li>)}</ul></section>)}
+    <section><h2 className="mb-2 text-lg font-semibold">For your accountant</h2><ul className="border-t-2 border-body">{[['gst-return', 'GST return file (GSTR-1)'], ['tally', 'Files for Tally']].map(([k, name]) => <li key={k}><button type="button" onClick={() => router.push(`/app/reports?r=${k}`)} className="flex w-full cursor-pointer items-center justify-between border-b border-line px-1 py-3 text-left font-medium hover:bg-paper">{name}<Icon name="right" className="size-4 text-muted" /></button></li>)}</ul></section></div></Load></>;
 }
 function View({ k, name, span, back }: { k: string; name: string; span: { from: string | null; to: string | null }; back: () => void }) {
   const { base } = useShop();

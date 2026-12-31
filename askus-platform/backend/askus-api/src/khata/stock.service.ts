@@ -18,8 +18,8 @@ export class StockService {
   items(c: Ctx, q: ItemQuery = {}) {
     // Every word has to be in the name, in any order, so "shirt red" finds "Shirt, L, Red".
     const words = (q.q ?? '').split(/[\s,]+/).map((w) => like(w)).filter(Boolean);
-    return this.db.q(`SELECT i.*, g.name AS group_name, g.option_names FROM khata.items i LEFT JOIN khata.item_groups g ON g.id=i.group_id WHERE i.business_id=$1 AND i.archived_at IS ${q.archived === 'true' ? 'NOT ' : ''}NULL
-      AND ($2::text IS NULL OR i.name ILIKE ALL($6::text[]) OR i.sku ILIKE $2 OR i.hsn ILIKE $2 OR i.category ILIKE $2 OR i.barcode=$3) ORDER BY COALESCE(i.barcode=$3, false) DESC, lower(COALESCE(g.name, i.name)), i.position, i.created_at, i.id LIMIT $4 OFFSET $5`,
+    return this.db.q(`SELECT i.*, g.name AS group_name, g.option_names FROM khata.items i LEFT JOIN khata.item_groups g ON g.id=i.group_id ${q.sort ? `LEFT JOIN (SELECT l.item_id, count(*) AS n FROM khata.bill_lines l JOIN khata.bills b ON b.id=l.bill_id WHERE b.business_id=$1 AND b.type='SALE' AND b.cancelled_at IS NULL AND b.bill_date>current_date-30 GROUP BY 1) s ON s.item_id=i.id` : ''} WHERE i.business_id=$1 AND i.archived_at IS ${q.archived === 'true' ? 'NOT ' : ''}NULL
+      AND ($2::text IS NULL OR i.name ILIKE ALL($6::text[]) OR i.sku ILIKE $2 OR i.hsn ILIKE $2 OR i.category ILIKE $2 OR i.barcode=$3) ORDER BY COALESCE(i.barcode=$3, false) DESC, ${q.sort ? 'COALESCE(s.n,0) DESC,' : ''} lower(COALESCE(g.name, i.name)), i.position, i.created_at, i.id LIMIT $4 OFFSET $5`,
       [c.bid, like(q.q), q.q?.trim() || null, q.limit ?? 5000, q.offset ?? 0, words]);
   }
   async item(c: Ctx, id: string): Promise<Row> {

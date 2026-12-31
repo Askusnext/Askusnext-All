@@ -6,6 +6,7 @@ import { AddKhataVariantsCouponsApprovals1800000000005 } from '../../migrations/
 import { AddKhataVariantOrder1800000000006 } from '../../migrations/1800000000006-AddKhataVariantOrder';
 import { TightenKhataAccess1800000000007 } from '../../migrations/1800000000007-TightenKhataAccess';
 import { AddKhataEverydayExtras1800000000008 } from '../../migrations/1800000000008-AddKhataEverydayExtras';
+import { AddKhataMoreForShops1800000000009 } from '../../migrations/1800000000009-AddKhataMoreForShops';
 
 /** Only for a developer's computer, where the other tables are made from the entities and no migrations run. */
 export const KHATA_MIGRATIONS = [
@@ -17,4 +18,5 @@ export const KHATA_MIGRATIONS = [
   AddKhataVariantOrder1800000000006,
   TightenKhataAccess1800000000007,
   AddKhataEverydayExtras1800000000008,
+  AddKhataMoreForShops1800000000009,
 ];

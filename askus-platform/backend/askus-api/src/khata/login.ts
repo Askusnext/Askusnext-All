@@ -154,7 +154,7 @@ export class KhataLogin {
     if (n.recentCount >= 5) throw new HttpException('Too many codes for this number. Try again in 10 minutes.', 429);
     if (n.dayCount >= 10) throw new HttpException('Too many codes for this number today. Try again tomorrow.', 429);
     const all = (await this.db.one(`SELECT count(*) AS hour_count FROM identity.otp_codes WHERE identifier LIKE 'khata:%' AND created_at > now() - interval '1 hour'`, [], m))!;
-    if (all.hourCount >= Number(this.env('KHATA_OTP_HOURLY_LIMIT') ?? 500)) {
+    if (all.hourCount >= Number(this.env('KHATA_OTP_HOURLY_LIMIT') || 500)) {
       this.logger.error('The hourly limit for login codes was reached. If these are real customers, raise KHATA_OTP_HOURLY_LIMIT.');
       throw new ServiceUnavailableException('Too many people are asking for codes right now. Try again in a few minutes.');
     }

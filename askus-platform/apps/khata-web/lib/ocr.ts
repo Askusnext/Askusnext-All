@@ -4,6 +4,7 @@
  *  - A photo, or a PDF that is only a picture, is read by PaddleOCR in a background worker (workers/ocr.ts).
  * Every piece of text keeps its place on the page. The server works out from the places which number belongs to which column.
  */
+import { openPdf as startPdf } from './pdf';
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import { at } from './site';
 
@@ -53,10 +54,8 @@ async function readPicture(image: ImageBitmap): Promise<Cell[]> {
 }
 
 async function openPdf(file: File) {
-  const pdfjs = await import('pdfjs-dist');
-  pdfjs.GlobalWorkerOptions.workerSrc = at('/scan/pdf.worker.min.mjs');
   // Scripts inside a PDF are never run.
-  const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), enableXfa: false });
+  const task = await startPdf(file);
   try { return { doc: await task.promise, close: () => void task.destroy() }; } catch (e) {
     void task.destroy();
     throw new ReadError((e as { name?: string }).name === 'PasswordException' ? 'This PDF has a password. Save a copy without it, or take a photo of the bill.' : 'This PDF could not be opened.');

@@ -9,6 +9,7 @@ import { type ReadError, readFile, warm } from '@/lib/ocr';
 import { Picture, usePhoto } from '@/lib/photo';
 import { ItemPick, PartyPick, ScanButton } from '@/lib/pick';
 import { useGet, useSave, useShop } from '@/lib/shop';
+import { useTell } from '@/lib/tell';
 import { BILL_LABEL, type Bill, type BillType, type CouponRule, type Item, type Party, type Place, type PriceList, type ReadBill } from '@/lib/types';
 import { AmountInput, Button, Choice, DateInput, Dialog, Field, Input, Load, PageHead, Panel, Select, cx, useToast } from '@/lib/ui';
 import { useClientId } from '../../khata/forms';
@@ -54,6 +55,7 @@ function Editor({ start, edit, draftId, reading }: { start: Form; edit?: Bill; d
   const { shop, base, can } = useShop();
   const toast = useToast();
   const clientId = useClientId();
+  const tell = useTell();
   const [f, setF] = useState(start);
   const set = (p: Partial<Form>) => setF((x) => ({ ...x, ...p }));
   const { type, partyId, billDate, lines, pay, coupon } = f;
@@ -125,7 +127,7 @@ function Editor({ start, edit, draftId, reading }: { start: Form; edit?: Bill; d
     ...(edit ? {} : { clientId, paidPaise: paid, mode: paid ? f.mode : undefined, draftId: draftId ?? undefined }),
     lines: lines.map((l) => ({ itemId: l.itemId, name: l.name, hsn: l.hsn, unit: l.unit, qtyMilli: toMilli(l.qty), pricePaise: toPaise(l.price || '0'), discountPaise: toPaise(l.discount || '0'), gstBps: l.gstBps, taxInclusive: l.taxInclusive, ...(incoming && l.batches && l.batchNo ? { batchNo: l.batchNo, expiryDate: l.expiryDate || undefined } : {}) })),
   });
-  const save = useSave<void, Bill>(async (_, call) => call(edit ? 'PUT' : 'POST', edit ? `/bills/${edit.id}` : '/bills', await body()), { say: edit ? 'Changes saved' : 'Bill saved', then: (b) => router.replace(`/app/bills/view?id=${b.id}`), refused: (e: ApiError) => e.code === 'APPROVAL' && (setAsking({ reason: e.message, bill: sent.current }), true) });
+  const save = useSave<void, Bill>(async (_, call) => call(edit ? 'PUT' : 'POST', edit ? `/bills/${edit.id}` : '/bills', await body()), { say: edit ? 'Changes saved' : 'Bill saved', then: (b) => { if (!edit && b.type === 'SALE') tell('bills', b.id); router.replace(`/app/bills/view?id=${b.id}`); }, refused: (e: ApiError) => e.code === 'APPROVAL' && (setAsking({ reason: e.message, bill: sent.current }), true) });
   const keep = useSave<void>(async (_, call) => call(draftId ? 'PUT' : 'POST', `/drafts${draftId ? `/${draftId}` : ''}`, { type, title: party?.name || f.walkIn || lines.find((l) => l.name)?.name || 'No name yet', totalPaise: sums.total, data: { ...f, fileId: await photo.upload() } }), { say: 'Draft saved', then: () => router.push('/app/bills?tab=drafts') });
 
   return <form onSubmit={(e: FormEvent) => { e.preventDefault(); if (!problem) save.mutate(); }}>

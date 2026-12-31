@@ -6,30 +6,48 @@ import { download } from '@/lib/api';
 import { AskApproval } from '@/lib/approval';
 import { when } from '@/lib/bell';
 import { niceDay, qty, rupees, toPaise, today } from '@/lib/format';
+import { Icon } from '@/lib/icon';
+import { Menu } from '@/lib/menu';
 import { PayLinkForm, usePayLinks } from '@/lib/pay-link';
 import { Picture } from '@/lib/photo';
+import { PrintDialog } from '@/lib/print';
 import { useGet, useSave, useShop } from '@/lib/shop';
+import { useTell } from '@/lib/tell';
 import { BILL_LABEL, type Bill } from '@/lib/types';
 import { AmountInput, Button, Empty, Choice, DateInput, Dialog, Field, Load, PageHead, btn, useToast } from '@/lib/ui';
 import { useClientId } from '../../khata/forms';
+import { MonthlyForm } from '../monthly';
+
+/** The same day of the next month that is still to come, or the last day of a shorter one. */
+function nextMonth(day: string) {
+  let [y, m] = day.split('-').map(Number);
+  const d = Number(day.slice(8));
+  for (;;) {
+    if (++m > 12) { m = 1; y++; }
+    const next = `${y}-${String(m).padStart(2, '0')}-${String(Math.min(d, new Date(Date.UTC(y, m, 0)).getUTCDate())).padStart(2, '0')}`;
+    if (next >= today()) return next;
+  }
+}
 
 export default function BillView() {
   const id = useSearchParams().get('id') ?? '';
   const { base, can } = useShop();
   const toast = useToast();
-  const [open, setOpen] = useState<'pay' | 'link' | 'cancel' | 'past' | null>(null);
+  const [open, setOpen] = useState<'pay' | 'link' | 'cancel' | 'past' | 'print' | 'repeat' | null>(null);
   const links = usePayLinks();
+  const tell = useTell();
   const q = useGet<Bill>(`/bills/${id}`);
   const cancel = useSave<void>((_, call) => call('POST', `/bills/${id}/cancel`), { say: 'Bill cancelled', then: () => setOpen(null) });
   const b = q.data;
   const left = b ? b.totalPaise - b.paidPaise : 0;
   return <Load q={q}>{b && <div className="max-w-4xl">
     <PageHead title={`${BILL_LABEL[b.type]} ${b.number}`}>
-      <Button onClick={() => download(`${base}/bills/${id}/pdf`).catch((e) => toast(e.message, true))}>Download PDF</Button>
-      {b.type === 'ESTIMATE' ? <Link href={`/app/bills/new?type=SALE&from=${id}`} className={btn('plain')}>Turn into sale bill</Link> : <Link href={`/app/bills/new?type=${b.type}&from=${id}`} className={btn('plain')}>Copy</Link>}
-      {b.type === 'SALE' && !b.cancelledAt && <Link href={`/app/bills/new?type=SALE_RETURN&from=${id}`} className={btn('plain')}>Return items</Link>}
-      {!b.cancelledAt && !b.purchaseOrderId && <Link href={`/app/bills/new?edit=${id}`} className={btn('plain')}>Change</Link>}
-      {!b.cancelledAt && <Button tone="danger" onClick={() => setOpen('cancel')}>Cancel bill</Button>}
+      {!b.cancelledAt && b.type !== 'ESTIMATE' && <Button onClick={() => tell('bills', id, true)}><Icon name="send" />Send</Button>}
+      <Button tone="plain" onClick={() => setOpen('print')}><Icon name="print" />Print</Button>
+      <Button tone="plain" onClick={() => download(`${base}/bills/${id}/pdf`).catch((e) => toast(e.message, true))}>Download PDF</Button>
+      {b.type === 'ESTIMATE' && <Link href={`/app/bills/new?type=SALE&from=${id}`} className={btn('plain')}>Turn into sale bill</Link>}
+      <Menu rows={[!b.cancelledAt && !b.purchaseOrderId && { label: 'Change', href: `/app/bills/new?edit=${id}` }, b.type !== 'ESTIMATE' && { label: 'Copy', href: `/app/bills/new?type=${b.type}&from=${id}` },
+        b.type === 'SALE' && !b.cancelledAt && { label: 'Return items', href: `/app/bills/new?type=SALE_RETURN&from=${id}` }, b.type === 'SALE' && !b.cancelledAt && !!b.partyId && can('bills') && { label: 'Repeat every month', run: () => setOpen('repeat') }, !b.cancelledAt && { label: 'Cancel bill', danger: true, run: () => setOpen('cancel') }]} />
     </PageHead>
     {b.cancelledAt && <p className="mb-4 rounded-lg bg-paper px-4 py-3 font-medium">Cancelled on {niceDay(b.cancelledAt)}. It no longer counts in the khata, stock or cashbook.</p>}
     <div className="mb-6 flex flex-wrap justify-between gap-4"><div><p className="text-xl font-semibold">{b.partyId ? <Link className="underline decoration-line underline-offset-4" href={`/app/khata?id=${b.partyId}`}>{b.partyName}</Link> : b.partyName}</p><p className="text-muted">{[b.partyMobile, b.partyGstin && `GSTIN ${b.partyGstin}`, b.referenceNo && `Their bill ${b.referenceNo}`].filter(Boolean).join(', ')}</p></div><p className="text-muted sm:text-right">{niceDay(b.billDate)}{b.dueDate && <><br />Due {niceDay(b.dueDate)}</>}{b.locationName && <><br />Stock at {b.locationName}</>}{b.editedAt && <><br /><button type="button" onClick={() => setOpen('past')} className="cursor-pointer font-medium text-petrol underline">Changed on {niceDay(b.editedAt)}</button></>}</p></div>
@@ -42,8 +60,10 @@ export default function BillView() {
         <div className="flex justify-between items-baseline border-t-2 border-body pt-3 font-semibold"><dt>Total</dt><dd className="figure text-3xl">{rupees(b.totalPaise)}</dd></div>
         {b.type !== 'ESTIMATE' && !b.cancelledAt && <><div className="flex justify-between"><dt className="text-muted">Paid</dt><dd>{rupees(b.paidPaise)}</dd></div>{left > 0 && <><div className="flex justify-between font-bold text-gave"><dt>Left to pay</dt><dd>{rupees(left)}</dd></div><Button className="mt-2 w-full" onClick={() => setOpen('pay')}>Record payment</Button>{links && b.type === 'SALE' && b.partyId && <Button tone="plain" className="mt-2 w-full" onClick={() => setOpen('link')}>Payment link</Button>}</>}</>}</dl>
     </div>
-    {open === 'pay' && <Dialog title="Record payment" onClose={() => setOpen(null)}><Pay id={id} left={left} done={() => setOpen(null)} /></Dialog>}
+    {open === 'pay' && <Dialog title="Record payment" onClose={() => setOpen(null)}><Pay id={id} left={left} done={() => { setOpen(null); if (b.type === 'SALE') tell('bills', id); }} /></Dialog>}
     {open === 'link' && <Dialog title={`Payment link for ${b.number}`} onClose={() => setOpen(null)}><PayLinkForm billId={id} max={left} /></Dialog>}
+    {open === 'print' && <PrintDialog billId={id} close={() => setOpen(null)} />}
+    {open === 'repeat' && <Dialog title="Repeat every month" onClose={() => setOpen(null)}><MonthlyForm billId={id} first={nextMonth(b.billDate)} done={() => setOpen(null)} /></Dialog>}
     {open === 'past' && <Dialog title="Earlier versions" onClose={() => setOpen(null)}><Past id={id} /></Dialog>}
     {open === 'cancel' && !can('bills') && <AskApproval kind="BILL_CANCEL" reason={`Cancelling ${b.number} needs approval. When it is approved, its amount, payments and stock are taken back.`} body={{ billId: id }} close={() => setOpen(null)} />}
     {open === 'cancel' && can('bills') && <Dialog title={`Cancel ${b.number}?`} onClose={() => setOpen(null)}><p className="mb-4">The bill stays on record as cancelled. Its amount, payments and stock are taken back. This cannot be undone.</p><div className="flex gap-2"><Button tone="gave" busy={cancel.isPending} onClick={() => cancel.mutate()}>Cancel bill</Button><Button tone="plain" onClick={() => setOpen(null)}>Keep bill</Button></div></Dialog>}

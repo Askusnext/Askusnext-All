@@ -145,7 +145,7 @@ describe('bill designs and labels', () => {
       const pdf = await s.call('GET', `/bills/${b.id}/pdf`), sample = await s.call('GET', `/bill-sample?design=${billDesign}&color=%23ffffff`);
       expect([pdf.type, sample.type]).toEqual(['application/pdf', 'application/pdf']);
       const [w, h] = size(pdf.buf);
-      if (billDesign === 'ROLL') { expect(w).toBeCloseTo(226.8); expect(h).toBeGreaterThan(250); expect(h).toBeLessThan(700); } else expect(Math.round(w)).toBe(595);
+      if (billDesign === 'ROLL') { expect(w).toBeCloseTo((80 * 72) / 25.4); expect(h).toBeGreaterThan(250); expect(h).toBeLessThan(700); } else expect(Math.round(w)).toBe(595);
     }
     expect((await s.call('PATCH', '', { billDesign: 'FANCY' })).status).toBe(400);
     expect((await s.call('PATCH', '', { billColor: 'red' })).status).toBe(400);

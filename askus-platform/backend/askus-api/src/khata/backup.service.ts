@@ -21,11 +21,11 @@ const ROWS = 500;
 export const KEPT: { table: string; skip?: string[]; only?: string; back?: Row }[] = [
   { table: 'item_groups' }, { table: 'items', skip: ['photo_file_id'] }, { table: 'locations' }, { table: 'price_lists' }, { table: 'price_list_items' },
   { table: 'parties', skip: ['share_token', 'share_expires_on', 'share_pin_hash', 'share_pin_tries'] }, { table: 'party_notes' }, { table: 'coupons' },
-  { table: 'purchase_orders' }, { table: 'purchase_order_lines' }, { table: 'bills', skip: ['file_id'] }, { table: 'bill_lines' }, { table: 'bill_revisions', skip: ['id'] }, { table: 'bill_counters' }, { table: 'bill_drafts' },
+  { table: 'purchase_orders' }, { table: 'purchase_order_lines' }, { table: 'bills', skip: ['file_id'] }, { table: 'bill_lines' }, { table: 'bill_revisions', skip: ['id'] }, { table: 'bill_counters' }, { table: 'bill_drafts' }, { table: 'old_bills' },
   { table: 'ledger_entries', skip: ['file_id'] }, { table: 'employees' }, { table: 'attendance' }, { table: 'employee_payments' }, { table: 'cash_entries', skip: ['file_id'] }, { table: 'daily_closings' }, { table: 'loyalty_entries' },
-  { table: 'stock_batches' }, { table: 'stock_transfers' }, { table: 'stock_moves' },
+  { table: 'stock_batches' }, { table: 'stock_transfers' }, { table: 'stock_moves' }, { table: 'stock_counts' }, { table: 'stock_count_lines' },
   // Nothing acts by itself in a shop that was just loaded back: the old one may still be running too.
-  { table: 'reminder_rules', back: { enabled: false } }, { table: 'reminders', skip: ['provider_id'], only: `status NOT IN ('READY','QUEUED')` }, { table: 'repeats', back: { auto: false } }, { table: 'planned_payments' },
+  { table: 'reminder_rules', back: { enabled: false } }, { table: 'reminders', skip: ['provider_id'], only: `status NOT IN ('READY','QUEUED')` }, { table: 'repeats', back: { auto: false } }, { table: 'planned_payments' }, { table: 'bill_repeats', back: { auto: false } },
   { table: 'shifts' }, { table: 'work_days' }, { table: 'store_orders', skip: ['track_token'] }, { table: 'ratings' },
 ];
 /** Not in a backup, and why. A test fails when a new table is in neither list. */

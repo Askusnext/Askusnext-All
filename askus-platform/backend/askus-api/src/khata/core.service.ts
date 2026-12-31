@@ -4,11 +4,11 @@ import { createHmac } from 'crypto';
 import { EntityManager } from 'typeorm';
 import { Db, Row, shopScope } from './common/db';
 import { Storage } from './common/storage';
-import { webUrl } from './common/settings';
 import { niceDay, rupees, todayIST } from './common/util';
 import { AuthUser } from './login';
 import { Ctx, PERMISSIONS, allowed } from './access';
 import { BusinessDto, BusinessPatch, CashDto, CashQuery, ClosingDto, EntryDto, MemberDto, MemberPatch, NewPartyDto, PageQuery, PartyPatch, PartyQuery, RemindDto, RoleDto, ShareDto } from './dto';
+import { dueMessage } from './messages';
 import { PlansService } from './plans.service';
 
 export const PAGE = 50;
@@ -335,10 +335,8 @@ export class CoreService {
     return out;
   }
   reminder(shop: Row, p: Row, channel: string) {
-    const message = `Hello ${p.name}, your balance of ${rupees(p.balancePaise)} at ${shop.name} is due. See the details${shop.upiId ? ' and pay by UPI' : ''} here: ${webUrl()}/s?t=${p.shareToken}`;
-    const to = p.mobile?.slice(1);
-    const text = encodeURIComponent(message);
-    return { message, url: channel === 'SHARE' || !to ? null : channel === 'WHATSAPP' ? `https://wa.me/${to}?text=${text}` : `sms:+${to}?body=${text}` };
+    const { message, whatsapp, sms } = dueMessage(shop, p);
+    return { message, url: channel === 'SHARE' || !p.mobile ? null : channel === 'WHATSAPP' ? whatsapp : sms };
   }
 
   /** What the customer sees from the link in a reminder. No login, so only what they need. */
@@ -471,7 +469,7 @@ export class CoreService {
       : b.subarray(0, 5).toString() === '%PDF-' ? 'application/pdf' : null;
     if (!f || !mime) throw new BadRequestException('Attach a JPG, PNG, WebP or PDF file');
     // Storage costs money every month, so one shop cannot fill it up.
-    const room = Number(this.config.get('KHATA_SHOP_FILES_MB') ?? 500);
+    const room = Number(this.config.get('KHATA_SHOP_FILES_MB') || 500);
     const used = await this.db.one(`SELECT COALESCE(sum(size),0)::bigint AS used_count FROM khata.files WHERE business_id=$1`, [c.bid]);
     if (used!.usedCount + f.size > room * 1024 * 1024) throw new BadRequestException(`This shop has used its ${room} MB for photos and files. Write to us under Help to get more.`);
     return this.keepFile(c.bid, c.uid, mime, b!);

@@ -13,10 +13,10 @@ import { PushService } from './push.service';
 import { BackupService } from './backup.service';
 import { REPORTS, ReportsService } from './reports.service';
 import { UpcomingService } from './upcoming.service';
+import { BillRepeatsService } from './bill-repeats.service';
+import { BACKUP, XLSX } from './common/send';
 
 const MAX_TRIES = 4;
-const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-export const BACKUP = 'application/octet-stream';
 const hourIST = (now: Date) => Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', hourCycle: 'h23' }).format(now));
 const dayIST = (now: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(now);
 
@@ -30,7 +30,7 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
   private timer?: NodeJS.Timeout;
   private busy = false;
   private lastTick = 0;
-  constructor(private readonly db: Db, private readonly queue: Queue, private readonly core: CoreService, private readonly reports: ReportsService, private readonly messaging: MessagingService, private readonly plans: PlansService, private readonly storage: Storage, private readonly push: PushService, private readonly upcoming: UpcomingService, private readonly backup: BackupService) {}
+  constructor(private readonly db: Db, private readonly queue: Queue, private readonly core: CoreService, private readonly reports: ReportsService, private readonly messaging: MessagingService, private readonly plans: PlansService, private readonly storage: Storage, private readonly push: PushService, private readonly upcoming: UpcomingService, private readonly backup: BackupService, private readonly repeats: BillRepeatsService) {}
 
   onModuleInit() { if (process.env.KHATA_WORKER !== 'off') this.timer = setInterval(() => void this.beat(), 5000); }
   onModuleDestroy() { clearInterval(this.timer); }
@@ -54,6 +54,7 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
     if (hour >= 9 && hour < 20) await add('remind', `SELECT b.id FROM khata.reminder_rules r JOIN khata.businesses b ON b.id=r.business_id WHERE r.enabled AND r.send_hour<=$2 AND b.deleted_at IS NULL AND r.updated_at < ($1::date + make_interval(hours => r.send_hour)) AT TIME ZONE 'Asia/Kolkata'`, [day, hour]);
     if (hour >= 21) await add('summary', `SELECT b.id FROM khata.businesses b WHERE b.daily_summary AND b.deleted_at IS NULL AND EXISTS (SELECT 1 FROM khata.activity a WHERE a.business_id=b.id AND a.created_at >= $1::date::timestamp AT TIME ZONE 'Asia/Kolkata')`, [day]);
     if (hour >= 6) await add('repeat', `SELECT r.business_id AS id FROM khata.repeats r JOIN khata.businesses b ON b.id=r.business_id WHERE r.auto AND r.ended_at IS NULL AND r.next_on<=$1::date AND b.deleted_at IS NULL GROUP BY 1`, [day]);
+    if (hour >= 6) await add('monthly-bills', `SELECT r.business_id AS id FROM khata.bill_repeats r JOIN khata.businesses b ON b.id=r.business_id WHERE r.ended_at IS NULL AND ((r.auto AND r.next_on<=$1::date) OR r.next_on=$1::date) AND b.deleted_at IS NULL GROUP BY 1`, [day]);
     if (hour >= 9) {
       await add('topay', `SELECT b.id FROM khata.businesses b WHERE b.deleted_at IS NULL AND b.id IN (SELECT business_id FROM khata.repeats WHERE NOT auto AND ended_at IS NULL AND next_on=$1::date UNION SELECT business_id FROM khata.planned_payments WHERE due_on=$1::date AND paid_at IS NULL AND cancelled_at IS NULL)`, [day]);
       // News of last week from Monday, and of last month from the 1st. A few days are left in case the server was off.
@@ -89,6 +90,7 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
     if (job.kind === 'send') return this.send(job.payload.id);
     if (job.kind === 'summary') return this.summary(job.businessId, job.payload.day);
     if (job.kind === 'repeat') return this.upcoming.addDue(job.businessId, job.payload.day);
+    if (job.kind === 'monthly-bills') return this.repeats.makeDue(job.businessId, job.payload.day);
     if (job.kind === 'topay') return this.upcoming.tellToday(job.businessId, job.payload.day);
     if (job.kind === 'weekly') return this.weekly(job.businessId, job.payload.day);
     if (job.kind === 'monthly') return this.monthly(job.businessId, job.payload.day);
@@ -141,7 +143,7 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
   }
   /** Waiting ones first, each with its message and link. */
   async reminders(c: Ctx) {
-    const shop = (await this.db.one(`SELECT name, upi_id FROM khata.businesses WHERE id=$1`, [c.bid]))!;
+    const shop = (await this.db.one(`SELECT name, upi_id, message_lang FROM khata.businesses WHERE id=$1`, [c.bid]))!;
     const rows = await this.db.q(`SELECT r.id, r.status, r.channel, r.error, r.created_at, r.for_day IS NOT NULL AS automatic, r.balance_paise AS asked_paise, p.id AS party_id, p.name, p.mobile, p.share_token, p.balance_paise, ${DUE_ON} AS due_date FROM khata.reminders r JOIN khata.parties p ON p.id=r.party_id
       WHERE r.business_id=$1 AND (r.status<>'READY' OR p.balance_paise>0) ORDER BY (r.status IN ('READY','FAILED')) DESC, r.created_at DESC LIMIT 200`, [c.bid]);
     return rows.map(({ shareToken, ...r }) => ({ ...r, ...(['READY', 'FAILED'].includes(r.status) ? this.core.reminder(shop, { ...r, shareToken }, 'WHATSAPP') : {}) }));

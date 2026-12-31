@@ -8,6 +8,7 @@ import { Icon } from '@/lib/icon';
 import { useGet, useSave, useShop } from '@/lib/shop';
 import { PayLinkForm, usePayLinks } from '@/lib/pay-link';
 import { Picture } from '@/lib/photo';
+import { useTell } from '@/lib/tell';
 import type { Entry, Party, PartyList } from '@/lib/types';
 import { AmountInput, Avatar, Balance, Button, Choice, DateInput, Dialog, Empty, Facts, Input, Load, SearchInput, Select, Tabs, Tag, balanceWord, btn, cx, useToast } from '@/lib/ui';
 import { About } from './about';
@@ -169,7 +170,8 @@ function QuickForm({ partyId, more, saved, again }: { partyId: string; more: (ki
   const clientId = useClientId();
   const [amount, setAmount] = useState(''); const [note, setNote] = useState(''); const [entryDate, setDate] = useState(today()); const [mode, setMode] = useState('');
   const paise = toPaise(amount);
-  const save = useSave<'GAVE' | 'GOT'>((kind, call) => call('POST', `/parties/${partyId}/entries`, { clientId, kind, amountPaise: paise, entryDate, note, mode: mode || undefined }), { say: 'Entry saved', then: saved });
+  const tell = useTell();
+  const save = useSave<'GAVE' | 'GOT', { id: string }>((kind, call) => call('POST', `/parties/${partyId}/entries`, { clientId, kind, amountPaise: paise, entryDate, note, mode: mode || undefined }), { say: 'Entry saved', then: (r) => { tell('entries', r.id); saved(); } });
   const off = !paise || !entryDate || save.isPending;
   return (
     <form aria-label="Add an entry" onSubmit={(e: FormEvent) => e.preventDefault()} className="mt-5 hidden rounded-xl bg-paper p-3 md:block">
@@ -187,6 +189,7 @@ function QuickForm({ partyId, more, saved, again }: { partyId: string; more: (ki
 }
 function EntryView({ e, partyId, close }: { e: Entry; partyId: string; close: () => void }) {
   const { can } = useShop();
+  const tell = useTell();
   const [mode, setMode] = useState<'view' | 'edit' | 'delete'>('view');
   const [past, setPast] = useState(false);
   const history = useGet<{ id: string; kind: 'GAVE' | 'GOT'; amountPaise: number; entryDate: string; note: string | null; createdAt: string; byName: string | null }[]>(past ? `/entries/${e.id}/history` : null);
@@ -195,6 +198,7 @@ function EntryView({ e, partyId, close }: { e: Entry; partyId: string; close: ()
   return <Dialog side title={e.kind === 'GAVE' ? 'You gave' : 'You got'} onClose={close}>
     <p className={cx('figure text-[42px]', e.kind === 'GAVE' ? 'text-gave' : 'text-got')}>{rupees(e.amountPaise)}</p>
     <Facts className="my-4" rows={[['Date', niceDay(e.entryDate)], ['Details', e.note], ['Paid by', e.mode && (e.mode === 'CASH' ? 'Cash' : 'Online')], ['Added by', e.byName]]} />
+    <Button small tone="plain" className="mr-2 mb-4" onClick={() => { close(); tell('entries', e.id, true); }}><Icon name="send" />Send message</Button>
     {e.replacesId && !past && <Button small tone="plain" className="mb-4" onClick={() => setPast(true)}>See what it was before</Button>}
     {past && <Load q={history}><h3 className="mb-1 font-semibold">Earlier versions</h3><ul className="mb-4 border-b border-line">{history.data?.slice(1).map((h) => <li key={h.id} className="flex justify-between gap-4 border-t border-line py-2"><span>{h.note || 'No details'}<span className="block text-sm text-muted">{niceDay(h.entryDate)}, by {h.byName}</span></span><span className="text-right"><b className={cx('money', h.kind === 'GAVE' ? 'text-gave' : 'text-got')}>{rupees(h.amountPaise)}</b><span className="block text-sm text-muted">{h.kind === 'GAVE' ? 'You gave' : 'You got'}</span></span></li>)}</ul></Load>}
     {e.fileId && <Picture id={e.fileId} className="mb-4 max-h-64 rounded-md border border-line" />}

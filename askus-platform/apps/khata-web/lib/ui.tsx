@@ -6,14 +6,14 @@ import { rupees, today } from './format';
 import { Icon } from './icon';
 
 export function Button({ tone = 'ink', small, busy, className, children, ...p }: ComponentProps<'button'> & { tone?: Tone; small?: boolean; busy?: boolean }) {
-  return <button type="button" {...p} disabled={p.disabled || busy} className={cx(btn(tone, small), className)}>{busy ? 'Saving…' : children}</button>;
+  return <button type="button" data-first={p.autoFocus || undefined} {...p} disabled={p.disabled || busy} className={cx(btn(tone, small), className)}>{busy ? 'Saving…' : children}</button>;
 }
 
 const box = 'w-full h-11 rounded-lg border border-line bg-white px-3 outline-none transition-colors hover:border-muted/50 focus:border-petrol focus:ring-3 focus:ring-petrol/15 placeholder:text-muted/70 aria-invalid:border-gave';
 export function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string | null; children: ReactNode }) {
   return <label className="block"><span className="mb-1.5 block text-[15px] font-medium">{label}</span>{children}{(error || hint) && <span className={cx('mt-1 block text-sm', error ? 'text-gave' : 'text-muted')}>{error || hint}</span>}</label>;
 }
-export const Input = ({ className, ...p }: ComponentProps<'input'>) => <input {...p} className={cx(box, className)} />;
+export const Input = ({ className, ...p }: ComponentProps<'input'>) => <input data-first={p.autoFocus || undefined} {...p} className={cx(box, className)} />;
 export const Select = ({ className, ...p }: ComponentProps<'select'>) => <select {...p} className={cx(box, 'cursor-pointer pr-8', className)} />;
 export const SearchInput = ({ className, ...p }: ComponentProps<'input'>) => <span className={cx('relative block', className)}><Icon name="search" className="absolute top-1/2 left-3 -translate-y-1/2 text-muted" /><Input type="search" {...p} className="pl-10" /></span>;
 export const DateInput = (p: ComponentProps<'input'>) => <Input type="date" min="2000-01-01" max="2099-12-31" {...p} />;
@@ -50,7 +50,8 @@ export const balanceWord = (paise: number) => (paise > 0 ? "You'll get" : paise 
 export function Dialog({ title, onClose, children, wide, side }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; side?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
-  useEffect(() => { const d = ref.current; if (d && !d.open) d.showModal(); }, []);
+  // Opening it puts the cursor on the first button, so the box that should have it is asked for by name.
+  useEffect(() => { const d = ref.current; if (d && !d.open) { d.showModal(); d.querySelector<HTMLElement>('[data-first]')?.focus(); } }, []);
   // Placed outside the page it belongs to: browsers do not run a form that sits inside another form.
   return createPortal(
     <dialog ref={ref} aria-labelledby={id} onCancel={(e) => { if (e.target === ref.current) { e.preventDefault(); onClose(); } }} onPointerDown={(e) => { if (e.target === ref.current) onClose(); }}

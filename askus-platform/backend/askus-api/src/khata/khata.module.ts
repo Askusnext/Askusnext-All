@@ -9,6 +9,7 @@ import { DataSource } from 'typeorm';
 import type { Request, Response } from 'express';
 import { Db, Row, shopScope } from './common/db';
 import { Queue } from './common/queue';
+import { BACKUP, XLSX, send } from './common/send';
 import { Storage } from './common/storage';
 import { AuthUser, CurrentUser, JwtAuthGuard, KhataLogin, KhataLoginController, SignedInGuard } from './login';
 import { Can, Ctx, Shop, ShopGuard, ShopRoute, ShopScope } from './access';
@@ -22,13 +23,13 @@ import { CustomersService } from './customers.service';
 import { billPdf, labelsPdf, reportPdf, reportXlsx, sampleBill, slipPdf } from './documents';
 import {
   ApprovalDto, AttendanceDto, BillDto, BillLookQuery, BillPaymentDto, BillQuery, BusinessDto, BusinessPatch, CashDto, CashQuery, ClosingDto, CouponCheckDto, CouponDto, DecisionDto, DoneDto, DraftDto, EmployeeDto, EmployeePatch, EntryDto, ExportDto, HomeDto, ImportPartiesDto, ItemGroupDto, ItemPatch, ItemQuery, LabelsDto,
-  LocationDto, MemberDto, MemberPatch, NewItemDto, NewPartyDto, NoteDto, OrderStatusDto, PageQuery, PartyPatch, PartyQuery, PinDto, PlanDto, PointsDto, PriceListDto, PurchaseOrderDto, RangeQuery, ReadBillDto, ReceiveDto, RemindDto, ReminderRuleDto, RoleDto,
+  LocationDto, MemberDto, MemberPatch, NewItemDto, NewPartyDto, NoteDto, OrderStatusDto, PageQuery, PartyPatch, PartyQuery, PinDto, PlanDto, PointsDto, PriceListDto, PrintQuery, PurchaseOrderDto, RangeQuery, ReadBillDto, ReceiveDto, RemindDto, ReminderRuleDto, RoleDto,
   ShareDto, StaffPayDto, StockDto, StoreBillDto, StoreCouponDto, StoreDto, StoreOrderDto, TicketDto, TicketMessageDto, TransferDto,
 } from './dto';
 import { EXTRA_CONTROLLERS } from './extras.controllers';
 import { GatewayService } from './gateway.service';
 import { HELP } from './help';
-import { BACKUP, JobsService } from './jobs.service';
+import { JobsService } from './jobs.service';
 import { MessagingService, signed } from './messaging.service';
 import { OrdersService } from './orders.service';
 import { KeyGuard, KeysService } from './outside';
@@ -42,16 +43,11 @@ import { StockService } from './stock.service';
 import { SupportGuard, SupportService } from './support.service';
 import { taxLine } from './tax';
 import { UpcomingService } from './upcoming.service';
+import { MORE_CONTROLLERS, MORE_SERVICES } from './more.controllers';
 
 const Id = () => Param('id', ParseUUIDPipe);
-const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 /** Reports longer than this are made in the background instead of keeping the page waiting. */
 const LONG = 5000;
-function send(res: Response, data: Buffer, type: string, name: string) {
-  const safe = name.replace(/[^\w-]+/g, '-');
-  res.set({ 'Content-Type': type, 'Content-Disposition': `attachment; filename="${safe}.${type === XLSX ? 'xlsx' : type === BACKUP ? 'khata' : 'pdf'}"` });
-  return new StreamableFile(data);
-}
 function photo(res: Response, f: { mime: string; data: Buffer }, open: 'private' | 'public') {
   res.set({ 'Content-Type': f.mime, 'Cache-Control': `${open}, max-age=31536000, immutable` });
   return new StreamableFile(f.data);
@@ -266,17 +262,18 @@ class BillingController {
   @Get('bills/:id/revisions') revisions(@Shop() c: Ctx, @Id() id: string) { return this.svc.revisions(c, id); }
   @Post('bills/:id/payments') pay(@Shop() c: Ctx, @Id() id: string, @Body() d: BillPaymentDto) { return this.svc.payBill(c, id, d); }
   @Post('bills/:id/cancel') cancel(@Shop() c: Ctx, @Id() id: string) { return this.svc.cancelBill(c, id); }
-  @Get('bills/:id/pdf') async pdf(@Shop() c: Ctx, @Id() id: string, @Res({ passthrough: true }) res: Response) {
+  /** With `roll`, a slip as wide as a till printer's paper, whatever design the shop chose. */
+  @Get('bills/:id/pdf') async pdf(@Shop() c: Ctx, @Id() id: string, @Query() q: PrintQuery, @Res({ passthrough: true }) res: Response) {
     const b = await this.svc.bill(c, id);
-    return send(res, await this.paper(c, b), 'application/pdf', b.number);
+    return send(res, await this.paper(c, b, {}, q.roll ? Number(q.roll) : undefined), 'application/pdf', b.number);
   }
   @Get('bill-sample') @Can('shop') async sample(@Shop() c: Ctx, @Query() q: BillLookQuery, @Res({ passthrough: true }) res: Response) {
     return send(res, await this.paper(c, null, { ...(q.design && { billDesign: q.design }), ...(q.color && { billColor: q.color }), ...(q.signature && { billSignature: q.signature === 'true' }) }), 'application/pdf', 'Sample bill');
   }
-  private async paper(c: Ctx, b: Row | null, look: Row = {}) {
+  private async paper(c: Ctx, b: Row | null, look: Row = {}, roll?: number) {
     const shop: Row = { ...(await this.db.one(`SELECT * FROM khata.businesses WHERE id=$1`, [c.bid])), ...look };
     const logo = shop.logoFileId ? await this.core.file(c, shop.logoFileId).catch(() => null) : null;
-    return billPdf(shop, b ?? sampleBill(shop), logo && ['image/jpeg', 'image/png'].includes(logo.mime) ? logo.data : undefined);
+    return billPdf(shop, b ?? sampleBill(shop), logo && ['image/jpeg', 'image/png'].includes(logo.mime) ? logo.data : undefined, roll);
   }
 
   @Get('coupons') @Can('shop') listCoupons(@Shop() c: Ctx) { return this.coupons.list(c); }
@@ -363,8 +360,8 @@ class SupportController {
 
 /** Askus Khata: shops, their khata, bills, stock and staff, in the `khata` schema. Every address starts with /api/khata. */
 @Module({
-  controllers: [KhataLoginController, ShopsController, PublicController, WebhooksController, CustomersController, StockController, BillingController, PlanController, StaffController, TicketsController, SupportController, ...EXTRA_CONTROLLERS, KhataController],
-  providers: [Db, Queue, Storage, KhataLogin, JwtAuthGuard, SignedInGuard, ShopGuard, ShopScope, PlansService, CoreService, StockService, CouponsService, BillsService, BillReadingService, OrdersService, ApprovalsService, CustomersService, StaffService, ReportsService, MessagingService, PushService, SupportService, SupportGuard, JobsService, UpcomingService, ShiftsService, RatingsService, GatewayService, KeysService, KeyGuard, BackupService],
+  controllers: [KhataLoginController, ShopsController, PublicController, WebhooksController, CustomersController, StockController, BillingController, PlanController, StaffController, TicketsController, SupportController, ...EXTRA_CONTROLLERS, ...MORE_CONTROLLERS, KhataController],
+  providers: [Db, Queue, Storage, KhataLogin, JwtAuthGuard, SignedInGuard, ShopGuard, ShopScope, PlansService, CoreService, StockService, CouponsService, BillsService, BillReadingService, OrdersService, ApprovalsService, CustomersService, StaffService, ReportsService, MessagingService, PushService, SupportService, SupportGuard, JobsService, UpcomingService, ShiftsService, RatingsService, GatewayService, KeysService, KeyGuard, BackupService, ...MORE_SERVICES],
 })
 export class KhataModule implements OnModuleInit {
   constructor(private readonly ds: DataSource) {}

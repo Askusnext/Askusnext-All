@@ -88,7 +88,8 @@ export async function api<T = any>(method: string, path: string, body?: unknown)
 }
 /** Photos the public may see, such as those in an online shop. */
 export const publicUrl = (path: string) => BASE + path;
-export async function blob(path: string) { return (await raw('GET', path)).blob(); }
+export const apiBlob = async (method: string, path: string, body?: unknown) => (await raw(method, path, body)).blob();
+export const blob = (path: string) => apiBlob('GET', path);
 /** Saves a file. A long report is made in the background instead, and then this answers 'queued'. */
 export async function download(path: string, body?: unknown): Promise<'saved' | 'queued'> {
   const res = await raw(body ? 'POST' : 'GET', path, body);

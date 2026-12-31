@@ -2,7 +2,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { QRCodeSVG } from 'qrcode.react';
 import { type FormEvent, useState } from 'react';
 import { ApiError, api, fromErp, session } from '@/lib/api';
 import { when } from '@/lib/bell';
@@ -12,7 +11,9 @@ import { useGet, useSave, useShop } from '@/lib/shop';
 import { ShopForm } from '@/lib/shop-form';
 import { at } from '@/lib/site';
 import { btn } from '@/lib/btn';
-import { AmountInput, Button, Check, Dialog, Empty, Field, Input, Load, PageHead, Tabs, cx, useToast } from '@/lib/ui';
+import { UpiQr } from '@/lib/upi';
+import { LANGS } from '@/lib/lang/langs';
+import { AmountInput, Button, Check, Dialog, Empty, Field, Input, Load, PageHead, Select, Tabs, cx, useToast } from '@/lib/ui';
 import { BillLook } from './bill-look';
 import { Coupons } from './coupons';
 import { Payments } from './payments';
@@ -39,8 +40,7 @@ function Qr() {
   const [amount, setAmount] = useState('');
   const paise = amount ? toPaise(amount) : 0;
   if (!shop.upiId) return <Empty title="Add your UPI ID first">{can('shop') ? 'Write it under Shop details. The QR code then shows here, on bills and on statements.' : 'Ask the owner or a manager to add it under Shop details.'}</Empty>;
-  const url = `upi://pay?pa=${encodeURIComponent(shop.upiId)}&pn=${encodeURIComponent(shop.name)}&cu=INR${paise ? `&am=${(paise / 100).toFixed(2)}` : ''}`;
-  return <div className="grid items-center gap-8 sm:grid-cols-[auto_1fr]"><div className="mx-auto rounded-2xl bg-petrol p-5 text-center text-white"><div className="rounded-xl bg-white p-4"><QRCodeSVG value={url} size={220} title="UPI payment QR code" /></div><p className="mt-3 text-lg font-semibold">{shop.name}</p><p className="text-white/85">{paise ? <span className="figure text-3xl">{rupees(paise)}</span> : shop.upiId}</p></div>
+  return <div className="grid items-center gap-8 sm:grid-cols-[auto_1fr]"><UpiQr shop={shop} paise={paise ?? 0} />
     <div className="space-y-3"><Field label="Amount to collect" hint="Leave empty to let the customer type it" error={paise === null ? 'Enter an amount like 250' : null}><AmountInput big value={amount} onChange={(e) => setAmount(e.target.value)} /></Field><p className="text-muted">The money goes to {shop.upiId}. This app is not told when it arrives, so check your bank message, then write “You got” in the khata.</p></div></div>;
 }
 function ShopTab() {
@@ -67,12 +67,14 @@ function Logo() {
 function Rules() {
   const { shop } = useShop();
   const client = useQueryClient();
-  const [negative, setNegative] = useState(shop.allowNegativeStock); const [summary, setSummary] = useState(shop.dailySummary); const [weekly, setWeekly] = useState(shop.weeklySummary); const [monthly, setMonthly] = useState(shop.monthlyReport); const [points, setPoints] = useState(!!shop.loyaltyEarnPaise);
+  const [negative, setNegative] = useState(shop.allowNegativeStock); const [summary, setSummary] = useState(shop.dailySummary); const [weekly, setWeekly] = useState(shop.weeklySummary); const [monthly, setMonthly] = useState(shop.monthlyReport); const [points, setPoints] = useState(!!shop.loyaltyEarnPaise); const [tell, setTell] = useState(shop.tellCustomers); const [lang, setLang] = useState(shop.messageLang);
   const [earn, setEarn] = useState(fromPaise(shop.loyaltyEarnPaise) || '100'); const [worth, setWorth] = useState(fromPaise(shop.loyaltyValuePaise) || '1');
   const e = toPaise(earn), w = toPaise(worth);
   const bad = points && (!e || e < 100 || !w);
-  const save = useSave<void>((_, call) => call('PATCH', '', { allowNegativeStock: negative, dailySummary: summary, weeklySummary: weekly, monthlyReport: monthly, loyaltyEarnPaise: points ? e : null, loyaltyValuePaise: points ? w : null }), { say: 'Changes saved', then: () => client.invalidateQueries({ queryKey: ['shops'] }) });
+  const save = useSave<void>((_, call) => call('PATCH', '', { allowNegativeStock: negative, dailySummary: summary, weeklySummary: weekly, monthlyReport: monthly, tellCustomers: tell, messageLang: lang, loyaltyEarnPaise: points ? e : null, loyaltyValuePaise: points ? w : null }), { say: 'Changes saved', then: () => client.invalidateQueries({ queryKey: ['shops'] }) });
   return <form className="mt-10 space-y-4 border-t border-line pt-6" onSubmit={(x: FormEvent) => { x.preventDefault(); if (!bad) save.mutate(); }}><h2 className="text-lg font-semibold">How your shop works</h2>
+    <Check label="Offer to tell the customer after each entry" hint="The message opens in your own WhatsApp or SMS. You press send, so it costs nothing extra." checked={tell} onChange={(x) => setTell(x.target.checked)} />
+    <div className="max-w-xs"><Field label="Language of messages to customers" hint="For reminders too"><Select translate="no" value={lang} onChange={(x) => setLang(x.target.value)}>{LANGS.map(([k, name]) => <option key={k} value={k}>{name}</option>)}</Select></Field></div>
     <Check label="Allow selling more than the stock shown" hint="Off means a bill cannot be saved when the item has run out" checked={negative} onChange={(x) => setNegative(x.target.checked)} />
     <Check label="Tell me each evening how the day went" hint="Sales, money collected and cash in hand, under the bell" checked={summary} onChange={(x) => setSummary(x.target.checked)} />
     <Check label="Tell me each Monday how the week went" hint="Last week’s sales, profit and dues, beside the week before" checked={weekly} onChange={(x) => setWeekly(x.target.checked)} />

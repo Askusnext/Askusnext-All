@@ -2,14 +2,15 @@ import { applyDecorators } from '@nestjs/common';
 import { OmitType, PartialType } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
-  ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min, ValidateNested,
+  ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min, ValidateIf, ValidateNested,
 } from 'class-validator';
 import { IsDay, IsGstin, IsMobile, IsPaise, Trim, TrimToNull } from './common/util';
 import { PERMISSIONS, Permission } from './access';
+import { LANGS, Lang } from './messages';
 
 const MODES = ['CASH', 'ONLINE'] as const;
 type Mode = (typeof MODES)[number];
-const MAX_QTY = 1_000_000_000;
+export const MAX_QTY = 1_000_000_000;
 export const BUSINESS_TYPES = ['RETAILER', 'WHOLESALER', 'MANUFACTURER', 'DISTRIBUTOR', 'SERVICES', 'OTHER'] as const;
 
 export const BILL_DESIGNS = ['CLASSIC', 'BAND', 'BOXED', 'ROLL'] as const;
@@ -45,6 +46,10 @@ export class BusinessDto {
   @IsOptional() @IsInt() @Min(0) @Max(10000) approveDiscountBps?: number | null;
   @IsOptional() @IsPaise() approveReturnPaise?: number | null;
   @IsOptional() @IsPaise() approvePurchasePaise?: number | null;
+  /** Offers to tell the customer right after an entry or a bill is saved. */
+  @IsOptional() @IsBoolean() tellCustomers?: boolean;
+  /** The language of messages to customers. */
+  @IsOptional() @IsIn(LANGS) messageLang?: Lang;
 }
 export class BusinessPatch extends PartialType(BusinessDto) {}
 
@@ -180,6 +185,8 @@ export class StockDto {
   @IsOptional() @IsDay() expiryDate?: string | null;
 }
 export class ItemQuery {
+  /** What sold most often in the last month first, for the counter. */
+  @IsOptional() @IsIn(['sold']) sort?: 'sold';
   @IsOptional() @IsIn(['true', 'false']) archived?: 'true' | 'false';
   @IsOptional() @IsString() @MaxLength(60) q?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(5000) limit?: number;
@@ -574,3 +581,56 @@ export class StaffPayDto {
   @IsDay() payDate: string;
   @IsOptional() @TrimToNull() @IsString() @MaxLength(300) note?: string | null;
 }
+
+// ── Business card ──
+export const CARD_DESIGNS = ['PLAIN', 'BAND', 'FULL', 'TOP', 'CORNER', 'FRAME', 'STRIPE', 'PAPER'] as const;
+export type CardDesign = (typeof CARD_DESIGNS)[number];
+export class CardDto {
+  @IsIn(CARD_DESIGNS) design: CardDesign;
+  @IsBillColor() color: string;
+  @IsOptional() @TrimToNull() @IsString() @MaxLength(60) person?: string | null;
+  @IsOptional() @TrimToNull() @IsString() @MaxLength(60) role?: string | null;
+  @IsOptional() @TrimToNull() @IsString() @MaxLength(80) tagline?: string | null;
+  @IsIn(['NONE', 'UPI', 'CONTACT']) qr: 'NONE' | 'UPI' | 'CONTACT';
+}
+export class CardPdfDto extends PartialType(CardDto) {
+  /** Ten cards on an A4 sheet instead of one. */
+  @IsOptional() @IsBoolean() sheet?: boolean;
+}
+
+// ── Counting stock ──
+export class CountDto {
+  @IsOptional() @IsUUID() locationId?: string | null;
+  @IsOptional() @TrimToNull() @IsString() @MaxLength(120) note?: string | null;
+}
+export class CountLineDto { @ValidateIf((d) => d.countedMilli !== null) @IsInt() @Min(0) @Max(MAX_QTY) countedMilli: number | null }
+
+// ── Bills every month ──
+export class BillRepeatDto {
+  /** The bill to copy. */
+  @IsUUID() billId: string;
+  @IsDay() nextOn: string;
+  /** Days the customer has to pay. null: no due date. */
+  @IsOptional() @IsInt() @Min(0) @Max(90) payWithin?: number | null;
+  /** Off: the shop is told on the day and makes the bill itself. */
+  @IsBoolean() auto: boolean;
+}
+export class BillRepeatPatch extends PartialType(BillRepeatDto) {}
+/** Says which month is meant, so tapping twice never makes two. */
+export class DueOnDto { @IsDay() dueOn: string }
+
+// ── Searching lists ──
+export class SearchQuery extends PageQuery { @IsOptional() @IsString() @MaxLength(60) q?: string }
+export class CountItemsQuery extends SearchQuery { @IsOptional() @IsIn(['all', 'left', 'done', 'differ']) show?: 'all' | 'left' | 'done' | 'differ' }
+export class OldBillsQuery extends SearchQuery {
+  @IsOptional() @IsUUID() partyId?: string;
+  @IsOptional() @IsIn(['SALE', 'PURCHASE']) kind?: 'SALE' | 'PURCHASE';
+}
+/** Sent beside a file, so everything in it is text. */
+export class ImportDto {
+  @IsOptional() @IsString() @MaxLength(2000) columns?: string;
+  @IsOptional() @IsIn(['true', 'false']) save?: string;
+  @IsOptional() @IsIn(['SALE', 'PURCHASE']) type?: 'SALE' | 'PURCHASE';
+}
+export class MonthQuery { @Matches(/^20\d{2}-(0[1-9]|1[0-2])$/, { message: 'Choose a month' }) month: string }
+export class PrintQuery { @IsOptional() @IsIn(['58', '80'], { message: 'Choose 58 or 80 mm paper' }) roll?: string }

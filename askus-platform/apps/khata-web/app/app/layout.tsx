@@ -12,15 +12,16 @@ import { LoadBackup } from '@/lib/restore';
 import { ShopContext } from '@/lib/shop';
 import { ShopForm } from '@/lib/shop-form';
 import { HOME } from '@/lib/site';
+import { TellProvider } from '@/lib/tell';
 import type { Permission, Shop } from '@/lib/types';
 import { Button, Dialog, Load, cx, useToast } from '@/lib/ui';
 
 type Need = Permission | null;
 const NAV: [string, string, Need, IconName, group?: string][] = [
-  ['/app', 'Home', 'reports', 'home'], ['/app/khata', 'Khata', null, 'khata'], ['/app/bills', 'Bills', null, 'bill'], ['/app/items', 'Items', null, 'box'],
+  ['/app', 'Home', 'reports', 'home'], ['/app/khata', 'Khata', null, 'khata'], ['/app/bills', 'Bills', null, 'bill'], ['/app/items', 'Items', null, 'box'], ['/app/counter', 'Counter', null, 'till'],
   ['/app/orders', 'Purchase orders', 'orders', 'truck', 'Orders'], ['/app/online', 'Online shop', 'orders', 'cart'], ['/app/ratings', 'Ratings', 'shop', 'star'],
   ['/app/cash', 'Cashbook', 'money', 'cash', 'Money'], ['/app/expenses', 'Expenses', 'money', 'expense'], ['/app/upcoming', 'Payments to come', 'money', 'calendar'], ['/app/payment-links', 'Payment links', null, 'link'], ['/app/reports', 'Reports', 'reports', 'report'], ['/app/insights', 'Insights', 'reports', 'trend'],
-  ['/app/reminders', 'Reminders', null, 'clock', 'Shop'], ['/app/approvals', 'Approvals', null, 'check'], ['/app/staff', 'Staff', 'staff', 'staff'], ['/app/settings', 'Settings', null, 'settings'], ['/app/help', 'Help', null, 'help'],
+  ['/app/reminders', 'Reminders', null, 'clock', 'Shop'], ['/app/approvals', 'Approvals', null, 'check'], ['/app/staff', 'Staff', 'staff', 'staff'], ['/app/card', 'Business card', null, 'card'], ['/app/deleted', 'Deleted entries', 'entries', 'bin'], ['/app/settings', 'Settings', null, 'settings'], ['/app/help', 'Help', null, 'help'],
 ];
 /** On a phone the settings pages are listed one by one, so each is two taps away. */
 const MORE: [string, string, Need, IconName][] = [
@@ -90,7 +91,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             <Link href={href} aria-current={active(href) ? 'page' : undefined} className={cx('mb-0.5 flex h-[38px] items-center gap-3 rounded-lg px-3 font-medium transition-colors', active(href) ? 'bg-petrol text-white' : 'text-body/80 hover:bg-paper-deep hover:text-body')}><Icon name={icon} />{name}</Link></div>)}</nav>
           {erp && <a href="/" className="mb-4 hidden h-[38px] shrink-0 items-center gap-3 rounded-lg px-3 font-medium text-body/80 transition-colors hover:bg-paper-deep hover:text-body md:flex"><Icon name="left" />Back to Askus ERP</a>}
         </aside>
-        <main className="min-h-[calc(100dvh-4rem)] min-w-0 bg-white px-4 pt-5 pb-28 max-md:rounded-t-2xl md:my-2.5 md:mr-2.5 md:min-h-0 md:rounded-2xl md:px-8 md:py-7 md:shadow-page"><Suspense key={shop.id}>{children}</Suspense></main>
+        <TellProvider key={shop.id}><main className="min-h-[calc(100dvh-4rem)] min-w-0 bg-white px-4 pt-5 pb-28 max-md:rounded-t-2xl md:my-2.5 md:mr-2.5 md:min-h-0 md:rounded-2xl md:px-8 md:py-7 md:shadow-page"><Suspense key={shop.id}>{children}</Suspense></main></TellProvider>
       </div>
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 flex border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
         {main.map(([href, name, , icon]) => <Link key={href} href={href} aria-current={active(href) ? 'page' : undefined} className={cx('flex h-16 flex-1 flex-col items-center justify-center gap-0.5 text-sm font-medium', active(href) ? 'text-petrol' : 'text-muted')}><span className={cx('rounded-full px-4 py-0.5', active(href) && 'bg-petrol-soft')}><Icon name={icon} className="size-6" /></span>{name}</Link>)}

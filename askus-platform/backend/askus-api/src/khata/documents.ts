@@ -6,6 +6,7 @@ import { join } from 'path';
 import PDFDocument from 'pdfkit';
 import { create as qrCode, toBuffer as qrPng } from 'qrcode';
 import { Db, Row } from './common/db';
+import { fixMarks } from './common/fontkit-fix';
 import { niceDay, rupees, todayIST } from './common/util';
 import { BILL_LABEL } from './bills.service';
 import { BillDesign } from './dto';
@@ -17,27 +18,43 @@ const FONTS = {
   latin: [font('noto-sans', '400Regular/NotoSans_400Regular.ttf'), font('noto-sans', '700Bold/NotoSans_700Bold.ttf')],
   hindi: [font('noto-sans-devanagari', '400Regular/NotoSansDevanagari_400Regular.ttf'), font('noto-sans-devanagari', '700Bold/NotoSansDevanagari_700Bold.ttf')],
   tamil: [font('noto-sans-tamil', '400Regular/NotoSansTamil_400Regular.ttf'), font('noto-sans-tamil', '700Bold/NotoSansTamil_700Bold.ttf')],
-};
-const INK = '#1B2433', MUTED = '#5F6672', LINE = '#DDD8CC', TINT = '#F4F2ED', BLUE = '#0D5560';
+} as Record<string, Buffer[]>;
+fixMarks(FONTS.tamil[0]);
+/** The other scripts are read from the disk the first time a shop uses one. */
+const SCRIPTS: [RegExp, string, string][] = [
+  [/[\u0980-\u09FF]/, 'bengali', 'Bengali'], [/[\u0A00-\u0A7F]/, 'gurmukhi', 'Gurmukhi'], [/[\u0A80-\u0AFF]/, 'gujarati', 'Gujarati'], [/[\u0B00-\u0B7F]/, 'oriya', 'Oriya'],
+  [/[\u0C00-\u0C7F]/, 'telugu', 'Telugu'], [/[\u0C80-\u0CFF]/, 'kannada', 'Kannada'], [/[\u0D00-\u0D7F]/, 'malayalam', 'Malayalam'],
+];
+function fontFor(s: string) {
+  // The sentence mark "।" is written with Hindi's letters in every northern script, so it alone does not make a text Hindi.
+  if (/[\u0900-\u0963\u0966-\u097F]/.test(s)) return 'hindi';
+  if (/[\u0B80-\u0BFF]/.test(s)) return 'tamil';
+  const x = SCRIPTS.find(([has]) => has.test(s));
+  if (!x) return 'latin';
+  const [, pkg, name] = x;
+  FONTS[pkg] ??= ['400Regular', '700Bold'].map((w) => font(`noto-sans-${pkg}`, `${w}/NotoSans${name}_${w}.ttf`));
+  return pkg;
+}
+export const INK = '#1B2433', MUTED = '#5F6672';
+const LINE = '#DDD8CC', TINT = '#F4F2ED', BLUE = '#0D5560';
 
-type Doc = PDFKit.PDFDocument;
+export type Doc = PDFKit.PDFDocument;
 type Opt = PDFKit.Mixins.TextOptions & { size?: number; bold?: boolean; color?: string };
 
-/** Picks a font that has the letters: shop and customer names may be in Hindi or Tamil. */
+/** Picks a font that has the letters: shop and customer names may be in any Indian script. */
 function useFont(doc: Doc, s: string, o: Opt) {
-  const f = /[\u0900-\u097F]/.test(s) ? 'hindi' : /[\u0B80-\u0BFF]/.test(s) ? 'tamil' : 'latin';
-  doc.font(FONTS[f][o.bold ? 1 : 0]).fontSize(o.size ?? 9).fillColor(o.color ?? INK);
+  doc.font(FONTS[fontFor(s)][o.bold ? 1 : 0]).fontSize(o.size ?? 9).fillColor(o.color ?? INK);
 }
-function text(doc: Doc, s: string, x: number, y: number, o: Opt = {}) {
+export function text(doc: Doc, s: string, x: number, y: number, o: Opt = {}) {
   useFont(doc, s, o);
   doc.text(s, x, y, o);
 }
-function height(doc: Doc, s: string, o: Opt) {
+export function height(doc: Doc, s: string, o: Opt) {
   useFont(doc, s, o);
   return doc.heightOfString(s, o);
 }
 
-function pages(options: PDFKit.PDFDocumentOptions, build: (doc: Doc) => void): Promise<Buffer> {
+export function pages(options: PDFKit.PDFDocumentOptions, build: (doc: Doc) => void): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument(options);
     const parts: Buffer[] = [];
@@ -67,7 +84,7 @@ export const show = (v: unknown, type: ColType): string => {
 };
 
 /** Dark or white letters, whichever can be read on this colour. */
-function onColor(hex = TINT) {
+export function onColor(hex = TINT) {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
   return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? INK : '#FFFFFF';
 }
@@ -249,11 +266,12 @@ async function billFacts(shop: Row, b: Row) {
 }
 type Facts = Awaited<ReturnType<typeof billFacts>>;
 
-export async function billPdf(shop: Row, b: Row, logo?: Buffer) {
+/** `roll` is the width of the printer's paper in millimetres. Without it the shop's own design is used. */
+export async function billPdf(shop: Row, b: Row, logo?: Buffer, roll?: number) {
   const f = await billFacts(shop, b);
   // A purchase order is sent to a supplier, so it never comes out as a till slip.
   const design: BillDesign = shop.billDesign === 'ROLL' && b.title ? 'CLASSIC' : shop.billDesign ?? 'CLASSIC';
-  return design === 'ROLL' ? rollBill(shop, b, f) : sheetBill(shop, b, f, design, logo);
+  return roll || design === 'ROLL' ? rollBill(shop, b, f, roll) : sheetBill(shop, b, f, design, logo);
 }
 
 /** An A4 bill. CLASSIC has a coloured line under the shop, BAND a coloured block across the top, BOXED ruled lines around everything. */
@@ -316,8 +334,9 @@ function sheetBill(shop: Row, b: Row, f: Facts, design: BillDesign, logo?: Buffe
 }
 
 /** A slip for an 80 mm till printer: one page, just as long as the bill. */
-function rollBill(shop: Row, b: Row, f: Facts) {
-  const paper = 226.8, x = 9, width = paper - 18;
+function rollBill(shop: Row, b: Row, f: Facts, roll = 80) {
+  // A 58 mm roll prints 48 mm of its width, and an 80 mm roll 72 mm.
+  const paper = roll * 72 / 25.4, x = roll === 58 ? 14.2 : 11.4, width = paper - x * 2;
   const draw = (doc: Doc) => {
     const mid = { width, align: 'center' as const };
     let y = 10;
