@@ -1,4 +1,4 @@
-import { receiptsOf } from '../lib/paymentBalance';
+import { paymentBalance, receiptsOf } from '../lib/paymentBalance';
 import dayjs from 'dayjs';
 import { calcQuote } from '../lib/quotes';
 import { fileMime } from '../lib/fileTypes';
@@ -392,12 +392,11 @@ function buildKpis(): DashboardKPIs {
   }).length;
 
   const premiumCollected = tickets
-    .filter(t => t.payment.paymentStatus === 'Paid')
-    .reduce((sum, t) => sum + (t.payment.amount || 0), 0);
+    .reduce((sum, t) => sum + (t.payment.collectedAmount || (t.status === 'Closed' && t.payment.paymentStatus === 'Paid' ? t.payment.amount || 0 : 0)), 0);
 
   const pendingPayments = tickets
-    .filter(t => t.payment.paymentStatus === 'Pending' || t.payment.paymentStatus === 'Partial')
-    .reduce((sum, t) => sum + (t.payment.amount || 0), 0);
+    .filter(t => t.status !== 'Closed' && t.status !== 'Lost')
+    .reduce((sum, t) => sum + paymentBalance(t.ticketType, t.payment, t.newPolicy).remaining, 0);
 
   const byType = (type: Ticket['ticketType']) => tickets.filter(t => t.ticketType === type).length;
 

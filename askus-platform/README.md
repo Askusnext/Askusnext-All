@@ -3,6 +3,7 @@ All the projects combined into one code
 
 ## Docs
 - [Staff Hierarchy & Live Presence](docs/staff-hierarchy-live-presence.md)
+- [Askus Khata](docs/askus-khata.md): the khata for shops, at `/khata` on the solutions website
 
 ## Product names
 The company name is **Askus Next Global Solutions Private Limited**. Use this

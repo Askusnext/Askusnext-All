@@ -92,6 +92,18 @@ describe('shared Solutions layouts', () => {
     expect(screen.getByRole('heading', { name: 'Public home' })).toBeTruthy();
   });
 
+  it('switches staff to Askus Khata with the login they have, and offers it to nobody else', async () => {
+    const user = userEvent.setup();
+    renderWorkspace({ id: 'test-employee', name: 'Test employee', mobile: '9999999999', role: 'Employee', branchId: 'test', permissions: ['tickets'] });
+    await user.click(screen.getByRole('button', { name: /Switch app/ }));
+    const apps = await screen.findByRole('dialog');
+    expect(within(apps).getByRole('link', { name: /Askus Khata/ }).getAttribute('href')).toBe('/khata/app?from=erp');
+    cleanup();
+    renderWorkspace({ id: 'test-agent', name: 'Test partner', mobile: '9999999998', role: 'Agent', branchId: 'test', permissions: ['tickets'] });
+    await user.click(screen.getByRole('button', { name: /Switch app/ }));
+    expect(within(await screen.findByRole('dialog')).queryByRole('link', { name: /Askus Khata/ })).toBeNull();
+  });
+
   it('does not render a workspace sidebar without a staff session', () => {
     renderWorkspace();
     expect(screen.queryByRole('navigation')).toBeNull();

@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
 import { ActivityService } from '../activity/activity.service';
 import { diffAmounts, labelOf, type AmountSpec } from '../activity/amount-log';
 import { Role } from '../common/roles';
@@ -261,6 +261,25 @@ export class BusinessService {
     throw e;
   }
 
+  /**
+   * Adds the row, or replaces the one with the same natural key while that is still open. Null when it is closed (decided or
+   * paid); the database decides that itself, so nobody can slip in between an approval and a second sending.
+   */
+  private async put(res: Resource, cols: Map<string, unknown>, db: DataSource | EntityManager): Promise<string | null> {
+    const names = [...cols.keys()];
+    const params = [...cols.values()];
+    let sql = `INSERT INTO business.${res.table} (${names.join(', ')}) VALUES (${names.map((_, i) => `$${i + 1}`).join(', ')})`;
+    if (res.upsertOn) {
+      const updates = names.filter((n) => !['id', 'created_by', ...res.upsertOn!].includes(n)).map((n) => `${n} = EXCLUDED.${n}`);
+      sql += ` ON CONFLICT (${res.upsertOn.join(', ')}) DO ${updates.length ? `UPDATE SET ${updates.join(', ')}` : 'NOTHING'}`;
+      const status = `${res.table}.${res.fields.find((f) => f.api === (res.approval?.field ?? 'status'))?.col}`;
+      if (updates.length && res.approval) { params.push(res.approval.pending); sql += ` WHERE ${status} = $${params.length}`; }
+      else if (updates.length && res.closed) { params.push(res.closed); sql += ` WHERE ${status} <> $${params.length}`; }
+    }
+    const [row] = await db.query(`${sql} RETURNING id`, params);
+    return row?.id ?? null;
+  }
+
   async create(key: string, body: Row, actor: Actor, cache?: Map<string, string | null>): Promise<Row> {
     if (key in SETTINGS) return this.writeSettings(key, body, actor);
     const res = this.resource(key);
@@ -271,22 +290,45 @@ export class BusinessService {
     if (typeof body.id === 'string' && UUID.test(body.id)) cols.set('id', body.id);
     cols.set('created_by', actor.id);
 
-    const names = [...cols.keys()];
-    const params = [...cols.values()];
-    let sql = `INSERT INTO business.${res.table} (${names.join(', ')}) VALUES (${names.map((_, i) => `$${i + 1}`).join(', ')})`;
-    if (res.upsertOn) {
-      const updates = names.filter((n) => !['id', 'created_by', ...res.upsertOn!].includes(n)).map((n) => `${n} = EXCLUDED.${n}`);
-      sql += ` ON CONFLICT (${res.upsertOn.join(', ')}) DO ${updates.length ? `UPDATE SET ${updates.join(', ')}` : 'NOTHING'}`;
-    }
     try {
       // An upsert may replace a row that already has amounts.
       const [old] = res.upsertOn && res.upsertOn.every((c) => cols.has(c))
         ? await this.db.query(`SELECT id FROM business.${res.table} WHERE ${res.upsertOn.map((c, i) => `${c} = $${i + 1}`).join(' AND ')}`, res.upsertOn.map((c) => cols.get(c))) : [];
       const before = old ? await this.forLog(res, old.id, actor) : null;
-      const [row] = await this.db.query(`${sql} RETURNING id`, params);
-      await this.logChange(res, actor, before, await this.forLog(res, row.id, actor));
-      return this.one(res, row.id, actor);
+      const id = await this.put(res, cols, this.db);
+      if (!id) throw new ConflictException(`This has already been ${res.closed ? res.closed.toLowerCase() : 'approved or rejected'}, so it cannot be sent again.`);
+      await this.logChange(res, actor, before, await this.forLog(res, id, actor));
+      return this.one(res, id, actor);
     } catch (e) { this.dbError(e); }
+  }
+
+  /**
+   * A month's salaries, calculated again. All of them are saved together or none is, and a salary already paid stays exactly as
+   * it was. The only ones taken out are unpaid ones of people who had not joined yet: somebody who left since is still owed theirs.
+   */
+  async saveSalaries(month: unknown, rows: unknown, actor: Actor): Promise<Row[]> {
+    const res = this.resource('hr_payroll');
+    if (!allowed(actor, res.write)) throw new ForbiddenException();
+    if (typeof month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new BadRequestException('Choose a month.');
+    if (!Array.isArray(rows) || !rows.length) throw new BadRequestException('There is nobody to calculate salaries for.');
+    const cache = new Map<string, string | null>();
+    const ready: Map<string, unknown>[] = [];
+    for (const row of rows as Row[]) ready.push((await this.toColumns(res, { ...row, month, status: 'Processed', paidOn: null }, true, cache)).set('created_by', actor.id));
+    const people = ready.map((c) => String(c.get('employee_id')));
+    if (new Set(people).size !== people.length) throw new BadRequestException('Someone is in the list twice.');
+    const ofMonth = async () => (await this.list(res.key, actor)).filter((r) => r.month === month);
+    const before = new Map((await ofMonth()).map((r) => [r.id, r]));
+    try {
+      await this.db.transaction(async (m) => {
+        await m.query(`DELETE FROM business.payslips p USING business.employees e
+          WHERE e.id = p.employee_id AND p.month = $1 AND p.status <> $2 AND to_char(e.join_date, 'YYYY-MM') > $1`, [month, res.closed]);
+        for (const cols of ready) await this.put(res, cols, m);
+      });
+    } catch (e) { this.dbError(e); }
+    const after = await ofMonth();
+    for (const r of after) if (r.status !== res.closed) await this.logChange(res, actor, before.get(r.id) ?? null, r);
+    for (const [id, r] of before) if (!after.some((x) => x.id === id)) await this.logChange(res, actor, r, null);
+    return after;
   }
 
   /** The status/stage fields this write would change. Marking a day's attendance is data entry, not a stage move. */

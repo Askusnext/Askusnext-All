@@ -1,7 +1,8 @@
 import { Controller, Get } from '@nestjs/common';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, RouterModule } from '@nestjs/core';
+import { JwtService } from '@nestjs/jwt';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
@@ -9,11 +10,14 @@ import { ActivityModule } from './activity/activity.module';
 import { AdminModule } from './admin/admin.module';
 import { AuditModule } from './audit/audit.module';
 import { ChatModule } from './chat/chat.module';
+import { requestLimits } from './common/request-limit';
 import { BusinessModule } from './business/business.module';
 import { CustomerModule } from './customer/customer.module';
 import { DocumentsModule } from './documents/documents.module';
 import { IdentityModule } from './identity/identity.module';
 import { InsuranceModule } from './insurance/insurance.module';
+import { KHATA_MIGRATIONS } from './khata/common/migrations';
+import { KhataModule } from './khata/khata.module';
 import { LoansModule } from './loans/loans.module';
 import { NotificationModule } from './notification/notification.module';
 import { OrganicModule } from './organic/organic.module';
@@ -36,10 +40,17 @@ class HealthController {
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
-    ThrottlerModule.forRoot({
-      throttlers: [{ ttl: 60_000, limit: 120 }],
-      // Test-only escape hatch: it is ignored in production, so it can never switch rate limiting off there.
-      skipIf: () => process.env.NODE_ENV !== 'production' && process.env.DISABLE_RATE_LIMIT === 'true',
+    ThrottlerModule.forRootAsync({
+      inject: [JwtService],
+      useFactory: (jwt: JwtService) => {
+        const { limit, tracker } = requestLimits(jwt);
+        return {
+          throttlers: [{ ttl: 60_000, limit }],
+          getTracker: tracker,
+          // Test-only escape hatch: it is ignored in production, so it can never switch rate limiting off there.
+          skipIf: () => process.env.NODE_ENV !== 'production' && process.env.DISABLE_RATE_LIMIT === 'true',
+        };
+      },
     }),
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
@@ -52,6 +63,7 @@ class HealthController {
         uuidExtension: 'pgcrypto' as const,
         // Dev only; use migrations in production.
         synchronize: config.get('NODE_ENV') !== 'production',
+        migrations: KHATA_MIGRATIONS, // KhataModule runs them, and only outside production
       }),
     }),
     IdentityModule,
@@ -72,6 +84,8 @@ class HealthController {
     PettyCashModule,
     CompanyContactsModule,
     ChatModule,
+    KhataModule,
+    RouterModule.register([{ path: 'khata', module: KhataModule }]),
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

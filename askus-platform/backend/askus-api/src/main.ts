@@ -7,6 +7,7 @@ import helmet from 'helmet';
 import { join } from 'path';
 import { AppModule } from './app.module';
 import { ensureSchemas } from './common/ensure-schemas';
+import { setUpKhata } from './khata/http';
 
 async function bootstrap() {
   await ensureSchemas(
@@ -22,7 +23,9 @@ async function bootstrap() {
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
   app.enableCors({
     origin: (process.env.CORS_ORIGINS ?? '').split(',').filter(Boolean),
+    exposedHeaders: ['Content-Disposition'], // the name of a file that Khata's website saves
   });
+  setUpKhata(app);
 
   const doc = SwaggerModule.createDocument(
     app,

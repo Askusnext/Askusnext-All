@@ -22,6 +22,9 @@ export const canUseDocuments = (role?: UserRole | string) => role === 'SuperAdmi
 /** Team chat and calls: the same people as the Documents library (never Agents / business partners or customers). */
 export const canUseChat = canUseDocuments;
 
+/** The switch to Askus Khata (apps/khata-web): the same people again. Shopkeepers open it at /khata with their own mobile number. */
+export const canUseKhata = canUseDocuments;
+
 export const NAV_ITEMS: { to: string; label: string; permission?: Permission; adminOnly?: boolean; staffOnly?: boolean; superAdminOnly?: boolean; partnerOrAdmin?: boolean;
   /** A tab of the Work Items page, not in the side menu of anyone who can open that page. */
   workItemsTab?: string }[] = [

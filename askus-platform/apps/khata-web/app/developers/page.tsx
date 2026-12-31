@@ -1,0 +1,32 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import type { ReactNode } from 'react';
+import { Brand } from '@/lib/brand';
+import { btn } from '@/lib/btn';
+import { APP_NAME } from '@/lib/format';
+import { ASKUS_API } from '@/lib/site';
+
+export const metadata: Metadata = { title: 'Connect other software', description: `Read and add customers, khata entries, items and bills in ${APP_NAME} from your own software.` };
+const BASE = `${ASKUS_API}/khata/v1`;
+const CALLS: [string, [string, string, string][]][] = [
+  ['Shop', [['GET', '/shop', 'Name, phone, address, GSTIN and state of the shop']]],
+  ['Customers and suppliers', [['GET', '/customers', 'The list. Narrow it with type=CUSTOMER or SUPPLIER, q, filter, tag, limit (up to 2,000) and offset'], ['POST', '/customers', 'Adds one: type, name, mobile, gstin, address, openingPaise'], ['GET', '/customers/{id}', 'One customer or supplier, with the balance'], ['GET', '/customers/{id}/entries', 'Khata entries, newest first, 50 at a time. Go on with offset'], ['POST', '/customers/{id}/entries', 'Adds an entry: kind (GAVE or GOT), amountPaise, entryDate, note, mode (CASH or ONLINE, only when money changed hands)']]],
+  ['Items', [['GET', '/items', 'The list, with price and stock. Narrow it with q, limit (up to 500) and offset'], ['GET', '/items/{id}', 'One item']]],
+  ['Bills', [['GET', '/bills', 'Newest first, 50 at a time. Narrow it with type, partyId, status, from, to, q and offset'], ['POST', '/bills', 'Makes a bill. The khata, stock and cashbook change with it'], ['GET', '/bills/{id}', 'One bill with its lines and payments'], ['POST', '/bills/{id}/payments', 'Records a payment: amountPaise, mode, entryDate']]],
+];
+const ERRORS: [string, string][] = [['400', 'Something in the request is wrong. The message says what.'], ['401', 'The key is missing, wrong or removed.'], ['403', 'The key can only read, or this shop’s plan does not include it, or the shop has set a limit such as the largest discount.'], ['404', 'There is nothing with this id in the shop.'], ['409', 'It clashes with something that is already there.'], ['429', 'More than 120 requests in a minute. Wait a minute and go on.']];
+const Code = ({ children }: { children: string }) => <pre tabIndex={0} className="mt-4 overflow-x-auto rounded-xl bg-body p-5 text-[14px] leading-relaxed text-white"><code>{children}</code></pre>;
+const Part = ({ title, children }: { title: string; children: ReactNode }) => <section className="border-t border-line py-9"><h2 className="mb-3 text-2xl font-semibold">{title}</h2>{children}</section>;
+
+export default function Developers() {
+  return <div className="min-h-dvh bg-white"><header className="mx-auto flex max-w-4xl items-center justify-between px-5 py-4"><Brand /><Link href="/app/settings?tab=software" className={btn('plain', true)}>Make a key</Link></header>
+    <main className="mx-auto max-w-4xl px-5 pt-8 pb-20 [&_p]:max-w-[68ch]"><h1 className="text-[clamp(2.2rem,5vw,3.5rem)] leading-none font-extrabold tracking-[-0.025em]" style={{ fontStretch: '80%' }}>Connect other software to a shop</h1>
+      <p className="mt-5 mb-10 text-lg text-muted">Read a shop’s customers, khata, items and bills, and add new ones. For accounting packages, websites and billing counters that should share one set of books.</p>
+      <Part title="Start"><p>The shop’s owner makes a key under Settings, Other software. It is shown once. Send it with every request, from your server only. A key inside a web page or a phone app can be read by anyone.</p><Code>{`curl ${BASE}/shop \\\n  -H "Authorization: Bearer khata_your_key"`}</Code></Part>
+      <Part title="How values are written"><dl className="divide-y divide-line border-y border-line">{([['Money', 'Whole paise. ₹1,250.50 is 125050. Names end in Paise.'], ['Quantity', 'Thousandths. 1.5 kg is 1500. Names end in Milli.'], ['GST', 'Hundredths of a percent. 18% is 1800, as gstBps.'], ['Dates', 'Year, month, day in India time: 2026-12-30.'], ['Balance', 'Above zero, they owe the shop. Below zero, the shop owes them.'], ['Lists', 'Come as { "rows": [ … ] }.']] as const).map(([k, v]) => <div key={k} className="grid grid-cols-1 gap-x-6 py-2.5 sm:grid-cols-[8rem_1fr]"><dt className="font-medium">{k}</dt><dd>{v}</dd></div>)}</dl></Part>
+      <Part title="What you can ask for">{CALLS.map(([name, rows]) => <div key={name} className="mb-7 last:mb-0"><h3 className="mb-1 font-semibold">{name}</h3><dl className="border-b border-line">{rows.map(([m, path, what]) => <div key={m + path} className="grid grid-cols-1 gap-x-6 border-t border-line py-2.5 sm:grid-cols-[19rem_1fr]"><dt><code className="text-[15px] break-words"><b className="mr-2 inline-block w-11 font-semibold">{m}</b>{path}</code></dt><dd className="text-muted">{what}</dd></div>)}</dl></div>)}</Part>
+      <Part title="Make a bill"><p>Leave out partyId for a walk-in customer and pay the bill in full. With itemId, the stock goes down. Send your own clientId (a UUID): if the answer gets lost and you send the same request again, no second bill is made. Entries and payments take a clientId too.</p><Code>{`curl ${BASE}/bills \\\n  -H "Authorization: Bearer khata_your_key" \\\n  -H "Content-Type: application/json" \\\n  -d '{\n    "clientId": "0f8d6c1e-3c1b-4c55-9a53-6e6f1f1f0a01",\n    "type": "SALE",\n    "partyId": "id of the customer",\n    "billDate": "2026-12-30",\n    "paidPaise": 50000,\n    "mode": "ONLINE",\n    "lines": [\n      { "itemId": "id of the item", "name": "Toor dal", "unit": "kg",\n        "qtyMilli": 2500, "pricePaise": 14000, "gstBps": 500, "taxInclusive": true }\n    ]\n  }'`}</Code><p className="mt-4">The answer is the saved bill, with its number and with GST worked out. The totals are always worked out by the server.</p></Part>
+      <Part title="What it cannot do"><p>A key cannot change, cancel or delete anything, and it does not see the cashbook, salaries or profit. Everything it adds shows in the shop’s Activity with the name of the key.</p></Part>
+      <Part title="When something is refused"><dl className="border-b border-line">{ERRORS.map(([k, v]) => <div key={k} className="grid grid-cols-[4rem_1fr] border-t border-line py-2.5"><dt className="font-semibold tabular-nums">{k}</dt><dd>{v}</dd></div>)}</dl><p className="mt-4">The answer is JSON with a message in plain words: {'{ "statusCode": 400, "message": "Enter an amount" }'}.</p></Part>
+    </main></div>;
+}

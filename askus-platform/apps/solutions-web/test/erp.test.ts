@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computePayslip, leaveBalance, leaveDays, lopFor, validateLeave, workingDates } from '../src/erp/hr-logic';
+import { computePayslip, leaveBalance, leaveDays, lopFor, onSalaryList, validateLeave, workingDates } from '../src/erp/hr-logic';
 import { ERP_MODULES, canOpenNav, moduleForPath, moduleHome } from '../src/erp/modules';
 
 const types = [
@@ -63,6 +63,35 @@ describe('Timesheet LOP and payroll', () => {
     expect(r).toMatchObject({ absent: 1, halfDays: 1, lateMarks: 3, paidLeave: 2, unpaidLeave: 1, excessPaidLeave: 1, excessPermissionHours: 4 });
     // 1 + 0.5 + 1 + 1 + 0.5 (3 late marks) + 0.5 (4h / 8h)
     expect(r.lopDays).toBe(4.5);
+  });
+
+  describe('somebody who was not there the whole month', () => {
+    // November 2026: 30 days, 5 Sundays, 25 working days. ₹30,000 a month is ₹1,000 a day.
+    const nov = (from: string) => workingDates(from, '2026-11-30').map((date) => ({ employee: 'A', date, status: 'Present', lateMinutes: 0 }));
+    const pay = (attendance: any[], joined = '2025-01-01') => {
+      const r = lopFor('A', '2026-11', { ...base, attendance, leaves: [], joined });
+      return { unpaidDays: r.unpaidDays, earned: computePayslip(30000, r.unpaidDays, 30).earned };
+    };
+    it('pays a new joiner from the day they joined', () => {
+      expect(pay(nov('2026-11-24'), '2026-11-24')).toEqual({ unpaidDays: 23, earned: 7000 });
+      expect(pay(nov('2026-11-24').slice(1), '2026-11-24').earned).toBe(6000); // and one absence
+      expect(pay(nov('2026-11-01'), '2026-11-01').earned).toBe(30000);
+    });
+    it('pays nothing to somebody who never came', () => {
+      expect(pay([])).toEqual({ unpaidDays: 30, earned: 0 });
+      expect(pay([], '2026-11-24').earned).toBe(0);
+    });
+    it('still pays the week-offs of somebody who came for part of the month', () => {
+      expect(pay(nov('2026-11-01').slice(0, 24)).earned).toBe(29000);
+    });
+    it('does not count a running month as absence before it has happened', () => {
+      const r = lopFor('A', '2026-11', { ...base, attendance: nov('2026-11-01'), leaves: [], until: '2026-11-10', joined: '2026-11-16' });
+      expect(r).toMatchObject({ workingDays: 0, absent: 0, notEmployed: 15, unpaidDays: 15 });
+    });
+    it('lists current staff from the month they joined', () => {
+      const who = { status: 'Active', joinDate: '2026-11-24' };
+      expect([onSalaryList(who, '2026-10'), onSalaryList(who, '2026-11'), onSalaryList({ ...who, status: 'Resigned' }, '2026-12')]).toEqual([false, true, false]);
+    });
   });
 
   it('deducts LOP pro rata and skips statutory deductions for interns', () => {

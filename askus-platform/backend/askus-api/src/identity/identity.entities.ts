@@ -149,6 +149,13 @@ export class Session {
   @Column({ type: 'timestamptz', name: 'revoked_at', nullable: true })
   revokedAt: Date | null;
 
+  /** Set by Askus Khata for its own sign-ins (see khata/login.ts): the browser or phone, and 'khata'. Empty for every other app. */
+  @Column({ type: 'varchar', name: 'user_agent', length: 300, nullable: true })
+  userAgent: string | null;
+
+  @Column({ type: 'varchar', length: 10, nullable: true })
+  app: string | null;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
 }

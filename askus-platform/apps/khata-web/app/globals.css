@@ -1,0 +1,45 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Anek Latin Variable', 'Anek Devanagari Variable', 'Anek Tamil Variable', 'Anek Gujarati Variable', 'Anek Bangla Variable', 'Anek Telugu Variable', 'Anek Kannada Variable', 'Anek Malayalam Variable', 'Anek Gurmukhi Variable', 'Anek Odia Variable', system-ui, sans-serif;
+  --color-body: #1b2433;       /* ink */
+  --color-muted: #5f6672;
+  --color-paper: #f4f2ed;      /* the warm frame around the white page */
+  --color-paper-deep: #eae6dc;
+  --color-line: #e3dfd5;
+  --color-petrol: #0d5560;     /* actions only */
+  --color-petrol-deep: #083f48;
+  --color-petrol-soft: #e4eff0;
+  --color-marigold: #e5a00d;   /* needs attention */
+  --color-marigold-soft: #fcf2da;
+  --color-gave: #b3261e;       /* money that went out: only ever used for money */
+  --color-gave-soft: #fbeceb;
+  --color-got: #0b7d5e;
+  --color-got-soft: #e4f2ed;
+  --shadow-page: 0 1px 2px rgb(27 36 51 / 0.05), 0 8px 28px -16px rgb(27 36 51 / 0.16);
+  --shadow-pop: 0 24px 60px -20px rgb(27 36 51 / 0.45);
+}
+@layer base {
+  html { font-size: 16px; -webkit-text-size-adjust: 100%; }
+  body { font-family: var(--font-sans); color: var(--color-body); background: var(--color-paper); line-height: 1.45; font-size: 16px; }
+  h1, h2, h3 { letter-spacing: -0.012em; text-wrap: balance; }
+  :focus-visible { outline: 2px solid var(--color-petrol); outline-offset: 2px; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+}
+/* Money: figures line up in columns, and large amounts use the narrow cut so crores still fit. */
+@utility money { font-variant-numeric: tabular-nums; font-weight: 600; }
+@utility quiet-scroll { scrollbar-width: none; mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }
+@utility figure { font-variant-numeric: tabular-nums; font-weight: 650; font-stretch: 82%; letter-spacing: -0.02em; line-height: 1; }
+
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
+@keyframes write { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.write { animation: write 0.5s ease-out both; }
+@keyframes wait { 50% { opacity: 0.45; } }
+.wait { animation: wait 1.4s ease-in-out infinite; }
+@keyframes sheet { from { transform: translateY(24px); opacity: 0; } }
+@keyframes drawer { from { transform: translateX(32px); opacity: 0; } }
+dialog[open] { animation: sheet 0.18s ease-out; }
+@media (width >= 40rem) { dialog.side[open] { animation-name: drawer; } }
+
+/* Tamil, Malayalam and others need more room than English: a long button takes two lines instead of leaving the screen. */
+html[lang]:not([lang^='en']) :is(button, a, label):not([role='tab']) { white-space: normal; line-height: 1.25; }

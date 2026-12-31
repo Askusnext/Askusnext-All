@@ -67,23 +67,33 @@ export interface LopBreakdown {
   workingDays: number; present: number; halfDays: number; absent: number; lateMarks: number;
   paidLeave: number; unpaidLeave: number; excessPaidLeave: number; permissionHours: number; excessPermissionHours: number;
   lopDays: number; payableDays: number;
+  /** Days of the month before they joined. */
+  notEmployed: number;
+  /** Every day of the month that is not paid: the days cut and the days they were not employed. */
+  unpaidDays: number;
 }
 
 /**
  * Loss-of-pay days for one employee in a month (YYYY-MM), up to `until` (inclusive).
  * LOP = absent + ½·half-days + unpaid leave + paid leave above the monthly allowance
  *     + ½ day per N late marks + excess permission hours ÷ hours-per-day.
+ * Days before `joined` are neither worked nor absent: they are simply not paid. Somebody with no paid working day at all is not
+ * paid for the week-offs in between either.
  */
 export function lopFor(
   employee: string, month: string, data: {
     attendance: AttendanceRow[]; leaves: LeaveReq[]; types: LeaveType[]; permissions: PermissionReq[];
     leaveSettings: LeaveSettings; permissionSettings: PermissionSettings; rules: AttendanceRules; holidays: string[]; until?: string;
+    joined?: string;
   },
 ): LopBreakdown {
   const [y, m] = month.split('-').map(Number);
   const last = fmt(new Date(y, m, 0));
+  const first = `${month}-01`;
+  const monthDays = datesBetween(first, last).length;
+  const start = data.joined && data.joined > first ? data.joined : first;
   const end = data.until && data.until < last ? data.until : last;
-  const start = `${month}-01`;
+  const notEmployed = monthDays - datesBetween(start, last).length;
   const weekOff = data.leaveSettings.weekOff ?? 'Sunday';
   const work = end < start ? [] : workingDates(start, end, weekOff, data.holidays);
   const workSet = new Set(work);
@@ -123,11 +133,18 @@ export function lopFor(
   const lateLop = latePer ? Math.floor(lateMarks / latePer) * 0.5 : 0;
   const permLop = excessPermissionHours / (Number(data.permissionSettings.hoursPerLopDay) || 8);
   const lopDays = Math.round((absent + halfDays * 0.5 + unpaidLeave + excessPaidLeave + lateLop + permLop) * 100) / 100;
+  const nothingPaid = work.length > 0 && lopDays >= work.length;
+  const unpaidDays = nothingPaid ? monthDays : Math.min(monthDays, Math.round((notEmployed + lopDays) * 100) / 100);
   return {
+    notEmployed, unpaidDays,
     workingDays: work.length, present, halfDays, absent, lateMarks, paidLeave, unpaidLeave, excessPaidLeave,
     permissionHours, excessPermissionHours, lopDays, payableDays: Math.max(0, work.length - lopDays),
   };
 }
+
+/** Whether a person is on a month's salary list: current staff who had joined by then. */
+export const onSalaryList = (e: { id?: string; status?: string; joinDate?: string }, month: string) =>
+  e.status === 'Active' && (e.joinDate ?? '').slice(0, 7) <= month;
 
 export interface Payslip { gross: number; perDay: number; lopDeduction: number; earned: number; pf: number; esi: number; pt: number; net: number }
 
