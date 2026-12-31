@@ -10,9 +10,9 @@ import {
 } from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
 import RecordPage, { statusTag, type FieldDef, type RecordPageConfig } from '../RecordPage';
-import { collectionApi, downloadCsv, fmtDate, getCollection, inr, todayISO, useCollection, type Row } from '../store';
+import { collectionApi, downloadCsv, fmtDate, getCollection, inr, saveSalaries, todayISO, useCollection, type Row } from '../store';
 import { Empty, HubGrid, PageHeader, Panel, StatGrid } from '../ui';
-import { computePayslip, leaveBalance, leaveDays, lopFor, validateLeave, workingDates, type LeaveType } from '../hr-logic';
+import { computePayslip, leaveBalance, leaveDays, lopFor, onSalaryList, validateLeave, workingDates, type LeaveType } from '../hr-logic';
 import { LedgerView, type LedgerEntry } from './ledger';
 import { useAppSelector } from '../../store';
 import { isAdminRole } from '../../access';
@@ -361,15 +361,15 @@ export function TimesheetLop() {
   const { rows: emps } = useCollection('hr_employees');
   const [month, setMonth] = useState(dayjs());
   const m = month.format('YYYY-MM');
-  const rows = useMemo(() => emps.filter((e) => e.status === 'Active').map((e) => ({ id: e.id, employee: e.name, code: e.code, ...lopFor(e.name, m, { ...data, until: todayISO() }) })), [emps, m, data]);
+  const rows = useMemo(() => emps.filter((e) => onSalaryList(e, m)).map((e) => ({ id: e.id, employee: e.name, code: e.code, ...lopFor(e.name, m, { ...data, until: todayISO(), joined: e.joinDate }) })), [emps, m, data]);
   return (
     <div className="erp-page">
-      <PageHeader eyebrow="HRMS" title="Salary Cuts (LOP)" crumbs="HRMS › Salary Cuts" subtitle="Days of pay cut for each person this month: absences, half of each half-day, unpaid leave, paid leave above the monthly allowance, repeated late arrivals and extra permissions."
-        actions={<MonthBar month={month} setMonth={setMonth} extra={<Button className="erp-ghost" onClick={() => downloadCsv(`lop-${m}.csv`, ['Employee', 'Working', 'Present', 'Half', 'Absent', 'Paid leave', 'Unpaid leave', 'Late marks', 'Excess perm. hrs', 'LOP days', 'Payable days'], rows.map((r) => [r.employee, r.workingDays, r.present, r.halfDays, r.absent, r.paidLeave, r.unpaidLeave, r.lateMarks, r.excessPermissionHours, r.lopDays, r.payableDays]))}>Export</Button>} />} />
+      <PageHeader eyebrow="HRMS" title="Salary Cuts (LOP)" crumbs="HRMS › Salary Cuts" subtitle="Days of pay cut for each person this month: absences, half of each half-day, unpaid leave, paid leave above the monthly allowance, repeated late arrivals and extra permissions. Days before somebody joined are not paid."
+        actions={<MonthBar month={month} setMonth={setMonth} extra={<Button className="erp-ghost" onClick={() => downloadCsv(`lop-${m}.csv`, ['Employee', 'Working', 'Present', 'Half', 'Absent', 'Paid leave', 'Unpaid leave', 'Late marks', 'Excess perm. hrs', 'Before joining', 'Days cut', 'Payable days'], rows.map((r) => [r.employee, r.workingDays, r.present, r.halfDays, r.absent, r.paidLeave, r.unpaidLeave, r.lateMarks, r.excessPermissionHours, r.notEmployed, r.unpaidDays, r.payableDays]))}>Export</Button>} />} />
       <StatGrid stats={[
-        { label: 'Working days so far', value: rows[0]?.workingDays ?? 0, tone: 'blue' },
-        { label: 'People with a pay cut', value: rows.filter((r) => r.lopDays > 0).length, tone: 'red' },
-        { label: 'Total days cut', value: rows.reduce((s, r) => s + r.lopDays, 0), tone: 'amber' },
+        { label: 'Working days so far', value: Math.max(0, ...rows.map((r) => r.workingDays)), tone: 'blue' },
+        { label: 'People with a pay cut', value: rows.filter((r) => r.unpaidDays > 0).length, tone: 'red' },
+        { label: 'Total days cut', value: rows.reduce((s, r) => s + r.unpaidDays, 0), tone: 'amber' },
         { label: 'Paid leave allowed', value: `${data.leaveSettings.monthlyPaidLeave} day(s) / month`, hint: 'Change in Settings › Leave Rules', tone: 'purple', to: '/setup/leave-rules' },
       ]} />
       <section className="erp-panel">
@@ -380,7 +380,8 @@ export function TimesheetLop() {
           { title: 'Paid leave', dataIndex: 'paidLeave', align: 'right', render: (v, r) => <span>{v}{r.excessPaidLeave > 0 && <Tag color="orange" style={{ marginLeft: 4 }}>+{r.excessPaidLeave} over</Tag>}</span> },
           { title: 'Unpaid leave', dataIndex: 'unpaidLeave', align: 'right' }, { title: 'Late marks', dataIndex: 'lateMarks', align: 'right' },
           { title: 'Permission hrs (excess)', render: (_, r) => `${r.permissionHours} (${r.excessPermissionHours})`, align: 'right' },
-          { title: 'Days cut', dataIndex: 'lopDays', align: 'right', render: (v) => <Tag color={v > 0 ? 'red' : 'green'}>{v}</Tag> },
+          { title: 'Before joining', dataIndex: 'notEmployed', align: 'right' },
+          { title: 'Days cut', dataIndex: 'unpaidDays', align: 'right', render: (v) => <Tag color={v > 0 ? 'red' : 'green'}>{v}</Tag> },
           { title: 'Days paid', dataIndex: 'payableDays', align: 'right', render: (v) => <strong>{v}</strong> },
         ]} />
       </section>
@@ -391,30 +392,39 @@ export function TimesheetLop() {
 export function Payroll() {
   const data = useHrData();
   const { rows: emps } = useCollection('hr_employees');
-  const { rows: runs, add, update, remove } = useCollection('hr_payroll');
+  const { rows: runs, update } = useCollection('hr_payroll');
   const [month, setMonth] = useState(dayjs().subtract(dayjs().date() < 25 ? 1 : 0, 'month'));
   const [slip, setSlip] = useState<Row | null>(null);
+  const [busy, setBusy] = useState(false);
   const m = month.format('YYYY-MM');
   const daysInMonth = month.daysInMonth();
   const saved = runs.filter((r) => r.month === m);
 
-  const preview = useMemo(() => emps.filter((e) => e.status === 'Active').map((e) => {
-    const lop = lopFor(e.name, m, { ...data, until: todayISO() });
-    const p = computePayslip(Number(e.salary) || 0, lop.lopDays, daysInMonth, e.type === 'Intern');
-    return { id: e.id, month: m, employee: e.name, code: e.code, designation: e.designation, department: e.department, type: e.type, lopDays: lop.lopDays, payableDays: lop.payableDays, ...p, status: 'Draft' };
+  const preview = useMemo(() => emps.filter((e) => onSalaryList(e, m)).map((e) => {
+    const lop = lopFor(e.name, m, { ...data, until: todayISO(), joined: e.joinDate });
+    const p = computePayslip(Number(e.salary) || 0, lop.unpaidDays, daysInMonth, e.type === 'Intern');
+    return { id: e.id, month: m, employee: e.name, employeeId: e.id, code: e.code, designation: e.designation, department: e.department, type: e.type, lopDays: lop.unpaidDays, payableDays: lop.payableDays, ...p, status: 'Draft' };
   }), [emps, m, data, daysInMonth]);
 
   const list: Row[] = saved.length ? saved : preview;
-  const generate = () => {
-    saved.forEach((r) => remove(r.id));
-    preview.forEach(({ id: _id, ...r }) => add({ ...r, status: 'Processed', processedOn: todayISO() }));
-    message.success(`Salaries for ${month.format('MMMM YYYY')} calculated for ${preview.length} people`);
+  const unpaid = saved.filter((r) => r.status !== 'Paid');
+  const paid = saved.length - unpaid.length;
+  const generate = async () => {
+    // Without any attendance everybody would look like they never came, and be saved with no pay.
+    if (!data.attendance.some((a: Row) => String(a.date).startsWith(m))) { message.warning(`There is no attendance for ${month.format('MMMM YYYY')}, so salaries cannot be calculated.`); return; }
+    setBusy(true);
+    try {
+      await saveSalaries(m, preview.map(({ id: _id, ...r }) => ({ ...r, status: 'Processed', processedOn: todayISO() })));
+      message.success(`Salaries for ${month.format('MMMM YYYY')} calculated.${paid ? ` ${paid} already paid, left as they were.` : ''}`);
+    } catch (e) {
+      message.error(`Nothing was changed: ${e instanceof Error ? e.message : 'the salaries could not be saved'}`);
+    } finally { setBusy(false); }
   };
   const markPaid = async () => {
     // One comment covers the whole month's run.
     const note = await askComment('Mark all salaries as paid', 2000);
     if (!note) return;
-    saved.forEach((r) => void update(r.id, { status: 'Paid', paidOn: todayISO() }, note));
+    unpaid.forEach((r) => void update(r.id, { status: 'Paid', paidOn: todayISO() }, note));
     message.success('Marked as paid');
   };
   const total = (f: string) => list.reduce((s, r) => s + (Number(r[f]) || 0), 0);
@@ -423,22 +433,22 @@ export function Payroll() {
     <div className="erp-page">
       <PageHeader eyebrow="HRMS" title="Salary" crumbs="HRMS › Salary" subtitle={<>Take-home pay = monthly salary − pay cut (salary ÷ {daysInMonth} days × days cut) − PF − ESI − professional tax. The PF/ESI/PT rates are examples; confirm them with your accountant.</>}
         actions={<MonthBar month={month} setMonth={setMonth} extra={<>
-          <Button type="primary" onClick={generate}>{saved.length ? 'Recalculate salaries' : 'Calculate salaries'}</Button>
-          {saved.length > 0 && saved.some((r) => r.status !== 'Paid') && <Button onClick={markPaid}>Mark all as paid</Button>}
-          <Button className="erp-ghost" onClick={() => downloadCsv(`payroll-${m}.csv`, ['Employee', 'Code', 'Gross', 'LOP days', 'LOP deduction', 'PF', 'ESI', 'PT', 'Net', 'Status'], list.map((r) => [r.employee, r.code, r.gross, r.lopDays, r.lopDeduction, r.pf, r.esi, r.pt, r.net, r.status]))}>Export</Button>
+          <Button type="primary" onClick={generate} loading={busy} disabled={!preview.length}>{saved.length ? 'Recalculate salaries' : 'Calculate salaries'}</Button>
+          {unpaid.length > 0 && <Button onClick={markPaid} disabled={busy}>Mark all as paid</Button>}
+          <Button className="erp-ghost" onClick={() => downloadCsv(`payroll-${m}.csv`, ['Employee', 'Code', 'Gross', 'Days not paid', 'Pay cut', 'PF', 'ESI', 'PT', 'Net', 'Status'], list.map((r) => [r.employee, r.code, r.gross, r.lopDays, r.lopDeduction, r.pf, r.esi, r.pt, r.net, r.status]))}>Export</Button>
         </>} />} />
       <StatGrid stats={[
         { label: 'Total salaries', value: inr(total('gross')), hint: `${list.length} people`, tone: 'blue' },
         { label: 'Pay cuts', value: inr(total('lopDeduction')), hint: `${total('lopDays')} days cut`, tone: 'red' },
         { label: 'PF + ESI + tax', value: inr(total('pf') + total('esi') + total('pt')), tone: 'amber' },
-        { label: 'Take-home pay', value: inr(total('net')), hint: saved.length ? `Status: ${saved[0].status}` : 'Preview – not calculated yet', tone: 'green' },
+        { label: 'Take-home pay', value: inr(total('net')), hint: saved.length ? `${paid} of ${saved.length} paid` : 'Preview – not calculated yet', tone: 'green' },
       ]} />
       <section className="erp-panel">
         <Table rowKey="id" dataSource={list} scroll={{ x: 'max-content' }} pagination={{ pageSize: 20 }} columns={[
           { title: 'Employee', dataIndex: 'employee', render: (v, r) => <span><strong>{v}</strong><br /><small className="erp-muted">{r.code} · {r.designation}</small></span> },
           { title: 'Gross', dataIndex: 'gross', align: 'right', render: inr },
-          { title: 'LOP days', dataIndex: 'lopDays', align: 'right', render: (v) => <Tag color={v > 0 ? 'red' : 'green'}>{v}</Tag> },
-          { title: 'LOP deduction', dataIndex: 'lopDeduction', align: 'right', render: inr },
+          { title: 'Days not paid', dataIndex: 'lopDays', align: 'right', render: (v) => <Tag color={v > 0 ? 'red' : 'green'}>{v}</Tag> },
+          { title: 'Pay cut', dataIndex: 'lopDeduction', align: 'right', render: inr },
           { title: 'PF', dataIndex: 'pf', align: 'right', render: inr }, { title: 'ESI', dataIndex: 'esi', align: 'right', render: inr }, { title: 'PT', dataIndex: 'pt', align: 'right', render: inr },
           { title: 'Net pay', dataIndex: 'net', align: 'right', render: (v) => <strong>{inr(v)}</strong> },
           { title: 'Status', dataIndex: 'status', render: (v) => statusTag(v, { Draft: 'default', Processed: 'blue', Paid: 'green' }) },
@@ -452,9 +462,9 @@ export function Payroll() {
             <Descriptions.Item label="Designation">{slip.designation}</Descriptions.Item>
             <Descriptions.Item label="Department">{slip.department}</Descriptions.Item>
             <Descriptions.Item label="Days in month">{daysInMonth}</Descriptions.Item>
-            <Descriptions.Item label="LOP days">{slip.lopDays}</Descriptions.Item>
+            <Descriptions.Item label="Days not paid">{slip.lopDays}</Descriptions.Item>
             <Descriptions.Item label="Monthly gross">{inr(slip.gross)}</Descriptions.Item>
-            <Descriptions.Item label="LOP deduction">− {inr(slip.lopDeduction)}</Descriptions.Item>
+            <Descriptions.Item label="Pay cut">− {inr(slip.lopDeduction)}</Descriptions.Item>
             <Descriptions.Item label="Earned gross">{inr(slip.earned)}</Descriptions.Item>
             <Descriptions.Item label="Provident fund">− {inr(slip.pf)}</Descriptions.Item>
             <Descriptions.Item label="ESI">− {inr(slip.esi)}</Descriptions.Item>

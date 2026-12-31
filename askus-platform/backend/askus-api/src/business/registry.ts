@@ -48,6 +48,8 @@ export interface Resource {
   approval?: { field: string; pending: string; adminFields?: string[] };
   /** Unique columns used to update instead of insert (e.g. one attendance row per person per day). */
   upsertOn?: string[];
+  /** The status after which sending the same row again no longer replaces it. Approval lists close as soon as they are decided. */
+  closed?: string;
 }
 
 const DAY_STATUS = ['Present', 'Half Day', 'Absent', 'On Leave', 'Holiday'] as const;
@@ -130,7 +132,7 @@ export const RESOURCES: Resource[] = [
     { api: 'receipt', col: 'receipt', values: ['Attached', 'Not available'] }, { api: 'stage', col: 'stage', type: 'int' },
     { api: 'date', col: 'date', type: 'date' }, { api: 'remarks', col: 'remarks', max: 300 }, { api: 'status', col: 'status', values: APPROVAL },
   ] },
-  { key: 'hr_payroll', table: 'payslips', read: 'admin', write: 'admin', order: 'month DESC', upsertOn: ['month', 'employee_id'], fields: [
+  { key: 'hr_payroll', table: 'payslips', read: 'admin', write: 'admin', order: 'month DESC', upsertOn: ['month', 'employee_id'], closed: 'Paid', fields: [
     { api: 'month', col: 'month', required: true, max: 7 }, staffRef('employee', 'employee_id', { required: true }),
     { api: 'code', col: 'employee_id', ref: { table: 'employees', label: 'code' }, readOnly: true },
     { api: 'designation', col: 'designation', max: 80 }, { api: 'department', col: 'department', max: 80 }, { api: 'type', col: 'employee_type', max: 20 },

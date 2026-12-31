@@ -6,7 +6,7 @@ import { AuthUser } from '../common/access';
 import { User } from '../identity/identity.entities';
 import { InsuranceDetails } from './insurance-details.entities';
 import { Ticket } from './solutions.entities';
-import { collectorOf, summariseCollections } from './collections';
+import { collectorOf, owedOn, summariseCollections } from './collections';
 import { referredTo, referrerOf, summariseReferrals } from './referral-commissions';
 import { TicketHistory } from './ticketing.entities';
 import { PAYMENT_COLLECTION_TYPES } from './payment-balance';
@@ -185,11 +185,15 @@ export class DashboardService {
     const weekAgo = new Date(Date.now() - 7 * DAY_MS);
 
     // Only insurance work records a premium payment; the amount on other work is a budget, not money to collect.
-    const sumPayments = async (statuses: string[]) =>
-      (await base())
-        .select(`COALESCE(SUM((t.payment ->> 'amount')::numeric), 0)`, 'total')
-        .andWhere(`t.ticketType = 'Insurance' AND t.payment ->> 'paymentStatus' IN (:...statuses)`, { statuses })
-        .getRawOne<{ total: string }>();
+    const insurance = async () => (await base()).andWhere(`t.ticketType IN ('Insurance', 'NewInsurance')`);
+    // Every rupee that came in, part payments too. Work closed before receipts were kept has only its amount, marked Paid.
+    const collected = async () => (await insurance()).select(`COALESCE(SUM(CASE
+        WHEN (t.payment ->> 'collectedAmount')::numeric > 0 THEN (t.payment ->> 'collectedAmount')::numeric
+        WHEN t.status = 'Closed' AND t.payment ->> 'paymentStatus' = 'Paid' THEN (t.payment ->> 'amount')::numeric
+        ELSE 0 END), 0)`, 'total').getRawOne<{ total: string }>();
+    // The same sum as the Collections page: what is left to pay on work still going on.
+    const owed = async () => (await (await insurance()).select(['t.id', 't.ticketType', 't.status', 't.payment', 't.newPolicy'])
+      .andWhere(`t.status NOT IN ('Closed', 'Lost')`).getMany()).reduce((sum, t) => sum + Math.round(owedOn(t) * 100), 0) / 100;
     // Daily Activity has its own tab and count; the overall work item figures leave it out, like the All Work Items list.
     const workItems = async () => (await base()).andWhere(`t.ticketType != 'DailyActivity'`);
     const policies = async () => (await base()).andWhere(LIVE_POLICY).andWhere(`t.ticketType = 'Insurance'`);
@@ -202,8 +206,8 @@ export class DashboardService {
       (await policies()).andWhere(`${EXPIRY} < :today`, { today }).getCount(),
       // Every ticket of that type, open or closed — matches what the Work Items tab for that type shows.
       (await base()).select('t.ticketType', 'type').addSelect('COUNT(*)', 'count').groupBy('t.ticketType').getRawMany<{ type: string; count: string }>(),
-      sumPayments(['Paid']),
-      sumPayments(['Pending', 'Partial']),
+      collected(),
+      owed(),
     ]);
 
     const count = (type: string) => Number(byType.find((r) => r.type === type)?.count ?? 0);
@@ -214,7 +218,7 @@ export class DashboardService {
       expiringIn30Days: expiring,
       expiredPolicies: expired,
       premiumCollected: Number(paid?.total ?? 0),
-      pendingPayments: Number(pending?.total ?? 0),
+      pendingPayments: pending,
       insuranceTickets: count('Insurance'),
       o2TaxiTickets: count('O2Taxi'),
       generalTickets: count('General'),

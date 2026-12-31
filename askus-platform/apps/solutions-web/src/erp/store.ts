@@ -157,6 +157,17 @@ export const collectionApi = (key: string) => ({
   reload: () => (LIVE ? loadLive(key, true) : Promise.resolve()),
 });
 
+/** Saves a month's calculated salaries together: all of them or none. A salary already paid stays as it was. */
+export async function saveSalaries(month: string, rows: Omit<Row, 'id'>[]): Promise<Row[]> {
+  const key = 'hr_payroll';
+  const kept = read(key).filter((r) => r.month === month && (r.status === 'Paid' || !rows.some((n) => n.employee === r.employee)));
+  const saved = LIVE
+    ? await authFetch<Row[]>(STAFF_KEYS, `/business/${key}/month`, { method: 'POST', body: { month, rows } })
+    : [...kept, ...rows.filter((r) => !kept.some((p) => p.employee === r.employee)).map((r) => ({ ...r, id: newId() }) as Row)];
+  set(key, [...saved, ...read(key).filter((r) => r.month !== month)]);
+  return saved;
+}
+
 function subscribe(key: string, fn: () => void) {
   if (!listeners.has(key)) listeners.set(key, new Set());
   listeners.get(key)!.add(fn);

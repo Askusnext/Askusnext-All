@@ -1,10 +1,9 @@
-import { ExecutionContext } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { json, type NextFunction, type Request, type Response } from 'express';
-import { clientIp, tooMuch, visitor } from './common/settings';
+import { tooMuch } from './common/settings';
 
 const HOME = '/api/khata';
-const isKhata = (req: Request) => `${req.originalUrl.toLowerCase()}/`.startsWith(`${HOME}/`);
+export const isKhata = (req: Request) => `${req.originalUrl.toLowerCase()}/`.startsWith(`${HOME}/`);
 
 /** What Khata needs before its routes run. It touches only addresses under /api/khata. Call it after CORS, so a browser can read its refusals too. */
 export function setUpKhata(app: NestExpressApplication) {
@@ -22,7 +21,3 @@ export function setUpKhata(app: NestExpressApplication) {
     });
   });
 }
-
-/** A shop with a few people at work asks for more in a minute than the other apps do. Theirs stay as they were. */
-export const requestLimit = (ctx: ExecutionContext) => (isKhata(ctx.switchToHttp().getRequest<Request>()) ? 300 : 120);
-export const requestFrom = (req: Record<string, unknown>) => (isKhata(req as unknown as Request) ? visitor(clientIp(req as unknown as Request)) : String(req.ip));
